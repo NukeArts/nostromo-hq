@@ -50,14 +50,19 @@ def _sample_metrics_payload() -> MetricsPayload:
             used_percent=5.0,
         ),
         cgroup=CgroupMetrics(available=True, memory_current_bytes=1_000_000_000),
+        uptime_seconds=17619.23,
+        uptime_source="host-pulse",
     )
 
 
-def test_static_and_health_routes(tmp_path: Path) -> None:
+def test_static_and_health_routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("nostromo_hq.app.collect_app_commit", lambda _settings: "fb8f124")
     app = create_app(
         DashboardSettings(
             workspace_dir=tmp_path,
             telemetry_file=tmp_path / "runs.jsonl",
+            repo_dir=tmp_path / "repo",
+            proc_uptime_path=tmp_path / "proc_uptime",
         )
     )
     client = TestClient(app)
@@ -70,6 +75,9 @@ def test_static_and_health_routes(tmp_path: Path) -> None:
     assert "Workspace Projects" in html
     assert "Agent Telemetry" in html
     assert "Active Agent Workloads" in html
+    assert '<footer class="dashboard-footer" role="contentinfo">' in html
+    assert 'id="footer-git-commit"' in html
+    assert 'id="footer-host-uptime"' in html
     assert "https://" not in html
     assert 'href="http' not in html
     assert 'src="http' not in html
@@ -83,6 +91,7 @@ def test_static_and_health_routes(tmp_path: Path) -> None:
     health_data = health_resp.json()
     assert health_data["status"] == "ok"
     assert health_data["service"] == "nostromo-hq"
+    assert health_data["git_commit"] == "fb8f124"
     assert "timestamp" in health_data
 
 
@@ -110,6 +119,10 @@ def test_unified_dashboard_and_individual_endpoints(
     )
 
     monkeypatch.setattr(
+        "nostromo_hq.app.collect_app_commit",
+        lambda _settings: "fb8f124",
+    )
+    monkeypatch.setattr(
         "nostromo_hq.app.collect_metrics",
         lambda _settings: _sample_metrics_payload(),
     )
@@ -123,16 +136,20 @@ def test_unified_dashboard_and_individual_endpoints(
             workspace_dir=workspace,
             telemetry_file=telemetry_file,
             workload_user="agent",
+            repo_dir=tmp_path / "repo",
+            proc_uptime_path=tmp_path / "proc_uptime",
         )
     )
     client = TestClient(app)
 
+    health = client.get("/api/health")
     metrics = client.get("/api/metrics")
     workspaces = client.get("/api/workspaces")
     telemetry = client.get("/api/telemetry?role=dev")
     workloads = client.get("/api/workloads")
     dashboard = client.get("/api/dashboard")
 
+    assert health.status_code == 200
     assert metrics.status_code == 200
     assert workspaces.status_code == 200
     assert telemetry.status_code == 200
@@ -141,7 +158,11 @@ def test_unified_dashboard_and_individual_endpoints(
 
     dash_json = dashboard.json()
     assert "generated_at" in dash_json
+    assert dash_json["git_commit"] == "fb8f124"
+    assert health.json()["git_commit"] == "fb8f124"
     assert dash_json["metrics"] == metrics.json()
+    assert dash_json["metrics"]["uptime_seconds"] == pytest.approx(17619.23)
+    assert dash_json["metrics"]["uptime_source"] == "host-pulse"
     assert dash_json["workspaces"] == workspaces.json()
     assert dash_json["telemetry"] == telemetry.json()
     assert dash_json["workloads"] == workloads.json()
@@ -164,6 +185,8 @@ def test_settings_from_env_and_cli(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
     monkeypatch.setenv("NOSTROMO_HQ_TELEMETRY_FILE", str(tmp_path / "runs.jsonl"))
     monkeypatch.setenv("NOSTROMO_HQ_WORKLOAD_USER", "agent")
     monkeypatch.setenv("NOSTROMO_HQ_HOST_PULSE_BIN", "/custom/host-pulse")
+    monkeypatch.setenv("NOSTROMO_HQ_REPO_DIR", str(tmp_path / "repo"))
+    monkeypatch.setenv("NOSTROMO_HQ_PROC_UPTIME_FILE", str(tmp_path / "uptime"))
 
     settings = DashboardSettings.from_env()
     assert settings.host == "127.0.0.1"
@@ -172,11 +195,17 @@ def test_settings_from_env_and_cli(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
     assert settings.telemetry_file == tmp_path / "runs.jsonl"
     assert settings.workload_user == "agent"
     assert settings.host_pulse_bin == "/custom/host-pulse"
+    assert settings.repo_dir == tmp_path / "repo"
+    assert settings.proc_uptime_path == tmp_path / "uptime"
 
-    # Invalid port falls back safely to 8080
+    # Invalid port and whitespace-only path env vars fall back safely to defaults
     monkeypatch.setenv("NOSTROMO_HQ_PORT", "not-a-number")
+    monkeypatch.setenv("NOSTROMO_HQ_REPO_DIR", "   ")
+    monkeypatch.setenv("NOSTROMO_HQ_PROC_UPTIME_FILE", "   ")
     fallback_settings = DashboardSettings.from_env()
     assert fallback_settings.port == 8080
+    assert fallback_settings.repo_dir == DashboardSettings().repo_dir
+    assert fallback_settings.proc_uptime_path == Path("/proc/uptime")
 
     # CLI flags override env vars and call uvicorn.run
     captured: dict[str, Any] = {}
@@ -210,18 +239,25 @@ def test_api_endpoints_degrade_with_http_200_on_failures(
             workspace_dir=tmp_path / "missing-workspace",
             telemetry_file=tmp_path / "missing-runs.jsonl",
             workload_user="agent",
+            repo_dir=tmp_path / "missing-repo",
+            proc_uptime_path=tmp_path / "missing-uptime",
         )
     )
     client = TestClient(app)
 
+    health_resp = client.get("/api/health")
     metrics_resp = client.get("/api/metrics")
     workspaces_resp = client.get("/api/workspaces")
     telemetry_resp = client.get("/api/telemetry")
     workloads_resp = client.get("/api/workloads")
     dashboard_resp = client.get("/api/dashboard")
 
+    assert health_resp.status_code == 200
+    assert health_resp.json()["git_commit"] is None
     assert metrics_resp.status_code == 200
     assert metrics_resp.json()["status"] == "unavailable"
+    assert metrics_resp.json()["uptime_seconds"] is None
+    assert metrics_resp.json()["uptime_source"] is None
     assert workspaces_resp.status_code == 200
     assert workspaces_resp.json()["status"] == "unavailable"
     assert telemetry_resp.status_code == 200
@@ -229,6 +265,9 @@ def test_api_endpoints_degrade_with_http_200_on_failures(
     assert workloads_resp.status_code == 200
     assert workloads_resp.json()["status"] == "unavailable"
     assert dashboard_resp.status_code == 200
+    assert dashboard_resp.json()["git_commit"] is None
     assert dashboard_resp.json()["metrics"]["status"] == "unavailable"
+    assert dashboard_resp.json()["metrics"]["uptime_seconds"] is None
+    assert dashboard_resp.json()["metrics"]["uptime_source"] is None
     assert dashboard_resp.json()["workspaces"]["status"] == "unavailable"
     assert dashboard_resp.json()["workloads"]["status"] == "unavailable"

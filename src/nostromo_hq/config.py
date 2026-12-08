@@ -14,6 +14,8 @@ logger = logging.getLogger(__name__)
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8080
 DEFAULT_SUBPROCESS_TIMEOUT = 4.5
+DEFAULT_REPO_DIR = Path(__file__).resolve().parents[2]
+DEFAULT_PROC_UPTIME_PATH = Path("/proc/uptime")
 
 
 class DashboardSettings(BaseModel):
@@ -27,6 +29,8 @@ class DashboardSettings(BaseModel):
         default_factory=lambda: Path.home() / ".agent-telemetry" / "runs.jsonl"
     )
     workload_user: str = Field(default_factory=getpass.getuser)
+    repo_dir: Path = Field(default_factory=lambda: DEFAULT_REPO_DIR)
+    proc_uptime_path: Path = Field(default=DEFAULT_PROC_UPTIME_PATH)
     subprocess_timeout: float = Field(default=DEFAULT_SUBPROCESS_TIMEOUT, gt=0.0, le=5.0)
 
     @classmethod
@@ -74,6 +78,20 @@ class DashboardSettings(BaseModel):
         raw_user = os.environ.get("NOSTROMO_HQ_WORKLOAD_USER")
         workload_user = raw_user.strip() if raw_user and raw_user.strip() else getpass.getuser()
 
+        raw_repo_dir = os.environ.get("NOSTROMO_HQ_REPO_DIR")
+        repo_dir = (
+            Path(raw_repo_dir.strip()).expanduser()
+            if raw_repo_dir and raw_repo_dir.strip()
+            else DEFAULT_REPO_DIR
+        )
+
+        raw_proc_uptime = os.environ.get("NOSTROMO_HQ_PROC_UPTIME_FILE")
+        proc_uptime_path = (
+            Path(raw_proc_uptime.strip()).expanduser()
+            if raw_proc_uptime and raw_proc_uptime.strip()
+            else DEFAULT_PROC_UPTIME_PATH
+        )
+
         return cls(
             host=resolved_host,
             port=resolved_port,
@@ -81,4 +99,6 @@ class DashboardSettings(BaseModel):
             workspace_dir=workspace_dir,
             telemetry_file=telemetry_file,
             workload_user=workload_user,
+            repo_dir=repo_dir,
+            proc_uptime_path=proc_uptime_path,
         )

@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from nostromo_hq.collectors import (
+    collect_app_commit,
     collect_metrics,
     collect_telemetry,
     collect_workloads,
@@ -70,6 +71,7 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
             status="ok",
             service="nostromo-hq",
             timestamp=_now_iso(),
+            git_commit=collect_app_commit(resolved_settings),
         )
 
     @app.get("/api/metrics", response_model=MetricsPayload)
@@ -106,7 +108,8 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
         status: str | None = Query(default=None, description="Filter telemetry by status"),
         limit: int = Query(default=DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
     ) -> DashboardPayload:
-        with ThreadPoolExecutor(max_workers=4) as executor:
+        with ThreadPoolExecutor(max_workers=5) as executor:
+            commit_future = executor.submit(collect_app_commit, resolved_settings)
             metrics_future = executor.submit(collect_metrics, resolved_settings)
             workspaces_future = executor.submit(collect_workspaces, resolved_settings)
             telemetry_future = executor.submit(
@@ -119,6 +122,7 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
             )
             workloads_future = executor.submit(collect_workloads, resolved_settings)
 
+            git_commit = commit_future.result()
             metrics = metrics_future.result()
             workspaces = workspaces_future.result()
             telemetry = telemetry_future.result()
@@ -126,6 +130,7 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
 
         return DashboardPayload(
             generated_at=_now_iso(),
+            git_commit=git_commit,
             metrics=metrics,
             workspaces=workspaces,
             telemetry=telemetry,

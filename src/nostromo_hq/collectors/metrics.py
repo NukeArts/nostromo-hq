@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import shutil
 import subprocess
@@ -12,7 +13,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from nostromo_hq.config import DashboardSettings
-from nostromo_hq.models import HostPulseSnapshot, MetricsPayload
+from nostromo_hq.models import HostPulseSnapshot, MetricsPayload, UptimeSource
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,32 @@ def resolve_host_pulse_binary(settings: DashboardSettings) -> str | None:
         return str(fallback)
 
     return None
+
+
+def read_proc_uptime(path: Path) -> float | None:
+    """Read host uptime seconds from a /proc/uptime-compatible file."""
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        logger.warning("Failed to read host uptime from %s: %s", path, exc)
+        return None
+
+    tokens = raw.split()
+    if not tokens:
+        logger.warning("Host uptime file is empty: %s", path)
+        return None
+
+    try:
+        uptime_seconds = float(tokens[0])
+    except ValueError:
+        logger.warning("Malformed host uptime token %r in %s", tokens[0], path)
+        return None
+
+    if not math.isfinite(uptime_seconds) or uptime_seconds < 0.0:
+        logger.warning("Invalid host uptime value %r in %s", uptime_seconds, path)
+        return None
+
+    return uptime_seconds
 
 
 def collect_metrics(settings: DashboardSettings) -> MetricsPayload:
@@ -83,6 +110,16 @@ def collect_metrics(settings: DashboardSettings) -> MetricsPayload:
         logger.warning("%s (binary=%s)", message, binary)
         return MetricsPayload(status="degraded", error=message, source=binary)
 
+    uptime_seconds: float | None = snapshot.extract_uptime_seconds()
+    uptime_source: UptimeSource | None = None
+    if uptime_seconds is not None:
+        uptime_source = "host-pulse"
+    else:
+        fallback_uptime = read_proc_uptime(settings.proc_uptime_path)
+        if fallback_uptime is not None:
+            uptime_seconds = fallback_uptime
+            uptime_source = "/proc/uptime"
+
     return MetricsPayload(
         status="ok",
         error=None,
@@ -91,4 +128,6 @@ def collect_metrics(settings: DashboardSettings) -> MetricsPayload:
         memory=snapshot.memory,
         disk=snapshot.disk,
         cgroup=snapshot.cgroup,
+        uptime_seconds=uptime_seconds,
+        uptime_source=uptime_source,
     )

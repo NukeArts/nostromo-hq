@@ -53,6 +53,9 @@
     countChromium: document.getElementById("count-chromium"),
     countPodman: document.getElementById("count-podman"),
     workloadsList: document.getElementById("workloads-list"),
+
+    footerGitCommit: document.getElementById("footer-git-commit"),
+    footerHostUptime: document.getElementById("footer-host-uptime"),
   };
 
   function el(tag, className, textContent) {
@@ -135,6 +138,48 @@
       return `${minutes}m ${secs}s`;
     }
     return `${secs}s`;
+  }
+
+  function formatUptime(seconds) {
+    if (
+      seconds === null ||
+      seconds === undefined ||
+      typeof seconds === "boolean" ||
+      seconds === ""
+    ) {
+      return "N/A";
+    }
+    const numeric = Number(seconds);
+    if (!Number.isFinite(numeric) || numeric < 0) {
+      return "N/A";
+    }
+    return formatDuration(numeric);
+  }
+
+  function renderFooter(dashboard) {
+    if (els.footerGitCommit) {
+      const commit =
+        typeof dashboard?.git_commit === "string" && dashboard.git_commit.trim()
+          ? dashboard.git_commit.trim()
+          : "N/A";
+      els.footerGitCommit.textContent = commit;
+    }
+
+    if (els.footerHostUptime) {
+      const metrics = dashboard?.metrics;
+      const uptimeSeconds = metrics ? metrics.uptime_seconds : null;
+      const uptimeSource =
+        metrics && typeof metrics.uptime_source === "string" && metrics.uptime_source.trim()
+          ? metrics.uptime_source.trim()
+          : null;
+
+      els.footerHostUptime.textContent = formatUptime(uptimeSeconds);
+      if (uptimeSource) {
+        els.footerHostUptime.setAttribute("title", `Source: ${uptimeSource}`);
+      } else {
+        els.footerHostUptime.removeAttribute("title");
+      }
+    }
   }
 
   function formatTimestamp(isoString) {
@@ -668,10 +713,17 @@
       renderWorkspaces(data.workspaces);
       renderTelemetry(data.telemetry);
       renderWorkloads(data.workloads);
+      renderFooter(data);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to refresh dashboard data";
       setNotice(els.globalErrorBanner, message, true);
       setBadge(els.overallHealthBadge, "Unavailable", "danger");
+      if (els.footerGitCommit && els.footerGitCommit.textContent === "—") {
+        els.footerGitCommit.textContent = "N/A";
+      }
+      if (els.footerHostUptime && els.footerHostUptime.textContent === "—") {
+        els.footerHostUptime.textContent = "N/A";
+      }
     } finally {
       state.isRefreshing = false;
       els.refreshBtn.disabled = false;

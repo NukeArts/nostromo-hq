@@ -2,11 +2,29 @@
 
 from __future__ import annotations
 
-from typing import Literal
+import math
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 CollectorStatus = Literal["ok", "degraded", "unavailable"]
+UptimeSource = Literal["host-pulse", "/proc/uptime"]
+
+
+def _reject_bool_uptime(value: Any) -> Any:
+    """Reject boolean values before float coercion for uptime fields."""
+    if isinstance(value, bool):
+        raise ValueError("Uptime must be a numeric value, not a boolean")
+    return value
+
+
+def _validate_uptime_seconds(value: float | None) -> float | None:
+    """Validate that an optional uptime value is finite and non-negative."""
+    if value is None:
+        return None
+    if not math.isfinite(value) or value < 0.0:
+        raise ValueError("Uptime seconds must be finite and >= 0")
+    return value
 
 
 class HealthResponse(BaseModel):
@@ -15,6 +33,7 @@ class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
     service: str = "nostromo-hq"
     timestamp: str
+    git_commit: str | None = None
 
 
 class CpuMetrics(BaseModel):
@@ -64,6 +83,29 @@ class CgroupMetrics(BaseModel):
     pids_max: int | None = None
 
 
+class HostPulseUptime(BaseModel):
+    """Optional nested host uptime payload from host-pulse --format json."""
+
+    uptime_seconds: float | None = None
+    seconds: float | None = None
+
+    @field_validator("uptime_seconds", "seconds", mode="before")
+    @classmethod
+    def _no_bool(cls, value: Any) -> Any:
+        return _reject_bool_uptime(value)
+
+    @field_validator("uptime_seconds", "seconds", mode="after")
+    @classmethod
+    def _finite_non_negative(cls, value: float | None) -> float | None:
+        return _validate_uptime_seconds(value)
+
+    def resolved_seconds(self) -> float | None:
+        """Return the first present uptime value in seconds."""
+        if self.uptime_seconds is not None:
+            return self.uptime_seconds
+        return self.seconds
+
+
 class HostPulseSnapshot(BaseModel):
     """Validated JSON payload emitted by host-pulse --format json."""
 
@@ -71,6 +113,26 @@ class HostPulseSnapshot(BaseModel):
     memory: MemoryMetrics
     disk: DiskMetrics
     cgroup: CgroupMetrics
+    uptime_seconds: float | None = None
+    uptime: HostPulseUptime | None = None
+
+    @field_validator("uptime_seconds", mode="before")
+    @classmethod
+    def _no_bool_uptime(cls, value: Any) -> Any:
+        return _reject_bool_uptime(value)
+
+    @field_validator("uptime_seconds", mode="after")
+    @classmethod
+    def _finite_non_negative_uptime(cls, value: float | None) -> float | None:
+        return _validate_uptime_seconds(value)
+
+    def extract_uptime_seconds(self) -> float | None:
+        """Extract host uptime seconds from flat or nested host-pulse fields."""
+        if self.uptime_seconds is not None:
+            return self.uptime_seconds
+        if self.uptime is not None:
+            return self.uptime.resolved_seconds()
+        return None
 
 
 class MetricsPayload(BaseModel):
@@ -83,6 +145,8 @@ class MetricsPayload(BaseModel):
     memory: MemoryMetrics | None = None
     disk: DiskMetrics | None = None
     cgroup: CgroupMetrics | None = None
+    uptime_seconds: float | None = None
+    uptime_source: UptimeSource | None = None
 
 
 class LastCommit(BaseModel):
@@ -194,6 +258,7 @@ class DashboardPayload(BaseModel):
     """Unified dashboard snapshot returned by GET /api/dashboard."""
 
     generated_at: str
+    git_commit: str | None = None
     metrics: MetricsPayload
     workspaces: WorkspacesPayload
     telemetry: TelemetryPayload

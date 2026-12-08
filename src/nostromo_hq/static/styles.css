@@ -747,6 +747,41 @@ body {
   font-weight: 600;
 }
 
+/* Subtle Footer */
+.dashboard-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+  margin-top: 20px;
+  padding: 12px 4px 0;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.footer-item {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.footer-label {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.footer-value {
+  color: var(--text-secondary);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 /* Responsive Breakpoints */
 @media (max-width: 1120px) {
   .panel-metrics,
@@ -790,5 +825,11 @@ body {
 
   .filter-field {
     flex: 1 1 auto;
+  }
+
+  .dashboard-footer {
+    margin-top: 16px;
+    padding: 10px 2px 0;
+    gap: 6px 16px;
   }
 }

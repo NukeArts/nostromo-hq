@@ -1,11 +1,13 @@
 """Data collectors for nostromo-hq."""
 
+from nostromo_hq.collectors.metadata import collect_app_commit
 from nostromo_hq.collectors.metrics import collect_metrics
 from nostromo_hq.collectors.telemetry import collect_telemetry
 from nostromo_hq.collectors.workloads import collect_workloads
 from nostromo_hq.collectors.workspaces import collect_workspaces
 
 __all__ = [
+    "collect_app_commit",
     "collect_metrics",
     "collect_telemetry",
     "collect_workloads",
