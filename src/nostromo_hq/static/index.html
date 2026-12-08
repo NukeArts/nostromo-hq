@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>nostromo-hq — Local Operational Dashboard</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b1017'/%3E%3Cpath d='M7 22V10h3.2l6.6 8.3V10H20v12h-3.1l-6.7-8.4V22H7zm15.2 0v-4.2H25V22h-2.8z' fill='%2358b8ff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="page-shell">
+    <header class="top-bar" role="banner">
+      <div class="brand-group">
+        <div class="brand-title-row">
+          <h1 class="brand-title">nostromo-hq</h1>
+          <span id="overall-health-badge" class="badge badge-neutral" aria-live="polite">Loading</span>
+        </div>
+        <p class="brand-subtitle">
+          Read-only operational dashboard · Last updated:
+          <time id="last-updated" class="mono" datetime="">—</time>
+        </p>
+      </div>
+
+      <div class="header-controls" role="region" aria-label="Dashboard refresh controls">
+        <label class="toggle-control" for="auto-refresh-toggle">
+          <input type="checkbox" id="auto-refresh-toggle" checked>
+          <span>Auto-refresh</span>
+        </label>
+
+        <label class="select-control" for="refresh-interval">
+          <span class="sr-only">Auto-refresh interval</span>
+          <select id="refresh-interval" aria-label="Auto-refresh interval">
+            <option value="0">Off</option>
+            <option value="5">5s</option>
+            <option value="15" selected>15s</option>
+            <option value="30">30s</option>
+          </select>
+        </label>
+
+        <button type="button" id="refresh-btn" class="btn-primary">Refresh</button>
+      </div>
+    </header>
+
+    <div id="global-error-banner" class="alert-banner alert-danger hidden" role="alert"></div>
+
+    <main class="dashboard-grid" role="main">
+      <!-- Panel 1: Host & Cgroup Metrics -->
+      <section class="panel panel-metrics" aria-labelledby="panel-metrics-title">
+        <div class="panel-header">
+          <div class="panel-title-wrap">
+            <h2 id="panel-metrics-title" class="panel-title">Host &amp; Cgroup Metrics</h2>
+            <span id="metrics-source" class="panel-meta mono">host-pulse</span>
+          </div>
+          <span id="metrics-status-badge" class="badge badge-neutral">Loading</span>
+        </div>
+        <div id="metrics-notice" class="alert-banner hidden" role="status"></div>
+        <div id="metrics-body" class="panel-body">
+          <div class="empty-state">Loading host metrics…</div>
+        </div>
+      </section>
+
+      <!-- Panel 2: Workspace Projects -->
+      <section class="panel panel-workspaces" aria-labelledby="panel-workspaces-title">
+        <div class="panel-header">
+          <div class="panel-title-wrap">
+            <h2 id="panel-workspaces-title" class="panel-title">Workspace Projects</h2>
+            <span id="workspaces-summary" class="panel-meta mono">—</span>
+          </div>
+          <span id="workspaces-status-badge" class="badge badge-neutral">Loading</span>
+        </div>
+        <div id="workspaces-notice" class="alert-banner hidden" role="status"></div>
+        <div id="workspaces-body" class="panel-body">
+          <div class="empty-state">Scanning workspace projects…</div>
+        </div>
+      </section>
+
+      <!-- Panel 3: Agent Telemetry -->
+      <section class="panel panel-telemetry" aria-labelledby="panel-telemetry-title">
+        <div class="panel-header">
+          <div class="panel-title-wrap">
+            <h2 id="panel-telemetry-title" class="panel-title">Agent Telemetry</h2>
+            <span id="telemetry-summary" class="panel-meta mono">runs.jsonl</span>
+          </div>
+          <span id="telemetry-status-badge" class="badge badge-neutral">Loading</span>
+        </div>
+        <div id="telemetry-notice" class="alert-banner hidden" role="status"></div>
+
+        <div class="panel-body telemetry-layout">
+          <div id="telemetry-kpis" class="kpi-strip" aria-label="Telemetry summary metrics">
+            <div class="kpi-card">
+              <span class="kpi-label">Total Runs</span>
+              <span id="kpi-total-runs" class="kpi-value mono">—</span>
+              <span class="kpi-sub">All recorded runs</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">OK / Pass</span>
+              <span id="kpi-ok-pass" class="kpi-value mono">—</span>
+              <span id="kpi-ok-pass-detail" class="kpi-sub">OK: — · Pass: —</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Fail</span>
+              <span id="kpi-fail-runs" class="kpi-value mono">—</span>
+              <span id="kpi-fail-detail" class="kpi-sub">Failed / error runs</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Pass Rate</span>
+              <span id="kpi-pass-rate" class="kpi-value mono">N/A</span>
+              <span id="kpi-success-rate" class="kpi-sub">Graded runs</span>
+            </div>
+          </div>
+
+          <div class="filter-bar" role="region" aria-label="Filter telemetry runs">
+            <label class="filter-field" for="filter-project">
+              <span>Project</span>
+              <select id="filter-project">
+                <option value="">All projects</option>
+              </select>
+            </label>
+            <label class="filter-field" for="filter-role">
+              <span>Role</span>
+              <select id="filter-role">
+                <option value="">All roles</option>
+              </select>
+            </label>
+            <label class="filter-field" for="filter-status">
+              <span>Status</span>
+              <select id="filter-status">
+                <option value="">All statuses</option>
+              </select>
+            </label>
+            <button type="button" id="filter-reset-btn" class="btn-secondary">Reset</button>
+          </div>
+
+          <div class="table-scroll">
+            <table class="data-table" aria-label="Agent run history">
+              <thead>
+                <tr>
+                  <th scope="col">Timestamp</th>
+                  <th scope="col">Project</th>
+                  <th scope="col">Role</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Notes</th>
+                </tr>
+              </thead>
+              <tbody id="telemetry-table-body">
+                <tr>
+                  <td colspan="5" class="table-empty">Loading telemetry history…</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Panel 4: Active Agent Workloads -->
+      <section class="panel panel-workloads" aria-labelledby="panel-workloads-title">
+        <div class="panel-header">
+          <div class="panel-title-wrap">
+            <h2 id="panel-workloads-title" class="panel-title">Active Agent Workloads</h2>
+            <span id="workloads-user" class="panel-meta mono">user: —</span>
+          </div>
+          <span id="workloads-status-badge" class="badge badge-neutral">Loading</span>
+        </div>
+        <div id="workloads-notice" class="alert-banner hidden" role="status"></div>
+
+        <div class="panel-body workloads-layout">
+          <div class="workload-counters" aria-label="Workload counts">
+            <div class="counter-card">
+              <span class="counter-label">pytest</span>
+              <span id="count-pytest" class="counter-value mono">0</span>
+            </div>
+            <div class="counter-card">
+              <span class="counter-label">chromium</span>
+              <span id="count-chromium" class="counter-value mono">0</span>
+            </div>
+            <div class="counter-card">
+              <span class="counter-label">podman</span>
+              <span id="count-podman" class="counter-value mono">0</span>
+            </div>
+          </div>
+
+          <div id="workloads-list" class="workloads-list">
+            <div class="empty-state">Checking active workloads…</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

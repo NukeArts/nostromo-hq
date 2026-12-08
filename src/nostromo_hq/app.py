@@ -1,0 +1,135 @@
+"""FastAPI application and read-only routes for nostromo-hq."""
+
+from __future__ import annotations
+
+import logging
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from pathlib import Path
+
+from fastapi import FastAPI, Query, Response
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from nostromo_hq.collectors import (
+    collect_metrics,
+    collect_telemetry,
+    collect_workloads,
+    collect_workspaces,
+)
+from nostromo_hq.collectors.telemetry import DEFAULT_LIMIT, MAX_LIMIT
+from nostromo_hq.config import DashboardSettings
+from nostromo_hq.models import (
+    DashboardPayload,
+    HealthResponse,
+    MetricsPayload,
+    TelemetryPayload,
+    WorkloadsPayload,
+    WorkspacesPayload,
+)
+
+logger = logging.getLogger(__name__)
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+
+def _now_iso() -> str:
+    """Return current local timezone-aware ISO-8601 timestamp."""
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def create_app(settings: DashboardSettings | None = None) -> FastAPI:
+    """Create and configure the read-only nostromo-hq FastAPI application."""
+    resolved_settings = settings or DashboardSettings.from_env()
+
+    app = FastAPI(
+        title="nostromo-hq",
+        description="Read-only local operational dashboard for the nostromo host",
+        version="0.1.0",
+        docs_url="/api/docs",
+        redoc_url=None,
+    )
+    app.state.settings = resolved_settings
+
+    if STATIC_DIR.is_dir():
+        app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+    else:
+        logger.warning("Static asset directory not found: %s", STATIC_DIR)
+
+    @app.get("/", include_in_schema=False)
+    def serve_index() -> FileResponse:
+        return FileResponse(STATIC_DIR / "index.html", media_type="text/html")
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    def serve_favicon() -> Response:
+        return Response(status_code=204)
+
+    @app.get("/api/health", response_model=HealthResponse)
+    def get_health() -> HealthResponse:
+        return HealthResponse(
+            status="ok",
+            service="nostromo-hq",
+            timestamp=_now_iso(),
+        )
+
+    @app.get("/api/metrics", response_model=MetricsPayload)
+    def get_metrics() -> MetricsPayload:
+        return collect_metrics(resolved_settings)
+
+    @app.get("/api/workspaces", response_model=WorkspacesPayload)
+    def get_workspaces() -> WorkspacesPayload:
+        return collect_workspaces(resolved_settings)
+
+    @app.get("/api/telemetry", response_model=TelemetryPayload)
+    def get_telemetry(
+        project: str | None = Query(default=None, description="Filter runs by project name"),
+        role: str | None = Query(default=None, description="Filter runs by agent role"),
+        status: str | None = Query(default=None, description="Filter runs by status"),
+        limit: int = Query(default=DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
+    ) -> TelemetryPayload:
+        return collect_telemetry(
+            resolved_settings,
+            project=project,
+            role=role,
+            status=status,
+            limit=limit,
+        )
+
+    @app.get("/api/workloads", response_model=WorkloadsPayload)
+    def get_workloads() -> WorkloadsPayload:
+        return collect_workloads(resolved_settings)
+
+    @app.get("/api/dashboard", response_model=DashboardPayload)
+    def get_dashboard(
+        project: str | None = Query(default=None, description="Filter telemetry by project"),
+        role: str | None = Query(default=None, description="Filter telemetry by role"),
+        status: str | None = Query(default=None, description="Filter telemetry by status"),
+        limit: int = Query(default=DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
+    ) -> DashboardPayload:
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            metrics_future = executor.submit(collect_metrics, resolved_settings)
+            workspaces_future = executor.submit(collect_workspaces, resolved_settings)
+            telemetry_future = executor.submit(
+                collect_telemetry,
+                resolved_settings,
+                project=project,
+                role=role,
+                status=status,
+                limit=limit,
+            )
+            workloads_future = executor.submit(collect_workloads, resolved_settings)
+
+            metrics = metrics_future.result()
+            workspaces = workspaces_future.result()
+            telemetry = telemetry_future.result()
+            workloads = workloads_future.result()
+
+        return DashboardPayload(
+            generated_at=_now_iso(),
+            metrics=metrics,
+            workspaces=workspaces,
+            telemetry=telemetry,
+            workloads=workloads,
+        )
+
+    return app
