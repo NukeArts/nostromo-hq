@@ -9,6 +9,8 @@ from pydantic import BaseModel, Field, field_validator
 
 CollectorStatus = Literal["ok", "degraded", "unavailable"]
 UptimeSource = Literal["host-pulse", "/proc/uptime"]
+AgentRole = Literal["boss", "dev", "qa", "ui-grader"]
+WorkloadCategory = Literal["pytest", "chromium", "podman"]
 
 
 def _reject_bool_uptime(value: Any) -> Any:
@@ -254,6 +256,52 @@ class WorkloadsPayload(BaseModel):
     containers: list[ContainerWorkload] = Field(default_factory=list)
 
 
+class AgentArtifact(BaseModel):
+    """Read-only preview metadata and excerpt of an .agent-board/ document."""
+
+    project: str
+    filename: str
+    relative_path: str
+    updated_at: str | None = None
+    size_bytes: int = 0
+    line_count: int = 0
+    preview: str = ""
+    truncated: bool = False
+    related_files: list[str] = Field(default_factory=list)
+    error: str | None = None
+
+
+class AgentProgress(BaseModel):
+    """Structured progress snapshot for a single agent role."""
+
+    role: AgentRole
+    label: str
+    description: str
+    artifact_filename: str
+    latest_status: str | None = None
+    is_running: bool = False
+    total_runs: int = 0
+    ok_count: int = 0
+    pass_count: int = 0
+    fail_count: int = 0
+    other_count: int = 0
+    success_rate_percent: float | None = None
+    latest_run: TelemetryRun | None = None
+    runs: list[TelemetryRun] = Field(default_factory=list)
+    workload_categories: list[WorkloadCategory] = Field(default_factory=list)
+    active_processes: list[ProcessWorkload] = Field(default_factory=list)
+    active_containers: list[ContainerWorkload] = Field(default_factory=list)
+    artifacts: list[AgentArtifact] = Field(default_factory=list)
+
+
+class AgentsPayload(BaseModel):
+    """Response model for GET /api/agents."""
+
+    status: CollectorStatus
+    error: str | None = None
+    agents: list[AgentProgress] = Field(default_factory=list)
+
+
 class DashboardPayload(BaseModel):
     """Unified dashboard snapshot returned by GET /api/dashboard."""
 
@@ -263,3 +311,4 @@ class DashboardPayload(BaseModel):
     workspaces: WorkspacesPayload
     telemetry: TelemetryPayload
     workloads: WorkloadsPayload
+    agents: AgentsPayload

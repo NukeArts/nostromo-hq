@@ -1,0 +1,314 @@
+"""Collector 5: Per-agent progress, run history, workloads, and board previews."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+from nostromo_hq.collectors.telemetry import MAX_LIMIT, collect_telemetry
+from nostromo_hq.collectors.workloads import collect_workloads
+from nostromo_hq.collectors.workspaces import collect_workspaces
+from nostromo_hq.config import DashboardSettings
+from nostromo_hq.models import (
+    AgentArtifact,
+    AgentProgress,
+    AgentRole,
+    AgentsPayload,
+    CollectorStatus,
+    ContainerWorkload,
+    ProcessWorkload,
+    TelemetryPayload,
+    TelemetryRun,
+    WorkloadCategory,
+    WorkloadsPayload,
+    WorkspacesPayload,
+)
+
+logger = logging.getLogger(__name__)
+
+MAX_AGENT_RUNS = 50
+MAX_PREVIEW_LINES = 160
+MAX_PREVIEW_CHARS = 8000
+
+
+@dataclass(frozen=True)
+class _AgentDefinition:
+    role: AgentRole
+    label: str
+    description: str
+    artifact_filename: str
+    workload_categories: tuple[WorkloadCategory, ...]
+    include_screenshots: bool = False
+
+
+_AGENT_DEFINITIONS: tuple[_AgentDefinition, ...] = (
+    _AgentDefinition(
+        role="boss",
+        label="Boss",
+        description="Tech Lead & Orchestrator — specs, reviews, and merges",
+        artifact_filename="SPEC.md",
+        workload_categories=(),
+    ),
+    _AgentDefinition(
+        role="dev",
+        label="Dev",
+        description="Implementation & Fixes — builds features and resolves defects",
+        artifact_filename="DEV_HANDOFF.md",
+        workload_categories=("pytest", "podman"),
+    ),
+    _AgentDefinition(
+        role="qa",
+        label="QA",
+        description="Verification & Regression Testing — validates acceptance criteria",
+        artifact_filename="QA_REPORT.md",
+        workload_categories=("pytest",),
+    ),
+    _AgentDefinition(
+        role="ui-grader",
+        label="UI-Grader",
+        description="Headless Browser & Accessibility Audit — visual and WCAG checks",
+        artifact_filename="UI_GRADE.md",
+        workload_categories=("chromium",),
+        include_screenshots=True,
+    ),
+)
+
+
+def _format_mtime_iso(mtime: float) -> str:
+    """Convert a POSIX mtime to a local timezone-aware ISO-8601 timestamp."""
+    return datetime.fromtimestamp(mtime).astimezone().isoformat(timespec="seconds")
+
+
+def _truncate_preview(text: str) -> tuple[str, int, bool]:
+    """Return bounded text preview, total line count, and truncation flag."""
+    lines = text.splitlines()
+    line_count = len(lines)
+    truncated = False
+
+    if line_count > MAX_PREVIEW_LINES:
+        preview = "\n".join(lines[:MAX_PREVIEW_LINES])
+        truncated = True
+    else:
+        preview = text
+
+    if len(preview) > MAX_PREVIEW_CHARS:
+        preview = preview[:MAX_PREVIEW_CHARS].rstrip()
+        truncated = True
+
+    return preview, line_count, truncated
+
+
+def _read_board_artifact(
+    project_dir: Path,
+    project_name: str,
+    filename: str,
+    related_files: list[str],
+) -> AgentArtifact | None:
+    """Safely read an .agent-board/<filename> preview without escaping .agent-board."""
+    board_dir = project_dir / ".agent-board"
+    if not board_dir.is_dir():
+        return None
+
+    candidate = board_dir / filename
+    if not candidate.exists():
+        return None
+
+    relative_path = f".agent-board/{filename}"
+    try:
+        board_root = board_dir.resolve()
+        resolved = candidate.resolve()
+    except OSError as exc:
+        message = f"Failed to resolve {relative_path} in {project_name}: {exc}"
+        logger.warning("%s", message)
+        return AgentArtifact(
+            project=project_name,
+            filename=filename,
+            relative_path=relative_path,
+            related_files=related_files,
+            error=message,
+        )
+
+    if not resolved.is_relative_to(board_root) or not resolved.is_file():
+        message = f"Refused to read path outside .agent-board for {project_name}"
+        logger.warning("%s", message)
+        return AgentArtifact(
+            project=project_name,
+            filename=filename,
+            relative_path=relative_path,
+            related_files=related_files,
+            error=message,
+        )
+
+    try:
+        stat = resolved.stat()
+        updated_at = _format_mtime_iso(stat.st_mtime)
+        size_bytes = stat.st_size
+        raw_text = resolved.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        message = f"Failed to read {relative_path} in {project_name}: {exc}"
+        logger.warning("%s", message)
+        return AgentArtifact(
+            project=project_name,
+            filename=filename,
+            relative_path=relative_path,
+            related_files=related_files,
+            error=message,
+        )
+
+    preview, line_count, truncated = _truncate_preview(raw_text)
+    return AgentArtifact(
+        project=project_name,
+        filename=filename,
+        relative_path=relative_path,
+        updated_at=updated_at,
+        size_bytes=size_bytes,
+        line_count=line_count,
+        preview=preview,
+        truncated=truncated,
+        related_files=related_files,
+        error=None,
+    )
+
+
+def _summarize_role_runs(
+    role_runs: list[TelemetryRun],
+) -> tuple[int, int, int, int, float | None]:
+    """Compute OK, Pass, Fail, Other counts and overall success rate for one agent."""
+    ok_count = 0
+    pass_count = 0
+    fail_count = 0
+    other_count = 0
+
+    for run in role_runs:
+        normalized = run.status.strip().lower()
+        if normalized == "ok":
+            ok_count += 1
+        elif normalized == "pass":
+            pass_count += 1
+        elif normalized in {"fail", "error"}:
+            fail_count += 1
+        else:
+            other_count += 1
+
+    total = len(role_runs)
+    success_rate = round(((ok_count + pass_count) / total) * 100.0, 1) if total > 0 else None
+    return ok_count, pass_count, fail_count, other_count, success_rate
+
+
+def collect_agents(
+    settings: DashboardSettings,
+    *,
+    workspaces: WorkspacesPayload | None = None,
+    telemetry: TelemetryPayload | None = None,
+    workloads: WorkloadsPayload | None = None,
+) -> AgentsPayload:
+    """Build structured per-agent progress snapshots across Boss, Dev, QA, and UI-Grader."""
+    resolved_workspaces = workspaces if workspaces is not None else collect_workspaces(settings)
+    resolved_telemetry = (
+        telemetry if telemetry is not None else collect_telemetry(settings, limit=MAX_LIMIT)
+    )
+    resolved_workloads = workloads if workloads is not None else collect_workloads(settings)
+
+    runs_by_role: dict[str, list[TelemetryRun]] = {defn.role: [] for defn in _AGENT_DEFINITIONS}
+    for run in resolved_telemetry.runs:
+        normalized_role = run.role.strip().lower()
+        if normalized_role in runs_by_role:
+            runs_by_role[normalized_role].append(run)
+
+    artifact_warnings: list[str] = []
+    agents: list[AgentProgress] = []
+
+    for defn in _AGENT_DEFINITIONS:
+        role_runs = runs_by_role[defn.role]
+        ok_count, pass_count, fail_count, other_count, success_rate = _summarize_role_runs(
+            role_runs
+        )
+        latest_run = role_runs[0] if role_runs else None
+
+        active_processes: list[ProcessWorkload] = [
+            proc
+            for proc in resolved_workloads.processes
+            if proc.category in defn.workload_categories
+        ]
+        active_containers: list[ContainerWorkload] = (
+            list(resolved_workloads.containers) if "podman" in defn.workload_categories else []
+        )
+        is_running = bool(active_processes or active_containers)
+
+        artifacts: list[AgentArtifact] = []
+        for project in resolved_workspaces.projects:
+            related_files = (
+                [
+                    rel_path
+                    for rel_path in project.agent_board_files
+                    if rel_path.startswith("screenshots/")
+                ]
+                if defn.include_screenshots
+                else []
+            )
+            artifact = _read_board_artifact(
+                Path(project.path),
+                project.name,
+                defn.artifact_filename,
+                related_files,
+            )
+            if artifact is not None:
+                if artifact.error:
+                    artifact_warnings.append(artifact.error)
+                artifacts.append(artifact)
+
+        artifacts.sort(key=lambda item: (item.updated_at or "", item.project), reverse=True)
+
+        agents.append(
+            AgentProgress(
+                role=defn.role,
+                label=defn.label,
+                description=defn.description,
+                artifact_filename=defn.artifact_filename,
+                latest_status=latest_run.status if latest_run is not None else None,
+                is_running=is_running,
+                total_runs=len(role_runs),
+                ok_count=ok_count,
+                pass_count=pass_count,
+                fail_count=fail_count,
+                other_count=other_count,
+                success_rate_percent=success_rate,
+                latest_run=latest_run,
+                runs=role_runs[:MAX_AGENT_RUNS],
+                workload_categories=list(defn.workload_categories),
+                active_processes=active_processes,
+                active_containers=active_containers,
+                artifacts=artifacts,
+            )
+        )
+
+    source_statuses = [
+        resolved_workspaces.status,
+        resolved_telemetry.status,
+        resolved_workloads.status,
+    ]
+    warnings = [
+        err
+        for err in (
+            resolved_workspaces.error,
+            resolved_telemetry.error,
+            resolved_workloads.error,
+            *artifact_warnings,
+        )
+        if err
+    ]
+
+    if all(status == "unavailable" for status in source_statuses):
+        overall_status: CollectorStatus = "unavailable"
+    elif any(status != "ok" for status in source_statuses) or artifact_warnings:
+        overall_status = "degraded"
+    else:
+        overall_status = "ok"
+
+    return AgentsPayload(
+        status=overall_status,
+        error="; ".join(warnings) if warnings else None,
+        agents=agents,
+    )

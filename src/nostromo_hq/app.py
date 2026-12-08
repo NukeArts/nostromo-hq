@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from nostromo_hq.collectors import (
+    collect_agents,
     collect_app_commit,
     collect_metrics,
     collect_telemetry,
@@ -21,6 +22,7 @@ from nostromo_hq.collectors import (
 from nostromo_hq.collectors.telemetry import DEFAULT_LIMIT, MAX_LIMIT
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import (
+    AgentsPayload,
     DashboardPayload,
     HealthResponse,
     MetricsPayload,
@@ -101,6 +103,28 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
     def get_workloads() -> WorkloadsPayload:
         return collect_workloads(resolved_settings)
 
+    @app.get("/api/agents", response_model=AgentsPayload)
+    def get_agents() -> AgentsPayload:
+        with ThreadPoolExecutor(max_workers=3) as executor:
+            workspaces_future = executor.submit(collect_workspaces, resolved_settings)
+            telemetry_future = executor.submit(
+                collect_telemetry,
+                resolved_settings,
+                limit=MAX_LIMIT,
+            )
+            workloads_future = executor.submit(collect_workloads, resolved_settings)
+
+            workspaces = workspaces_future.result()
+            telemetry = telemetry_future.result()
+            workloads = workloads_future.result()
+
+        return collect_agents(
+            resolved_settings,
+            workspaces=workspaces,
+            telemetry=telemetry,
+            workloads=workloads,
+        )
+
     @app.get("/api/dashboard", response_model=DashboardPayload)
     def get_dashboard(
         project: str | None = Query(default=None, description="Filter telemetry by project"),
@@ -108,7 +132,8 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
         status: str | None = Query(default=None, description="Filter telemetry by status"),
         limit: int = Query(default=DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
     ) -> DashboardPayload:
-        with ThreadPoolExecutor(max_workers=5) as executor:
+        has_telemetry_filters = bool(project or role or status)
+        with ThreadPoolExecutor(max_workers=6) as executor:
             commit_future = executor.submit(collect_app_commit, resolved_settings)
             metrics_future = executor.submit(collect_metrics, resolved_settings)
             workspaces_future = executor.submit(collect_workspaces, resolved_settings)
@@ -120,6 +145,11 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
                 status=status,
                 limit=limit,
             )
+            unfiltered_telemetry_future = (
+                executor.submit(collect_telemetry, resolved_settings, limit=MAX_LIMIT)
+                if has_telemetry_filters
+                else None
+            )
             workloads_future = executor.submit(collect_workloads, resolved_settings)
 
             git_commit = commit_future.result()
@@ -127,6 +157,22 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
             workspaces = workspaces_future.result()
             telemetry = telemetry_future.result()
             workloads = workloads_future.result()
+            unfiltered_telemetry = (
+                unfiltered_telemetry_future.result()
+                if unfiltered_telemetry_future is not None
+                else (
+                    telemetry
+                    if telemetry.total_runs <= len(telemetry.runs)
+                    else collect_telemetry(resolved_settings, limit=MAX_LIMIT)
+                )
+            )
+
+        agents = collect_agents(
+            resolved_settings,
+            workspaces=workspaces,
+            telemetry=unfiltered_telemetry,
+            workloads=workloads,
+        )
 
         return DashboardPayload(
             generated_at=_now_iso(),
@@ -135,6 +181,7 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
             workspaces=workspaces,
             telemetry=telemetry,
             workloads=workloads,
+            agents=agents,
         )
 
     return app

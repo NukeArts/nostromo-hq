@@ -8,6 +8,7 @@ Lightweight, read-only local operational dashboard for the `nostromo` host and a
 - **Workspace Projects** — scans `~/workspace/*` for Git branch, clean/dirty state, last commit, and `.agent-board/` files.
 - **Agent Telemetry & Run History** — parses `~/.agent-telemetry/runs.jsonl` with summary stats and interactive filtering.
 - **Active Agent Workloads** — monitors live `pytest` and `chromium` processes plus rootless `podman ps` containers.
+- **Per-Agent Progress Tabs (`Boss`, `Dev`, `QA`, `UI-Grader`)** — top-level dashboard tabs showing each agent's status, telemetry run history, matching live workloads, and read-only `.agent-board/` document previews (`SPEC.md`, `DEV_HANDOFF.md`, `QA_REPORT.md`, `UI_GRADE.md`).
 
 ## Running Locally
 

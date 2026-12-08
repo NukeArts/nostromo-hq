@@ -96,10 +96,75 @@ body {
   justify-content: space-between;
   gap: 14px;
   padding: 14px 18px;
+  margin-bottom: 14px;
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+/* Top-Level Navigation Tabs */
+.tab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
   margin-bottom: 18px;
   background-color: var(--bg-panel);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
+}
+
+.tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  min-height: 36px;
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.tab-btn:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.tab-btn.is-active {
+  background-color: var(--bg-card);
+  border-color: var(--accent);
+  color: var(--text-primary);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.tab-btn:focus-visible,
+.badge-link:focus-visible,
+.artifact-project-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tab-badge {
+  font-size: 0.68rem;
+  padding: 1px 7px;
+}
+
+.badge-link {
+  cursor: pointer;
+  font-family: inherit;
+  transition: filter 0.15s ease, border-color 0.15s ease;
+}
+
+.badge-link:hover {
+  border-color: var(--accent);
+  filter: brightness(1.1);
 }
 
 .brand-group {
@@ -747,6 +812,159 @@ body {
   font-weight: 600;
 }
 
+/* Agent Progress Views */
+.agent-view {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.agent-summary-panel {
+  grid-column: span 12;
+}
+
+.agent-activity-panel {
+  grid-column: span 6;
+}
+
+.agent-artifact-panel {
+  grid-column: span 6;
+}
+
+.agent-summary-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.agent-latest-box {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.agent-latest-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.agent-latest-title {
+  font-size: 0.76rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+}
+
+.agent-latest-notes {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.agent-section-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.agent-subsection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.agent-subsection-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.agent-subsection-title {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+}
+
+.artifact-project-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.artifact-project-btn {
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.artifact-project-btn:hover {
+  background-color: var(--bg-hover);
+}
+
+.artifact-project-btn.is-active {
+  background-color: var(--accent-strong);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.artifact-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.artifact-preview {
+  margin: 0;
+  padding: 12px 14px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  line-height: 1.55;
+  max-height: 520px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.cell-project {
+  white-space: nowrap;
+}
+
 /* Subtle Footer */
 .dashboard-footer {
   display: flex;
@@ -787,7 +1005,9 @@ body {
   .panel-metrics,
   .panel-workspaces,
   .panel-telemetry,
-  .panel-workloads {
+  .panel-workloads,
+  .agent-activity-panel,
+  .agent-artifact-panel {
     grid-column: span 12;
   }
 }
@@ -799,6 +1019,17 @@ body {
 
   .top-bar {
     padding: 12px 14px;
+  }
+
+  .tab-bar {
+    padding: 6px;
+    gap: 6px;
+  }
+
+  .tab-btn {
+    padding: 6px 10px;
+    font-size: 0.82rem;
+    gap: 6px;
   }
 
   .header-controls {

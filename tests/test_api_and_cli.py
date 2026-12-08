@@ -75,6 +75,12 @@ def test_static_and_health_routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert "Workspace Projects" in html
     assert "Agent Telemetry" in html
     assert "Active Agent Workloads" in html
+    assert 'id="tab-overview"' in html
+    assert 'id="tab-boss"' in html
+    assert 'id="tab-dev"' in html
+    assert 'id="tab-qa"' in html
+    assert 'id="tab-ui-grader"' in html
+    assert 'id="panel-tab-boss"' in html
     assert '<footer class="dashboard-footer" role="contentinfo">' in html
     assert 'id="footer-git-commit"' in html
     assert 'id="footer-host-uptime"' in html
@@ -147,6 +153,7 @@ def test_unified_dashboard_and_individual_endpoints(
     workspaces = client.get("/api/workspaces")
     telemetry = client.get("/api/telemetry?role=dev")
     workloads = client.get("/api/workloads")
+    agents = client.get("/api/agents")
     dashboard = client.get("/api/dashboard")
 
     assert health.status_code == 200
@@ -154,6 +161,7 @@ def test_unified_dashboard_and_individual_endpoints(
     assert workspaces.status_code == 200
     assert telemetry.status_code == 200
     assert workloads.status_code == 200
+    assert agents.status_code == 200
     assert dashboard.status_code == 200
 
     dash_json = dashboard.json()
@@ -166,7 +174,22 @@ def test_unified_dashboard_and_individual_endpoints(
     assert dash_json["workspaces"] == workspaces.json()
     assert dash_json["telemetry"] == telemetry.json()
     assert dash_json["workloads"] == workloads.json()
+    assert dash_json["agents"] == agents.json()
+    assert [item["role"] for item in dash_json["agents"]["agents"]] == [
+        "boss",
+        "dev",
+        "qa",
+        "ui-grader",
+    ]
     assert dash_json["workspaces"]["projects"][0]["agent_board_files"] == ["SPEC.md"]
+
+    # Overview telemetry filters must NOT strip other roles from dashboard.agents
+    filtered_dash = client.get("/api/dashboard?role=qa&status=fail")
+    assert filtered_dash.status_code == 200
+    filtered_json = filtered_dash.json()
+    assert filtered_json["telemetry"]["runs"] == []
+    dev_agent = next(a for a in filtered_json["agents"]["agents"] if a["role"] == "dev")
+    assert dev_agent["total_runs"] == 1
 
 
 def test_read_only_routes_only(tmp_path: Path) -> None:
@@ -250,6 +273,7 @@ def test_api_endpoints_degrade_with_http_200_on_failures(
     workspaces_resp = client.get("/api/workspaces")
     telemetry_resp = client.get("/api/telemetry")
     workloads_resp = client.get("/api/workloads")
+    agents_resp = client.get("/api/agents")
     dashboard_resp = client.get("/api/dashboard")
 
     assert health_resp.status_code == 200
@@ -264,6 +288,8 @@ def test_api_endpoints_degrade_with_http_200_on_failures(
     assert telemetry_resp.json()["status"] == "ok"
     assert workloads_resp.status_code == 200
     assert workloads_resp.json()["status"] == "unavailable"
+    assert agents_resp.status_code == 200
+    assert agents_resp.json()["status"] == "degraded"
     assert dashboard_resp.status_code == 200
     assert dashboard_resp.json()["git_commit"] is None
     assert dashboard_resp.json()["metrics"]["status"] == "unavailable"
@@ -271,3 +297,4 @@ def test_api_endpoints_degrade_with_http_200_on_failures(
     assert dashboard_resp.json()["metrics"]["uptime_source"] is None
     assert dashboard_resp.json()["workspaces"]["status"] == "unavailable"
     assert dashboard_resp.json()["workloads"]["status"] == "unavailable"
+    assert dashboard_resp.json()["agents"]["status"] == "degraded"

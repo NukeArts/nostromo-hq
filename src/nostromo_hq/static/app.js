@@ -1,11 +1,17 @@
 (() => {
   "use strict";
 
+  const AGENT_ROLES = ["boss", "dev", "qa", "ui-grader"];
+  const VALID_TABS = new Set(["overview", ...AGENT_ROLES]);
+
   const state = {
     refreshTimerId: null,
     isRefreshing: false,
     intervalSeconds: 15,
     autoRefreshEnabled: true,
+    activeTab: "overview",
+    selectedArtifactProject: {},
+    latestAgents: null,
     filters: {
       project: "",
       role: "",
@@ -20,6 +26,21 @@
     refreshInterval: document.getElementById("refresh-interval"),
     refreshBtn: document.getElementById("refresh-btn"),
     globalErrorBanner: document.getElementById("global-error-banner"),
+
+    tabButtons: Array.from(document.querySelectorAll(".tab-btn[data-tab]")),
+    tabPanels: {
+      overview: document.getElementById("panel-tab-overview"),
+      boss: document.getElementById("panel-tab-boss"),
+      dev: document.getElementById("panel-tab-dev"),
+      qa: document.getElementById("panel-tab-qa"),
+      "ui-grader": document.getElementById("panel-tab-ui-grader"),
+    },
+    tabStatusBadges: {
+      boss: document.getElementById("tab-status-boss"),
+      dev: document.getElementById("tab-status-dev"),
+      qa: document.getElementById("tab-status-qa"),
+      "ui-grader": document.getElementById("tab-status-ui-grader"),
+    },
 
     metricsSource: document.getElementById("metrics-source"),
     metricsStatusBadge: document.getElementById("metrics-status-badge"),
@@ -552,10 +573,21 @@
     for (const run of telemetry.runs) {
       const row = el("tr");
       row.appendChild(el("td", "cell-ts mono", formatTimestamp(run.ts)));
-      row.appendChild(el("td", "mono", run.project));
+      row.appendChild(el("td", "cell-project mono", run.project));
 
       const roleCell = el("td");
-      roleCell.appendChild(el("span", "badge badge-info", run.role));
+      const normalizedRole = String(run.role || "").trim().toLowerCase();
+      if (AGENT_ROLES.includes(normalizedRole)) {
+        const roleBtn = el("button", "badge badge-info badge-link", run.role);
+        roleBtn.type = "button";
+        roleBtn.title = `Open ${run.role} tab`;
+        roleBtn.addEventListener("click", () => {
+          setActiveTab(normalizedRole, { focusTab: true });
+        });
+        roleCell.appendChild(roleBtn);
+      } else {
+        roleCell.appendChild(el("span", "badge badge-info", run.role));
+      }
       row.appendChild(roleCell);
 
       const statusCell = el("td");
@@ -571,6 +603,58 @@
       row.appendChild(el("td", "cell-notes", run.notes || "—"));
       els.telemetryTableBody.appendChild(row);
     }
+  }
+
+  function createWorkloadProcessItem(proc) {
+    const item = el("article", "workload-item");
+    const header = el("div", "workload-item-header");
+
+    const left = el("div", "workspace-badges");
+    left.appendChild(
+      el("span", "badge badge-ok", proc.category === "pytest" ? "pytest" : "chromium")
+    );
+    left.appendChild(el("span", "badge badge-neutral mono", `PID ${proc.pid}`));
+    header.appendChild(left);
+
+    header.appendChild(
+      el(
+        "span",
+        "workload-item-stats mono",
+        `Up ${formatDuration(proc.elapsed_seconds)} · CPU ${proc.cpu_percent.toFixed(1)}% · Mem ${proc.mem_percent.toFixed(1)}%`
+      )
+    );
+    item.appendChild(header);
+    item.appendChild(el("p", "workload-command mono", proc.command));
+    return item;
+  }
+
+  function createWorkloadContainerItem(container) {
+    const item = el("article", "workload-item");
+    const header = el("div", "workload-item-header");
+
+    const left = el("div", "workspace-badges");
+    const displayName =
+      container.names && container.names.length > 0
+        ? container.names.join(", ")
+        : container.id.slice(0, 12);
+    left.appendChild(el("span", "badge badge-ok", container.state || "running"));
+    left.appendChild(el("span", "badge badge-info mono", displayName));
+    header.appendChild(left);
+
+    header.appendChild(
+      el(
+        "span",
+        "workload-item-stats mono",
+        `${container.id.slice(0, 12)} · ${container.status || "Active"}`
+      )
+    );
+    item.appendChild(header);
+
+    const detail = container.created
+      ? `${container.image} · Created: ${container.created}`
+      : container.image;
+    item.appendChild(el("p", "workload-command mono", detail));
+    return item;
   }
 
   function renderWorkloads(workloads) {
@@ -599,60 +683,409 @@
     if (hasProcesses) {
       els.workloadsList.appendChild(el("h3", "workload-group-title", "Active Processes"));
       for (const proc of workloads.processes) {
-        const item = el("article", "workload-item");
-        const header = el("div", "workload-item-header");
-
-        const left = el("div", "workspace-badges");
-        left.appendChild(
-          el("span", "badge badge-ok", proc.category === "pytest" ? "pytest" : "chromium")
-        );
-        left.appendChild(el("span", "badge badge-neutral mono", `PID ${proc.pid}`));
-        header.appendChild(left);
-
-        header.appendChild(
-          el(
-            "span",
-            "workload-item-stats mono",
-            `Up ${formatDuration(proc.elapsed_seconds)} · CPU ${proc.cpu_percent.toFixed(1)}% · Mem ${proc.mem_percent.toFixed(1)}%`
-          )
-        );
-        item.appendChild(header);
-        item.appendChild(el("p", "workload-command mono", proc.command));
-        els.workloadsList.appendChild(item);
+        els.workloadsList.appendChild(createWorkloadProcessItem(proc));
       }
     }
 
     if (hasContainers) {
       els.workloadsList.appendChild(el("h3", "workload-group-title", "Podman Containers"));
       for (const container of workloads.containers) {
-        const item = el("article", "workload-item");
-        const header = el("div", "workload-item-header");
-
-        const left = el("div", "workspace-badges");
-        const displayName =
-          container.names && container.names.length > 0
-            ? container.names.join(", ")
-            : container.id.slice(0, 12);
-        left.appendChild(el("span", "badge badge-ok", container.state || "running"));
-        left.appendChild(el("span", "badge badge-info mono", displayName));
-        header.appendChild(left);
-
-        header.appendChild(
-          el(
-            "span",
-            "workload-item-stats mono",
-            `${container.id.slice(0, 12)} · ${container.status || "Active"}`
-          )
-        );
-        item.appendChild(header);
-
-        const detail = container.created
-          ? `${container.image} · Created: ${container.created}`
-          : container.image;
-        item.appendChild(el("p", "workload-command mono", detail));
-        els.workloadsList.appendChild(item);
+        els.workloadsList.appendChild(createWorkloadContainerItem(container));
       }
     }
+  }
+
+  function agentStatusBadgeMeta(agent) {
+    if (agent.is_running) {
+      return { label: "Running", variant: "info" };
+    }
+    if (agent.latest_status) {
+      return {
+        label: String(agent.latest_status).toUpperCase(),
+        variant: runStatusBadgeVariant(agent.latest_status),
+      };
+    }
+    return { label: "Idle", variant: "neutral" };
+  }
+
+  function renderAgentView(agent) {
+    const container = els.tabPanels[agent.role];
+    if (!container) {
+      return;
+    }
+
+    const tabBadge = els.tabStatusBadges[agent.role];
+    const badgeMeta = agentStatusBadgeMeta(agent);
+    if (tabBadge) {
+      tabBadge.textContent = badgeMeta.label;
+      tabBadge.className = `badge badge-${badgeMeta.variant} tab-badge`;
+    }
+
+    clearNode(container);
+
+    // Window 1: Agent Summary & Latest Activity
+    const summaryPanel = el("section", "panel agent-summary-panel");
+    const summaryHeader = el("div", "panel-header");
+    const titleWrap = el("div", "panel-title-wrap");
+    titleWrap.appendChild(el("h2", "panel-title", `${agent.label} Agent`));
+    titleWrap.appendChild(el("span", "panel-meta", agent.description));
+    summaryHeader.appendChild(titleWrap);
+
+    const headerBadges = el("div", "workspace-badges");
+    headerBadges.appendChild(el("span", "badge badge-neutral mono", agent.artifact_filename));
+    if (agent.is_running) {
+      headerBadges.appendChild(el("span", "badge badge-info", "Running"));
+    }
+    if (agent.latest_status) {
+      headerBadges.appendChild(
+        el(
+          "span",
+          `badge badge-${runStatusBadgeVariant(agent.latest_status)}`,
+          String(agent.latest_status).toUpperCase()
+        )
+      );
+    } else if (!agent.is_running) {
+      headerBadges.appendChild(el("span", "badge badge-neutral", "Idle"));
+    }
+    summaryHeader.appendChild(headerBadges);
+    summaryPanel.appendChild(summaryHeader);
+
+    const summaryBody = el("div", "panel-body agent-summary-body");
+
+    const kpiStrip = el("div", "kpi-strip");
+    const activeCount =
+      (agent.active_processes ? agent.active_processes.length : 0) +
+      (agent.active_containers ? agent.active_containers.length : 0);
+
+    const kpis = [
+      {
+        label: "Total Runs",
+        value: String(agent.total_runs),
+        sub: "Recorded telemetry runs",
+      },
+      {
+        label: "OK / Pass",
+        value: String(agent.ok_count + agent.pass_count),
+        sub: `OK: ${agent.ok_count} · Pass: ${agent.pass_count}`,
+      },
+      {
+        label: "Fail",
+        value: String(agent.fail_count),
+        sub: "Failed / error runs",
+      },
+      {
+        label: "Success Rate",
+        value:
+          agent.success_rate_percent !== null ? formatPercent(agent.success_rate_percent) : "N/A",
+        sub:
+          activeCount > 0
+            ? `${activeCount} active workload${activeCount === 1 ? "" : "s"}`
+            : "No active workloads",
+      },
+    ];
+
+    for (const kpi of kpis) {
+      const card = el("div", "kpi-card");
+      card.appendChild(el("span", "kpi-label", kpi.label));
+      card.appendChild(el("span", "kpi-value mono", kpi.value));
+      card.appendChild(el("span", "kpi-sub", kpi.sub));
+      kpiStrip.appendChild(card);
+    }
+    summaryBody.appendChild(kpiStrip);
+
+    const latestBox = el("div", "agent-latest-box");
+    const latestHeader = el("div", "agent-latest-header");
+    latestHeader.appendChild(el("span", "agent-latest-title", "Latest Activity"));
+
+    if (agent.latest_run) {
+      const latestMeta = el("div", "workspace-badges");
+      latestMeta.appendChild(
+        el("span", "panel-meta mono", formatTimestamp(agent.latest_run.ts))
+      );
+      latestMeta.appendChild(el("span", "badge badge-neutral mono", agent.latest_run.project));
+      latestMeta.appendChild(
+        el(
+          "span",
+          `badge badge-${runStatusBadgeVariant(agent.latest_run.status)}`,
+          String(agent.latest_run.status).toUpperCase()
+        )
+      );
+      latestHeader.appendChild(latestMeta);
+      latestBox.appendChild(latestHeader);
+      latestBox.appendChild(
+        el("p", "agent-latest-notes", agent.latest_run.notes || "No notes recorded for this run.")
+      );
+    } else {
+      latestBox.appendChild(latestHeader);
+      latestBox.appendChild(
+        el("p", "agent-latest-notes", `No ${agent.label} runs recorded in runs.jsonl yet.`)
+      );
+    }
+    summaryBody.appendChild(latestBox);
+    summaryPanel.appendChild(summaryBody);
+    container.appendChild(summaryPanel);
+
+    // Window 2 (Left): Matching Live Workloads & Run History
+    const activityPanel = el("section", "panel agent-activity-panel");
+    const activityHeader = el("div", "panel-header");
+    const activityTitleWrap = el("div", "panel-title-wrap");
+    activityTitleWrap.appendChild(el("h3", "panel-title", "Process & Run History"));
+    activityTitleWrap.appendChild(
+      el("span", "panel-meta mono", `${agent.runs.length} of ${agent.total_runs} runs`)
+    );
+    activityHeader.appendChild(activityTitleWrap);
+    activityHeader.appendChild(
+      el(
+        "span",
+        `badge ${agent.is_running ? "badge-info" : "badge-neutral"}`,
+        agent.is_running ? `${activeCount} Active` : "Idle"
+      )
+    );
+    activityPanel.appendChild(activityHeader);
+
+    const activityBody = el("div", "panel-body agent-section-stack");
+
+    // Live Workloads subsection
+    const workloadsSub = el("div", "agent-subsection");
+    const workloadsSubHeader = el("div", "agent-subsection-header");
+    workloadsSubHeader.appendChild(el("h4", "agent-subsection-title", "Live Workloads"));
+    const expectedText =
+      agent.workload_categories && agent.workload_categories.length > 0
+        ? `Monitors: ${agent.workload_categories.join(", ")}`
+        : "Orchestrator role";
+    workloadsSubHeader.appendChild(el("span", "panel-meta mono", expectedText));
+    workloadsSub.appendChild(workloadsSubHeader);
+
+    const hasAgentProcesses = agent.active_processes && agent.active_processes.length > 0;
+    const hasAgentContainers = agent.active_containers && agent.active_containers.length > 0;
+
+    if (!hasAgentProcesses && !hasAgentContainers) {
+      const idleBox = el("div", "empty-state");
+      idleBox.appendChild(el("span", "badge badge-neutral", "Idle"));
+      idleBox.appendChild(
+        el(
+          "span",
+          "empty-state-title",
+          agent.workload_categories && agent.workload_categories.length > 0
+            ? `No active ${agent.workload_categories.join(" / ")} workloads`
+            : "Orchestration runs are tracked via telemetry and SPEC.md"
+        )
+      );
+      workloadsSub.appendChild(idleBox);
+    } else {
+      const list = el("div", "workloads-list");
+      for (const proc of agent.active_processes || []) {
+        list.appendChild(createWorkloadProcessItem(proc));
+      }
+      for (const cont of agent.active_containers || []) {
+        list.appendChild(createWorkloadContainerItem(cont));
+      }
+      workloadsSub.appendChild(list);
+    }
+    activityBody.appendChild(workloadsSub);
+
+    // Run History subsection
+    const historySub = el("div", "agent-subsection");
+    const historySubHeader = el("div", "agent-subsection-header");
+    historySubHeader.appendChild(el("h4", "agent-subsection-title", "Recent Runs"));
+    historySubHeader.appendChild(el("span", "panel-meta mono", `role=${agent.role}`));
+    historySub.appendChild(historySubHeader);
+
+    const tableScroll = el("div", "table-scroll");
+    const table = el("table", "data-table");
+    table.setAttribute("aria-label", `${agent.label} run history`);
+
+    const thead = el("thead");
+    const headRow = el("tr");
+    for (const heading of ["Timestamp", "Project", "Status", "Notes"]) {
+      const th = el("th", "", heading);
+      th.scope = "col";
+      headRow.appendChild(th);
+    }
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+
+    const tbody = el("tbody");
+    if (!agent.runs || agent.runs.length === 0) {
+      const emptyRow = el("tr");
+      const emptyCell = el("td", "table-empty", `No ${agent.label} runs recorded yet.`);
+      emptyCell.colSpan = 4;
+      emptyRow.appendChild(emptyCell);
+      tbody.appendChild(emptyRow);
+    } else {
+      for (const run of agent.runs) {
+        const row = el("tr");
+        row.appendChild(el("td", "cell-ts mono", formatTimestamp(run.ts)));
+        row.appendChild(el("td", "cell-project mono", run.project));
+
+        const statusCell = el("td");
+        statusCell.appendChild(
+          el(
+            "span",
+            `badge badge-${runStatusBadgeVariant(run.status)}`,
+            String(run.status).toUpperCase()
+          )
+        );
+        row.appendChild(statusCell);
+        row.appendChild(el("td", "cell-notes", run.notes || "—"));
+        tbody.appendChild(row);
+      }
+    }
+    table.appendChild(tbody);
+    tableScroll.appendChild(table);
+    historySub.appendChild(tableScroll);
+    activityBody.appendChild(historySub);
+
+    activityPanel.appendChild(activityBody);
+    container.appendChild(activityPanel);
+
+    // Window 3 (Right): .agent-board Document Preview
+    const artifactPanel = el("section", "panel agent-artifact-panel");
+    const artifactHeader = el("div", "panel-header");
+    const artifactTitleWrap = el("div", "panel-title-wrap");
+    artifactTitleWrap.appendChild(el("h3", "panel-title", `${agent.artifact_filename} Preview`));
+    const artifacts = agent.artifacts || [];
+    artifactTitleWrap.appendChild(
+      el(
+        "span",
+        "panel-meta mono",
+        `${artifacts.length} project${artifacts.length === 1 ? "" : "s"}`
+      )
+    );
+    artifactHeader.appendChild(artifactTitleWrap);
+    artifactHeader.appendChild(
+      el(
+        "span",
+        `badge ${artifacts.length > 0 ? "badge-ok" : "badge-neutral"}`,
+        artifacts.length > 0 ? "Available" : "None"
+      )
+    );
+    artifactPanel.appendChild(artifactHeader);
+
+    const artifactBody = el("div", "panel-body");
+
+    if (artifacts.length === 0) {
+      const emptyDoc = el("div", "empty-state");
+      emptyDoc.appendChild(el("span", "badge badge-neutral", "No Document"));
+      emptyDoc.appendChild(
+        el(
+          "span",
+          "empty-state-title",
+          `No workspace project currently has .agent-board/${agent.artifact_filename}`
+        )
+      );
+      artifactBody.appendChild(emptyDoc);
+    } else {
+      const preferredProject = state.selectedArtifactProject[agent.role];
+      const activeArtifact =
+        artifacts.find((item) => item.project === preferredProject) || artifacts[0];
+      state.selectedArtifactProject[agent.role] = activeArtifact.project;
+
+      if (artifacts.length > 1) {
+        const projectTabs = el("div", "artifact-project-tabs");
+        projectTabs.setAttribute("role", "group");
+        projectTabs.setAttribute("aria-label", `Select project for ${agent.artifact_filename}`);
+        for (const item of artifacts) {
+          const btn = el(
+            "button",
+            `artifact-project-btn${item.project === activeArtifact.project ? " is-active" : ""}`,
+            item.project
+          );
+          btn.type = "button";
+          btn.setAttribute("aria-pressed", String(item.project === activeArtifact.project));
+          btn.addEventListener("click", () => {
+            state.selectedArtifactProject[agent.role] = item.project;
+            renderAgentView(agent);
+          });
+          projectTabs.appendChild(btn);
+        }
+        artifactBody.appendChild(projectTabs);
+      }
+
+      const metaBar = el("div", "artifact-meta-bar");
+      const metaLeft = el("div", "workspace-badges");
+      metaLeft.appendChild(el("span", "badge badge-info mono", activeArtifact.project));
+      metaLeft.appendChild(el("span", "mono", activeArtifact.relative_path));
+      if (activeArtifact.truncated) {
+        metaLeft.appendChild(el("span", "badge badge-warn", "Truncated preview"));
+      }
+      metaBar.appendChild(metaLeft);
+
+      const metaDetails = [];
+      if (activeArtifact.updated_at) {
+        metaDetails.push(`Updated ${formatTimestamp(activeArtifact.updated_at)}`);
+      }
+      if (!activeArtifact.error) {
+        metaDetails.push(
+          `${activeArtifact.line_count} lines · ${formatBytes(activeArtifact.size_bytes)}`
+        );
+      }
+      metaBar.appendChild(el("span", "mono", metaDetails.join(" · ")));
+      artifactBody.appendChild(metaBar);
+
+      if (activeArtifact.related_files && activeArtifact.related_files.length > 0) {
+        const screenshotsRow = el("div", "board-files-row");
+        screenshotsRow.style.marginBottom = "10px";
+        screenshotsRow.appendChild(el("span", "board-label", "Screenshots:"));
+        for (const filePath of activeArtifact.related_files) {
+          screenshotsRow.appendChild(el("span", "file-chip", filePath));
+        }
+        artifactBody.appendChild(screenshotsRow);
+      }
+
+      if (activeArtifact.error) {
+        artifactBody.appendChild(el("div", "alert-banner alert-danger", activeArtifact.error));
+      } else {
+        const pre = el("pre", "artifact-preview mono", activeArtifact.preview || "(Empty file)");
+        artifactBody.appendChild(pre);
+      }
+    }
+
+    artifactPanel.appendChild(artifactBody);
+    container.appendChild(artifactPanel);
+  }
+
+  function renderAgents(agentsPayload) {
+    if (!agentsPayload || !Array.isArray(agentsPayload.agents)) {
+      return;
+    }
+    state.latestAgents = agentsPayload;
+    for (const agent of agentsPayload.agents) {
+      renderAgentView(agent);
+    }
+  }
+
+  function setActiveTab(tabId, { focusTab = false, updateHash = true } = {}) {
+    const resolved = VALID_TABS.has(tabId) ? tabId : "overview";
+    state.activeTab = resolved;
+
+    for (const btn of els.tabButtons) {
+      const isSelected = btn.dataset.tab === resolved;
+      btn.classList.toggle("is-active", isSelected);
+      btn.setAttribute("aria-selected", String(isSelected));
+      btn.tabIndex = isSelected ? 0 : -1;
+      if (isSelected && focusTab) {
+        btn.focus();
+      }
+    }
+
+    for (const [id, panel] of Object.entries(els.tabPanels)) {
+      if (!panel) {
+        continue;
+      }
+      const isVisible = id === resolved;
+      panel.classList.toggle("hidden", !isVisible);
+      panel.hidden = !isVisible;
+    }
+
+    if (updateHash && window.location.hash !== `#${resolved}`) {
+      window.history.replaceState(null, "", `#${resolved}`);
+    }
+  }
+
+  function resolveInitialTabFromHash() {
+    const rawHash = window.location.hash.replace(/^#/, "").trim().toLowerCase();
+    return VALID_TABS.has(rawHash) ? rawHash : "overview";
   }
 
   function updateOverallHealth(dashboard) {
@@ -662,6 +1095,9 @@
       dashboard.telemetry.status,
       dashboard.workloads.status,
     ];
+    if (dashboard.agents && dashboard.agents.status) {
+      statuses.push(dashboard.agents.status);
+    }
     if (statuses.every((s) => s === "ok")) {
       setBadge(els.overallHealthBadge, "Healthy", "ok");
     } else if (statuses.every((s) => s === "unavailable")) {
@@ -713,6 +1149,7 @@
       renderWorkspaces(data.workspaces);
       renderTelemetry(data.telemetry);
       renderWorkloads(data.workloads);
+      renderAgents(data.agents);
       renderFooter(data);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to refresh dashboard data";
@@ -766,6 +1203,35 @@
   }
 
   function bindEvents() {
+    els.tabButtons.forEach((btn, idx) => {
+      btn.addEventListener("click", () => {
+        setActiveTab(btn.dataset.tab || "overview");
+      });
+
+      btn.addEventListener("keydown", (event) => {
+        const total = els.tabButtons.length;
+        let nextIdx = null;
+        if (event.key === "ArrowRight") {
+          nextIdx = (idx + 1) % total;
+        } else if (event.key === "ArrowLeft") {
+          nextIdx = (idx - 1 + total) % total;
+        } else if (event.key === "Home") {
+          nextIdx = 0;
+        } else if (event.key === "End") {
+          nextIdx = total - 1;
+        }
+        if (nextIdx !== null) {
+          event.preventDefault();
+          const targetTab = els.tabButtons[nextIdx];
+          setActiveTab(targetTab.dataset.tab || "overview", { focusTab: true });
+        }
+      });
+    });
+
+    window.addEventListener("hashchange", () => {
+      setActiveTab(resolveInitialTabFromHash(), { updateHash: false });
+    });
+
     els.refreshBtn.addEventListener("click", () => {
       void refreshDashboard();
     });
@@ -813,6 +1279,7 @@
     });
   }
 
+  setActiveTab(resolveInitialTabFromHash(), { updateHash: false });
   bindEvents();
   applyAutoRefreshSchedule();
   void refreshDashboard();
