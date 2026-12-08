@@ -7,17 +7,21 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import FastAPI, Query, Response
+from fastapi import FastAPI, HTTPException, Query, Response, status
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from nostromo_hq.collectors import (
+    TicketsServiceError,
     collect_agents,
     collect_app_commit,
     collect_metrics,
     collect_telemetry,
+    collect_tickets_overview,
     collect_workloads,
     collect_workspaces,
+    fetch_ticket_detail,
+    post_ticket_dialogue,
 )
 from nostromo_hq.collectors.telemetry import DEFAULT_LIMIT, MAX_LIMIT
 from nostromo_hq.config import DashboardSettings
@@ -27,6 +31,10 @@ from nostromo_hq.models import (
     HealthResponse,
     MetricsPayload,
     TelemetryPayload,
+    TicketContextEntry,
+    TicketDetailProxy,
+    TicketDialogueMessageCreate,
+    TicketsOverviewPayload,
     WorkloadsPayload,
     WorkspacesPayload,
 )
@@ -103,6 +111,31 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
     def get_workloads() -> WorkloadsPayload:
         return collect_workloads(resolved_settings)
 
+    @app.get("/api/tickets", response_model=TicketsOverviewPayload)
+    def get_tickets_overview() -> TicketsOverviewPayload:
+        return collect_tickets_overview(resolved_settings)
+
+    @app.get("/api/tickets/{ticket_id}", response_model=TicketDetailProxy)
+    def get_ticket_detail(ticket_id: str) -> TicketDetailProxy:
+        try:
+            return fetch_ticket_detail(resolved_settings, ticket_id)
+        except TicketsServiceError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.post(
+        "/api/tickets/{ticket_id}/dialogue",
+        response_model=TicketContextEntry,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def create_ticket_dialogue(
+        ticket_id: str,
+        payload: TicketDialogueMessageCreate,
+    ) -> TicketContextEntry:
+        try:
+            return post_ticket_dialogue(resolved_settings, ticket_id, payload)
+        except TicketsServiceError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
     @app.get("/api/agents", response_model=AgentsPayload)
     def get_agents() -> AgentsPayload:
         with ThreadPoolExecutor(max_workers=3) as executor:
@@ -133,7 +166,7 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
         limit: int = Query(default=DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
     ) -> DashboardPayload:
         has_telemetry_filters = bool(project or role or status)
-        with ThreadPoolExecutor(max_workers=6) as executor:
+        with ThreadPoolExecutor(max_workers=7) as executor:
             commit_future = executor.submit(collect_app_commit, resolved_settings)
             metrics_future = executor.submit(collect_metrics, resolved_settings)
             workspaces_future = executor.submit(collect_workspaces, resolved_settings)
@@ -151,12 +184,14 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
                 else None
             )
             workloads_future = executor.submit(collect_workloads, resolved_settings)
+            tickets_future = executor.submit(collect_tickets_overview, resolved_settings)
 
             git_commit = commit_future.result()
             metrics = metrics_future.result()
             workspaces = workspaces_future.result()
             telemetry = telemetry_future.result()
             workloads = workloads_future.result()
+            tickets = tickets_future.result()
             unfiltered_telemetry = (
                 unfiltered_telemetry_future.result()
                 if unfiltered_telemetry_future is not None
@@ -182,6 +217,7 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
             telemetry=telemetry,
             workloads=workloads,
             agents=agents,
+            tickets=tickets,
         )
 
     return app

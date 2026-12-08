@@ -1,0 +1,159 @@
+"""Collector 6: Local nostromo-tickets overview & Boss-Author dialogue proxy."""
+
+from __future__ import annotations
+
+import json
+import logging
+from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+from pydantic import ValidationError
+
+from nostromo_hq.config import DashboardSettings
+from nostromo_hq.models import (
+    TicketContextEntry,
+    TicketDetailProxy,
+    TicketDialogueMessageCreate,
+    TicketsOverviewPayload,
+    TicketSummary,
+)
+
+logger = logging.getLogger(__name__)
+
+_CANONICAL_STATUSES = ("open", "in_progress", "in_review", "blocked", "done")
+
+
+class TicketsServiceError(RuntimeError):
+    """Raised when a ticket detail or dialogue request fails against nostromo-tickets."""
+
+    def __init__(self, status_code: int, detail: str) -> None:
+        super().__init__(detail)
+        self.status_code = status_code
+        self.detail = detail
+
+
+def _extract_error_detail(raw_body: bytes, fallback: str) -> str:
+    """Extract FastAPI `detail` string from an error response body when possible."""
+    try:
+        parsed = json.loads(raw_body.decode("utf-8", errors="replace"))
+        if isinstance(parsed, dict) and isinstance(parsed.get("detail"), str):
+            return parsed["detail"]
+    except json.JSONDecodeError:
+        pass
+    return fallback
+
+
+def _request_json(
+    url: str,
+    *,
+    method: str = "GET",
+    body: dict[str, Any] | None = None,
+    timeout: float = 4.5,
+) -> Any:
+    """Execute a local JSON HTTP request using Python stdlib urllib."""
+    headers = {"Accept": "application/json"}
+    data_bytes: bytes | None = None
+    if body is not None:
+        data_bytes = json.dumps(body).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+
+    req = Request(url, data=data_bytes, headers=headers, method=method)
+    try:
+        with urlopen(req, timeout=timeout) as resp:
+            raw = resp.read()
+            return json.loads(raw.decode("utf-8"))
+    except HTTPError as exc:
+        err_body = exc.read()
+        detail = _extract_error_detail(err_body, f"Tickets service returned HTTP {exc.code}")
+        raise TicketsServiceError(exc.code, detail) from exc
+    except (URLError, TimeoutError, OSError) as exc:
+        raise TicketsServiceError(
+            503,
+            f"Tickets service unreachable at {url}: {exc}",
+        ) from exc
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise TicketsServiceError(
+            502,
+            f"Invalid JSON returned by tickets service at {url}: {exc}",
+        ) from exc
+
+
+def collect_tickets_overview(settings: DashboardSettings) -> TicketsOverviewPayload:
+    """Collect the live ticket overview from nostromo-tickets, degrading cleanly."""
+    base_url = settings.tickets_api_url.rstrip("/")
+    url = f"{base_url}/api/tickets"
+    try:
+        data = _request_json(url, timeout=settings.subprocess_timeout)
+        if not isinstance(data, dict):
+            raise ValueError("Expected JSON object from /api/tickets")
+        raw_tickets = data.get("tickets")
+        if not isinstance(raw_tickets, list):
+            raise ValueError("Expected 'tickets' list in /api/tickets payload")
+        tickets = [TicketSummary.model_validate(item) for item in raw_tickets]
+        projects = [str(p) for p in data.get("projects") or [] if p]
+    except (TicketsServiceError, ValidationError, ValueError) as exc:
+        message = exc.detail if isinstance(exc, TicketsServiceError) else str(exc)
+        logger.warning("Tickets overview unavailable: %s", message)
+        return TicketsOverviewPayload(
+            status="unavailable",
+            error=message,
+            source=base_url,
+            by_status={status: 0 for status in _CANONICAL_STATUSES},
+        )
+
+    by_status: dict[str, int] = {status: 0 for status in _CANONICAL_STATUSES}
+    for ticket in tickets:
+        by_status[ticket.status] = by_status.get(ticket.status, 0) + 1
+
+    return TicketsOverviewPayload(
+        status="ok",
+        error=None,
+        source=base_url,
+        total=len(tickets),
+        by_status=by_status,
+        projects=sorted(set(projects)),
+        tickets=tickets,
+    )
+
+
+def fetch_ticket_detail(settings: DashboardSettings, ticket_id: str) -> TicketDetailProxy:
+    """Fetch a single ticket with its chronological context & Boss-Author dialogue."""
+    base_url = settings.tickets_api_url.rstrip("/")
+    safe_id = quote(ticket_id.strip(), safe="")
+    if not safe_id:
+        raise TicketsServiceError(422, "Ticket ID must not be empty")
+    url = f"{base_url}/api/tickets/{safe_id}"
+    data = _request_json(url, timeout=settings.subprocess_timeout)
+    try:
+        return TicketDetailProxy.model_validate(data)
+    except ValidationError as exc:
+        raise TicketsServiceError(502, f"Invalid ticket detail payload: {exc}") from exc
+
+
+def post_ticket_dialogue(
+    settings: DashboardSettings,
+    ticket_id: str,
+    payload: TicketDialogueMessageCreate,
+) -> TicketContextEntry:
+    """Post a Boss or Author reasoning message to a ticket's context timeline."""
+    base_url = settings.tickets_api_url.rstrip("/")
+    safe_id = quote(ticket_id.strip(), safe="")
+    if not safe_id:
+        raise TicketsServiceError(422, "Ticket ID must not be empty")
+    url = f"{base_url}/api/tickets/{safe_id}/context"
+    data = _request_json(
+        url,
+        method="POST",
+        body={
+            "role": payload.role,
+            "kind": "comment",
+            "content": payload.content,
+        },
+        timeout=settings.subprocess_timeout,
+    )
+    try:
+        return TicketContextEntry.model_validate(data)
+    except ValidationError as exc:
+        raise TicketsServiceError(502, f"Invalid context entry payload: {exc}") from exc

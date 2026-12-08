@@ -16,6 +16,7 @@ DEFAULT_PORT = 8080
 DEFAULT_SUBPROCESS_TIMEOUT = 4.5
 DEFAULT_REPO_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_PROC_UPTIME_PATH = Path("/proc/uptime")
+DEFAULT_TICKETS_API_URL = "http://127.0.0.1:8081"
 
 
 class DashboardSettings(BaseModel):
@@ -31,6 +32,7 @@ class DashboardSettings(BaseModel):
     workload_user: str = Field(default_factory=getpass.getuser)
     repo_dir: Path = Field(default_factory=lambda: DEFAULT_REPO_DIR)
     proc_uptime_path: Path = Field(default=DEFAULT_PROC_UPTIME_PATH)
+    tickets_api_url: str = DEFAULT_TICKETS_API_URL
     subprocess_timeout: float = Field(default=DEFAULT_SUBPROCESS_TIMEOUT, gt=0.0, le=5.0)
 
     @classmethod
@@ -92,6 +94,13 @@ class DashboardSettings(BaseModel):
             else DEFAULT_PROC_UPTIME_PATH
         )
 
+        raw_tickets_url = os.environ.get("NOSTROMO_HQ_TICKETS_API_URL")
+        tickets_api_url = (
+            raw_tickets_url.strip().rstrip("/")
+            if raw_tickets_url and raw_tickets_url.strip()
+            else DEFAULT_TICKETS_API_URL
+        )
+
         return cls(
             host=resolved_host,
             port=resolved_port,
@@ -101,4 +110,5 @@ class DashboardSettings(BaseModel):
             workload_user=workload_user,
             repo_dir=repo_dir,
             proc_uptime_path=proc_uptime_path,
+            tickets_api_url=tickets_api_url,
         )

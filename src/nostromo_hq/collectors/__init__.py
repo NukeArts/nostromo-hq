@@ -4,14 +4,24 @@ from nostromo_hq.collectors.agents import collect_agents
 from nostromo_hq.collectors.metadata import collect_app_commit
 from nostromo_hq.collectors.metrics import collect_metrics
 from nostromo_hq.collectors.telemetry import collect_telemetry
+from nostromo_hq.collectors.tickets import (
+    TicketsServiceError,
+    collect_tickets_overview,
+    fetch_ticket_detail,
+    post_ticket_dialogue,
+)
 from nostromo_hq.collectors.workloads import collect_workloads
 from nostromo_hq.collectors.workspaces import collect_workspaces
 
 __all__ = [
+    "TicketsServiceError",
     "collect_agents",
     "collect_app_commit",
     "collect_metrics",
     "collect_telemetry",
+    "collect_tickets_overview",
     "collect_workloads",
     "collect_workspaces",
+    "fetch_ticket_detail",
+    "post_ticket_dialogue",
 ]

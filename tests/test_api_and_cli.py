@@ -19,6 +19,7 @@ from nostromo_hq.models import (
     DiskMetrics,
     MemoryMetrics,
     MetricsPayload,
+    TicketsOverviewPayload,
     WorkloadsPayload,
 )
 
@@ -81,6 +82,8 @@ def test_static_and_health_routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert 'id="tab-qa"' in html
     assert 'id="tab-ui-grader"' in html
     assert 'id="panel-tab-boss"' in html
+    assert 'id="boss-tickets-panel"' in html
+    assert 'id="boss-dialogue-form"' in html
     assert '<footer class="dashboard-footer" role="contentinfo">' in html
     assert 'id="footer-git-commit"' in html
     assert 'id="footer-host-uptime"' in html
@@ -135,6 +138,15 @@ def test_unified_dashboard_and_individual_endpoints(
     monkeypatch.setattr(
         "nostromo_hq.app.collect_workloads",
         lambda _settings: WorkloadsPayload(status="ok", user="agent"),
+    )
+    monkeypatch.setattr(
+        "nostromo_hq.app.collect_tickets_overview",
+        lambda _settings: TicketsOverviewPayload(
+            status="ok",
+            source="http://127.0.0.1:8081",
+            total=0,
+            by_status={"open": 0, "in_progress": 0, "in_review": 0, "blocked": 0, "done": 0},
+        ),
     )
 
     app = create_app(
@@ -195,10 +207,15 @@ def test_unified_dashboard_and_individual_endpoints(
 def test_read_only_routes_only(tmp_path: Path) -> None:
     app = create_app(DashboardSettings(workspace_dir=tmp_path))
     disallowed = {"POST", "PUT", "PATCH", "DELETE"}
+    allowed_post_paths = {"/api/tickets/{ticket_id}/dialogue"}
 
     for route in app.routes:
         if isinstance(route, APIRoute):
-            assert not (route.methods & disallowed), f"Mutating route found: {route.path}"
+            mutating = route.methods & disallowed
+            if route.path in allowed_post_paths:
+                assert mutating <= {"POST"}, f"Unexpected methods on {route.path}: {mutating}"
+            else:
+                assert not mutating, f"Mutating route found: {route.path}"
 
 
 def test_settings_from_env_and_cli(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -256,6 +273,13 @@ def test_api_endpoints_degrade_with_http_200_on_failures(
         raise FileNotFoundError(f"{cmd[0]} missing")
 
     monkeypatch.setattr("nostromo_hq.collectors.workloads.subprocess.run", fail_workloads_run)
+
+    def fail_tickets_request(_url: str, **_: Any) -> Any:
+        from nostromo_hq.collectors.tickets import TicketsServiceError
+
+        raise TicketsServiceError(503, "Tickets service offline")
+
+    monkeypatch.setattr("nostromo_hq.collectors.tickets._request_json", fail_tickets_request)
 
     app = create_app(
         DashboardSettings(

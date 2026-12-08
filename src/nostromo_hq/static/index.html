@@ -266,7 +266,99 @@
         data-agent-role="boss"
         hidden
       >
-        <div class="empty-state">Loading Boss agent progress…</div>
+        <section id="boss-tickets-panel" class="panel boss-tickets-panel" aria-labelledby="boss-tickets-title">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <h2 id="boss-tickets-title" class="panel-title">Ticket Overview &amp; Author Dialogue</h2>
+              <span id="boss-tickets-summary" class="panel-meta mono">nostromo-tickets</span>
+            </div>
+            <span id="boss-tickets-status-badge" class="badge badge-neutral">Loading</span>
+          </div>
+
+          <div id="boss-tickets-notice" class="alert-banner hidden" role="status"></div>
+
+          <div id="boss-tickets-status-bar" class="boss-status-strip" role="group" aria-label="Filter tickets by status"></div>
+
+          <div class="boss-tickets-grid">
+            <div class="boss-ticket-list-col">
+              <div id="boss-ticket-list" class="boss-ticket-list" role="list">
+                <div class="empty-state">Loading tickets from nostromo-tickets…</div>
+              </div>
+            </div>
+
+            <div class="boss-ticket-dialogue-col">
+              <div id="boss-dialogue-empty" class="empty-state">
+                <span class="badge badge-neutral">Select a Ticket</span>
+                <span class="empty-state-title">Choose a ticket on the left to review its reasoning and start a Boss ↔ Author dialogue.</span>
+              </div>
+
+              <div id="boss-dialogue-detail" class="boss-dialogue-detail hidden">
+                <div class="boss-dialogue-header">
+                  <div class="workspace-badges">
+                    <span id="boss-ticket-key" class="badge badge-info mono">—</span>
+                    <span id="boss-ticket-project" class="badge badge-neutral mono">—</span>
+                    <span id="boss-ticket-type" class="badge badge-neutral">—</span>
+                    <span id="boss-ticket-status" class="badge badge-neutral">—</span>
+                  </div>
+                  <div class="boss-dialogue-mode-group" role="group" aria-label="Dialogue timeline filter">
+                    <button type="button" id="boss-dialogue-mode-chat" class="artifact-project-btn is-active" aria-pressed="true">Author Dialogue</button>
+                    <button type="button" id="boss-dialogue-mode-all" class="artifact-project-btn" aria-pressed="false">Full Timeline</button>
+                  </div>
+                </div>
+
+                <h3 id="boss-ticket-title" class="boss-ticket-detail-title">—</h3>
+                <div id="boss-ticket-branch-row" class="boss-ticket-branch-row mono"></div>
+
+                <div class="boss-reasoning-box">
+                  <span class="agent-latest-title">Original Ticket Reasoning / Description</span>
+                  <p id="boss-ticket-description" class="boss-reasoning-text">—</p>
+                </div>
+
+                <div class="boss-dialogue-thread-wrap">
+                  <div class="agent-subsection-header">
+                    <h4 class="agent-subsection-title">Boss ↔ Ticket Author Dialogue</h4>
+                    <span id="boss-dialogue-count" class="panel-meta mono">0 messages</span>
+                  </div>
+                  <ol id="boss-dialogue-thread" class="boss-dialogue-thread"></ol>
+                </div>
+
+                <div id="boss-dialogue-error" class="alert-banner alert-danger hidden" role="alert"></div>
+
+                <form id="boss-dialogue-form" class="boss-dialogue-form" novalidate>
+                  <div class="boss-dialogue-form-top">
+                    <label class="filter-field boss-role-select-wrap" for="boss-dialogue-role">
+                      <span>Speak as</span>
+                      <select id="boss-dialogue-role">
+                        <option value="boss" selected>Boss (ask / clarify reasoning)</option>
+                        <option value="user">Ticket Author (explain reasoning)</option>
+                      </select>
+                    </label>
+                    <button type="button" id="boss-ask-reasoning-btn" class="btn-secondary">Ask author about reasoning</button>
+                  </div>
+
+                  <label class="filter-field" for="boss-dialogue-input">
+                    <span>Message</span>
+                    <textarea
+                      id="boss-dialogue-input"
+                      class="boss-dialogue-textarea"
+                      rows="3"
+                      placeholder="Ask the author why this ticket was created, clarify goals, or reply as the author…"
+                      required
+                    ></textarea>
+                  </label>
+
+                  <div class="boss-dialogue-actions">
+                    <button type="submit" id="boss-dialogue-submit-btn" class="btn-primary">Send Message</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div id="boss-agent-core" class="agent-view-subgrid">
+          <div class="empty-state">Loading Boss agent progress…</div>
+        </div>
       </section>
 
       <section

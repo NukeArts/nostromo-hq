@@ -12,6 +12,11 @@
     activeTab: "overview",
     selectedArtifactProject: {},
     latestAgents: null,
+    latestTickets: null,
+    bossTicketStatusFilter: "",
+    selectedBossTicketId: null,
+    selectedBossTicketDetail: null,
+    bossDialogueMode: "chat",
     filters: {
       project: "",
       role: "",
@@ -35,12 +40,43 @@
       qa: document.getElementById("panel-tab-qa"),
       "ui-grader": document.getElementById("panel-tab-ui-grader"),
     },
+    agentContainers: {
+      boss: document.getElementById("boss-agent-core"),
+      dev: document.getElementById("panel-tab-dev"),
+      qa: document.getElementById("panel-tab-qa"),
+      "ui-grader": document.getElementById("panel-tab-ui-grader"),
+    },
     tabStatusBadges: {
       boss: document.getElementById("tab-status-boss"),
       dev: document.getElementById("tab-status-dev"),
       qa: document.getElementById("tab-status-qa"),
       "ui-grader": document.getElementById("tab-status-ui-grader"),
     },
+
+    bossTicketsSummary: document.getElementById("boss-tickets-summary"),
+    bossTicketsStatusBadge: document.getElementById("boss-tickets-status-badge"),
+    bossTicketsNotice: document.getElementById("boss-tickets-notice"),
+    bossTicketsStatusBar: document.getElementById("boss-tickets-status-bar"),
+    bossTicketList: document.getElementById("boss-ticket-list"),
+    bossDialogueEmpty: document.getElementById("boss-dialogue-empty"),
+    bossDialogueDetail: document.getElementById("boss-dialogue-detail"),
+    bossTicketKey: document.getElementById("boss-ticket-key"),
+    bossTicketProject: document.getElementById("boss-ticket-project"),
+    bossTicketType: document.getElementById("boss-ticket-type"),
+    bossTicketStatus: document.getElementById("boss-ticket-status"),
+    bossTicketTitle: document.getElementById("boss-ticket-title"),
+    bossTicketBranchRow: document.getElementById("boss-ticket-branch-row"),
+    bossTicketDescription: document.getElementById("boss-ticket-description"),
+    bossDialogueModeChat: document.getElementById("boss-dialogue-mode-chat"),
+    bossDialogueModeAll: document.getElementById("boss-dialogue-mode-all"),
+    bossDialogueCount: document.getElementById("boss-dialogue-count"),
+    bossDialogueThread: document.getElementById("boss-dialogue-thread"),
+    bossDialogueError: document.getElementById("boss-dialogue-error"),
+    bossDialogueForm: document.getElementById("boss-dialogue-form"),
+    bossDialogueRole: document.getElementById("boss-dialogue-role"),
+    bossAskReasoningBtn: document.getElementById("boss-ask-reasoning-btn"),
+    bossDialogueInput: document.getElementById("boss-dialogue-input"),
+    bossDialogueSubmitBtn: document.getElementById("boss-dialogue-submit-btn"),
 
     metricsSource: document.getElementById("metrics-source"),
     metricsStatusBadge: document.getElementById("metrics-status-badge"),
@@ -709,7 +745,7 @@
   }
 
   function renderAgentView(agent) {
-    const container = els.tabPanels[agent.role];
+    const container = els.agentContainers[agent.role];
     if (!container) {
       return;
     }
@@ -1055,6 +1091,293 @@
     }
   }
 
+  function ticketStatusVariant(status) {
+    const s = String(status || "").trim().toLowerCase();
+    if (s === "done") return "ok";
+    if (s === "blocked") return "danger";
+    if (s === "in_progress" || s === "in_review") return "warn";
+    if (s === "open") return "info";
+    return "neutral";
+  }
+
+  function renderBossTicketDetail(detail) {
+    if (!els.bossDialogueDetail || !els.bossDialogueEmpty) {
+      return;
+    }
+    if (!detail) {
+      els.bossDialogueDetail.classList.add("hidden");
+      els.bossDialogueEmpty.classList.remove("hidden");
+      return;
+    }
+
+    els.bossDialogueEmpty.classList.add("hidden");
+    els.bossDialogueDetail.classList.remove("hidden");
+    setNotice(els.bossDialogueError, null);
+
+    els.bossTicketKey.textContent = detail.ticket_key;
+    els.bossTicketProject.textContent = detail.project;
+    els.bossTicketType.textContent = detail.type;
+    setBadge(els.bossTicketStatus, detail.status, ticketStatusVariant(detail.status));
+    els.bossTicketTitle.textContent = detail.title;
+
+    clearNode(els.bossTicketBranchRow);
+    if (detail.branch) {
+      els.bossTicketBranchRow.appendChild(el("span", "file-chip", `branch: ${detail.branch}`));
+    }
+    if (detail.commit_hash) {
+      els.bossTicketBranchRow.appendChild(el("span", "file-chip", `commit: ${detail.commit_hash}`));
+    }
+    els.bossTicketDescription.textContent =
+      detail.description && detail.description.trim()
+        ? detail.description
+        : "No initial description provided by the ticket author.";
+
+    const allEntries = Array.isArray(detail.context) ? detail.context : [];
+    const dialogueEntries = allEntries.filter(
+      (entry) => entry.kind === "comment" && (entry.role === "boss" || entry.role === "user")
+    );
+    const visibleEntries =
+      state.bossDialogueMode === "chat" ? dialogueEntries : allEntries;
+
+    if (els.bossDialogueModeChat) {
+      const isChat = state.bossDialogueMode === "chat";
+      els.bossDialogueModeChat.classList.toggle("is-active", isChat);
+      els.bossDialogueModeChat.setAttribute("aria-pressed", String(isChat));
+    }
+    if (els.bossDialogueModeAll) {
+      const isAll = state.bossDialogueMode === "all";
+      els.bossDialogueModeAll.classList.toggle("is-active", isAll);
+      els.bossDialogueModeAll.setAttribute("aria-pressed", String(isAll));
+    }
+
+    els.bossDialogueCount.textContent =
+      state.bossDialogueMode === "chat"
+        ? `${dialogueEntries.length} dialogue (${allEntries.length} total)`
+        : `${allEntries.length} timeline entries`;
+
+    clearNode(els.bossDialogueThread);
+    if (visibleEntries.length === 0) {
+      const emptyLi = el("li", "empty-state");
+      emptyLi.appendChild(
+        el(
+          "span",
+          "empty-state-title",
+          state.bossDialogueMode === "chat"
+            ? "No Boss ↔ Author dialogue yet — ask the author about the reasoning below."
+            : "No timeline entries recorded yet."
+        )
+      );
+      els.bossDialogueThread.appendChild(emptyLi);
+      return;
+    }
+
+    for (const entry of visibleEntries) {
+      const roleClass =
+        entry.role === "boss" ? "is-boss" : entry.role === "user" ? "is-user" : "";
+      const li = el("li", `boss-dialogue-msg ${roleClass}`.trim());
+
+      const hdr = el("div", "boss-dialogue-msg-header");
+      const badges = el("div", "workspace-badges");
+      const roleVariant =
+        entry.role === "boss" ? "info" : entry.role === "user" ? "ok" : "neutral";
+      const roleLabel = entry.role === "user" ? "author (user)" : entry.role;
+      badges.appendChild(el("span", `badge badge-${roleVariant}`, roleLabel));
+      badges.appendChild(el("span", "badge badge-neutral", entry.kind));
+      if (entry.artifact_path) {
+        badges.appendChild(el("span", "file-chip", entry.artifact_path));
+      }
+      hdr.appendChild(badges);
+      hdr.appendChild(el("span", "panel-meta mono", formatTimestamp(entry.created_at)));
+
+      li.appendChild(hdr);
+      li.appendChild(el("p", "boss-dialogue-msg-body", entry.content));
+      els.bossDialogueThread.appendChild(li);
+    }
+  }
+
+  async function selectBossTicket(ticketId) {
+    state.selectedBossTicketId = ticketId;
+    if (state.latestTickets) {
+      renderBossTicketList(state.latestTickets);
+    }
+    setNotice(els.bossDialogueError, null);
+    try {
+      const response = await fetch(`/api/tickets/${encodeURIComponent(String(ticketId))}`, {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        throw new Error(`Failed to load ticket ${ticketId} (HTTP ${response.status})`);
+      }
+      const detail = await response.json();
+      state.selectedBossTicketDetail = detail;
+      renderBossTicketDetail(detail);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to load ticket details";
+      setNotice(els.bossDialogueError, message, true);
+    }
+  }
+
+  function renderBossTicketList(ticketsPayload) {
+    if (!els.bossTicketList || !els.bossTicketsStatusBar) {
+      return;
+    }
+    const allTickets = Array.isArray(ticketsPayload.tickets) ? ticketsPayload.tickets : [];
+    const byStatus = ticketsPayload.by_status || {};
+
+    clearNode(els.bossTicketsStatusBar);
+    const statusChoices = [
+      { key: "", label: `All (${ticketsPayload.total || 0})` },
+      { key: "open", label: `open (${byStatus.open || 0})` },
+      { key: "in_progress", label: `in_progress (${byStatus.in_progress || 0})` },
+      { key: "in_review", label: `in_review (${byStatus.in_review || 0})` },
+      { key: "blocked", label: `blocked (${byStatus.blocked || 0})` },
+      { key: "done", label: `done (${byStatus.done || 0})` },
+    ];
+    for (const item of statusChoices) {
+      const isSelected = state.bossTicketStatusFilter === item.key;
+      const btn = el(
+        "button",
+        `artifact-project-btn${isSelected ? " is-active" : ""}`,
+        item.label
+      );
+      btn.type = "button";
+      btn.setAttribute("aria-pressed", String(isSelected));
+      btn.addEventListener("click", () => {
+        state.bossTicketStatusFilter = item.key;
+        renderBossTicketList(ticketsPayload);
+      });
+      els.bossTicketsStatusBar.appendChild(btn);
+    }
+
+    const filtered = state.bossTicketStatusFilter
+      ? allTickets.filter((t) => t.status === state.bossTicketStatusFilter)
+      : allTickets;
+
+    clearNode(els.bossTicketList);
+    if (filtered.length === 0) {
+      const empty = el("div", "empty-state");
+      empty.appendChild(el("span", "badge badge-neutral", "Empty"));
+      empty.appendChild(
+        el(
+          "span",
+          "empty-state-title",
+          ticketsPayload.status === "unavailable"
+            ? "Ticket service is currently offline."
+            : "No tickets match this status filter."
+        )
+      );
+      els.bossTicketList.appendChild(empty);
+      return;
+    }
+
+    for (const ticket of filtered) {
+      const isSelected = state.selectedBossTicketId === ticket.id;
+      const card = el("button", `boss-ticket-card${isSelected ? " is-selected" : ""}`);
+      card.type = "button";
+      card.setAttribute("role", "listitem");
+
+      const top = el("div", "boss-ticket-card-top");
+      const leftBadges = el("div", "workspace-badges");
+      leftBadges.appendChild(el("span", "badge badge-info mono", ticket.ticket_key));
+      leftBadges.appendChild(el("span", "badge badge-neutral mono", ticket.project));
+      leftBadges.appendChild(el("span", "badge badge-neutral", ticket.type));
+      top.appendChild(leftBadges);
+      top.appendChild(
+        el("span", `badge badge-${ticketStatusVariant(ticket.status)}`, ticket.status)
+      );
+
+      card.appendChild(top);
+      card.appendChild(el("p", "boss-ticket-card-title", ticket.title));
+      if (ticket.branch) {
+        card.appendChild(el("span", "boss-ticket-card-branch mono", ticket.branch));
+      }
+      card.addEventListener("click", () => {
+        void selectBossTicket(ticket.id);
+      });
+      els.bossTicketList.appendChild(card);
+    }
+  }
+
+  function renderBossTicketsOverview(ticketsPayload) {
+    if (!ticketsPayload || !els.bossTicketsStatusBadge) {
+      return;
+    }
+    state.latestTickets = ticketsPayload;
+    const statusInfo = collectorStatusMeta(ticketsPayload.status);
+    setBadge(els.bossTicketsStatusBadge, statusInfo.label, statusInfo.variant);
+    const byStatus = ticketsPayload.by_status || {};
+    els.bossTicketsSummary.textContent = `${ticketsPayload.total} tickets · ${byStatus.open || 0} open · ${byStatus.in_progress || 0} in progress · ${byStatus.done || 0} done`;
+    setNotice(
+      els.bossTicketsNotice,
+      ticketsPayload.error,
+      ticketsPayload.status === "unavailable"
+    );
+
+    renderBossTicketList(ticketsPayload);
+
+    const allTickets = Array.isArray(ticketsPayload.tickets) ? ticketsPayload.tickets : [];
+    if (allTickets.length === 0) {
+      state.selectedBossTicketId = null;
+      state.selectedBossTicketDetail = null;
+      renderBossTicketDetail(null);
+      return;
+    }
+
+    const stillExists = allTickets.some((t) => t.id === state.selectedBossTicketId);
+    if (!stillExists) {
+      const preferred = allTickets.find((t) => t.status === "open") || allTickets[0];
+      void selectBossTicket(preferred.id);
+    } else if (state.activeTab === "boss" && state.selectedBossTicketId !== null) {
+      void selectBossTicket(state.selectedBossTicketId);
+    }
+  }
+
+  async function handleBossDialogueSubmit(event) {
+    event.preventDefault();
+    if (!state.selectedBossTicketDetail) {
+      return;
+    }
+    setNotice(els.bossDialogueError, null);
+    const content = els.bossDialogueInput.value;
+    if (!content.trim()) {
+      setNotice(els.bossDialogueError, "Dialogue message cannot be empty.", true);
+      els.bossDialogueInput.focus();
+      return;
+    }
+    const role = els.bossDialogueRole.value === "user" ? "user" : "boss";
+    els.bossDialogueSubmitBtn.disabled = true;
+    try {
+      const response = await fetch(
+        `/api/tickets/${encodeURIComponent(String(state.selectedBossTicketDetail.id))}/dialogue`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({ role, content }),
+        }
+      );
+      if (!response.ok) {
+        throw new Error(`Failed to send dialogue message (HTTP ${response.status})`);
+      }
+      const entry = await response.json();
+      els.bossDialogueInput.value = "";
+      state.selectedBossTicketDetail = {
+        ...state.selectedBossTicketDetail,
+        updated_at: entry.created_at,
+        context: [...(state.selectedBossTicketDetail.context || []), entry],
+      };
+      renderBossTicketDetail(state.selectedBossTicketDetail);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to post dialogue message";
+      setNotice(els.bossDialogueError, message, true);
+    } finally {
+      els.bossDialogueSubmitBtn.disabled = false;
+    }
+  }
+
   function setActiveTab(tabId, { focusTab = false, updateHash = true } = {}) {
     const resolved = VALID_TABS.has(tabId) ? tabId : "overview";
     state.activeTab = resolved;
@@ -1150,6 +1473,7 @@
       renderTelemetry(data.telemetry);
       renderWorkloads(data.workloads);
       renderAgents(data.agents);
+      renderBossTicketsOverview(data.tickets);
       renderFooter(data);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to refresh dashboard data";
@@ -1231,6 +1555,40 @@
     window.addEventListener("hashchange", () => {
       setActiveTab(resolveInitialTabFromHash(), { updateHash: false });
     });
+
+    if (els.bossDialogueModeChat) {
+      els.bossDialogueModeChat.addEventListener("click", () => {
+        state.bossDialogueMode = "chat";
+        if (state.selectedBossTicketDetail) {
+          renderBossTicketDetail(state.selectedBossTicketDetail);
+        }
+      });
+    }
+    if (els.bossDialogueModeAll) {
+      els.bossDialogueModeAll.addEventListener("click", () => {
+        state.bossDialogueMode = "all";
+        if (state.selectedBossTicketDetail) {
+          renderBossTicketDetail(state.selectedBossTicketDetail);
+        }
+      });
+    }
+    if (els.bossAskReasoningBtn) {
+      els.bossAskReasoningBtn.addEventListener("click", () => {
+        if (els.bossDialogueRole) {
+          els.bossDialogueRole.value = "boss";
+        }
+        const key = state.selectedBossTicketDetail
+          ? state.selectedBossTicketDetail.ticket_key
+          : "this ticket";
+        els.bossDialogueInput.value = `Reasoning check for ${key}: What motivated this ticket, and what outcome do you expect?`;
+        els.bossDialogueInput.focus();
+      });
+    }
+    if (els.bossDialogueForm) {
+      els.bossDialogueForm.addEventListener("submit", (event) => {
+        void handleBossDialogueSubmit(event);
+      });
+    }
 
     els.refreshBtn.addEventListener("click", () => {
       void refreshDashboard();

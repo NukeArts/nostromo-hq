@@ -302,6 +302,66 @@ class AgentsPayload(BaseModel):
     agents: list[AgentProgress] = Field(default_factory=list)
 
 
+class TicketSummary(BaseModel):
+    """Summary of a ticket fetched from nostromo-tickets."""
+
+    id: int
+    ticket_key: str
+    project: str
+    type: str
+    title: str
+    description: str = ""
+    status: str
+    branch: str | None = None
+    commit_hash: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class TicketContextEntry(BaseModel):
+    """Single chronological context or dialogue entry on a ticket."""
+
+    id: int
+    ticket_id: int
+    role: str
+    kind: str
+    content: str
+    artifact_path: str | None = None
+    created_at: str
+
+
+class TicketDetailProxy(TicketSummary):
+    """Full ticket details including chronological context & Boss-Author dialogue."""
+
+    context: list[TicketContextEntry] = Field(default_factory=list)
+
+
+class TicketDialogueMessageCreate(BaseModel):
+    """Request payload for posting a Boss <-> Author reasoning dialogue message."""
+
+    role: Literal["boss", "user"] = "boss"
+    content: str
+
+    @field_validator("content")
+    @classmethod
+    def _validate_non_empty_content(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Dialogue message content must not be empty")
+        return value
+
+
+class TicketsOverviewPayload(BaseModel):
+    """Response model for GET /api/tickets and dashboard.tickets."""
+
+    status: CollectorStatus
+    error: str | None = None
+    source: str
+    total: int = 0
+    by_status: dict[str, int] = Field(default_factory=dict)
+    projects: list[str] = Field(default_factory=list)
+    tickets: list[TicketSummary] = Field(default_factory=list)
+
+
 class DashboardPayload(BaseModel):
     """Unified dashboard snapshot returned by GET /api/dashboard."""
 
@@ -312,3 +372,4 @@ class DashboardPayload(BaseModel):
     telemetry: TelemetryPayload
     workloads: WorkloadsPayload
     agents: AgentsPayload
+    tickets: TicketsOverviewPayload
