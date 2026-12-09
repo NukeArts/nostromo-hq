@@ -362,6 +362,42 @@ class TicketsOverviewPayload(BaseModel):
     tickets: list[TicketSummary] = Field(default_factory=list)
 
 
+CrewRunStatus = Literal["running", "succeeded", "failed"]
+
+
+class CrewStartRequest(BaseModel):
+    """Request payload for POST /api/tickets/{ticket_id}/start-crew."""
+
+    skip_ui: bool = False
+    max_cycles: int = Field(default=3, ge=1, le=5)
+
+
+class CrewRunInfo(BaseModel):
+    """Tracked background nostromo-crew run state and recent log tail."""
+
+    ticket_id: int
+    ticket_key: str
+    project: str
+    status: CrewRunStatus
+    pid: int | None = None
+    started_at: str
+    finished_at: str | None = None
+    exit_code: int | None = None
+    skip_ui: bool = False
+    log_file: str
+    log_tail: str = ""
+    command: str
+
+
+class CrewRunsPayload(BaseModel):
+    """Response model for GET /api/crew and dashboard.crew."""
+
+    status: CollectorStatus
+    error: str | None = None
+    active_projects: list[str] = Field(default_factory=list)
+    runs: list[CrewRunInfo] = Field(default_factory=list)
+
+
 class DashboardPayload(BaseModel):
     """Unified dashboard snapshot returned by GET /api/dashboard."""
 
@@ -373,3 +409,4 @@ class DashboardPayload(BaseModel):
     workloads: WorkloadsPayload
     agents: AgentsPayload
     tickets: TicketsOverviewPayload
+    crew: CrewRunsPayload

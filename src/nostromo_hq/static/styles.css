@@ -960,6 +960,52 @@ body {
   color: var(--text-secondary);
 }
 
+.boss-crew-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.boss-crew-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.boss-crew-skip-toggle {
+  font-size: 0.8rem;
+  padding: 5px 9px;
+}
+
+.boss-crew-log-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.boss-crew-log {
+  margin: 0;
+  padding: 10px 12px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 0.76rem;
+  line-height: 1.48;
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .boss-reasoning-box {
   background-color: var(--bg-input);
   border: 1px solid var(--border-subtle);

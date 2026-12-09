@@ -84,6 +84,9 @@ def test_static_and_health_routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert 'id="panel-tab-boss"' in html
     assert 'id="boss-tickets-panel"' in html
     assert 'id="boss-dialogue-form"' in html
+    assert 'id="boss-start-crew-btn"' in html
+    assert 'id="boss-crew-skip-ui"' in html
+    assert 'id="boss-crew-log-box"' in html
     assert '<footer class="dashboard-footer" role="contentinfo">' in html
     assert 'id="footer-git-commit"' in html
     assert 'id="footer-host-uptime"' in html
@@ -207,7 +210,10 @@ def test_unified_dashboard_and_individual_endpoints(
 def test_read_only_routes_only(tmp_path: Path) -> None:
     app = create_app(DashboardSettings(workspace_dir=tmp_path))
     disallowed = {"POST", "PUT", "PATCH", "DELETE"}
-    allowed_post_paths = {"/api/tickets/{ticket_id}/dialogue"}
+    allowed_post_paths = {
+        "/api/tickets/{ticket_id}/dialogue",
+        "/api/tickets/{ticket_id}/start-crew",
+    }
 
     for route in app.routes:
         if isinstance(route, APIRoute):

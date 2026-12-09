@@ -309,6 +309,27 @@
                 <h3 id="boss-ticket-title" class="boss-ticket-detail-title">—</h3>
                 <div id="boss-ticket-branch-row" class="boss-ticket-branch-row mono"></div>
 
+                <div class="boss-crew-bar" role="region" aria-label="Agent crew dispatch">
+                  <div class="boss-crew-controls">
+                    <button type="button" id="boss-start-crew-btn" class="btn-primary">Start Crew</button>
+                    <label class="toggle-control boss-crew-skip-toggle" for="boss-crew-skip-ui">
+                      <input type="checkbox" id="boss-crew-skip-ui">
+                      <span>Skip UI Grader</span>
+                    </label>
+                  </div>
+                  <span id="boss-crew-status-badge" class="badge badge-neutral">Ready</span>
+                </div>
+
+                <div id="boss-crew-notice" class="alert-banner hidden" role="status"></div>
+
+                <div id="boss-crew-log-box" class="boss-crew-log-box hidden">
+                  <div class="agent-subsection-header">
+                    <h4 class="agent-subsection-title">Live Crew Output</h4>
+                    <span id="boss-crew-log-meta" class="panel-meta mono">—</span>
+                  </div>
+                  <pre id="boss-crew-log-tail" class="boss-crew-log mono">Waiting for crew output…</pre>
+                </div>
+
                 <div class="boss-reasoning-box">
                   <span class="agent-latest-title">Original Ticket Reasoning / Description</span>
                   <p id="boss-ticket-description" class="boss-reasoning-text">—</p>

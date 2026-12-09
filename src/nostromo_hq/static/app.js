@@ -13,6 +13,7 @@
     selectedArtifactProject: {},
     latestAgents: null,
     latestTickets: null,
+    latestCrew: null,
     bossTicketStatusFilter: "",
     selectedBossTicketId: null,
     selectedBossTicketDetail: null,
@@ -66,6 +67,13 @@
     bossTicketStatus: document.getElementById("boss-ticket-status"),
     bossTicketTitle: document.getElementById("boss-ticket-title"),
     bossTicketBranchRow: document.getElementById("boss-ticket-branch-row"),
+    bossStartCrewBtn: document.getElementById("boss-start-crew-btn"),
+    bossCrewSkipUi: document.getElementById("boss-crew-skip-ui"),
+    bossCrewStatusBadge: document.getElementById("boss-crew-status-badge"),
+    bossCrewNotice: document.getElementById("boss-crew-notice"),
+    bossCrewLogBox: document.getElementById("boss-crew-log-box"),
+    bossCrewLogMeta: document.getElementById("boss-crew-log-meta"),
+    bossCrewLogTail: document.getElementById("boss-crew-log-tail"),
     bossTicketDescription: document.getElementById("boss-ticket-description"),
     bossDialogueModeChat: document.getElementById("boss-dialogue-mode-chat"),
     bossDialogueModeAll: document.getElementById("boss-dialogue-mode-all"),
@@ -1100,6 +1108,174 @@
     return "neutral";
   }
 
+  function findLatestCrewRunForTicket(ticketId) {
+    const runs = state.latestCrew && Array.isArray(state.latestCrew.runs) ? state.latestCrew.runs : [];
+    return runs.find((run) => run.ticket_id === ticketId) || null;
+  }
+
+  function findActiveCrewRunForProject(project) {
+    const runs = state.latestCrew && Array.isArray(state.latestCrew.runs) ? state.latestCrew.runs : [];
+    return runs.find((run) => run.status === "running" && run.project === project) || null;
+  }
+
+  function renderBossCrewControls(detail) {
+    if (!els.bossStartCrewBtn || !els.bossCrewStatusBadge) {
+      return;
+    }
+    if (!detail) {
+      els.bossStartCrewBtn.disabled = true;
+      els.bossStartCrewBtn.textContent = "Start Crew";
+      setBadge(els.bossCrewStatusBadge, "Ready", "neutral");
+      if (els.bossCrewLogBox) {
+        els.bossCrewLogBox.classList.add("hidden");
+      }
+      return;
+    }
+
+    const ticketRun = findLatestCrewRunForTicket(detail.id);
+    const activeProjectRun = findActiveCrewRunForProject(detail.project);
+    const isThisRunning = Boolean(ticketRun && ticketRun.status === "running");
+    const isOtherRunning = Boolean(activeProjectRun && activeProjectRun.ticket_id !== detail.id);
+    const isDone = detail.status === "done";
+
+    if (isThisRunning) {
+      els.bossStartCrewBtn.disabled = true;
+      els.bossStartCrewBtn.textContent = "Crew Running…";
+      setBadge(
+        els.bossCrewStatusBadge,
+        `Running${ticketRun.pid ? ` · PID ${ticketRun.pid}` : ""}`,
+        "info"
+      );
+    } else if (isOtherRunning) {
+      els.bossStartCrewBtn.disabled = true;
+      els.bossStartCrewBtn.textContent = "Project Busy";
+      setBadge(
+        els.bossCrewStatusBadge,
+        `Busy on ${activeProjectRun.ticket_key}`,
+        "warn"
+      );
+    } else if (isDone) {
+      els.bossStartCrewBtn.disabled = true;
+      els.bossStartCrewBtn.textContent = "Completed";
+      if (ticketRun && ticketRun.status === "succeeded") {
+        setBadge(els.bossCrewStatusBadge, "Shipped (exit 0)", "ok");
+      } else {
+        setBadge(els.bossCrewStatusBadge, "Ticket Done", "ok");
+      }
+    } else {
+      els.bossStartCrewBtn.disabled = false;
+      els.bossStartCrewBtn.textContent = "Start Crew";
+      if (ticketRun && ticketRun.status === "failed") {
+        setBadge(
+          els.bossCrewStatusBadge,
+          `Last run failed (exit ${ticketRun.exit_code ?? "?"})`,
+          "danger"
+        );
+      } else if (ticketRun && ticketRun.status === "succeeded") {
+        setBadge(els.bossCrewStatusBadge, "Last run succeeded", "ok");
+      } else {
+        setBadge(els.bossCrewStatusBadge, "Ready", "neutral");
+      }
+    }
+
+    if (els.bossCrewLogBox && els.bossCrewLogTail && els.bossCrewLogMeta) {
+      const displayRun = ticketRun || activeProjectRun;
+      if (displayRun) {
+        els.bossCrewLogBox.classList.remove("hidden");
+        const metaParts = [
+          displayRun.ticket_key,
+          displayRun.status.toUpperCase(),
+          displayRun.pid ? `PID ${displayRun.pid}` : null,
+          `Started ${formatTimestamp(displayRun.started_at)}`,
+        ].filter(Boolean);
+        els.bossCrewLogMeta.textContent = metaParts.join(" · ");
+        els.bossCrewLogTail.textContent =
+          displayRun.log_tail && displayRun.log_tail.trim()
+            ? displayRun.log_tail
+            : "Crew launched — waiting for log output…";
+        els.bossCrewLogTail.scrollTop = els.bossCrewLogTail.scrollHeight;
+      } else {
+        els.bossCrewLogBox.classList.add("hidden");
+      }
+    }
+  }
+
+  function renderCrewRuns(crewPayload) {
+    if (!crewPayload) {
+      return;
+    }
+    state.latestCrew = crewPayload;
+    if (state.latestTickets) {
+      renderBossTicketList(state.latestTickets);
+    }
+    if (state.selectedBossTicketDetail) {
+      renderBossCrewControls(state.selectedBossTicketDetail);
+    }
+  }
+
+  async function handleStartCrewClick() {
+    if (!state.selectedBossTicketDetail) {
+      return;
+    }
+    const detail = state.selectedBossTicketDetail;
+    setNotice(els.bossCrewNotice, null);
+    els.bossStartCrewBtn.disabled = true;
+    els.bossStartCrewBtn.textContent = "Starting…";
+
+    try {
+      const response = await fetch(
+        `/api/tickets/${encodeURIComponent(String(detail.id))}/start-crew`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({
+            skip_ui: Boolean(els.bossCrewSkipUi && els.bossCrewSkipUi.checked),
+          }),
+        }
+      );
+      let body = null;
+      try {
+        body = await response.json();
+      } catch {
+        body = null;
+      }
+      if (!response.ok) {
+        const errMsg =
+          body && typeof body.detail === "string"
+            ? body.detail
+            : `Failed to start crew (HTTP ${response.status})`;
+        throw new Error(errMsg);
+      }
+
+      const existingRuns =
+        state.latestCrew && Array.isArray(state.latestCrew.runs) ? state.latestCrew.runs : [];
+      state.latestCrew = {
+        status: "ok",
+        error: null,
+        active_projects: Array.from(
+          new Set([...(state.latestCrew?.active_projects || []), body.project])
+        ).sort(),
+        runs: [body, ...existingRuns],
+      };
+
+      setNotice(
+        els.bossCrewNotice,
+        `Launched nostromo-crew for ${body.ticket_key} (PID ${body.pid ?? "?"}). Output refreshes automatically.`
+      );
+      if (state.latestTickets) {
+        renderBossTicketList(state.latestTickets);
+      }
+      renderBossCrewControls(detail);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to start agent crew";
+      setNotice(els.bossCrewNotice, message, true);
+      renderBossCrewControls(detail);
+    }
+  }
+
   function renderBossTicketDetail(detail) {
     if (!els.bossDialogueDetail || !els.bossDialogueEmpty) {
       return;
@@ -1107,12 +1283,14 @@
     if (!detail) {
       els.bossDialogueDetail.classList.add("hidden");
       els.bossDialogueEmpty.classList.remove("hidden");
+      renderBossCrewControls(null);
       return;
     }
 
     els.bossDialogueEmpty.classList.add("hidden");
     els.bossDialogueDetail.classList.remove("hidden");
     setNotice(els.bossDialogueError, null);
+    renderBossCrewControls(detail);
 
     els.bossTicketKey.textContent = detail.ticket_key;
     els.bossTicketProject.textContent = detail.project;
@@ -1283,9 +1461,15 @@
       leftBadges.appendChild(el("span", "badge badge-neutral mono", ticket.project));
       leftBadges.appendChild(el("span", "badge badge-neutral", ticket.type));
       top.appendChild(leftBadges);
-      top.appendChild(
+      const rightBadges = el("div", "workspace-badges");
+      const activeRun = findLatestCrewRunForTicket(ticket.id);
+      if (activeRun && activeRun.status === "running") {
+        rightBadges.appendChild(el("span", "badge badge-info", "Crew Running"));
+      }
+      rightBadges.appendChild(
         el("span", `badge badge-${ticketStatusVariant(ticket.status)}`, ticket.status)
       );
+      top.appendChild(rightBadges);
 
       card.appendChild(top);
       card.appendChild(el("p", "boss-ticket-card-title", ticket.title));
@@ -1473,6 +1657,7 @@
       renderTelemetry(data.telemetry);
       renderWorkloads(data.workloads);
       renderAgents(data.agents);
+      renderCrewRuns(data.crew);
       renderBossTicketsOverview(data.tickets);
       renderFooter(data);
     } catch (err) {
@@ -1582,6 +1767,11 @@
           : "this ticket";
         els.bossDialogueInput.value = `Reasoning check for ${key}: What motivated this ticket, and what outcome do you expect?`;
         els.bossDialogueInput.focus();
+      });
+    }
+    if (els.bossStartCrewBtn) {
+      els.bossStartCrewBtn.addEventListener("click", () => {
+        void handleStartCrewClick();
       });
     }
     if (els.bossDialogueForm) {

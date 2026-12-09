@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from nostromo_hq.collectors import (
+    CrewManager,
     TicketsServiceError,
     collect_agents,
     collect_app_commit,
@@ -27,6 +28,9 @@ from nostromo_hq.collectors.telemetry import DEFAULT_LIMIT, MAX_LIMIT
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import (
     AgentsPayload,
+    CrewRunInfo,
+    CrewRunsPayload,
+    CrewStartRequest,
     DashboardPayload,
     HealthResponse,
     MetricsPayload,
@@ -61,6 +65,8 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
         redoc_url=None,
     )
     app.state.settings = resolved_settings
+    crew_manager = CrewManager(resolved_settings)
+    app.state.crew_manager = crew_manager
 
     if STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -133,6 +139,24 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
     ) -> TicketContextEntry:
         try:
             return post_ticket_dialogue(resolved_settings, ticket_id, payload)
+        except TicketsServiceError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.get("/api/crew", response_model=CrewRunsPayload)
+    def get_crew_runs() -> CrewRunsPayload:
+        return crew_manager.list_runs()
+
+    @app.post(
+        "/api/tickets/{ticket_id}/start-crew",
+        response_model=CrewRunInfo,
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    def start_ticket_crew(
+        ticket_id: str,
+        payload: CrewStartRequest | None = None,
+    ) -> CrewRunInfo:
+        try:
+            return crew_manager.start_for_ticket(ticket_id, payload or CrewStartRequest())
         except TicketsServiceError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
@@ -218,6 +242,7 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
             workloads=workloads,
             agents=agents,
             tickets=tickets,
+            crew=crew_manager.list_runs(),
         )
 
     return app

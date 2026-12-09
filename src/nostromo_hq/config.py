@@ -17,6 +17,7 @@ DEFAULT_SUBPROCESS_TIMEOUT = 4.5
 DEFAULT_REPO_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_PROC_UPTIME_PATH = Path("/proc/uptime")
 DEFAULT_TICKETS_API_URL = "http://127.0.0.1:8081"
+DEFAULT_CREW_LOG_DIR = Path.home() / ".local" / "share" / "nostromo-hq" / "crew-runs"
 
 
 class DashboardSettings(BaseModel):
@@ -33,6 +34,8 @@ class DashboardSettings(BaseModel):
     repo_dir: Path = Field(default_factory=lambda: DEFAULT_REPO_DIR)
     proc_uptime_path: Path = Field(default=DEFAULT_PROC_UPTIME_PATH)
     tickets_api_url: str = DEFAULT_TICKETS_API_URL
+    crew_bin: str | None = None
+    crew_log_dir: Path = Field(default_factory=lambda: DEFAULT_CREW_LOG_DIR)
     subprocess_timeout: float = Field(default=DEFAULT_SUBPROCESS_TIMEOUT, gt=0.0, le=5.0)
 
     @classmethod
@@ -101,6 +104,16 @@ class DashboardSettings(BaseModel):
             else DEFAULT_TICKETS_API_URL
         )
 
+        raw_crew_bin = os.environ.get("NOSTROMO_HQ_CREW_BIN")
+        crew_bin = raw_crew_bin.strip() if raw_crew_bin and raw_crew_bin.strip() else None
+
+        raw_crew_log_dir = os.environ.get("NOSTROMO_HQ_CREW_LOG_DIR")
+        crew_log_dir = (
+            Path(raw_crew_log_dir.strip()).expanduser()
+            if raw_crew_log_dir and raw_crew_log_dir.strip()
+            else DEFAULT_CREW_LOG_DIR
+        )
+
         return cls(
             host=resolved_host,
             port=resolved_port,
@@ -111,4 +124,6 @@ class DashboardSettings(BaseModel):
             repo_dir=repo_dir,
             proc_uptime_path=proc_uptime_path,
             tickets_api_url=tickets_api_url,
+            crew_bin=crew_bin,
+            crew_log_dir=crew_log_dir,
         )
