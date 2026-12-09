@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from nostromo_hq.collectors.crew import CrewManager
 from nostromo_hq.collectors.telemetry import MAX_LIMIT, collect_telemetry
 from nostromo_hq.collectors.workloads import collect_workloads
 from nostromo_hq.collectors.workspaces import collect_workspaces
@@ -257,6 +258,7 @@ def collect_agents(
         telemetry if telemetry is not None else collect_telemetry(settings, limit=MAX_LIMIT)
     )
     resolved_workloads = workloads if workloads is not None else collect_workloads(settings)
+    resolved_crew = crew if crew is not None else CrewManager(settings).list_runs()
 
     runs_by_role: dict[str, list[TelemetryRun]] = {defn.role: [] for defn in _AGENT_DEFINITIONS}
     for run in resolved_telemetry.runs:
@@ -283,7 +285,7 @@ def collect_agents(
             list(resolved_workloads.containers) if "podman" in defn.workload_categories else []
         )
         active_ticket_key, active_cycle, active_stage = _find_active_crew_for_role(
-            crew,
+            resolved_crew,
             defn.role,
         )
         is_running = bool(active_ticket_key is not None or active_processes or active_containers)

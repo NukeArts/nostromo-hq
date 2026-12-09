@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path
 
+import pytest
+
 from nostromo_hq.collectors.agents import (
     MAX_PREVIEW_CHARS,
     MAX_PREVIEW_LINES,
@@ -26,7 +28,11 @@ def _write_jsonl(path: Path, records: list[dict[str, str]]) -> None:
     )
 
 
-def test_collect_agents_aggregates_runs_workloads_and_board_docs(tmp_path: Path) -> None:
+def test_collect_agents_aggregates_runs_workloads_and_board_docs(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("nostromo_hq.collectors.crew.DEFAULT_PROC_ROOT", tmp_path / "empty-proc")
     workspace = tmp_path / "workspace"
     proj_alpha = workspace / "alpha"
     proj_beta = workspace / "beta"
@@ -134,6 +140,7 @@ def test_collect_agents_aggregates_runs_workloads_and_board_docs(tmp_path: Path)
         workspace_dir=workspace,
         telemetry_file=telemetry_file,
         workload_user="agent",
+        crew_state_dir=tmp_path / "crew-state",
     )
     payload = collect_agents(settings, workloads=workloads)
 
@@ -176,7 +183,11 @@ def test_collect_agents_aggregates_runs_workloads_and_board_docs(tmp_path: Path)
     assert ui_grader.artifacts[0].related_files == ["screenshots/desktop-1440x900.png"]
 
 
-def test_collect_agents_truncates_large_artifacts_and_guards_symlinks(tmp_path: Path) -> None:
+def test_collect_agents_truncates_large_artifacts_and_guards_symlinks(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("nostromo_hq.collectors.crew.DEFAULT_PROC_ROOT", tmp_path / "empty-proc")
     workspace = tmp_path / "workspace"
     proj = workspace / "demo"
     board = proj / ".agent-board"
@@ -201,6 +212,7 @@ def test_collect_agents_truncates_large_artifacts_and_guards_symlinks(tmp_path: 
         workspace_dir=workspace,
         telemetry_file=tmp_path / "missing-runs.jsonl",
         workload_user="agent",
+        crew_state_dir=tmp_path / "crew-state",
     )
     payload = collect_agents(
         settings,
@@ -232,11 +244,16 @@ def test_collect_agents_truncates_large_artifacts_and_guards_symlinks(tmp_path: 
     assert ui_art.preview == ""
 
 
-def test_collect_agents_handles_unavailable_sources_gracefully(tmp_path: Path) -> None:
+def test_collect_agents_handles_unavailable_sources_gracefully(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("nostromo_hq.collectors.crew.DEFAULT_PROC_ROOT", tmp_path / "empty-proc")
     settings = DashboardSettings(
         workspace_dir=tmp_path / "does-not-exist",
         telemetry_file=tmp_path / "runs.jsonl",
         workload_user="agent",
+        crew_state_dir=tmp_path / "crew-state",
     )
     # Force telemetry unreadable by creating a directory at telemetry_file
     (tmp_path / "runs.jsonl").mkdir()

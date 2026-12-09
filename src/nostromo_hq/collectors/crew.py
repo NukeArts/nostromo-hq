@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import os
 import re
 import shlex
 import shutil
@@ -11,7 +13,7 @@ import threading
 from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from nostromo_hq.collectors.tickets import TicketsServiceError, fetch_ticket_detail
 from nostromo_hq.config import DashboardSettings
@@ -20,6 +22,7 @@ from nostromo_hq.models import (
     CrewRunInfo,
     CrewRunsPayload,
     CrewRunStatus,
+    CrewSource,
     CrewStageStep,
     CrewStartRequest,
 )
@@ -27,6 +30,11 @@ from nostromo_hq.models import (
 logger = logging.getLogger(__name__)
 
 MAX_TRACKED_RUNS = 25
+MAX_CONCURRENT_CREWS = 2
+CREW_SLOT_NAMES: tuple[str, ...] = ("Crew 1", "Crew 2")
+CREW_SLOT_DEFAULT_PORTS: dict[str, int] = {"Crew 1": 18082, "Crew 2": 18084}
+DEFAULT_PROC_ROOT = Path("/proc")
+MAX_STATE_FILE_BYTES = 1 * 1024 * 1024
 MAX_LOG_TAIL_LINES = 40
 MAX_LOG_TAIL_CHARS = 4000
 MAX_PARSE_LOG_BYTES = 32 * 1024 * 1024
@@ -36,6 +44,7 @@ MAX_FRICTION_SUMMARY_CHARS = 140
 
 _CANONICAL_ROLE_ORDER: tuple[str, ...] = ("boss", "ui-designer", "dev", "qa", "ui-grader")
 _ROLE_ORDER_INDEX: dict[str, int] = {role: idx for idx, role in enumerate(_CANONICAL_ROLE_ORDER)}
+_CREW_SLOT_NUM_RE = re.compile(r"^crew\s+([1-9]\d*)$", re.IGNORECASE)
 
 _LOG_LINE_RE = re.compile(
     r"^(?P<hour>\d{2}):(?P<minute>\d{2}):(?P<second>\d{2})\s+"
@@ -61,6 +70,571 @@ _UI_GRADER_STAGE_RE = re.compile(r"^UI-GRADER-C([1-9]\d*)$")
 def _now_iso() -> str:
     """Return local timezone-aware ISO-8601 timestamp."""
     return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _format_mtime_iso(mtime: float) -> str:
+    """Convert a POSIX mtime to a local timezone-aware ISO-8601 timestamp."""
+    return datetime.fromtimestamp(mtime).astimezone().isoformat(timespec="seconds")
+
+
+def _parse_int_strict(value: Any) -> int | None:
+    """Return an integer strictly rejecting booleans, floats, and invalid strings."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    return None
+
+
+def _parse_positive_int(value: Any) -> int | None:
+    """Return a positive integer strictly rejecting booleans and non-positive values."""
+    parsed = _parse_int_strict(value)
+    if parsed is None or parsed <= 0:
+        return None
+    return parsed
+
+
+def _parse_port(value: Any) -> int | None:
+    """Return a valid TCP port number (1..65535), rejecting booleans."""
+    parsed = _parse_int_strict(value)
+    if parsed is None or parsed < 1 or parsed > 65535:
+        return None
+    return parsed
+
+
+def _parse_optional_str(value: Any) -> str | None:
+    """Return a stripped non-empty string or None."""
+    if not isinstance(value, str):
+        return None
+    cleaned = value.strip()
+    return cleaned if cleaned else None
+
+
+def _normalize_source(value: Any) -> CrewSource:
+    """Normalize crew launch source to ui | autopilot | cli (unknown -> cli)."""
+    if isinstance(value, str):
+        lowered = value.strip().lower()
+        if lowered == "ui":
+            return "ui"
+        if lowered == "autopilot":
+            return "autopilot"
+        if lowered == "cli":
+            return "cli"
+    return "cli"
+
+
+def _normalize_active_roles(raw_roles: Any) -> list[str]:
+    """Normalize active_roles to lowercase deduplicated canonical pipeline order."""
+    if not isinstance(raw_roles, (list, tuple)):
+        return []
+    seen: set[str] = set()
+    cleaned: list[str] = []
+    for item in raw_roles:
+        if not isinstance(item, str):
+            continue
+        role = item.strip().lower()
+        if not role or role in seen:
+            continue
+        seen.add(role)
+        cleaned.append(role)
+    cleaned.sort(key=lambda r: (_ROLE_ORDER_INDEX.get(r, 99), r))
+    return cleaned
+
+
+def _crew_slot_sort_key(crew_id: str | None) -> int:
+    """Return integer sort key for Crew slot labels (Crew 1 -> 1, Crew 2 -> 2, unknown -> 999)."""
+    if not crew_id:
+        return 999
+    match = _CREW_SLOT_NUM_RE.match(crew_id.strip())
+    if match:
+        return int(match.group(1))
+    return 999
+
+
+def _parse_proc_stat_state(stat_text: str) -> str | None:
+    """Extract the single-character process state from /proc/<pid>/stat."""
+    rparen = stat_text.rfind(")")
+    if rparen == -1:
+        return None
+    rest = stat_text[rparen + 1 :].strip().split()
+    if not rest:
+        return None
+    return rest[0]
+
+
+def _argv_is_nostromo_crew(argv: list[str]) -> bool:
+    """Return True if argv invokes the nostromo-crew executable/script (not inline code)."""
+    for token in argv:
+        if token in {"-c", "-e"}:
+            break
+        if not token:
+            continue
+        if Path(token).name == "nostromo-crew":
+            return True
+    return False
+
+
+def _read_proc_cmdline(proc_pid_dir: Path) -> list[str] | None:
+    """Read and split /proc/<pid>/cmdline into argv tokens, or None if unreadable."""
+    cmdline_path = proc_pid_dir / "cmdline"
+    try:
+        raw = cmdline_path.read_bytes()
+    except OSError:
+        return None
+    if not raw:
+        return []
+    return [chunk.decode("utf-8", errors="replace") for chunk in raw.split(b"\x00") if chunk]
+
+
+def _is_crew_pid_alive(pid: int | None, *, proc_root: Path) -> bool:
+    """Verify PID is alive, not a zombie, and not recycled by an unrelated process."""
+    if pid is None or isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
+        return False
+
+    try:
+        os.kill(pid, 0)
+    except PermissionError:
+        pass
+    except (ProcessLookupError, ValueError, OSError):
+        return False
+
+    proc_pid_dir = proc_root / str(pid)
+    if proc_pid_dir.is_dir():
+        stat_path = proc_pid_dir / "stat"
+        try:
+            stat_text = stat_path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            stat_text = ""
+        if stat_text:
+            proc_state = _parse_proc_stat_state(stat_text)
+            if proc_state in {"Z", "X"}:
+                return False
+
+        argv = _read_proc_cmdline(proc_pid_dir)
+        if argv and not _argv_is_nostromo_crew(argv):
+            return False
+
+    return True
+
+
+def _synthesize_stage_history(
+    *,
+    current_stage: str | None,
+    current_cycle: int | None,
+    active_roles: list[str],
+    status: CrewRunStatus,
+    started_at: str | None,
+    updated_at: str | None,
+    finished_at: str | None,
+    exit_code: int | None,
+    skip_ui: bool = False,
+) -> list[CrewStageStep]:
+    """Synthesize CrewStageStep history from persistent crew-state JSON fields."""
+    stage_raw = (current_stage or "").strip().upper()
+    if not stage_raw and status != "succeeded":
+        return []
+
+    terminal_ts = finished_at or updated_at if status != "running" else None
+    stage_ts = updated_at or started_at
+    step_status: Literal["running", "passed", "failed"] = (
+        "running" if status == "running" else ("passed" if status == "succeeded" else "failed")
+    )
+
+    if stage_raw == "DONE" or (not stage_raw and status == "succeeded"):
+        cycle = current_cycle or 1
+        steps: list[CrewStageStep] = [
+            CrewStageStep(
+                stage="BOSS-PLAN",
+                role="boss",
+                step="boss",
+                status="passed",
+                started_at=started_at,
+            )
+        ]
+        if not skip_ui:
+            steps.append(
+                CrewStageStep(
+                    stage="UI-DESIGNER",
+                    role="ui-designer",
+                    step="design",
+                    status="passed",
+                )
+            )
+        steps.append(
+            CrewStageStep(
+                stage=f"DEV-C{cycle}",
+                role="dev",
+                step="dev",
+                cycle=cycle,
+                status="passed",
+            )
+        )
+        steps.append(
+            CrewStageStep(
+                stage=f"QA-C{cycle}",
+                role="qa",
+                step="verify",
+                cycle=cycle,
+                status="passed",
+                verdict="pass",
+            )
+        )
+        if not skip_ui:
+            steps.append(
+                CrewStageStep(
+                    stage=f"UI-GRADER-C{cycle}",
+                    role="ui-grader",
+                    step="verify",
+                    cycle=cycle,
+                    status="passed",
+                    verdict="pass",
+                )
+            )
+        steps.append(
+            CrewStageStep(
+                stage="BOSS-SHIP",
+                role="boss",
+                step="ship",
+                status="passed",
+                finished_at=terminal_ts,
+                exit_code=exit_code,
+            )
+        )
+        return steps
+
+    tokens = [tok.strip() for tok in stage_raw.split("+") if tok.strip()]
+    classified_tokens: list[tuple[str, str, CrewPipelineStep, int | None]] = []
+    for tok in tokens:
+        info = _classify_stage(tok)
+        if info is not None:
+            classified_tokens.append((tok, info[0], info[1], info[2]))
+
+    if not classified_tokens:
+        return []
+
+    primary_step = classified_tokens[0][2]
+    resolved_cycle = next(
+        (cyc for _, _, _, cyc in classified_tokens if cyc is not None),
+        current_cycle or 1,
+    )
+
+    history: list[CrewStageStep] = []
+
+    if primary_step == "boss":
+        history.append(
+            CrewStageStep(
+                stage="BOSS-PLAN",
+                role="boss",
+                step="boss",
+                status=step_status,
+                started_at=started_at,
+                finished_at=terminal_ts,
+                exit_code=exit_code if status != "running" else None,
+            )
+        )
+        return history
+
+    history.append(
+        CrewStageStep(
+            stage="BOSS-PLAN",
+            role="boss",
+            step="boss",
+            status="passed",
+            started_at=started_at,
+        )
+    )
+
+    if primary_step == "design":
+        history.append(
+            CrewStageStep(
+                stage="UI-DESIGNER",
+                role="ui-designer",
+                step="design",
+                status=step_status,
+                started_at=stage_ts,
+                finished_at=terminal_ts,
+                exit_code=exit_code if status != "running" else None,
+            )
+        )
+        return history
+
+    if not skip_ui:
+        history.append(
+            CrewStageStep(
+                stage="UI-DESIGNER",
+                role="ui-designer",
+                step="design",
+                status="passed",
+            )
+        )
+
+    if primary_step == "dev":
+        dev_tok = classified_tokens[0][0]
+        history.append(
+            CrewStageStep(
+                stage=dev_tok,
+                role="dev",
+                step="dev",
+                cycle=resolved_cycle,
+                status=step_status,
+                started_at=stage_ts,
+                finished_at=terminal_ts,
+                exit_code=exit_code if status != "running" else None,
+            )
+        )
+        return history
+
+    history.append(
+        CrewStageStep(
+            stage=f"DEV-C{resolved_cycle}",
+            role="dev",
+            step="dev",
+            cycle=resolved_cycle,
+            status="passed",
+        )
+    )
+
+    if primary_step == "verify":
+        verdict: Literal["pass", "fail"] | None = (
+            "pass" if status == "succeeded" else ("fail" if status == "failed" else None)
+        )
+        added_verify_roles: set[str] = set()
+        for tok, role, _step, cyc in classified_tokens:
+            if _step != "verify":
+                continue
+            added_verify_roles.add(role)
+            history.append(
+                CrewStageStep(
+                    stage=tok,
+                    role=role,
+                    step="verify",
+                    cycle=cyc or resolved_cycle,
+                    status=step_status,
+                    verdict=verdict,
+                    started_at=stage_ts,
+                    finished_at=terminal_ts,
+                    exit_code=exit_code if status != "running" else None,
+                )
+            )
+        for role_name, prefix in (("qa", "QA-C"), ("ui-grader", "UI-GRADER-C")):
+            if role_name in active_roles and role_name not in added_verify_roles:
+                history.append(
+                    CrewStageStep(
+                        stage=f"{prefix}{resolved_cycle}",
+                        role=role_name,
+                        step="verify",
+                        cycle=resolved_cycle,
+                        status=step_status,
+                        verdict=verdict,
+                        started_at=stage_ts,
+                        finished_at=terminal_ts,
+                        exit_code=exit_code if status != "running" else None,
+                    )
+                )
+        return history
+
+    # primary_step == "ship"
+    history.append(
+        CrewStageStep(
+            stage=f"QA-C{resolved_cycle}",
+            role="qa",
+            step="verify",
+            cycle=resolved_cycle,
+            status="passed",
+            verdict="pass",
+        )
+    )
+    if not skip_ui:
+        history.append(
+            CrewStageStep(
+                stage=f"UI-GRADER-C{resolved_cycle}",
+                role="ui-grader",
+                step="verify",
+                cycle=resolved_cycle,
+                status="passed",
+                verdict="pass",
+            )
+        )
+    history.append(
+        CrewStageStep(
+            stage="BOSS-SHIP",
+            role="boss",
+            step="ship",
+            status=step_status,
+            started_at=stage_ts,
+            finished_at=terminal_ts,
+            exit_code=exit_code if status != "running" else None,
+        )
+    )
+    return history
+
+
+def _infer_project_from_worktree(worktree: str | None) -> str | None:
+    """Infer project basename from a .../nostromo-worktrees/<project>/<ticket> path."""
+    if not worktree:
+        return None
+    parts = Path(worktree).parts
+    if len(parts) >= 2 and parts[-2] not in {"", "/", "."}:
+        return parts[-2]
+    return None
+
+
+def _scan_proc_for_crews(proc_root: Path) -> list[CrewRunInfo]:
+    """Read-only /proc/<pid>/cmdline scan for live nostromo-crew processes missing state files."""
+    if not proc_root.is_dir():
+        return []
+
+    by_ticket: dict[str, tuple[bool, int, CrewRunInfo]] = {}
+
+    try:
+        entries = list(proc_root.iterdir())
+    except OSError as exc:
+        logger.warning("Failed to list %s for crew fallback scan: %s", proc_root, exc)
+        return []
+
+    for entry in entries:
+        if not entry.name.isdigit():
+            continue
+        pid = int(entry.name)
+        if pid <= 0:
+            continue
+
+        try:
+            stat_path = entry / "stat"
+            if stat_path.is_file():
+                stat_text = stat_path.read_text(encoding="utf-8", errors="replace")
+                if _parse_proc_stat_state(stat_text) in {"Z", "X"}:
+                    continue
+
+            argv = _read_proc_cmdline(entry)
+            if not argv or not _argv_is_nostromo_crew(argv):
+                continue
+
+            crew_idx = -1
+            for idx, token in enumerate(argv):
+                if token in {"-c", "-e"}:
+                    break
+                if Path(token).name == "nostromo-crew":
+                    crew_idx = idx
+                    break
+            if crew_idx == -1:
+                continue
+
+            args = argv[crew_idx + 1 :]
+            project_name: str | None = None
+            ticket_key: str | None = None
+            crew_id: str | None = None
+            source: CrewSource = "cli"
+            ui_port: int | None = None
+            max_cycles = 3
+            skip_ui = False
+
+            i = 0
+            while i < len(args):
+                tok = args[i]
+                if tok == "--ticket" and i + 1 < len(args):
+                    ticket_key = _parse_optional_str(args[i + 1])
+                    i += 2
+                    continue
+                if tok.startswith("--ticket="):
+                    ticket_key = _parse_optional_str(tok.split("=", 1)[1])
+                    i += 1
+                    continue
+                if tok == "--crew-id" and i + 1 < len(args):
+                    crew_id = _parse_optional_str(args[i + 1])
+                    i += 2
+                    continue
+                if tok.startswith("--crew-id="):
+                    crew_id = _parse_optional_str(tok.split("=", 1)[1])
+                    i += 1
+                    continue
+                if tok == "--source" and i + 1 < len(args):
+                    source = _normalize_source(args[i + 1])
+                    i += 2
+                    continue
+                if tok.startswith("--source="):
+                    source = _normalize_source(tok.split("=", 1)[1])
+                    i += 1
+                    continue
+                if tok == "--ui-port" and i + 1 < len(args):
+                    try:
+                        ui_port = _parse_port(int(args[i + 1]))
+                    except ValueError:
+                        ui_port = None
+                    i += 2
+                    continue
+                if tok.startswith("--ui-port="):
+                    try:
+                        ui_port = _parse_port(int(tok.split("=", 1)[1]))
+                    except ValueError:
+                        ui_port = None
+                    i += 1
+                    continue
+                if tok == "--max-cycles" and i + 1 < len(args):
+                    try:
+                        parsed_mc = _parse_positive_int(int(args[i + 1]))
+                        if parsed_mc is not None:
+                            max_cycles = parsed_mc
+                    except ValueError:
+                        pass
+                    i += 2
+                    continue
+                if tok.startswith("--max-cycles="):
+                    try:
+                        parsed_mc = _parse_positive_int(int(tok.split("=", 1)[1]))
+                        if parsed_mc is not None:
+                            max_cycles = parsed_mc
+                    except ValueError:
+                        pass
+                    i += 1
+                    continue
+                if tok == "--skip-ui":
+                    skip_ui = True
+                    i += 1
+                    continue
+                if not tok.startswith("-") and project_name is None:
+                    candidate_name = Path(tok).name.strip()
+                    if candidate_name and candidate_name not in {".", ".."}:
+                        project_name = candidate_name
+                i += 1
+
+            if not ticket_key or ticket_key.startswith("-"):
+                continue
+
+            try:
+                started_at = _format_mtime_iso(entry.stat().st_mtime)
+            except OSError:
+                started_at = _now_iso()
+
+            is_wrapper = Path(argv[0]).name == "uv"
+            info = CrewRunInfo(
+                ticket_id=None,
+                ticket_key=ticket_key,
+                project=project_name or "unknown",
+                status="running",
+                pid=pid,
+                started_at=started_at,
+                skip_ui=skip_ui,
+                command=shlex.join(argv),
+                max_cycles=max_cycles,
+                crew_id=crew_id,
+                source=source,
+                ui_port=ui_port,
+            )
+
+            norm_key = ticket_key.upper()
+            existing = by_ticket.get(norm_key)
+            # Prefer actual python/crew process over uv wrapper; otherwise higher PID.
+            if (
+                existing is None
+                or (existing[0] and not is_wrapper)
+                or (existing[0] == is_wrapper and pid > existing[1])
+            ):
+                by_ticket[norm_key] = (is_wrapper, pid, info)
+        except OSError:
+            continue
+
+    return [item[2] for item in by_ticket.values()]
 
 
 def resolve_crew_bin(settings: DashboardSettings) -> str | None:
@@ -576,6 +1150,12 @@ class _TrackedCrewRun:
     status: CrewRunStatus = "running"
     finished_at: str | None = None
     exit_code: int | None = None
+    crew_id: str | None = None
+    source: CrewSource = "ui"
+    worktree: str | None = None
+    ui_port: int | None = None
+    title: str | None = None
+    branch: str | None = None
 
     def refresh(self) -> None:
         """Poll process completion and update status/exit_code in place."""
@@ -619,27 +1199,349 @@ class _TrackedCrewRun:
             stage_started_at=parsed.stage_started_at,
             stage_history=parsed.stage_history,
             friction_summary=parsed.friction_summary,
+            crew_id=self.crew_id,
+            source=self.source,
+            worktree=self.worktree,
+            ui_port=self.ui_port,
+            title=self.title,
+            branch=self.branch,
         )
+
+
+def _merge_memory_and_state_run(mem: CrewRunInfo, state: CrewRunInfo) -> CrewRunInfo:
+    """Merge an in-memory UI CrewRunInfo with a matching persistent crew-state record."""
+    both_running = mem.status == "running" and state.status == "running"
+    same_status = state.status == mem.status
+    merged_stage_history = mem.stage_history if mem.stage_history else state.stage_history
+    merged_current_stage = (
+        (state.current_stage or mem.current_stage)
+        if both_running
+        else (mem.current_stage or state.current_stage)
+    )
+    merged_cycle = state.current_cycle if state.current_cycle is not None else mem.current_cycle
+    merged_roles = (
+        state.active_roles
+        if (both_running and state.active_roles)
+        else (mem.active_roles if mem.status == "running" else [])
+    )
+    merged_finished_at = mem.finished_at or (state.finished_at if same_status else None)
+    merged_exit_code = (
+        mem.exit_code if mem.exit_code is not None else (state.exit_code if same_status else None)
+    )
+    merged_friction = mem.friction_summary or (state.friction_summary if same_status else None)
+    return CrewRunInfo(
+        ticket_id=mem.ticket_id if mem.ticket_id is not None else state.ticket_id,
+        ticket_key=mem.ticket_key,
+        project=mem.project or state.project,
+        status=mem.status,
+        pid=mem.pid if mem.pid is not None else state.pid,
+        started_at=mem.started_at or state.started_at,
+        finished_at=merged_finished_at,
+        exit_code=merged_exit_code,
+        skip_ui=mem.skip_ui,
+        log_file=mem.log_file or state.log_file,
+        log_tail=mem.log_tail or state.log_tail,
+        command=mem.command or state.command,
+        current_cycle=merged_cycle,
+        max_cycles=state.max_cycles or mem.max_cycles,
+        active_roles=merged_roles,
+        current_stage=merged_current_stage,
+        stage_started_at=mem.stage_started_at or state.stage_started_at,
+        stage_history=merged_stage_history,
+        friction_summary=merged_friction,
+        crew_id=state.crew_id or mem.crew_id,
+        source=mem.source,
+        worktree=state.worktree or mem.worktree,
+        ui_port=state.ui_port if state.ui_port is not None else mem.ui_port,
+        title=state.title or mem.title,
+        branch=state.branch or mem.branch,
+        updated_at=state.updated_at or mem.updated_at,
+    )
+
+
+def _select_next_slot_and_port(live_runs: list[CrewRunInfo]) -> tuple[str, int]:
+    """Allocate the lowest free Crew slot and an unused even UI preview port."""
+    used_slots = {
+        " ".join(run.crew_id.strip().lower().split())
+        for run in live_runs
+        if run.crew_id and run.crew_id.strip()
+    }
+    crew_id = next(
+        (slot for slot in CREW_SLOT_NAMES if slot.lower() not in used_slots),
+        f"Crew {len(live_runs) + 1}",
+    )
+
+    used_ports = {run.ui_port for run in live_runs if run.ui_port is not None}
+    preferred_port = CREW_SLOT_DEFAULT_PORTS.get(crew_id, 18082)
+    if preferred_port not in used_ports:
+        return crew_id, preferred_port
+
+    candidate = 18082
+    while candidate in used_ports:
+        candidate += 2
+    return crew_id, candidate
 
 
 class CrewManager:
     """Thread-safe launcher and status monitor for local nostromo-crew runs."""
 
-    def __init__(self, settings: DashboardSettings) -> None:
+    def __init__(
+        self,
+        settings: DashboardSettings,
+        *,
+        proc_root: Path | None = None,
+    ) -> None:
         self._settings = settings
+        self._proc_root = proc_root
         self._lock = threading.Lock()
         self._runs: list[_TrackedCrewRun] = []
 
+    def _effective_proc_root(self) -> Path:
+        return self._proc_root if self._proc_root is not None else DEFAULT_PROC_ROOT
+
+    def _read_state_files(self) -> list[CrewRunInfo]:
+        """Discover and validate persistent crew-state *.json records."""
+        state_dir = self._settings.crew_state_dir.expanduser()
+        if not state_dir.is_dir():
+            return []
+
+        try:
+            resolved_root = state_dir.resolve()
+            candidates = sorted(state_dir.iterdir(), key=lambda p: p.name)
+        except OSError as exc:
+            logger.warning("Failed to list crew state directory %s: %s", state_dir, exc)
+            return []
+
+        proc_root = self._effective_proc_root()
+        discovered: list[CrewRunInfo] = []
+
+        for path in candidates:
+            if path.name.startswith(".") or path.suffix != ".json":
+                continue
+            try:
+                resolved = path.resolve()
+                if not resolved.is_relative_to(resolved_root) or not resolved.is_file():
+                    logger.warning("Skipping invalid crew state entry %s", path)
+                    continue
+                stat_info = resolved.stat()
+                if stat_info.st_size == 0 or stat_info.st_size > MAX_STATE_FILE_BYTES:
+                    logger.warning(
+                        "Skipping crew state file %s with unexpected size %d",
+                        path,
+                        stat_info.st_size,
+                    )
+                    continue
+                raw_text = resolved.read_text(encoding="utf-8")
+                payload = json.loads(raw_text)
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                logger.warning("Skipping malformed crew state file %s: %s", path, exc)
+                continue
+
+            if not isinstance(payload, dict):
+                logger.warning("Skipping non-object crew state payload in %s", path)
+                continue
+
+            ticket_key = _parse_optional_str(payload.get("ticket_key"))
+            if not ticket_key:
+                logger.warning("Skipping crew state file %s missing ticket_key", path)
+                continue
+
+            raw_status = _parse_optional_str(payload.get("status"))
+            if raw_status not in {"running", "succeeded", "failed"}:
+                logger.warning(
+                    "Skipping crew state file %s with unsupported status %r",
+                    path,
+                    raw_status,
+                )
+                continue
+            status: CrewRunStatus = raw_status  # type: ignore[assignment]
+
+            pid = _parse_positive_int(payload.get("pid"))
+            worktree = _parse_optional_str(payload.get("worktree"))
+            project = (
+                _parse_optional_str(payload.get("project"))
+                or _infer_project_from_worktree(worktree)
+                or "unknown"
+            )
+            source = _normalize_source(payload.get("source"))
+            crew_id = _parse_optional_str(payload.get("crew_id"))
+            ui_port = _parse_port(payload.get("ui_port"))
+            title = _parse_optional_str(payload.get("title"))
+            branch = _parse_optional_str(payload.get("branch"))
+            updated_at = _parse_optional_str(payload.get("updated_at"))
+            started_at = (
+                _parse_optional_str(payload.get("started_at"))
+                or updated_at
+                or _format_mtime_iso(stat_info.st_mtime)
+            )
+            finished_at = _parse_optional_str(payload.get("finished_at"))
+            exit_code = _parse_int_strict(payload.get("exit_code"))
+            current_stage = _parse_optional_str(payload.get("current_stage"))
+            current_cycle = _parse_positive_int(payload.get("current_cycle"))
+            max_cycles = _parse_positive_int(payload.get("max_cycles")) or 3
+            active_roles = _normalize_active_roles(payload.get("active_roles"))
+            raw_skip_ui = payload.get("skip_ui")
+            skip_ui = raw_skip_ui if isinstance(raw_skip_ui, bool) else False
+            ticket_id = _parse_positive_int(payload.get("ticket_id"))
+
+            friction_summary: str | None = None
+            if status == "running":
+                if not _is_crew_pid_alive(pid, proc_root=proc_root):
+                    status = "failed"
+                    active_roles = []
+                    finished_at = finished_at or updated_at or started_at
+                    pid_desc = f"PID {pid}" if pid is not None else "invalid PID"
+                    friction_summary = _sanitize_friction_summary(
+                        f"Aborted: crew process exited unexpectedly ({pid_desc} not running)"
+                    )
+                elif not active_roles and current_stage:
+                    inferred_roles = []
+                    for tok in current_stage.strip().upper().split("+"):
+                        classified = _classify_stage(tok.strip())
+                        if classified is not None:
+                            inferred_roles.append(classified[0])
+                    active_roles = _normalize_active_roles(inferred_roles)
+            else:
+                active_roles = []
+                if status == "failed":
+                    provided_friction = _parse_optional_str(payload.get("friction_summary"))
+                    if provided_friction:
+                        friction_summary = _sanitize_friction_summary(provided_friction)
+                    elif current_stage and exit_code is not None:
+                        friction_summary = _sanitize_friction_summary(
+                            f"Aborted: {current_stage} exited with code {exit_code}"
+                        )
+                    elif exit_code is not None:
+                        friction_summary = _sanitize_friction_summary(
+                            f"Crew exited with code {exit_code}"
+                        )
+                    else:
+                        friction_summary = "Crew run failed"
+
+            stage_history = _synthesize_stage_history(
+                current_stage=current_stage,
+                current_cycle=current_cycle,
+                active_roles=active_roles,
+                status=status,
+                started_at=started_at,
+                updated_at=updated_at,
+                finished_at=finished_at,
+                exit_code=exit_code,
+                skip_ui=skip_ui,
+            )
+
+            discovered.append(
+                CrewRunInfo(
+                    ticket_id=ticket_id,
+                    ticket_key=ticket_key,
+                    project=project,
+                    status=status,
+                    pid=pid,
+                    started_at=started_at,
+                    finished_at=finished_at,
+                    exit_code=exit_code,
+                    skip_ui=skip_ui,
+                    log_file=_parse_optional_str(payload.get("log_file")) or "",
+                    log_tail="",
+                    command=_parse_optional_str(payload.get("command")) or "",
+                    current_cycle=current_cycle,
+                    max_cycles=max_cycles,
+                    active_roles=active_roles,
+                    current_stage=current_stage,
+                    stage_started_at=updated_at or started_at if current_stage else None,
+                    stage_history=stage_history,
+                    friction_summary=friction_summary,
+                    crew_id=crew_id,
+                    source=source,
+                    worktree=worktree,
+                    ui_port=ui_port,
+                    title=title,
+                    branch=branch,
+                    updated_at=updated_at,
+                )
+            )
+
+        return discovered
+
+    def _collect_merged_runs_locked(self) -> list[CrewRunInfo]:
+        """Merge in-memory UI runs, persistent crew-state files, and /proc fallback."""
+        mem_infos = [run.to_info() for run in self._runs]
+        state_infos = self._read_state_files()
+
+        matched_state_indices: set[int] = set()
+        merged: list[CrewRunInfo] = []
+
+        for mem in mem_infos:
+            mem_key = mem.ticket_key.upper()
+            match_idx: int | None = None
+            for idx, st in enumerate(state_infos):
+                if idx in matched_state_indices:
+                    continue
+                if st.ticket_key.upper() != mem_key:
+                    continue
+                same_pid = mem.pid is not None and st.pid is not None and mem.pid == st.pid
+                both_running = mem.status == "running" and st.status == "running"
+                same_terminal_ui = (
+                    mem.status != "running" and st.status != "running" and st.source == mem.source
+                )
+                if same_pid or both_running or same_terminal_ui:
+                    match_idx = idx
+                    break
+            if match_idx is not None:
+                matched_state_indices.add(match_idx)
+                merged.append(_merge_memory_and_state_run(mem, state_infos[match_idx]))
+            else:
+                merged.append(mem)
+
+        for idx, st in enumerate(state_infos):
+            if idx not in matched_state_indices:
+                merged.append(st)
+
+        running_keys = {r.ticket_key.upper() for r in merged if r.status == "running"}
+        running_pids = {r.pid for r in merged if r.status == "running" and r.pid is not None}
+
+        for proc_info in _scan_proc_for_crews(self._effective_proc_root()):
+            norm_key = proc_info.ticket_key.upper()
+            if norm_key in running_keys or (
+                proc_info.pid is not None and proc_info.pid in running_pids
+            ):
+                continue
+            merged.append(proc_info)
+            running_keys.add(norm_key)
+            if proc_info.pid is not None:
+                running_pids.add(proc_info.pid)
+
+        running_runs = [r for r in merged if r.status == "running"]
+        terminal_runs = [r for r in merged if r.status != "running"]
+
+        # Running first: Crew 1, Crew 2, then newest started_at first
+        running_runs.sort(key=lambda r: r.started_at or "", reverse=True)
+        running_runs.sort(key=lambda r: _crew_slot_sort_key(r.crew_id))
+
+        # Terminal runs: newest first
+        terminal_runs.sort(
+            key=lambda r: r.finished_at or r.updated_at or r.started_at or "",
+            reverse=True,
+        )
+
+        combined = running_runs + terminal_runs
+        if len(combined) > MAX_TRACKED_RUNS:
+            # Always retain all active runs even if terminal history is large.
+            keep_terminal = max(0, MAX_TRACKED_RUNS - len(running_runs))
+            combined = running_runs + terminal_runs[:keep_terminal]
+        return combined
+
     def list_runs(self) -> CrewRunsPayload:
-        """Return current crew runs newest-first plus active project names."""
+        """Return merged crew runs (active slots first, then terminal newest-first)."""
         with self._lock:
-            infos = [run.to_info() for run in self._runs]
+            infos = self._collect_merged_runs_locked()
 
         active_projects = sorted({info.project for info in infos if info.status == "running"})
         return CrewRunsPayload(
             status="ok",
             error=None,
             active_projects=active_projects,
+            max_concurrent_crews=MAX_CONCURRENT_CREWS,
             runs=infos,
         )
 
@@ -648,7 +1550,7 @@ class CrewManager:
         ticket_id: str,
         payload: CrewStartRequest,
     ) -> CrewRunInfo:
-        """Validate ticket/workspace and launch nostromo-crew in the background."""
+        """Validate ticket/workspace/slots and launch nostromo-crew in an isolated worktree."""
         ticket = fetch_ticket_detail(self._settings, ticket_id)
         if ticket.status == "done":
             raise TicketsServiceError(
@@ -667,14 +1569,29 @@ class CrewManager:
             )
 
         with self._lock:
-            for existing in self._runs:
-                existing.refresh()
-                if existing.status == "running" and existing.project == ticket.project:
+            merged_runs = self._collect_merged_runs_locked()
+            live_runs = [run for run in merged_runs if run.status == "running"]
+
+            target_key = ticket.ticket_key.upper()
+            for existing in live_runs:
+                if existing.ticket_key.upper() == target_key:
+                    slot_label = existing.crew_id or "active slot"
                     raise TicketsServiceError(
                         409,
-                        f"Crew is already running for project '{ticket.project}' "
-                        f"on {existing.ticket_key} (PID {getattr(existing.process, 'pid', '?')}).",
+                        f"Crew is already running for {existing.ticket_key} "
+                        f"({slot_label}, PID {existing.pid or '?'}).",
                     )
+
+            if len(live_runs) >= MAX_CONCURRENT_CREWS:
+                busy_summary = ", ".join(
+                    f"{run.crew_id or 'Crew'} ({run.ticket_key})" for run in live_runs
+                )
+                raise TicketsServiceError(
+                    409,
+                    f"All {MAX_CONCURRENT_CREWS} crew slots are busy: {busy_summary}.",
+                )
+
+            crew_id, ui_port = _select_next_slot_and_port(live_runs)
 
             log_dir = self._settings.crew_log_dir.expanduser()
             try:
@@ -695,6 +1612,13 @@ class CrewManager:
                 ticket.ticket_key,
                 "--max-cycles",
                 str(payload.max_cycles),
+                "--worktree",
+                "--ui-port",
+                str(ui_port),
+                "--crew-id",
+                crew_id,
+                "--source",
+                "ui",
             ]
             if payload.skip_ui:
                 cmd.append("--skip-ui")
@@ -733,13 +1657,20 @@ class CrewManager:
                 command=shlex.join(cmd),
                 process=proc,
                 max_cycles=payload.max_cycles,
+                crew_id=crew_id,
+                source="ui",
+                ui_port=ui_port,
+                title=ticket.title,
+                branch=ticket.branch,
             )
             self._runs.insert(0, tracked)
             if len(self._runs) > MAX_TRACKED_RUNS:
                 del self._runs[MAX_TRACKED_RUNS:]
 
             logger.info(
-                "Launched nostromo-crew for %s in %s (PID %s, log=%s)",
+                "Launched nostromo-crew (%s, port=%d) for %s in %s (PID %s, log=%s)",
+                crew_id,
+                ui_port,
                 ticket.ticket_key,
                 project_dir,
                 getattr(proc, "pid", None),

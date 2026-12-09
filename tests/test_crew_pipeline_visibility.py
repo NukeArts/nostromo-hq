@@ -378,12 +378,17 @@ def test_parse_crew_log_dead_process_cleanup_abort_and_midnight_rollover() -> No
     assert p_empty_fail.friction_summary == "Crew exited with code 1"
 
 
-def test_collect_agents_propagates_live_crew_roles_with_zero_workloads(tmp_path: Path) -> None:
+def test_collect_agents_propagates_live_crew_roles_with_zero_workloads(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """collect_agents lights up live crew roles even with zero OS workloads."""
+    monkeypatch.setattr("nostromo_hq.collectors.crew.DEFAULT_PROC_ROOT", tmp_path / "empty-proc")
     settings = DashboardSettings(
         workspace_dir=tmp_path,
         telemetry_file=tmp_path / "runs.jsonl",
         workload_user="agent",
+        crew_state_dir=tmp_path / "crew-state",
     )
     empty_workloads = WorkloadsPayload(status="ok", user="agent")
 
@@ -521,6 +526,7 @@ def test_api_dashboard_and_agents_wire_live_crew_state_atomically(
         return fake_proc
 
     monkeypatch.setattr("nostromo_hq.collectors.crew.subprocess.Popen", fake_popen)
+    monkeypatch.setattr("nostromo_hq.collectors.crew.DEFAULT_PROC_ROOT", tmp_path / "empty-proc")
 
     app = create_app(
         DashboardSettings(
@@ -528,6 +534,7 @@ def test_api_dashboard_and_agents_wire_live_crew_state_atomically(
             telemetry_file=tmp_path / "runs.jsonl",
             crew_bin=str(fake_bin),
             crew_log_dir=tmp_path / "crew-logs",
+            crew_state_dir=tmp_path / "crew-state",
         )
     )
     client = TestClient(app)

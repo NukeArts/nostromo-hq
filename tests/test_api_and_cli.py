@@ -155,6 +155,7 @@ def test_unified_dashboard_and_individual_endpoints(
         ),
     )
 
+    monkeypatch.setattr("nostromo_hq.collectors.crew.DEFAULT_PROC_ROOT", tmp_path / "empty-proc")
     app = create_app(
         DashboardSettings(
             workspace_dir=workspace,
@@ -162,6 +163,7 @@ def test_unified_dashboard_and_individual_endpoints(
             workload_user="agent",
             repo_dir=tmp_path / "repo",
             proc_uptime_path=tmp_path / "proc_uptime",
+            crew_state_dir=tmp_path / "crew-state",
         )
     )
     client = TestClient(app)
@@ -290,6 +292,7 @@ def test_api_endpoints_degrade_with_http_200_on_failures(
 
     monkeypatch.setattr("nostromo_hq.collectors.tickets._request_json", fail_tickets_request)
 
+    monkeypatch.setattr("nostromo_hq.collectors.crew.DEFAULT_PROC_ROOT", tmp_path / "empty-proc")
     app = create_app(
         DashboardSettings(
             workspace_dir=tmp_path / "missing-workspace",
@@ -297,6 +300,7 @@ def test_api_endpoints_degrade_with_http_200_on_failures(
             workload_user="agent",
             repo_dir=tmp_path / "missing-repo",
             proc_uptime_path=tmp_path / "missing-uptime",
+            crew_state_dir=tmp_path / "crew-state",
         )
     )
     client = TestClient(app)

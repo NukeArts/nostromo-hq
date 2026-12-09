@@ -89,6 +89,7 @@
       "ui-grader": document.getElementById("tab-status-ui-grader"),
     },
 
+    bossActiveCrews: document.getElementById("boss-active-crews"),
     bossTicketsSummary: document.getElementById("boss-tickets-summary"),
     bossTicketsStatusBadge: document.getElementById("boss-tickets-status-badge"),
     bossTicketsNotice: document.getElementById("boss-tickets-notice"),
@@ -105,6 +106,7 @@
     bossTicketBranchRow: document.getElementById("boss-ticket-branch-row"),
     bossStartCrewBtn: document.getElementById("boss-start-crew-btn"),
     bossCrewSkipUi: document.getElementById("boss-crew-skip-ui"),
+    bossCrewMeta: document.getElementById("boss-crew-meta"),
     bossCrewStatusBadge: document.getElementById("boss-crew-status-badge"),
     bossCrewStepper: document.getElementById("boss-crew-stepper"),
     bossCrewStepperList: document.getElementById("boss-crew-stepper-list"),
@@ -186,9 +188,176 @@
     return node;
   }
 
+  let activeTooltipEl = null;
+  let activeTooltipTrigger = null;
+
+  function ensureDarkTooltipElement() {
+    if (activeTooltipEl) {
+      return activeTooltipEl;
+    }
+    const existing = document.getElementById("nostromo-tooltip");
+    if (existing && existing.parentNode) {
+      activeTooltipEl = existing;
+      return activeTooltipEl;
+    }
+    const tip = el("div", "nostromo-tooltip hidden");
+    tip.id = "nostromo-tooltip";
+    tip.setAttribute("role", "tooltip");
+    if (document.body && typeof document.body.appendChild === "function") {
+      document.body.appendChild(tip);
+    }
+    activeTooltipEl = tip;
+    return tip;
+  }
+
+  function hideDarkTooltip() {
+    activeTooltipTrigger = null;
+    if (!activeTooltipEl) {
+      return;
+    }
+    activeTooltipEl.classList.add("hidden");
+    activeTooltipEl.textContent = "";
+  }
+
+  function positionDarkTooltip(trigger, tip) {
+    if (
+      !trigger ||
+      !tip ||
+      !tip.style ||
+      typeof trigger.getBoundingClientRect !== "function" ||
+      typeof tip.getBoundingClientRect !== "function"
+    ) {
+      return;
+    }
+    const margin = 8;
+    const rect = trigger.getBoundingClientRect();
+    const tipRect = tip.getBoundingClientRect();
+    const vw = typeof window.innerWidth === "number" && window.innerWidth > 0 ? window.innerWidth : 1440;
+    const vh = typeof window.innerHeight === "number" && window.innerHeight > 0 ? window.innerHeight : 900;
+
+    let top = rect.top - tipRect.height - margin;
+    if (top < margin) {
+      top = rect.bottom + margin;
+    }
+    const maxTop = Math.max(margin, vh - tipRect.height - margin);
+    top = Math.max(margin, Math.min(top, maxTop));
+
+    let left = rect.left + (rect.width - tipRect.width) / 2;
+    const maxLeft = Math.max(margin, vw - tipRect.width - margin);
+    left = Math.max(margin, Math.min(left, maxLeft));
+
+    tip.style.top = `${Math.round(top)}px`;
+    tip.style.left = `${Math.round(left)}px`;
+  }
+
+  function showDarkTooltip(trigger) {
+    if (!trigger || typeof trigger.getAttribute !== "function") {
+      return;
+    }
+    const text = trigger.getAttribute("data-tooltip");
+    if (!text) {
+      hideDarkTooltip();
+      return;
+    }
+    const tip = ensureDarkTooltipElement();
+    activeTooltipTrigger = trigger;
+    tip.textContent = text;
+    tip.classList.remove("hidden");
+    positionDarkTooltip(trigger, tip);
+  }
+
+  function findTooltipTrigger(node) {
+    let cur = node;
+    while (cur && cur.nodeType === 1) {
+      if (typeof cur.getAttribute === "function" && cur.getAttribute("data-tooltip")) {
+        return cur;
+      }
+      cur = cur.parentElement || cur.parentNode;
+    }
+    return null;
+  }
+
+  function setCustomTooltip(node, tooltipText, ariaLabel = null) {
+    if (!node) {
+      return;
+    }
+    node.removeAttribute("title");
+    const cleaned = tooltipText === null || tooltipText === undefined ? "" : String(tooltipText).trim();
+    if (cleaned) {
+      node.setAttribute("data-tooltip", cleaned);
+    } else {
+      node.removeAttribute("data-tooltip");
+    }
+    if (ariaLabel !== null && ariaLabel !== undefined) {
+      const cleanedAria = String(ariaLabel).trim();
+      if (cleanedAria) {
+        node.setAttribute("aria-label", cleanedAria);
+      }
+    }
+  }
+
+  function initDarkTooltipController() {
+    if (typeof document.addEventListener !== "function") {
+      return;
+    }
+    document.addEventListener("mouseover", (event) => {
+      const trigger = findTooltipTrigger(event && event.target);
+      if (trigger) {
+        showDarkTooltip(trigger);
+      }
+    });
+    document.addEventListener("mouseout", (event) => {
+      if (!activeTooltipTrigger) {
+        return;
+      }
+      const nextTrigger = findTooltipTrigger(event && event.relatedTarget);
+      if (nextTrigger && nextTrigger === activeTooltipTrigger) {
+        return;
+      }
+      if (nextTrigger) {
+        showDarkTooltip(nextTrigger);
+      } else {
+        hideDarkTooltip();
+      }
+    });
+    document.addEventListener("focusin", (event) => {
+      const trigger = findTooltipTrigger(event && event.target);
+      if (trigger) {
+        showDarkTooltip(trigger);
+      } else {
+        hideDarkTooltip();
+      }
+    });
+    document.addEventListener("focusout", (event) => {
+      const nextTrigger = findTooltipTrigger(event && event.relatedTarget);
+      if (nextTrigger) {
+        showDarkTooltip(nextTrigger);
+      } else {
+        hideDarkTooltip();
+      }
+    });
+    if (typeof window.addEventListener === "function") {
+      window.addEventListener("scroll", hideDarkTooltip, true);
+      window.addEventListener("resize", hideDarkTooltip);
+    }
+  }
+
   function clearNode(node) {
+    if (activeTooltipTrigger && activeTooltipTrigger !== node) {
+      let cur = activeTooltipTrigger.parentNode || null;
+      while (cur) {
+        if (cur === node) {
+          hideDarkTooltip();
+          break;
+        }
+        cur = cur.parentNode || null;
+      }
+    }
     while (node.firstChild) {
       node.removeChild(node.firstChild);
+    }
+    if (activeTooltipTrigger && activeTooltipTrigger.isConnected === false) {
+      hideDarkTooltip();
     }
   }
 
@@ -3595,25 +3764,221 @@
     return "neutral";
   }
 
-  function findLatestCrewRunForTicket(ticketId) {
-    const runs = state.latestCrew && Array.isArray(state.latestCrew.runs) ? state.latestCrew.runs : [];
-    return runs.find((run) => run.ticket_id === ticketId) || null;
+  const CREW_SOURCE_LABELS = Object.assign(Object.create(null), {
+    autopilot: "Autopilot",
+    ui: "Boss UI",
+    cli: "CLI",
+  });
+
+  function formatCrewSourceLabel(source) {
+    const key = source === null || source === undefined ? "" : String(source).trim().toLowerCase();
+    return CREW_SOURCE_LABELS[key] || "CLI";
   }
 
-  function findActiveCrewRunForProject(project) {
+  function normalizeTicketKey(ticketKey) {
+    return typeof ticketKey === "string" ? ticketKey.trim().toUpperCase() : "";
+  }
+
+  function parseIsoTimestampMs(isoString) {
+    if (typeof isoString !== "string" || !isoString.trim()) {
+      return NaN;
+    }
+    const parsed = Date.parse(isoString);
+    return Number.isFinite(parsed) ? parsed : NaN;
+  }
+
+  function crewSlotSortKey(crewId) {
+    if (typeof crewId !== "string") {
+      return 999;
+    }
+    const match = crewId.trim().match(/^crew\s+([1-9]\d*)$/i);
+    return match ? Number(match[1]) : 999;
+  }
+
+  function getLiveCrewRuns() {
     const runs = state.latestCrew && Array.isArray(state.latestCrew.runs) ? state.latestCrew.runs : [];
-    return runs.find((run) => run.status === "running" && run.project === project) || null;
+    return runs
+      .filter((run) => run && run.status === "running")
+      .sort((a, b) => {
+        const slotDiff = crewSlotSortKey(a.crew_id) - crewSlotSortKey(b.crew_id);
+        if (slotDiff !== 0) {
+          return slotDiff;
+        }
+        const aStarted = typeof a.started_at === "string" ? a.started_at : "";
+        const bStarted = typeof b.started_at === "string" ? b.started_at : "";
+        return bStarted.localeCompare(aStarted);
+      });
+  }
+
+  function getMaxConcurrentCrews() {
+    const raw = state.latestCrew ? Number(state.latestCrew.max_concurrent_crews) : NaN;
+    return Number.isFinite(raw) && raw >= 1 ? raw : 2;
+  }
+
+  function crewRunMatchesTicket(run, ticketOrId, ticketKey = null) {
+    if (!run || typeof run !== "object") {
+      return false;
+    }
+    let targetId = ticketOrId;
+    let targetKey = ticketKey;
+    if (ticketOrId && typeof ticketOrId === "object") {
+      targetId = ticketOrId.id;
+      targetKey = ticketOrId.ticket_key;
+    }
+    const normRunKey = normalizeTicketKey(run.ticket_key);
+    const normTargetKey = normalizeTicketKey(targetKey);
+    if (normRunKey && normTargetKey) {
+      return normRunKey === normTargetKey;
+    }
+    if (
+      targetId !== null &&
+      targetId !== undefined &&
+      run.ticket_id !== null &&
+      run.ticket_id !== undefined
+    ) {
+      return String(run.ticket_id) === String(targetId);
+    }
+    return false;
+  }
+
+  function findLatestCrewRunForTicket(ticketOrId, ticketKey = null) {
+    const runs = state.latestCrew && Array.isArray(state.latestCrew.runs) ? state.latestCrew.runs : [];
+    const runningMatch = runs.find(
+      (run) => run && run.status === "running" && crewRunMatchesTicket(run, ticketOrId, ticketKey)
+    );
+    if (runningMatch) {
+      return runningMatch;
+    }
+    return runs.find((run) => crewRunMatchesTicket(run, ticketOrId, ticketKey)) || null;
+  }
+
+  function isStalePreReopenFailure(ticket, run) {
+    if (!ticket || !run || run.status !== "failed") {
+      return false;
+    }
+    if (String(ticket.status || "").trim().toLowerCase() !== "open") {
+      return false;
+    }
+    const ticketUpdatedMs = parseIsoTimestampMs(ticket.updated_at);
+    const runTerminalTs = run.finished_at || run.updated_at || run.started_at;
+    const runTerminalMs = parseIsoTimestampMs(runTerminalTs);
+    if (!Number.isFinite(ticketUpdatedMs) || !Number.isFinite(runTerminalMs)) {
+      return false;
+    }
+    return ticketUpdatedMs > runTerminalMs;
+  }
+
+  function getEffectiveTicketRun(ticket) {
+    const rawRun = findLatestCrewRunForTicket(ticket);
+    if (!rawRun) {
+      return null;
+    }
+    if (isStalePreReopenFailure(ticket, rawRun)) {
+      return null;
+    }
+    return rawRun;
+  }
+
+  function findTicketInListForRun(run) {
+    const allTickets =
+      state.latestTickets && Array.isArray(state.latestTickets.tickets)
+        ? state.latestTickets.tickets
+        : [];
+    if (!run) {
+      return null;
+    }
+    const targetKey = normalizeTicketKey(run.ticket_key);
+    if (targetKey) {
+      const byKey = allTickets.find((t) => normalizeTicketKey(t.ticket_key) === targetKey);
+      if (byKey) {
+        return byKey;
+      }
+    }
+    if (run.ticket_id !== null && run.ticket_id !== undefined) {
+      return allTickets.find((t) => String(t.id) === String(run.ticket_id)) || null;
+    }
+    return null;
+  }
+
+  function pruneStaleLaunchNoticesForTicket(ticket) {
+    if (!ticket || ticket.id === null || ticket.id === undefined) {
+      return;
+    }
+    const key = String(ticket.id);
+    const entry = state.bossCrewNotices[key];
+    if (!entry || !entry.isLaunchNotice) {
+      return;
+    }
+    const rawRun = findLatestCrewRunForTicket(ticket);
+    const isTerminal = Boolean(rawRun && rawRun.status !== "running");
+    const isReopenedIdle =
+      String(ticket.status || "").trim().toLowerCase() === "open" &&
+      (!rawRun || rawRun.status !== "running");
+    if (isTerminal || isReopenedIdle) {
+      delete state.bossCrewNotices[key];
+    }
+  }
+
+  function pruneAllStaleLaunchNotices() {
+    const allTickets =
+      state.latestTickets && Array.isArray(state.latestTickets.tickets)
+        ? state.latestTickets.tickets
+        : [];
+    for (const ticket of allTickets) {
+      pruneStaleLaunchNoticesForTicket(ticket);
+    }
+    if (state.selectedBossTicketDetail) {
+      pruneStaleLaunchNoticesForTicket(state.selectedBossTicketDetail);
+    }
+    for (const ticketIdKey of Object.keys(state.bossCrewNotices)) {
+      const entry = state.bossCrewNotices[ticketIdKey];
+      if (!entry || !entry.isLaunchNotice) {
+        continue;
+      }
+      const matchedRun = findLatestCrewRunForTicket(ticketIdKey, entry.ticketKey || null);
+      if (matchedRun && matchedRun.status !== "running") {
+        delete state.bossCrewNotices[ticketIdKey];
+      }
+    }
+  }
+
+  function inferRolesAndCycleFromStage(run) {
+    const roles = Array.isArray(run && run.active_roles) ? run.active_roles.slice() : [];
+    const stage = String((run && run.current_stage) || "").trim().toUpperCase();
+    let cycle = run ? run.current_cycle : null;
+    if (roles.length === 0 && stage) {
+      if (stage.includes("QA-C")) {
+        roles.push("qa");
+      }
+      if (stage.includes("UI-GRADER-C")) {
+        roles.push("ui-grader");
+      }
+      if (stage.includes("DEV-C")) {
+        roles.push("dev");
+      }
+      if (stage === "UI-DESIGNER") {
+        roles.push("ui-designer");
+      }
+      if (stage === "BOSS-PLAN" || stage === "BOSS-SHIP") {
+        roles.push("boss");
+      }
+    }
+    if ((cycle === null || cycle === undefined) && stage) {
+      const m = stage.match(/-C([1-9]\d*)\b/);
+      if (m) {
+        cycle = Number(m[1]);
+      }
+    }
+    return { roles, stage, cycle };
   }
 
   function formatCrewLiveActorLabel(run) {
     if (!run || run.status !== "running") {
       return "Starting…";
     }
-    const roles = Array.isArray(run.active_roles) ? run.active_roles : [];
+    const { roles, stage, cycle } = inferRolesAndCycleFromStage(run);
     const maxCycles = run.max_cycles || 3;
-    const cycle = run.current_cycle;
     const cycleSuffix = cycle !== null && cycle !== undefined ? ` · C${cycle}/${maxCycles}` : "";
-    const stage = String(run.current_stage || "");
 
     const hasQa = roles.includes("qa");
     const hasUi = roles.includes("ui-grader");
@@ -3644,11 +4009,119 @@
     return "Starting…";
   }
 
+  function formatCrewCompactStageLabel(run) {
+    if (!run || run.status !== "running") {
+      return "Running";
+    }
+    const { roles, stage, cycle } = inferRolesAndCycleFromStage(run);
+    const cSuffix = cycle !== null && cycle !== undefined ? ` C${cycle}` : "";
+    const hasQa = roles.includes("qa");
+    const hasUi = roles.includes("ui-grader");
+    if (hasQa && hasUi) {
+      return `QA+UI${cSuffix}`;
+    }
+    if (hasQa) {
+      return `QA${cSuffix}`;
+    }
+    if (hasUi) {
+      return `UI${cSuffix}`;
+    }
+    if (roles.includes("dev")) {
+      return `Dev${cSuffix}`;
+    }
+    if (roles.includes("ui-designer")) {
+      return "Design";
+    }
+    if (roles.includes("boss")) {
+      if (stage === "BOSS-SHIP") {
+        return "Boss Ship";
+      }
+      if (stage === "BOSS-PLAN") {
+        return "Boss Plan";
+      }
+      return "Boss";
+    }
+    return "Starting…";
+  }
+
+  function formatTicketCardCrewBadgeLabel(run) {
+    const slot = run && typeof run.crew_id === "string" ? run.crew_id.trim() : "";
+    if (slot) {
+      return `${slot} · ${formatCrewCompactStageLabel(run)}`;
+    }
+    return formatCrewLiveActorLabel(run);
+  }
+
+  function formatSelectedHeaderCrewBadgeLabel(run) {
+    const stageLabel = formatCrewLiveActorLabel(run);
+    const slot = run && typeof run.crew_id === "string" ? run.crew_id.trim() : "";
+    return slot ? `${slot} · ${stageLabel}` : stageLabel;
+  }
+
+  function formatCrewEnvLabel(run) {
+    if (!run) {
+      return "";
+    }
+    const mode = run.worktree ? "worktree" : "direct";
+    if (run.ui_port) {
+      return `${mode} · :${run.ui_port}`;
+    }
+    return mode;
+  }
+
+  function formatCrewOriginPortMeta(run) {
+    if (!run) {
+      return "";
+    }
+    const parts = [
+      formatCrewSourceLabel(run.source),
+      run.ui_port ? `:${run.ui_port}` : null,
+    ].filter(Boolean);
+    return parts.join(" · ");
+  }
+
   function formatCrewRunLiveTooltip(run) {
     if (!run) {
       return "";
     }
-    return [run.current_stage, run.pid ? `PID ${run.pid}` : null].filter(Boolean).join(" · ");
+    const lines = [];
+    const head = [
+      run.crew_id,
+      formatCrewSourceLabel(run.source),
+      run.current_stage,
+      run.pid ? `PID ${run.pid}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    if (head) {
+      lines.push(head);
+    }
+    if (run.worktree) {
+      lines.push(`Worktree: ${run.worktree}`);
+    }
+    if (run.branch) {
+      lines.push(`Branch: ${run.branch}`);
+    }
+    return lines.join("\n");
+  }
+
+  function formatCrewWorktreeTooltip(run) {
+    if (!run) {
+      return "";
+    }
+    const lines = [];
+    if (run.worktree) {
+      lines.push(`Worktree: ${run.worktree}`);
+    } else {
+      lines.push("Direct workspace checkout");
+    }
+    if (run.ui_port) {
+      lines.push(`UI preview port: :${run.ui_port}`);
+    }
+    if (run.pid) {
+      lines.push(`PID ${run.pid}`);
+    }
+    return lines.join("\n");
   }
 
   function formatStageTooltip(entries) {
@@ -3882,7 +4355,10 @@
       }
       const tooltip = formatStageTooltip(step.entries);
       if (tooltip) {
-        li.title = tooltip;
+        setCustomTooltip(li, tooltip, `${step.title}: ${step.state} (${step.sub})`);
+        li.tabIndex = 0;
+      } else {
+        setCustomTooltip(li, "");
       }
 
       const head = el("div", "crew-step-head");
@@ -3939,6 +4415,7 @@
     ) {
       return;
     }
+    pruneStaleLaunchNoticesForTicket(detail);
     const noticeEntry = state.bossCrewNotices[String(detail.id)];
     if (noticeEntry && noticeEntry.message) {
       setNotice(els.bossCrewNotice, noticeEntry.message, Boolean(noticeEntry.isDanger));
@@ -3995,6 +4472,28 @@
     }
   }
 
+  function renderBossCrewMeta(run) {
+    if (!els.bossCrewMeta) {
+      return;
+    }
+    if (!run) {
+      els.bossCrewMeta.textContent = "";
+      els.bossCrewMeta.classList.add("hidden");
+      setCustomTooltip(els.bossCrewMeta, "");
+      return;
+    }
+    const metaText = formatCrewOriginPortMeta(run);
+    if (!metaText) {
+      els.bossCrewMeta.textContent = "";
+      els.bossCrewMeta.classList.add("hidden");
+      setCustomTooltip(els.bossCrewMeta, "");
+      return;
+    }
+    els.bossCrewMeta.textContent = metaText;
+    els.bossCrewMeta.classList.remove("hidden");
+    setCustomTooltip(els.bossCrewMeta, formatCrewWorktreeTooltip(run), `Crew metadata: ${metaText}`);
+  }
+
   function renderBossCrewControls(detail) {
     if (!els.bossStartCrewBtn || !els.bossCrewStatusBadge) {
       return;
@@ -4004,7 +4503,8 @@
       els.bossStartCrewBtn.disabled = true;
       els.bossStartCrewBtn.textContent = "Start Crew";
       setBadge(els.bossCrewStatusBadge, "Ready", "neutral");
-      els.bossCrewStatusBadge.removeAttribute("title");
+      setCustomTooltip(els.bossCrewStatusBadge, "");
+      renderBossCrewMeta(null);
       syncBossCrewNotice(null);
       renderBossCrewStepper(null);
       renderBossCrewFriction(null);
@@ -4016,34 +4516,22 @@
 
     syncBossCrewNotice(detail);
 
-    const ticketRun = findLatestCrewRunForTicket(detail.id);
-    const activeProjectRun = findActiveCrewRunForProject(detail.project);
+    const ticketRun = getEffectiveTicketRun(detail);
+    const liveRuns = getLiveCrewRuns();
+    const maxSlots = getMaxConcurrentCrews();
     const isThisRunning = Boolean(ticketRun && ticketRun.status === "running");
-    const isOtherRunning = Boolean(activeProjectRun && activeProjectRun.ticket_id !== detail.id);
     const isDone = String(detail.status || "").trim().toLowerCase() === "done";
+    const isAllSlotsBusy = !isThisRunning && liveRuns.length >= maxSlots;
 
     if (isThisRunning) {
       setBossStartCrewButtonVariant(false);
       els.bossStartCrewBtn.disabled = true;
       els.bossStartCrewBtn.textContent = "Crew Running…";
-      els.bossCrewStatusBadge.textContent = formatCrewLiveActorLabel(ticketRun);
+      const badgeLabel = formatSelectedHeaderCrewBadgeLabel(ticketRun);
+      els.bossCrewStatusBadge.textContent = badgeLabel;
       els.bossCrewStatusBadge.className = "badge badge-info is-live-running";
-      const liveTitle = formatCrewRunLiveTooltip(ticketRun);
-      if (liveTitle) {
-        els.bossCrewStatusBadge.title = liveTitle;
-      } else {
-        els.bossCrewStatusBadge.removeAttribute("title");
-      }
-    } else if (isOtherRunning) {
-      setBossStartCrewButtonVariant(false);
-      els.bossStartCrewBtn.disabled = true;
-      els.bossStartCrewBtn.textContent = "Project Busy";
-      setBadge(
-        els.bossCrewStatusBadge,
-        `Busy on ${activeProjectRun.ticket_key}`,
-        "warn"
-      );
-      els.bossCrewStatusBadge.removeAttribute("title");
+      setCustomTooltip(els.bossCrewStatusBadge, formatCrewRunLiveTooltip(ticketRun), badgeLabel);
+      renderBossCrewMeta(ticketRun);
     } else if (isDone) {
       setBossStartCrewButtonVariant(true);
       els.bossStartCrewBtn.disabled = true;
@@ -4053,7 +4541,19 @@
       } else {
         setBadge(els.bossCrewStatusBadge, "Ticket Done", "ok");
       }
-      els.bossCrewStatusBadge.removeAttribute("title");
+      setCustomTooltip(els.bossCrewStatusBadge, "");
+      renderBossCrewMeta(ticketRun);
+    } else if (isAllSlotsBusy) {
+      setBossStartCrewButtonVariant(false);
+      els.bossStartCrewBtn.disabled = true;
+      els.bossStartCrewBtn.textContent = "All Crews Busy";
+      const busyBadgeLabel = `${liveRuns.length}/${maxSlots} Crews Busy`;
+      setBadge(els.bossCrewStatusBadge, busyBadgeLabel, "warn");
+      const busyTip = liveRuns
+        .map((run, idx) => `${run.crew_id || `Crew ${idx + 1}`}: ${run.ticket_key} (${run.project})`)
+        .join("\n");
+      setCustomTooltip(els.bossCrewStatusBadge, busyTip, busyBadgeLabel);
+      renderBossCrewMeta(null);
     } else {
       setBossStartCrewButtonVariant(false);
       els.bossStartCrewBtn.disabled = false;
@@ -4069,26 +4569,32 @@
       } else {
         setBadge(els.bossCrewStatusBadge, "Ready", "neutral");
       }
-      els.bossCrewStatusBadge.removeAttribute("title");
+      setCustomTooltip(els.bossCrewStatusBadge, "");
+      renderBossCrewMeta(ticketRun);
     }
 
     renderBossCrewStepper(ticketRun);
     renderBossCrewFriction(ticketRun);
 
     if (els.bossCrewLogBox && els.bossCrewLogTail && els.bossCrewLogMeta) {
-      const displayRun = ticketRun || activeProjectRun;
-      if (displayRun) {
+      const hasLocalLog = Boolean(
+        ticketRun &&
+          ((typeof ticketRun.log_file === "string" && ticketRun.log_file.trim()) ||
+            (typeof ticketRun.log_tail === "string" && ticketRun.log_tail.trim()))
+      );
+      if (hasLocalLog) {
         els.bossCrewLogBox.classList.remove("hidden");
         const metaParts = [
-          displayRun.ticket_key,
-          displayRun.status.toUpperCase(),
-          displayRun.pid ? `PID ${displayRun.pid}` : null,
-          `Started ${formatTimestamp(displayRun.started_at)}`,
+          ticketRun.crew_id || null,
+          ticketRun.ticket_key,
+          ticketRun.status.toUpperCase(),
+          ticketRun.pid ? `PID ${ticketRun.pid}` : null,
+          `Started ${formatTimestamp(ticketRun.started_at)}`,
         ].filter(Boolean);
         els.bossCrewLogMeta.textContent = metaParts.join(" · ");
         els.bossCrewLogTail.textContent =
-          displayRun.log_tail && displayRun.log_tail.trim()
-            ? displayRun.log_tail
+          ticketRun.log_tail && ticketRun.log_tail.trim()
+            ? ticketRun.log_tail
             : "Crew launched — waiting for log output…";
 
         if (els.bossCrewLogDetails) {
@@ -4108,11 +4614,223 @@
     }
   }
 
+  function isCrewRunSelected(run) {
+    if (!run) {
+      return false;
+    }
+    if (state.selectedBossTicketDetail && crewRunMatchesTicket(run, state.selectedBossTicketDetail)) {
+      return true;
+    }
+    if (state.selectedBossTicketId !== null && state.selectedBossTicketId !== undefined) {
+      const matched = findTicketInListForRun(run);
+      if (matched && String(matched.id) === String(state.selectedBossTicketId)) {
+        return true;
+      }
+      if (
+        run.ticket_id !== null &&
+        run.ticket_id !== undefined &&
+        String(run.ticket_id) === String(state.selectedBossTicketId)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  async function selectBossTicketByRun(run) {
+    if (!run) {
+      return;
+    }
+    const matched = findTicketInListForRun(run);
+    if (matched) {
+      if (state.bossTicketStatusFilter && matched.status !== state.bossTicketStatusFilter) {
+        state.bossTicketStatusFilter = "";
+      }
+      const allTickets =
+        state.latestTickets && Array.isArray(state.latestTickets.tickets)
+          ? state.latestTickets.tickets
+          : [];
+      const idx = allTickets.findIndex((t) => String(t.id) === String(matched.id));
+      if (idx >= DEFAULT_BOSS_TICKETS_LIMIT) {
+        state.bossTicketsExpanded = true;
+      }
+      await selectBossTicket(matched.id);
+      return;
+    }
+    if (run.ticket_id !== null && run.ticket_id !== undefined) {
+      await selectBossTicket(run.ticket_id);
+      return;
+    }
+    if (els.bossTicketsNotice) {
+      setNotice(
+        els.bossTicketsNotice,
+        `Ticket ${run.ticket_key || "unknown"} is active but not present in the current ticket list.`,
+        false
+      );
+    }
+  }
+
+  function buildActiveCrewSlotCard(run, fallbackSlotName) {
+    const slotLabel = (run.crew_id && run.crew_id.trim()) || fallbackSlotName;
+    const originLabel = formatCrewSourceLabel(run.source);
+    const stageLabel = formatCrewLiveActorLabel(run);
+    const envLabel = formatCrewEnvLabel(run);
+    const matchedTicket = findTicketInListForRun(run);
+    const displayTitle =
+      (run.title && run.title.trim()) ||
+      (matchedTicket && matchedTicket.title) ||
+      run.ticket_key;
+    const isSelected = isCrewRunSelected(run);
+
+    const card = el("button", `crew-slot-card${isSelected ? " is-selected" : ""}`);
+    card.type = "button";
+    card.setAttribute("data-ticket-key", run.ticket_key || "");
+    card.setAttribute("data-crew-slot", slotLabel);
+    card.setAttribute("aria-pressed", String(isSelected));
+    const cardAria = `${slotLabel}: ${run.ticket_key} (${run.project}), ${stageLabel}, ${originLabel}`;
+    setCustomTooltip(card, formatCrewRunLiveTooltip(run), cardAria);
+
+    const top = el("div", "crew-slot-top");
+    const ident = el("div", "crew-slot-ident");
+    ident.appendChild(el("span", "badge badge-info is-live-running", slotLabel));
+    ident.appendChild(el("span", "crew-slot-key mono", run.ticket_key || "—"));
+    ident.appendChild(el("span", "crew-slot-project mono", run.project || "—"));
+    top.appendChild(ident);
+    top.appendChild(el("span", "badge badge-neutral crew-slot-origin", originLabel));
+    card.appendChild(top);
+
+    card.appendChild(el("p", "crew-slot-title", displayTitle));
+
+    const foot = el("div", "crew-slot-foot");
+    foot.appendChild(el("span", "crew-slot-stage", stageLabel));
+    const envEl = el("span", "crew-slot-env mono", envLabel);
+    setCustomTooltip(envEl, formatCrewWorktreeTooltip(run));
+    foot.appendChild(envEl);
+    card.appendChild(foot);
+
+    card.addEventListener("click", () => {
+      void selectBossTicketByRun(run);
+    });
+    return card;
+  }
+
+  function buildOpenCrewSlotCard(slotLabel) {
+    const openCard = el("div", "crew-slot-card-idle");
+    openCard.setAttribute("aria-label", `${slotLabel}: Open slot, ready for Boss UI or Autopilot`);
+    openCard.appendChild(el("span", "crew-slot-idle-head", `${slotLabel} · Open Slot`));
+    openCard.appendChild(
+      el("span", "crew-slot-idle-sub", "Ready for Boss UI or Autopilot")
+    );
+    return openCard;
+  }
+
+  function renderBossActiveCrews(crewPayload) {
+    if (!els.bossActiveCrews) {
+      return;
+    }
+    const payload = crewPayload || state.latestCrew;
+    const maxSlots = getMaxConcurrentCrews();
+    const liveRuns = getLiveCrewRuns();
+    const hasError = Boolean(
+      payload && (payload.error || (payload.status && payload.status !== "ok"))
+    );
+
+    clearNode(els.bossActiveCrews);
+
+    if (liveRuns.length === 0) {
+      els.bossActiveCrews.classList.add("is-idle");
+      const idleRow = el("div", "boss-active-crews-idle-row");
+      const dot = el("span", "boss-active-crews-dot");
+      dot.setAttribute("aria-hidden", "true");
+      idleRow.appendChild(dot);
+
+      const title = el("h2", "boss-active-crews-title", "Active Crews");
+      title.id = "boss-active-crews-title";
+      idleRow.appendChild(title);
+
+      const summary = el(
+        "span",
+        "panel-meta mono",
+        `0/${maxSlots} slots running`
+      );
+      summary.id = "boss-active-crews-summary";
+      idleRow.appendChild(summary);
+
+      const badge = el("span", "badge badge-neutral", "Ready");
+      badge.id = "boss-active-crews-badge";
+      idleRow.appendChild(badge);
+      els.bossActiveCrews.appendChild(idleRow);
+    } else {
+      els.bossActiveCrews.classList.remove("is-idle");
+
+      const header = el("div", "boss-active-crews-header");
+      const left = el("div", "boss-active-crews-header-left");
+      const title = el("h2", "boss-active-crews-title", "Active Crews");
+      title.id = "boss-active-crews-title";
+      left.appendChild(title);
+
+      const summary = el(
+        "span",
+        "panel-meta mono",
+        `${liveRuns.length}/${maxSlots} running`
+      );
+      summary.id = "boss-active-crews-summary";
+      left.appendChild(summary);
+      header.appendChild(left);
+
+      if (liveRuns.length >= maxSlots) {
+        const busyBadge = el("span", "badge badge-warn", `${liveRuns.length}/${maxSlots} busy`);
+        busyBadge.id = "boss-active-crews-badge";
+        header.appendChild(busyBadge);
+      } else {
+        const openMeta = el(
+          "span",
+          "panel-meta mono",
+          `${maxSlots - liveRuns.length} slot open`
+        );
+        openMeta.id = "boss-active-crews-badge";
+        header.appendChild(openMeta);
+      }
+      els.bossActiveCrews.appendChild(header);
+
+      const grid = el("div", "boss-active-crews-grid");
+      if (liveRuns.length === 1 && maxSlots >= 2) {
+        const onlyRun = liveRuns[0];
+        const isSlot2 =
+          typeof onlyRun.crew_id === "string" && onlyRun.crew_id.trim().toLowerCase() === "crew 2";
+        if (isSlot2) {
+          grid.appendChild(buildOpenCrewSlotCard("Crew 1"));
+          grid.appendChild(buildActiveCrewSlotCard(onlyRun, "Crew 2"));
+        } else {
+          grid.appendChild(buildActiveCrewSlotCard(onlyRun, "Crew 1"));
+          grid.appendChild(buildOpenCrewSlotCard("Crew 2"));
+        }
+      } else {
+        liveRuns.forEach((run, idx) => {
+          grid.appendChild(buildActiveCrewSlotCard(run, `Crew ${idx + 1}`));
+        });
+      }
+      els.bossActiveCrews.appendChild(grid);
+    }
+
+    if (hasError) {
+      const alertEl = el(
+        "div",
+        `alert-banner boss-active-crews-alert${payload.status === "unavailable" ? " alert-danger" : ""}`,
+        payload.error || "Crew status collector is degraded."
+      );
+      alertEl.setAttribute("role", "status");
+      els.bossActiveCrews.appendChild(alertEl);
+    }
+  }
+
   function renderCrewRuns(crewPayload) {
     if (!crewPayload) {
       return;
     }
     state.latestCrew = crewPayload;
+    pruneAllStaleLaunchNotices();
+    renderBossActiveCrews(crewPayload);
     if (state.latestTickets) {
       renderBossTicketList(state.latestTickets);
     }
@@ -4172,6 +4890,7 @@
       state.latestCrew = {
         status: "ok",
         error: null,
+        max_concurrent_crews: getMaxConcurrentCrews(),
         active_projects: Array.from(
           new Set([...(state.latestCrew?.active_projects || []), body.project])
         ).sort(),
@@ -4181,7 +4900,10 @@
       state.bossCrewNotices[ticketIdKey] = {
         message: `Launched nostromo-crew for ${body.ticket_key} (PID ${body.pid ?? "?"}). Output refreshes automatically.`,
         isDanger: false,
+        isLaunchNotice: true,
+        ticketKey: body.ticket_key,
       };
+      renderBossActiveCrews(state.latestCrew);
       if (state.latestTickets) {
         renderBossTicketList(state.latestTickets);
       }
@@ -4196,6 +4918,7 @@
       state.bossCrewNotices[ticketIdKey] = {
         message,
         isDanger: true,
+        isLaunchNotice: false,
       };
       if (
         state.selectedBossTicketDetail &&
@@ -4396,6 +5119,9 @@
     if (state.latestTickets) {
       renderBossTicketList(state.latestTickets);
     }
+    if (state.latestCrew) {
+      renderBossActiveCrews(state.latestCrew);
+    }
     setNotice(els.bossDialogueError, null);
     try {
       const response = await fetch(`/api/tickets/${encodeURIComponent(String(ticketId))}`, {
@@ -4414,6 +5140,9 @@
       }
       state.selectedBossTicketDetail = detail;
       renderBossTicketDetail(detail);
+      if (state.latestCrew) {
+        renderBossActiveCrews(state.latestCrew);
+      }
     } catch (err) {
       if (
         requestSeq !== state.bossTicketRequestSeq ||
@@ -4464,6 +5193,10 @@
       btn.addEventListener("click", () => {
         state.bossTicketStatusFilter = item.key;
         renderBossTicketList(ticketsPayload);
+    pruneAllStaleLaunchNotices();
+    if (state.latestCrew) {
+      renderBossActiveCrews(state.latestCrew);
+    }
       });
       els.bossTicketsStatusBar.appendChild(btn);
     }
@@ -4518,17 +5251,15 @@
       top.appendChild(leftMeta);
 
       const rightBadges = el("div", "workspace-badges");
-      const activeRun = findLatestCrewRunForTicket(ticket.id);
+      const activeRun = findLatestCrewRunForTicket(ticket);
       if (activeRun && activeRun.status === "running") {
+        const badgeText = formatTicketCardCrewBadgeLabel(activeRun);
         const livePill = el(
           "span",
           "badge badge-info is-live-running",
-          formatCrewLiveActorLabel(activeRun)
+          badgeText
         );
-        const liveTitle = formatCrewRunLiveTooltip(activeRun);
-        if (liveTitle) {
-          livePill.title = liveTitle;
-        }
+        setCustomTooltip(livePill, formatCrewRunLiveTooltip(activeRun), badgeText);
         rightBadges.appendChild(livePill);
       }
       rightBadges.appendChild(
@@ -4544,7 +5275,7 @@
       card.appendChild(el("p", "boss-ticket-card-title", ticket.title));
       if (ticket.branch) {
         const branchEl = el("span", "boss-ticket-card-branch mono", ticket.branch);
-        branchEl.title = ticket.branch;
+        setCustomTooltip(branchEl, `Branch: ${ticket.branch}`);
         card.appendChild(branchEl);
       }
       card.addEventListener("click", () => {
@@ -4595,6 +5326,10 @@
     );
 
     renderBossTicketList(ticketsPayload);
+    pruneAllStaleLaunchNotices();
+    if (state.latestCrew) {
+      renderBossActiveCrews(state.latestCrew);
+    }
 
     const allTickets = Array.isArray(ticketsPayload.tickets) ? ticketsPayload.tickets : [];
     if (allTickets.length === 0) {
@@ -4899,6 +5634,10 @@
   }
 
   function handleGlobalKeydown(event) {
+    if (event && event.key === "Escape") {
+      hideDarkTooltip();
+      return;
+    }
     if (
       !event ||
       event.defaultPrevented ||
@@ -4925,6 +5664,7 @@
   }
 
   function bindEvents() {
+    initDarkTooltipController();
     els.tabButtons.forEach((btn, idx) => {
       btn.addEventListener("click", () => {
         setActiveTab(btn.dataset.tab || "overview");

@@ -390,11 +390,13 @@ def test_godel_probe_scroll_out_midnight_rollover_startup_skew_and_cache_parity(
         lambda: "2026-12-09T23:59:50-05:00",
     )
 
+    monkeypatch.setattr("nostromo_hq.collectors.crew.DEFAULT_PROC_ROOT", tmp_path / "empty-proc")
     settings = DashboardSettings(
         workspace_dir=workspace,
         telemetry_file=tmp_path / "runs.jsonl",
         crew_bin=str(fake_bin),
         crew_log_dir=tmp_path / "logs",
+        crew_state_dir=tmp_path / "crew-state",
     )
     manager = CrewManager(settings)
     info = manager.start_for_ticket("5", CrewStartRequest(skip_ui=True, max_cycles=3))

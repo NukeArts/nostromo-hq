@@ -1501,6 +1501,213 @@ body {
   grid-column: span 12;
 }
 
+.boss-active-crews {
+  grid-column: span 12;
+  padding: 9px 12px;
+}
+
+.boss-active-crews.is-idle {
+  padding: 7px 12px;
+}
+
+.boss-active-crews-idle-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.boss-active-crews-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--text-muted);
+  flex: 0 0 auto;
+}
+
+.boss-active-crews-title {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 650;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.boss-active-crews-idle-row .badge {
+  margin-left: auto;
+}
+
+.boss-active-crews-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 22px;
+  margin-bottom: 8px;
+}
+
+.boss-active-crews-header-left {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.boss-active-crews-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: stretch;
+}
+
+.crew-slot-card {
+  width: 100%;
+  min-width: 0;
+  min-height: 76px;
+  padding: 8px 11px;
+  text-align: left;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 5px;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.crew-slot-card:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+
+.crew-slot-card.is-selected {
+  background-color: var(--bg-hover);
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.crew-slot-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.crew-slot-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.crew-slot-ident {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.crew-slot-key {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.crew-slot-project {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.crew-slot-origin {
+  flex: 0 0 auto;
+}
+
+.crew-slot-title {
+  margin: 0;
+  font-size: 0.83rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crew-slot-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.crew-slot-stage {
+  font-size: 0.77rem;
+  font-weight: 600;
+  color: var(--info-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.crew-slot-env {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 0 1 auto;
+}
+
+.crew-slot-card-idle {
+  min-width: 0;
+  min-height: 76px;
+  padding: 8px 11px;
+  background-color: var(--bg-input);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+}
+
+.crew-slot-idle-head {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crew-slot-idle-sub {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.boss-active-crews-alert {
+  margin-top: 8px;
+  margin-bottom: 0;
+}
+
 .boss-tickets-panel {
   grid-column: span 12;
 }
@@ -1756,6 +1963,46 @@ details[open] > summary .disclosure-summary-cue::after {
   gap: 8px;
 }
 
+.boss-crew-status-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.boss-crew-meta {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.nostromo-tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1200;
+  pointer-events: none;
+  max-width: min(360px, calc(100vw - 24px));
+  padding: 6px 10px;
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 0.76rem;
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+
+.crew-step:focus-visible,
+[data-tooltip]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .boss-crew-skip-toggle {
   font-size: 0.8rem;
   padding: 4px 10px 4px 8px;
@@ -1962,6 +2209,7 @@ details[open] > summary .disclosure-summary-cue::after {
   .live-dot,
   .live-interval-select,
   .btn-icon-ghost,
+  .crew-slot-card,
   .toggle-control,
   .toggle-control input[type="checkbox"],
   .toggle-control input[type="checkbox"]::after {
@@ -3130,6 +3378,13 @@ details[open] > summary .disclosure-summary-cue::after {
   }
 }
 
+@media (max-width: 720px) {
+  .boss-active-crews-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+
 @media (max-width: 640px) {
   .page-shell {
     padding: 10px;
@@ -3278,6 +3533,24 @@ details[open] > summary .disclosure-summary-cue::after {
   .artifact-screenshots-list {
     grid-template-columns: minmax(0, 1fr);
     gap: 5px;
+  }
+
+  .crew-slot-card-idle {
+    display: none;
+  }
+
+  .crew-slot-card {
+    min-height: 44px;
+    padding: 8px 10px;
+  }
+
+  .boss-crew-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .boss-crew-status-group {
+    justify-content: space-between;
   }
 
   .crew-stepper-list {

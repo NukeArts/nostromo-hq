@@ -70,17 +70,19 @@ def test_start_crew_launch_concurrency_lock_and_log_tail(
         return fake_proc
 
     monkeypatch.setattr("nostromo_hq.collectors.crew.subprocess.Popen", fake_popen)
+    monkeypatch.setattr("nostromo_hq.collectors.crew.DEFAULT_PROC_ROOT", tmp_path / "empty-proc")
 
     settings = DashboardSettings(
         workspace_dir=workspace,
         telemetry_file=tmp_path / "runs.jsonl",
         crew_bin=str(fake_bin),
         crew_log_dir=log_dir,
+        crew_state_dir=tmp_path / "crew-state",
     )
     app = create_app(settings)
     client = TestClient(app)
 
-    # Start crew on TKT-0002 with skip_ui=True
+    # Start crew on TKT-0002 with skip_ui=True -> Crew 1 on port 18082
     resp = client.post("/api/tickets/2/start-crew", json={"skip_ui": True, "max_cycles": 2})
     assert resp.status_code == 202
     data = resp.json()
@@ -88,6 +90,9 @@ def test_start_crew_launch_concurrency_lock_and_log_tail(
     assert data["status"] == "running"
     assert data["pid"] == 7788
     assert data["skip_ui"] is True
+    assert data["crew_id"] == "Crew 1"
+    assert data["source"] == "ui"
+    assert data["ui_port"] == 18082
     assert "Starting BOSS-PLAN" in data["log_tail"]
     assert spawned[0]["cwd"] == str(project_dir.resolve())
     assert spawned[0]["cmd"] == [
@@ -97,22 +102,50 @@ def test_start_crew_launch_concurrency_lock_and_log_tail(
         "TKT-0002",
         "--max-cycles",
         "2",
+        "--worktree",
+        "--ui-port",
+        "18082",
+        "--crew-id",
+        "Crew 1",
+        "--source",
+        "ui",
         "--skip-ui",
     ]
 
-    # Concurrent launch on same project must return 409 Conflict
-    conflict = client.post("/api/tickets/3/start-crew", json={})
-    assert conflict.status_code == 409
-    assert "already running" in conflict.json()["detail"]
+    # Duplicate launch on the SAME ticket must return 409 Conflict
+    dup_conflict = client.post("/api/tickets/2/start-crew", json={})
+    assert dup_conflict.status_code == 409
+    assert "already running" in dup_conflict.json()["detail"]
 
-    # Subsequent GET /api/crew reflects completion when process exits 0
+    # Concurrent launch on a second ticket of the SAME project is allowed in Crew 2 (:18084)
+    fake_proc_2 = _FakeProcess(pid=7789, returncode=None)
+
+    def fake_popen_2(cmd: list[str], **kwargs: Any) -> _FakeProcess:
+        spawned.append({"cmd": cmd, "cwd": kwargs.get("cwd")})
+        return fake_proc_2
+
+    monkeypatch.setattr("nostromo_hq.collectors.crew.subprocess.Popen", fake_popen_2)
+    second = client.post("/api/tickets/3/start-crew", json={})
+    assert second.status_code == 202
+    second_data = second.json()
+    assert second_data["crew_id"] == "Crew 2"
+    assert second_data["ui_port"] == 18084
+    assert "--worktree" in spawned[1]["cmd"]
+
+    # Third concurrent launch exceeds host-wide 2-crew cap -> 409 Conflict
+    cap_conflict = client.post("/api/tickets/4/start-crew", json={})
+    assert cap_conflict.status_code == 409
+    assert "busy" in cap_conflict.json()["detail"].lower()
+
+    # Subsequent GET /api/crew reflects completion when processes exit 0
     fake_proc.returncode = 0
+    fake_proc_2.returncode = 0
     crew_list = client.get("/api/crew")
     assert crew_list.status_code == 200
     body = crew_list.json()
     assert body["status"] == "ok"
-    assert body["runs"][0]["status"] == "succeeded"
-    assert body["runs"][0]["exit_code"] == 0
+    assert body["max_concurrent_crews"] == 2
+    assert all(run["status"] == "succeeded" and run["exit_code"] == 0 for run in body["runs"])
     assert body["active_projects"] == []
 
 
@@ -125,11 +158,13 @@ def test_start_crew_rejects_done_ticket_path_traversal_and_missing_bin(
     fake_bin = tmp_path / "nostromo-crew"
     fake_bin.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
 
+    monkeypatch.setattr("nostromo_hq.collectors.crew.DEFAULT_PROC_ROOT", tmp_path / "empty-proc")
     settings = DashboardSettings(
         workspace_dir=workspace,
         telemetry_file=tmp_path / "runs.jsonl",
         crew_bin=str(fake_bin),
         crew_log_dir=tmp_path / "crew-logs",
+        crew_state_dir=tmp_path / "crew-state",
     )
     app = create_app(settings)
     client = TestClient(app)

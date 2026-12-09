@@ -763,13 +763,15 @@ async function flushMicrotasks() {
   assert.strictEqual(startBtn.classList.contains("btn-primary"), true);
   assert.strictEqual(startBtn.classList.contains("btn-secondary"), false);
 
-  // Simulate active crew run on TKT-0008 (id 4)
+  // Simulate 1 active crew run on TKT-0008 (id 4, Crew 1)
   currentCrewRuns = [
     {
       run_id: "run-1",
       ticket_id: 4,
       ticket_key: "TKT-0008",
       project: "nostromo-hq",
+      crew_id: "Crew 1",
+      source: "ui",
       status: "running",
       pid: 4242,
       started_at: "2026-12-09T21:14:00+01:00",
@@ -779,8 +781,32 @@ async function flushMicrotasks() {
   refreshBtn.click();
   await flushMicrotasks();
 
-  // TKT-0006 is on same project -> Project Busy (btn-primary, disabled)
-  assert.strictEqual(startBtn.textContent, "Project Busy");
+  // TKT-0006 is on same project, but 1/2 worktree slots remain free -> Start Crew enabled
+  assert.strictEqual(startBtn.textContent, "Start Crew");
+  assert.strictEqual(startBtn.disabled, false);
+  assert.strictEqual(startBtn.classList.contains("btn-primary"), true);
+  assert.strictEqual(startBtn.classList.contains("btn-secondary"), false);
+
+  // Fill second slot (2/2 crews busy) -> All Crews Busy (btn-primary, disabled)
+  currentCrewRuns = [
+    ...currentCrewRuns,
+    {
+      run_id: "run-2",
+      ticket_id: 2,
+      ticket_key: "TKT-0010",
+      project: "nostromo-hq",
+      crew_id: "Crew 2",
+      source: "autopilot",
+      status: "running",
+      pid: 4243,
+      started_at: "2026-12-09T21:15:00+01:00",
+      log_tail: "",
+    },
+  ];
+  refreshBtn.click();
+  await flushMicrotasks();
+
+  assert.strictEqual(startBtn.textContent, "All Crews Busy");
   assert.strictEqual(startBtn.disabled, true);
   assert.strictEqual(startBtn.classList.contains("btn-primary"), true);
   assert.strictEqual(startBtn.classList.contains("btn-secondary"), false);

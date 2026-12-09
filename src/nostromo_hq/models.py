@@ -368,6 +368,7 @@ class TicketsOverviewPayload(BaseModel):
 CrewRunStatus = Literal["running", "succeeded", "failed"]
 CrewStageStatus = Literal["running", "completed", "passed", "failed", "skipped"]
 CrewPipelineStep = Literal["boss", "design", "dev", "verify", "ship"]
+CrewSource = Literal["ui", "autopilot", "cli"]
 
 
 class CrewStageStep(BaseModel):
@@ -394,7 +395,7 @@ class CrewStartRequest(BaseModel):
 class CrewRunInfo(BaseModel):
     """Tracked background nostromo-crew run state and recent log tail."""
 
-    ticket_id: int
+    ticket_id: int | None = None
     ticket_key: str
     project: str
     status: CrewRunStatus
@@ -403,9 +404,9 @@ class CrewRunInfo(BaseModel):
     finished_at: str | None = None
     exit_code: int | None = None
     skip_ui: bool = False
-    log_file: str
+    log_file: str = ""
     log_tail: str = ""
-    command: str
+    command: str = ""
     current_cycle: int | None = None
     max_cycles: int = 3
     active_roles: list[str] = Field(default_factory=list)
@@ -413,6 +414,13 @@ class CrewRunInfo(BaseModel):
     stage_started_at: str | None = None
     stage_history: list[CrewStageStep] = Field(default_factory=list)
     friction_summary: str | None = None
+    crew_id: str | None = None
+    source: CrewSource = "ui"
+    worktree: str | None = None
+    ui_port: int | None = None
+    title: str | None = None
+    branch: str | None = None
+    updated_at: str | None = None
 
 
 class CrewRunsPayload(BaseModel):
@@ -421,6 +429,7 @@ class CrewRunsPayload(BaseModel):
     status: CollectorStatus
     error: str | None = None
     active_projects: list[str] = Field(default_factory=list)
+    max_concurrent_crews: int = 2
     runs: list[CrewRunInfo] = Field(default_factory=list)
 
 

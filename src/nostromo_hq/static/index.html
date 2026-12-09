@@ -287,6 +287,20 @@
         data-agent-role="boss"
         hidden
       >
+        <section
+          id="boss-active-crews"
+          class="panel boss-active-crews is-idle"
+          aria-labelledby="boss-active-crews-title"
+          aria-live="polite"
+        >
+          <div class="boss-active-crews-idle-row">
+            <span class="boss-active-crews-dot" aria-hidden="true"></span>
+            <h2 id="boss-active-crews-title" class="boss-active-crews-title">Active Crews</h2>
+            <span id="boss-active-crews-summary" class="panel-meta mono">Checking active crews…</span>
+            <span id="boss-active-crews-badge" class="badge badge-neutral">Loading</span>
+          </div>
+        </section>
+
         <section id="boss-tickets-panel" class="panel boss-tickets-panel" aria-labelledby="boss-tickets-title">
           <div class="panel-header">
             <div class="panel-title-wrap">
@@ -342,7 +356,10 @@
                       <span>Skip UI Grader</span>
                     </label>
                   </div>
-                  <span id="boss-crew-status-badge" class="badge badge-neutral">Ready</span>
+                  <div class="boss-crew-status-group">
+                    <span id="boss-crew-meta" class="boss-crew-meta mono hidden"></span>
+                    <span id="boss-crew-status-badge" class="badge badge-neutral">Ready</span>
+                  </div>
                 </div>
 
                 <div
@@ -513,6 +530,7 @@
     </footer>
   </div>
 
+  <div id="nostromo-tooltip" class="nostromo-tooltip hidden" role="tooltip"></div>
   <script src="/static/app.js?v=11" defer></script>
 </body>
 </html>
