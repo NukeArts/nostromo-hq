@@ -113,7 +113,7 @@ def test_godel_probe1_exotic_url_schemes_unicode_control_bytes_and_file_smugglin
 ) -> None:
     """GÖDEL Probe 1: Exotic URL schemes, Unicode/control-char obfuscation & file:// edge cases."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=10").text
+    js = client.get("/static/app.js?v=11").text
     md_region = js[
         js.index("const MAX_MD_BLOCK_DEPTH") : js.index("function createArtifactPreviewElement")
     ]
@@ -306,7 +306,7 @@ def test_godel_probe2_delimiter_paradoxes_badge_links_depth_bounds_and_fallback_
 ) -> None:
     """GÖDEL Probe 2: Badge links, unmatched label parens, depth bounds & fallback parity."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=10").text
+    js = client.get("/static/app.js?v=11").text
     md_region = js[
         js.index("const MAX_MD_BLOCK_DEPTH") : js.index("function createArtifactPreviewElement")
     ]
@@ -503,7 +503,7 @@ def test_godel_probe3_real_agent_board_corpus_and_multiline_telemetry_note_links
 ) -> None:
     """GÖDEL Probe 3: Live .agent-board/*.md corpus & multiline telemetry note link rendering."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=10").text
+    js = client.get("/static/app.js?v=11").text
     md_region = js[
         js.index("const MAX_MD_BLOCK_DEPTH") : js.index("function createArtifactPreviewElement")
     ]
@@ -713,7 +713,7 @@ def test_godel_probe4_screenshots_disclosure_close_roundtrip_prototype_keys_and_
 ) -> None:
     """GÖDEL Probe 4: Close-after-open round-trip, prototype keys, malformed payloads & Raw swap."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=10").text
+    js = client.get("/static/app.js?v=11").text
     render_agent_view_src = _extract_js_function(js, "renderAgentView")
 
     harness = r"""
@@ -792,6 +792,7 @@ containers["__proto__"] = mkNode("section");
 const state = {
   selectedArtifactProject: Object.create(null),
   artifactPreviewMode: Object.create(null),
+  agentActiveView: Object.create(null),
   artifactScreenshotsExpanded: Object.create(null),
   agentRunsExpanded: Object.create(null),
   workloadsExpanded: Object.create(null),
@@ -820,6 +821,20 @@ const ctx = {
   createWorkloadProcessItem: () => mkNode("div", "proc"),
   createWorkloadContainerItem: () => mkNode("div", "cont"),
   getArtifactPreviewMode: (role) => state.artifactPreviewMode[role] || "rendered",
+  getAgentActiveView: (role) =>
+    (state.agentActiveView[role] === "history" ? "history" : "report"),
+  getAgentReportLabel: (agent) => {
+    const labels = Object.freeze({
+      boss: "Spec",
+      dev: "Dev Handoff",
+      qa: "QA Report",
+      "ui-grader": "UI Grade",
+    });
+    return Object.prototype.hasOwnProperty.call(labels, agent.role)
+      ? labels[agent.role]
+      : (agent.artifact_filename || "Report");
+  },
+  formatAgentLiveContext: () => "",
   createArtifactPreviewElement: (_artifact, mode) => {
     const p = mkNode("div", "artifact-preview");
     p.setAttribute("data-preview-mode", mode);
@@ -986,7 +1001,7 @@ def test_godel_probe5_combined_delimiter_torture_and_extended_static_security_in
 ) -> None:
     """GÖDEL Probe 5: Combined-delimiter ReDoS/quadratic torture & strict anchor gating audit."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=10").text
+    js = client.get("/static/app.js?v=11").text
 
     # Extended static security invariant: only one <a> construction exists in app.js, and every
     # .href assignment in app.js is strictly gated behind classified.kind === "external".

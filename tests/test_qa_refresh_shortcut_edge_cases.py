@@ -241,7 +241,8 @@ def test_keydown_listener_coexistence_with_tab_keyboard_navigation(tmp_path: Pat
     js = resp.text
 
     keydown_registrations = re.findall(r'addEventListener\(\s*["\']keydown["\']', js)
-    assert len(keydown_registrations) == 2
+    # 1) global R refresh shortcut, 2) top-level tab navigation, 3) agent view switcher navigation.
+    assert len(keydown_registrations) == 3
 
     bind_events_fn = _extract_js_function_body(js, "bindEvents")
     assert 'document.addEventListener("keydown", handleGlobalKeydown);' in bind_events_fn

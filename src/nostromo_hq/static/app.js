@@ -28,6 +28,7 @@
     activeTab: "overview",
     selectedArtifactProject: {},
     artifactPreviewMode: {},
+    agentActiveView: Object.create(null),
     latestTelemetry: null,
     latestWorkloads: null,
     latestAgents: null,
@@ -1840,6 +1841,41 @@
     return String(markdownText).replace(/\r\n?/g, "\n");
   }
 
+  const AGENT_REPORT_LABELS = Object.freeze({
+    boss: "Spec",
+    dev: "Dev Handoff",
+    qa: "QA Report",
+    "ui-grader": "UI Grade",
+  });
+
+  function getAgentActiveView(role) {
+    return state.agentActiveView && state.agentActiveView[role] === "history"
+      ? "history"
+      : "report";
+  }
+
+  function getAgentReportLabel(agent) {
+    const role = agent && typeof agent.role === "string" ? agent.role : "";
+    if (Object.prototype.hasOwnProperty.call(AGENT_REPORT_LABELS, role)) {
+      return AGENT_REPORT_LABELS[role];
+    }
+    return (agent && agent.artifact_filename) || "Report";
+  }
+
+  function formatAgentLiveContext(agent, activeCount) {
+    const parts = [];
+    if (agent && agent.active_ticket_key) {
+      parts.push(String(agent.active_ticket_key));
+    }
+    if (agent && agent.active_stage) {
+      parts.push(String(agent.active_stage));
+    }
+    if (activeCount > 0) {
+      parts.push(`${activeCount} active workload${activeCount === 1 ? "" : "s"}`);
+    }
+    return parts.join(" · ");
+  }
+
   function getArtifactPreviewMode(role) {
     return state.artifactPreviewMode[role] === "raw" ? "raw" : "rendered";
   }
@@ -2894,10 +2930,11 @@
     );
     summaryHeader.appendChild(titleWrap);
 
-    const headerBadges = el("div", "workspace-badges");
+    const headerBadges = el("div", "workspace-badges agent-summary-status");
     if (agent.is_running) {
-      if (agent.active_ticket_key) {
-        headerBadges.appendChild(el("span", "panel-meta mono", agent.active_ticket_key));
+      const liveContextText = formatAgentLiveContext(agent, activeCount);
+      if (liveContextText) {
+        headerBadges.appendChild(el("span", "agent-live-context mono", liveContextText));
       }
       const liveBadge = el("span", "badge badge-info is-live-running", badgeMeta.label);
       if (badgeMeta.title) {
@@ -2920,6 +2957,23 @@
 
     const summaryBody = el("div", "panel-body agent-summary-body");
 
+    const workloadCountLabel =
+      activeCount > 0 ? `${activeCount} active workload${activeCount === 1 ? "" : "s"}` : "";
+    let successRateSub = "No active workloads";
+    if (agent.is_running) {
+      if (agent.active_stage && workloadCountLabel) {
+        successRateSub = `${agent.active_stage} · ${workloadCountLabel}`;
+      } else if (workloadCountLabel) {
+        successRateSub = workloadCountLabel;
+      } else if (agent.active_stage) {
+        successRateSub = `Active · ${agent.active_stage}`;
+      } else {
+        successRateSub = "Active";
+      }
+    } else if (workloadCountLabel) {
+      successRateSub = workloadCountLabel;
+    }
+
     const kpiStrip = el("div", "kpi-strip");
     const kpis = [
       {
@@ -2941,12 +2995,7 @@
         label: "Success Rate",
         value:
           agent.success_rate_percent !== null ? formatPercent(agent.success_rate_percent) : "N/A",
-        sub:
-          activeCount > 0
-            ? `${activeCount} active workload${activeCount === 1 ? "" : "s"}`
-            : agent.is_running && agent.active_stage
-              ? `Active · ${agent.active_stage}`
-              : "No active workloads",
+        sub: successRateSub,
       },
     ];
 
@@ -2998,8 +3047,262 @@
     summaryPanel.appendChild(summaryBody);
     container.appendChild(summaryPanel);
 
-    // Window 2 (Left): Matching Live Workloads & Run History
-    const activityPanel = el("section", "panel agent-activity-panel");
+    const activeView = getAgentActiveView(agent.role);
+    const isReportView = activeView === "report";
+    const runCount = Number.isFinite(agent.total_runs) ? agent.total_runs : allRuns.length;
+    const reportLabel = getAgentReportLabel(agent);
+    const roleKey = String(agent.role || "agent");
+    const reportTabId = `agent-${roleKey}-tab-report`;
+    const historyTabId = `agent-${roleKey}-tab-history`;
+    const reportPanelId = `agent-${roleKey}-panel-report`;
+    const historyPanelId = `agent-${roleKey}-panel-history`;
+
+    // Inline segmented view switcher: primary document first, Run History on demand
+    const subviewBar = el("div", "agent-subview-bar");
+    const viewSwitcher = el("div", "agent-view-switcher");
+    viewSwitcher.setAttribute("role", "tablist");
+    viewSwitcher.setAttribute("aria-label", `${agent.label} agent views`);
+
+    const reportViewBtn = el(
+      "button",
+      `agent-view-switch-btn${isReportView ? " is-active" : ""}`,
+      reportLabel
+    );
+    reportViewBtn.type = "button";
+    reportViewBtn.id = reportTabId;
+    reportViewBtn.setAttribute("role", "tab");
+    reportViewBtn.setAttribute("data-agent-view", "report");
+    reportViewBtn.setAttribute("aria-selected", String(isReportView));
+    reportViewBtn.setAttribute("aria-controls", reportPanelId);
+    reportViewBtn.tabIndex = isReportView ? 0 : -1;
+
+    const historyViewBtn = el(
+      "button",
+      `agent-view-switch-btn${!isReportView ? " is-active" : ""}`,
+      `Run History (${runCount})`
+    );
+    historyViewBtn.type = "button";
+    historyViewBtn.id = historyTabId;
+    historyViewBtn.setAttribute("role", "tab");
+    historyViewBtn.setAttribute("data-agent-view", "history");
+    historyViewBtn.setAttribute("aria-selected", String(!isReportView));
+    historyViewBtn.setAttribute("aria-controls", historyPanelId);
+    historyViewBtn.tabIndex = !isReportView ? 0 : -1;
+
+    viewSwitcher.appendChild(reportViewBtn);
+    viewSwitcher.appendChild(historyViewBtn);
+    subviewBar.appendChild(viewSwitcher);
+    container.appendChild(subviewBar);
+
+    // Primary View (Default): Full-Width .agent-board Document Preview
+    const artifactPanel = el(
+      "section",
+      `panel agent-artifact-panel${isReportView ? "" : " hidden"}`
+    );
+    artifactPanel.id = reportPanelId;
+    artifactPanel.setAttribute("role", "tabpanel");
+    artifactPanel.setAttribute("aria-labelledby", reportTabId);
+    artifactPanel.hidden = !isReportView;
+    const artifactHeader = el("div", "panel-header");
+    const artifactTitleWrap = el("div", "panel-title-wrap");
+    artifactTitleWrap.appendChild(el("h3", "panel-title", `${agent.artifact_filename} Preview`));
+    const artifacts = agent.artifacts || [];
+    artifactTitleWrap.appendChild(
+      el(
+        "span",
+        "panel-meta mono",
+        `${artifacts.length} project${artifacts.length === 1 ? "" : "s"}`
+      )
+    );
+    artifactHeader.appendChild(artifactTitleWrap);
+
+    let activeArtifact = null;
+    if (artifacts.length > 0) {
+      const preferredProject = state.selectedArtifactProject[agent.role];
+      activeArtifact =
+        artifacts.find((item) => item.project === preferredProject) || artifacts[0];
+      state.selectedArtifactProject[agent.role] = activeArtifact.project;
+    }
+
+    const artifactHeaderActions = el("div", "artifact-header-actions");
+    const currentPreviewMode = getArtifactPreviewMode(agent.role);
+    let renderedModeBtn = null;
+    let rawModeBtn = null;
+
+    if (activeArtifact && !activeArtifact.error) {
+      const modeToggle = el("div", "artifact-mode-toggle");
+      modeToggle.setAttribute("role", "group");
+      modeToggle.setAttribute("aria-label", `${agent.artifact_filename} preview display mode`);
+
+      renderedModeBtn = el(
+        "button",
+        `artifact-mode-btn${currentPreviewMode === "rendered" ? " is-active" : ""}`,
+        "Rendered"
+      );
+      renderedModeBtn.type = "button";
+      renderedModeBtn.setAttribute("data-preview-mode", "rendered");
+      renderedModeBtn.setAttribute("aria-pressed", String(currentPreviewMode === "rendered"));
+
+      rawModeBtn = el(
+        "button",
+        `artifact-mode-btn${currentPreviewMode === "raw" ? " is-active" : ""}`,
+        "Raw"
+      );
+      rawModeBtn.type = "button";
+      rawModeBtn.setAttribute("data-preview-mode", "raw");
+      rawModeBtn.setAttribute("aria-pressed", String(currentPreviewMode === "raw"));
+
+      modeToggle.appendChild(renderedModeBtn);
+      modeToggle.appendChild(rawModeBtn);
+      artifactHeaderActions.appendChild(modeToggle);
+    }
+
+    if (artifactHeaderActions.childNodes.length > 0) {
+      artifactHeader.appendChild(artifactHeaderActions);
+    }
+    artifactPanel.appendChild(artifactHeader);
+
+    const artifactBody = el("div", "panel-body");
+
+    if (artifacts.length === 0) {
+      const emptyDoc = el("div", "empty-state");
+      emptyDoc.appendChild(el("span", "badge badge-neutral", "No Document"));
+      emptyDoc.appendChild(
+        el(
+          "span",
+          "empty-state-title",
+          `No workspace project currently has .agent-board/${agent.artifact_filename}`
+        )
+      );
+      artifactBody.appendChild(emptyDoc);
+    } else {
+      if (artifacts.length > 1) {
+        const projectTabs = el("div", "artifact-project-tabs");
+        projectTabs.setAttribute("role", "group");
+        projectTabs.setAttribute("aria-label", `Select project for ${agent.artifact_filename}`);
+        for (const item of artifacts) {
+          const btn = el(
+            "button",
+            `artifact-project-btn${item.project === activeArtifact.project ? " is-active" : ""}`,
+            item.project
+          );
+          btn.type = "button";
+          btn.setAttribute("aria-pressed", String(item.project === activeArtifact.project));
+          btn.addEventListener("click", () => {
+            state.selectedArtifactProject[agent.role] = item.project;
+            renderAgentView(agent);
+          });
+          projectTabs.appendChild(btn);
+        }
+        artifactBody.appendChild(projectTabs);
+      }
+
+      const metaBar = el("div", "artifact-meta-bar");
+      const metaLeft = el("div", "workspace-badges");
+      const pathLabel =
+        artifacts.length === 1
+          ? `${activeArtifact.project} · ${activeArtifact.relative_path}`
+          : activeArtifact.relative_path;
+      metaLeft.appendChild(el("span", "mono", pathLabel));
+      if (activeArtifact.truncated) {
+        metaLeft.appendChild(el("span", "badge badge-warn", "Truncated preview"));
+      }
+      metaBar.appendChild(metaLeft);
+
+      const metaDetails = [];
+      if (activeArtifact.updated_at) {
+        metaDetails.push(`Updated ${formatTimestamp(activeArtifact.updated_at)}`);
+      }
+      if (!activeArtifact.error) {
+        metaDetails.push(
+          `${activeArtifact.line_count} lines · ${formatBytes(activeArtifact.size_bytes)}`
+        );
+      }
+      metaBar.appendChild(el("span", "mono", metaDetails.join(" · ")));
+      artifactBody.appendChild(metaBar);
+
+      const relatedFiles = Array.isArray(activeArtifact.related_files)
+        ? activeArtifact.related_files
+        : [];
+      if (relatedFiles.length > 0) {
+        const screenshotsRow = el("div", "board-files-row artifact-screenshots-row");
+        const expandKey = `${agent.role}:${activeArtifact.project}`;
+        const details = el("details", "board-files-disclosure artifact-screenshots-disclosure");
+        if (state.artifactScreenshotsExpanded[expandKey]) {
+          details.open = true;
+        }
+        details.addEventListener("toggle", () => {
+          state.artifactScreenshotsExpanded[expandKey] = details.open;
+        });
+
+        const summary = el("summary", "board-files-summary artifact-screenshots-summary");
+        summary.appendChild(el("span", "board-label", "Screenshots"));
+        summary.appendChild(document.createTextNode(" "));
+        const countText =
+          relatedFiles.length === 1 ? "(1 file)" : `(${relatedFiles.length} files)`;
+        summary.appendChild(el("span", "artifact-screenshots-count mono", countText));
+        details.appendChild(summary);
+
+        const filesList = el("ul", "board-files-list artifact-screenshots-list mono");
+        for (const filePath of relatedFiles) {
+          filesList.appendChild(el("li", "", String(filePath)));
+        }
+        details.appendChild(filesList);
+
+        screenshotsRow.appendChild(details);
+        artifactBody.appendChild(screenshotsRow);
+      }
+
+      if (activeArtifact.error) {
+        artifactBody.appendChild(el("div", "alert-banner alert-danger", activeArtifact.error));
+      } else {
+        let previewNode = createArtifactPreviewElement(activeArtifact, currentPreviewMode);
+        artifactBody.appendChild(previewNode);
+
+        const applyPreviewMode = (nextMode) => {
+          const resolvedMode = nextMode === "raw" ? "raw" : "rendered";
+          state.artifactPreviewMode[agent.role] = resolvedMode;
+          const isRendered = resolvedMode === "rendered";
+          if (renderedModeBtn) {
+            renderedModeBtn.classList.toggle("is-active", isRendered);
+            renderedModeBtn.setAttribute("aria-pressed", String(isRendered));
+          }
+          if (rawModeBtn) {
+            rawModeBtn.classList.toggle("is-active", !isRendered);
+            rawModeBtn.setAttribute("aria-pressed", String(!isRendered));
+          }
+          if (previewNode.getAttribute("data-preview-mode") !== resolvedMode) {
+            const nextPreview = createArtifactPreviewElement(activeArtifact, resolvedMode);
+            previewNode.replaceWith(nextPreview);
+            previewNode = nextPreview;
+          }
+        };
+
+        if (renderedModeBtn) {
+          renderedModeBtn.addEventListener("click", () => {
+            applyPreviewMode("rendered");
+          });
+        }
+        if (rawModeBtn) {
+          rawModeBtn.addEventListener("click", () => {
+            applyPreviewMode("raw");
+          });
+        }
+      }
+    }
+
+    artifactPanel.appendChild(artifactBody);
+    container.appendChild(artifactPanel);
+
+    // Secondary View (On-Demand): Full-Width Live Workloads & Run History
+    const activityPanel = el(
+      "section",
+      `panel agent-activity-panel${!isReportView ? "" : " hidden"}`
+    );
+    activityPanel.id = historyPanelId;
+    activityPanel.setAttribute("role", "tabpanel");
+    activityPanel.setAttribute("aria-labelledby", historyTabId);
+    activityPanel.hidden = isReportView;
     const activityHeader = el("div", "panel-header");
     const activityTitleWrap = el("div", "panel-title-wrap");
     activityTitleWrap.appendChild(el("h3", "panel-title", "Process & Run History"));
@@ -3208,198 +3511,69 @@
     activityPanel.appendChild(activityBody);
     container.appendChild(activityPanel);
 
-    // Window 3 (Right): .agent-board Document Preview
-    const artifactPanel = el("section", "panel agent-artifact-panel");
-    const artifactHeader = el("div", "panel-header");
-    const artifactTitleWrap = el("div", "panel-title-wrap");
-    artifactTitleWrap.appendChild(el("h3", "panel-title", `${agent.artifact_filename} Preview`));
-    const artifacts = agent.artifacts || [];
-    artifactTitleWrap.appendChild(
-      el(
-        "span",
-        "panel-meta mono",
-        `${artifacts.length} project${artifacts.length === 1 ? "" : "s"}`
-      )
-    );
-    artifactHeader.appendChild(artifactTitleWrap);
+    const applyAgentView = (nextView, options = {}) => {
+      const resolvedView = nextView === "history" ? "history" : "report";
+      if (state.agentActiveView) {
+        state.agentActiveView[agent.role] = resolvedView;
+      }
+      const showReport = resolvedView === "report";
 
-    let activeArtifact = null;
-    if (artifacts.length > 0) {
-      const preferredProject = state.selectedArtifactProject[agent.role];
-      activeArtifact =
-        artifacts.find((item) => item.project === preferredProject) || artifacts[0];
-      state.selectedArtifactProject[agent.role] = activeArtifact.project;
-    }
+      reportViewBtn.classList.toggle("is-active", showReport);
+      reportViewBtn.setAttribute("aria-selected", String(showReport));
+      reportViewBtn.tabIndex = showReport ? 0 : -1;
 
-    const artifactHeaderActions = el("div", "artifact-header-actions");
-    const currentPreviewMode = getArtifactPreviewMode(agent.role);
-    let renderedModeBtn = null;
-    let rawModeBtn = null;
+      historyViewBtn.classList.toggle("is-active", !showReport);
+      historyViewBtn.setAttribute("aria-selected", String(!showReport));
+      historyViewBtn.tabIndex = !showReport ? 0 : -1;
 
-    if (activeArtifact && !activeArtifact.error) {
-      const modeToggle = el("div", "artifact-mode-toggle");
-      modeToggle.setAttribute("role", "group");
-      modeToggle.setAttribute("aria-label", `${agent.artifact_filename} preview display mode`);
+      artifactPanel.classList.toggle("hidden", !showReport);
+      artifactPanel.hidden = !showReport;
 
-      renderedModeBtn = el(
-        "button",
-        `artifact-mode-btn${currentPreviewMode === "rendered" ? " is-active" : ""}`,
-        "Rendered"
-      );
-      renderedModeBtn.type = "button";
-      renderedModeBtn.setAttribute("data-preview-mode", "rendered");
-      renderedModeBtn.setAttribute("aria-pressed", String(currentPreviewMode === "rendered"));
+      activityPanel.classList.toggle("hidden", showReport);
+      activityPanel.hidden = showReport;
 
-      rawModeBtn = el(
-        "button",
-        `artifact-mode-btn${currentPreviewMode === "raw" ? " is-active" : ""}`,
-        "Raw"
-      );
-      rawModeBtn.type = "button";
-      rawModeBtn.setAttribute("data-preview-mode", "raw");
-      rawModeBtn.setAttribute("aria-pressed", String(currentPreviewMode === "raw"));
-
-      modeToggle.appendChild(renderedModeBtn);
-      modeToggle.appendChild(rawModeBtn);
-      artifactHeaderActions.appendChild(modeToggle);
-    }
-
-    if (artifactHeaderActions.childNodes.length > 0) {
-      artifactHeader.appendChild(artifactHeaderActions);
-    }
-    artifactPanel.appendChild(artifactHeader);
-
-    const artifactBody = el("div", "panel-body");
-
-    if (artifacts.length === 0) {
-      const emptyDoc = el("div", "empty-state");
-      emptyDoc.appendChild(el("span", "badge badge-neutral", "No Document"));
-      emptyDoc.appendChild(
-        el(
-          "span",
-          "empty-state-title",
-          `No workspace project currently has .agent-board/${agent.artifact_filename}`
-        )
-      );
-      artifactBody.appendChild(emptyDoc);
-    } else {
-      if (artifacts.length > 1) {
-        const projectTabs = el("div", "artifact-project-tabs");
-        projectTabs.setAttribute("role", "group");
-        projectTabs.setAttribute("aria-label", `Select project for ${agent.artifact_filename}`);
-        for (const item of artifacts) {
-          const btn = el(
-            "button",
-            `artifact-project-btn${item.project === activeArtifact.project ? " is-active" : ""}`,
-            item.project
-          );
-          btn.type = "button";
-          btn.setAttribute("aria-pressed", String(item.project === activeArtifact.project));
-          btn.addEventListener("click", () => {
-            state.selectedArtifactProject[agent.role] = item.project;
-            renderAgentView(agent);
-          });
-          projectTabs.appendChild(btn);
+      if (options.focusTab) {
+        const targetBtn = showReport ? reportViewBtn : historyViewBtn;
+        if (typeof targetBtn.focus === "function") {
+          targetBtn.focus();
         }
-        artifactBody.appendChild(projectTabs);
       }
+    };
 
-      const metaBar = el("div", "artifact-meta-bar");
-      const metaLeft = el("div", "workspace-badges");
-      const pathLabel =
-        artifacts.length === 1
-          ? `${activeArtifact.project} · ${activeArtifact.relative_path}`
-          : activeArtifact.relative_path;
-      metaLeft.appendChild(el("span", "mono", pathLabel));
-      if (activeArtifact.truncated) {
-        metaLeft.appendChild(el("span", "badge badge-warn", "Truncated preview"));
-      }
-      metaBar.appendChild(metaLeft);
+    reportViewBtn.addEventListener("click", () => {
+      applyAgentView("report");
+    });
+    historyViewBtn.addEventListener("click", () => {
+      applyAgentView("history");
+    });
 
-      const metaDetails = [];
-      if (activeArtifact.updated_at) {
-        metaDetails.push(`Updated ${formatTimestamp(activeArtifact.updated_at)}`);
-      }
-      if (!activeArtifact.error) {
-        metaDetails.push(
-          `${activeArtifact.line_count} lines · ${formatBytes(activeArtifact.size_bytes)}`
-        );
-      }
-      metaBar.appendChild(el("span", "mono", metaDetails.join(" · ")));
-      artifactBody.appendChild(metaBar);
-
-      const relatedFiles = Array.isArray(activeArtifact.related_files)
-        ? activeArtifact.related_files
-        : [];
-      if (relatedFiles.length > 0) {
-        const screenshotsRow = el("div", "board-files-row artifact-screenshots-row");
-        const expandKey = `${agent.role}:${activeArtifact.project}`;
-        const details = el("details", "board-files-disclosure artifact-screenshots-disclosure");
-        if (state.artifactScreenshotsExpanded[expandKey]) {
-          details.open = true;
+    const switchButtons = [
+      { btn: reportViewBtn, view: "report" },
+      { btn: historyViewBtn, view: "history" },
+    ];
+    switchButtons.forEach((entry, idx) => {
+      entry.btn.addEventListener("keydown", (event) => {
+        if (!event) {
+          return;
         }
-        details.addEventListener("toggle", () => {
-          state.artifactScreenshotsExpanded[expandKey] = details.open;
-        });
-
-        const summary = el("summary", "board-files-summary artifact-screenshots-summary");
-        summary.appendChild(el("span", "board-label", "Screenshots"));
-        summary.appendChild(document.createTextNode(" "));
-        const countText =
-          relatedFiles.length === 1 ? "(1 file)" : `(${relatedFiles.length} files)`;
-        summary.appendChild(el("span", "artifact-screenshots-count mono", countText));
-        details.appendChild(summary);
-
-        const filesList = el("ul", "board-files-list artifact-screenshots-list mono");
-        for (const filePath of relatedFiles) {
-          filesList.appendChild(el("li", "", String(filePath)));
+        let nextIdx = null;
+        if (event.key === "ArrowRight") {
+          nextIdx = (idx + 1) % switchButtons.length;
+        } else if (event.key === "ArrowLeft") {
+          nextIdx = (idx - 1 + switchButtons.length) % switchButtons.length;
+        } else if (event.key === "Home") {
+          nextIdx = 0;
+        } else if (event.key === "End") {
+          nextIdx = switchButtons.length - 1;
         }
-        details.appendChild(filesList);
-
-        screenshotsRow.appendChild(details);
-        artifactBody.appendChild(screenshotsRow);
-      }
-
-      if (activeArtifact.error) {
-        artifactBody.appendChild(el("div", "alert-banner alert-danger", activeArtifact.error));
-      } else {
-        let previewNode = createArtifactPreviewElement(activeArtifact, currentPreviewMode);
-        artifactBody.appendChild(previewNode);
-
-        const applyPreviewMode = (nextMode) => {
-          const resolvedMode = nextMode === "raw" ? "raw" : "rendered";
-          state.artifactPreviewMode[agent.role] = resolvedMode;
-          const isRendered = resolvedMode === "rendered";
-          if (renderedModeBtn) {
-            renderedModeBtn.classList.toggle("is-active", isRendered);
-            renderedModeBtn.setAttribute("aria-pressed", String(isRendered));
+        if (nextIdx !== null) {
+          if (typeof event.preventDefault === "function") {
+            event.preventDefault();
           }
-          if (rawModeBtn) {
-            rawModeBtn.classList.toggle("is-active", !isRendered);
-            rawModeBtn.setAttribute("aria-pressed", String(!isRendered));
-          }
-          if (previewNode.getAttribute("data-preview-mode") !== resolvedMode) {
-            const nextPreview = createArtifactPreviewElement(activeArtifact, resolvedMode);
-            previewNode.replaceWith(nextPreview);
-            previewNode = nextPreview;
-          }
-        };
-
-        if (renderedModeBtn) {
-          renderedModeBtn.addEventListener("click", () => {
-            applyPreviewMode("rendered");
-          });
+          applyAgentView(switchButtons[nextIdx].view, { focusTab: true });
         }
-        if (rawModeBtn) {
-          rawModeBtn.addEventListener("click", () => {
-            applyPreviewMode("raw");
-          });
-        }
-      }
-    }
-
-    artifactPanel.appendChild(artifactBody);
-    container.appendChild(artifactPanel);
+      });
+    });
   }
 
   function renderAgents(agentsPayload) {

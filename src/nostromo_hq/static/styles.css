@@ -2188,12 +2188,84 @@ details[open] > summary .disclosure-summary-cue::after {
   justify-content: flex-end;
 }
 
+.agent-subview-bar {
+  grid-column: span 12;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+}
+
+.agent-view-switcher {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  gap: 3px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  max-width: 100%;
+}
+
+.agent-view-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 6px 14px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.agent-view-switch-btn:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.agent-view-switch-btn.is-active {
+  background-color: var(--accent-strong);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.agent-view-switch-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.agent-summary-status {
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.agent-live-context {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--info-text);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .agent-activity-panel {
-  grid-column: span 6;
+  grid-column: span 12;
 }
 
 .agent-artifact-panel {
-  grid-column: span 6;
+  grid-column: span 12;
 }
 
 .agent-summary-body {
@@ -2356,14 +2428,14 @@ details[open] > summary .disclosure-summary-cue::after {
 
 .artifact-preview {
   margin: 0;
-  padding: 12px 14px;
+  padding: 16px 20px;
   background-color: var(--bg-input);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   color: var(--text-primary);
   font-size: 0.8rem;
   line-height: 1.55;
-  max-height: 480px;
+  max-height: clamp(480px, 64vh, 680px);
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -2382,7 +2454,7 @@ details[open] > summary .disclosure-summary-cue::after {
   font-size: 0.85rem;
   line-height: 1.6;
   color: var(--text-primary);
-  max-height: 480px;
+  max-height: clamp(480px, 64vh, 680px);
   overflow-y: auto;
   overflow-x: hidden;
   overflow-wrap: anywhere;
@@ -2543,6 +2615,7 @@ details[open] > summary .disclosure-summary-cue::after {
   font-size: 0.78rem;
   line-height: 1.5;
   color: var(--text-primary);
+  width: 100%;
   max-width: 100%;
   overflow-x: auto;
   white-space: pre;
@@ -2840,6 +2913,7 @@ details[open] > summary .disclosure-summary-cue::after {
   font-size: 0.78rem;
   line-height: 1.5;
   color: var(--text-primary);
+  width: 100%;
   max-width: 100%;
   overflow-x: auto;
   white-space: pre;
@@ -3166,6 +3240,33 @@ details[open] > summary .disclosure-summary-cue::after {
   .artifact-project-btn,
   .artifact-mode-btn {
     padding: 6px 11px;
+  }
+
+  .agent-summary-status {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .agent-view-switcher {
+    display: flex;
+    width: 100%;
+  }
+
+  .agent-view-switch-btn {
+    flex: 1 1 0;
+    min-height: 36px;
+    padding: 6px 10px;
+    font-size: 0.82rem;
+  }
+
+  .artifact-preview {
+    padding: 12px 14px;
+    max-height: clamp(360px, 62vh, 520px);
+  }
+
+  .artifact-preview-rendered,
+  .md-preview {
+    max-height: clamp(360px, 62vh, 520px);
   }
 
   .artifact-screenshots-summary {
