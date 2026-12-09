@@ -508,8 +508,15 @@ body {
   color: var(--text-primary);
 }
 
-.btn-secondary:hover {
+.btn-secondary:hover:not(:disabled) {
   background-color: var(--bg-hover);
+}
+
+.btn-secondary:disabled {
+  background-color: var(--bg-panel);
+  border-color: var(--border-subtle);
+  color: var(--text-secondary);
+  cursor: not-allowed;
 }
 
 /* Badges */

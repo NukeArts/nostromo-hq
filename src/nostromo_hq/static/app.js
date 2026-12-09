@@ -118,6 +118,7 @@
     bossTicketDescriptionActions: document.getElementById("boss-ticket-description-actions"),
     bossDialogueModeChat: document.getElementById("boss-dialogue-mode-chat"),
     bossDialogueModeAll: document.getElementById("boss-dialogue-mode-all"),
+    bossDialogueHeading: document.getElementById("boss-dialogue-heading"),
     bossDialogueCount: document.getElementById("boss-dialogue-count"),
     bossDialogueDisclosureBar: document.getElementById("boss-dialogue-disclosure-bar"),
     bossDialogueThread: document.getElementById("boss-dialogue-thread"),
@@ -323,8 +324,33 @@
       .join(" ");
   }
 
+  const STATUS_CHANGE_FROM_TO_RE =
+    /\b(Status\s+changed\s+from\s+)(`?)([A-Za-z0-9][A-Za-z0-9_-]*)\2(\s+to\s+)(`?)([A-Za-z0-9][A-Za-z0-9_-]*)\5/gi;
+  const STATUS_CHANGE_TO_RE =
+    /\b(Status\s+changed\s+to\s+)(`?)([A-Za-z0-9][A-Za-z0-9_-]*)\2/gi;
+
   function formatTicketStatusLabel(status) {
     return formatHumanEnumLabel(status, TICKET_STATUS_LABELS);
+  }
+
+  function formatStatusChangeContent(content) {
+    if (content === null || content === undefined) {
+      return "";
+    }
+    const raw = String(content);
+    if (!raw) {
+      return "";
+    }
+    return raw
+      .replace(
+        STATUS_CHANGE_FROM_TO_RE,
+        (_match, prefix, _fromTick, fromStatus, connector, _toTick, toStatus) =>
+          `${prefix}${formatTicketStatusLabel(fromStatus)}${connector}${formatTicketStatusLabel(toStatus)}`
+      )
+      .replace(
+        STATUS_CHANGE_TO_RE,
+        (_match, prefix, _toTick, toStatus) => `${prefix}${formatTicketStatusLabel(toStatus)}`
+      );
   }
 
   function formatTicketTypeLabel(type) {
@@ -3398,11 +3424,25 @@
     }
   }
 
+  function setBossStartCrewButtonVariant(isCompletedQuiet) {
+    if (!els.bossStartCrewBtn) {
+      return;
+    }
+    if (isCompletedQuiet) {
+      els.bossStartCrewBtn.classList.remove("btn-primary");
+      els.bossStartCrewBtn.classList.add("btn-secondary");
+    } else {
+      els.bossStartCrewBtn.classList.add("btn-primary");
+      els.bossStartCrewBtn.classList.remove("btn-secondary");
+    }
+  }
+
   function renderBossCrewControls(detail) {
     if (!els.bossStartCrewBtn || !els.bossCrewStatusBadge) {
       return;
     }
     if (!detail) {
+      setBossStartCrewButtonVariant(false);
       els.bossStartCrewBtn.disabled = true;
       els.bossStartCrewBtn.textContent = "Start Crew";
       setBadge(els.bossCrewStatusBadge, "Ready", "neutral");
@@ -3422,9 +3462,10 @@
     const activeProjectRun = findActiveCrewRunForProject(detail.project);
     const isThisRunning = Boolean(ticketRun && ticketRun.status === "running");
     const isOtherRunning = Boolean(activeProjectRun && activeProjectRun.ticket_id !== detail.id);
-    const isDone = detail.status === "done";
+    const isDone = String(detail.status || "").trim().toLowerCase() === "done";
 
     if (isThisRunning) {
+      setBossStartCrewButtonVariant(false);
       els.bossStartCrewBtn.disabled = true;
       els.bossStartCrewBtn.textContent = "Crew Running…";
       els.bossCrewStatusBadge.textContent = formatCrewLiveActorLabel(ticketRun);
@@ -3436,6 +3477,7 @@
         els.bossCrewStatusBadge.removeAttribute("title");
       }
     } else if (isOtherRunning) {
+      setBossStartCrewButtonVariant(false);
       els.bossStartCrewBtn.disabled = true;
       els.bossStartCrewBtn.textContent = "Project Busy";
       setBadge(
@@ -3445,6 +3487,7 @@
       );
       els.bossCrewStatusBadge.removeAttribute("title");
     } else if (isDone) {
+      setBossStartCrewButtonVariant(true);
       els.bossStartCrewBtn.disabled = true;
       els.bossStartCrewBtn.textContent = "Completed";
       if (ticketRun && ticketRun.status === "succeeded") {
@@ -3454,6 +3497,7 @@
       }
       els.bossCrewStatusBadge.removeAttribute("title");
     } else {
+      setBossStartCrewButtonVariant(false);
       els.bossStartCrewBtn.disabled = false;
       els.bossStartCrewBtn.textContent = "Start Crew";
       if (ticketRun && ticketRun.status === "failed") {
@@ -3533,6 +3577,7 @@
     const ticketIdKey = String(detail.id);
     delete state.bossCrewNotices[ticketIdKey];
     syncBossCrewNotice(detail);
+    setBossStartCrewButtonVariant(false);
     els.bossStartCrewBtn.disabled = true;
     els.bossStartCrewBtn.textContent = "Starting…";
 
@@ -3670,6 +3715,12 @@
       els.bossDialogueModeAll.classList.toggle("is-active", isAll);
       els.bossDialogueModeAll.setAttribute("aria-pressed", String(isAll));
     }
+    if (els.bossDialogueHeading) {
+      els.bossDialogueHeading.textContent =
+        state.bossDialogueMode === "all"
+          ? "Full Ticket Timeline"
+          : "Boss ↔ Ticket Author Dialogue";
+    }
 
     els.bossDialogueCount.textContent =
       state.bossDialogueMode === "chat"
@@ -3748,10 +3799,16 @@
       hdr.appendChild(leftMeta);
       hdr.appendChild(el("span", "panel-meta mono", formatTimestamp(entry.created_at)));
 
+      const isStatusChange =
+        String(entry.kind || "").trim().toLowerCase() === "status_change";
+      const displayContent = isStatusChange
+        ? formatStatusChangeContent(entry.content)
+        : entry.content;
+
       li.appendChild(hdr);
       li.appendChild(
         createClampableMarkdown({
-          text: entry.content,
+          text: displayContent,
           fallback: "—",
           clampClass: "md-clamped-msg",
           maxLines: MSG_CLAMP_4_LINES,

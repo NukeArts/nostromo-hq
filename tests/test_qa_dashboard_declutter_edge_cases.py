@@ -191,8 +191,8 @@ def test_note_clamping_boundaries_unbroken_tokens_newlines_empty_and_xss_safety(
     assert notes_returned["boss"] == short_multi_line
 
     html = client.get("/").text
-    css = client.get("/static/styles.css?v=7").text
-    js = client.get("/static/app.js?v=7").text
+    css = client.get("/static/styles.css?v=8").text
+    js = client.get("/static/app.js?v=8").text
 
     # Zero unsafe DOM sinks anywhere in app.js.
     for sink in (
@@ -296,7 +296,7 @@ def test_single_run_empty_and_hundred_run_agent_boundaries_and_dedup_fallback(
     assert by_role["qa"]["fail_count"] == 50
 
     # Verify JS handles 0 runs, 1 run deduplicated, 100 runs disclosed, and mismatched fallback.
-    js = client.get("/static/app.js?v=7").text
+    js = client.get("/static/app.js?v=8").text
     agent_fn = _extract_js_function(js, "renderAgentView")
     assert "if (allRuns.length === 0)" in agent_fn
     assert "else if (deduplicatedLatest && historyRuns.length === 0)" in agent_fn
@@ -312,8 +312,8 @@ def test_state_persistence_duplicate_timestamps_filter_shrink_and_r_shortcut(
     """GÖDEL Probe 3: Verify collision-safe keys, filter->0 safety, DOM parity & R shortcut."""
     client = _make_client(tmp_path)
     html = client.get("/").text
-    css = client.get("/static/styles.css?v=7").text
-    js = client.get("/static/app.js?v=7").text
+    css = client.get("/static/styles.css?v=8").text
+    js = client.get("/static/app.js?v=8").text
 
     # Every HTML id is unique and every document.getElementById(...) in app.js exists in index.html.
     parser = _IdAndAssetAuditParser()
@@ -360,7 +360,7 @@ def test_boss_crew_log_details_programmatic_sync_does_not_poison_toggle_state(
 ) -> None:
     """DEF-1 Regression: Programmatic .open sync must not fire persistent toggle overrides."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=7").text
+    js = client.get("/static/app.js?v=8").text
 
     crew_controls_fn = _extract_js_function(js, "renderBossCrewControls")
     bind_events_fn = _extract_js_function(js, "bindEvents")
@@ -403,7 +403,7 @@ def test_clamp_toggle_click_uses_visible_dom_state_after_fifo_eviction(
 ) -> None:
     """DEF-2 Regression: Clicking 'Show less' collapses on first click after FIFO eviction."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=7").text
+    js = client.get("/static/app.js?v=8").text
 
     for fn_name, expected_expr in (
         ("createClampableNote", "!textEl.classList.contains(clampClass)"),
@@ -431,7 +431,7 @@ def test_cycle2_boss_crew_log_state_machine_and_null_prototype_soundness(
 ) -> None:
     """GÖDEL Probe 6 (Cycle 2): Verify DEF-1 ordering, key normalization, and null-proto maps."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=7").text
+    js = client.get("/static/app.js?v=8").text
 
     crew_fn = _extract_js_function(js, "renderBossCrewControls")
     start_fn = _extract_js_function(js, "handleStartCrewClick")
@@ -533,8 +533,8 @@ def test_cycle2_adversarial_long_branch_prototype_name_and_workload_containment(
     assert proj["branch"] == long_branch
     assert len(proj["agent_board_files"]) == 3
 
-    css = client.get("/static/styles.css?v=7").text
-    js = client.get("/static/app.js?v=7").text
+    css = client.get("/static/styles.css?v=8").text
+    js = client.get("/static/app.js?v=8").text
 
     # Full flex-shrink chain prevents mobile protrusion on long branch or container badges.
     for selector in (
@@ -576,13 +576,13 @@ def test_cycle2_adversarial_long_branch_prototype_name_and_workload_containment(
 def test_cycle2_static_cache_parity_css_balance_and_no_stale_v3_refs(
     tmp_path: Path,
 ) -> None:
-    """GÖDEL Probe 8 (Cycle 2): Verify ?v=7 byte parity, no-cache headers, and CSS balance."""
+    """GÖDEL Probe 8 (Cycle 2): Verify ?v=8 byte parity, no-cache headers, and CSS balance."""
     client = _make_client(tmp_path)
 
     index_resp = client.get("/")
-    css_v6_resp = client.get("/static/styles.css?v=7")
+    css_v6_resp = client.get("/static/styles.css?v=8")
     css_raw_resp = client.get("/static/styles.css")
-    js_v6_resp = client.get("/static/app.js?v=7")
+    js_v6_resp = client.get("/static/app.js?v=8")
     js_raw_resp = client.get("/static/app.js")
 
     for resp in (index_resp, css_v6_resp, css_raw_resp, js_v6_resp, js_raw_resp):
@@ -594,8 +594,8 @@ def test_cycle2_static_cache_parity_css_balance_and_no_stale_v3_refs(
     assert "?v=3" not in index_resp.text
     assert "?v=4" not in index_resp.text
     assert "?v=5" not in index_resp.text
-    assert "/static/styles.css?v=7" in index_resp.text
-    assert "/static/app.js?v=7" in index_resp.text
+    assert "/static/styles.css?v=8" in index_resp.text
+    assert "/static/app.js?v=8" in index_resp.text
 
     # CSS brace balance check catches stray edits or unclosed media queries.
     css = css_v6_resp.text
