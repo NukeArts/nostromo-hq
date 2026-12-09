@@ -3,6 +3,21 @@
 
   const AGENT_ROLES = ["boss", "dev", "qa", "ui-grader"];
   const VALID_TABS = new Set(["overview", ...AGENT_ROLES]);
+  const DEFAULT_OVERVIEW_TELEMETRY_LIMIT = 8;
+  const DEFAULT_AGENT_RUNS_LIMIT = 5;
+  const DEFAULT_OVERVIEW_WORKLOADS_LIMIT = 4;
+  const DEFAULT_AGENT_WORKLOADS_LIMIT = 3;
+  const DEFAULT_BOSS_TICKETS_LIMIT = 8;
+  const DEFAULT_BOSS_DIALOGUE_LIMIT = 5;
+  const MAX_EXPANDED_NOTES = 200;
+  const NOTE_CLAMP_2_CHARS = 140;
+  const NOTE_CLAMP_2_LINES = 2;
+  const DESC_CLAMP_3_CHARS = 220;
+  const DESC_CLAMP_3_LINES = 3;
+  const MSG_CLAMP_4_CHARS = 280;
+  const MSG_CLAMP_4_LINES = 4;
+
+  let clampDomSeq = 0;
 
   const state = {
     refreshTimerId: null,
@@ -12,9 +27,20 @@
     activeTab: "overview",
     selectedArtifactProject: {},
     artifactPreviewMode: {},
+    latestTelemetry: null,
+    latestWorkloads: null,
     latestAgents: null,
     latestTickets: null,
     latestCrew: null,
+    expandedNotes: new Set(),
+    overviewTelemetryExpanded: false,
+    agentRunsExpanded: Object.create(null),
+    workloadsExpanded: Object.create(null),
+    workspaceBoardExpanded: Object.create(null),
+    bossTicketsExpanded: false,
+    bossAgentCoreExpanded: false,
+    bossCrewLogExpanded: Object.create(null),
+    bossThreadExpanded: Object.create(null),
     bossTicketStatusFilter: "",
     selectedBossTicketId: null,
     selectedBossTicketDetail: null,
@@ -60,6 +86,7 @@
     bossTicketsNotice: document.getElementById("boss-tickets-notice"),
     bossTicketsStatusBar: document.getElementById("boss-tickets-status-bar"),
     bossTicketList: document.getElementById("boss-ticket-list"),
+    bossTicketListDisclosure: document.getElementById("boss-ticket-list-disclosure"),
     bossDialogueEmpty: document.getElementById("boss-dialogue-empty"),
     bossDialogueDetail: document.getElementById("boss-dialogue-detail"),
     bossTicketKey: document.getElementById("boss-ticket-key"),
@@ -73,12 +100,15 @@
     bossCrewStatusBadge: document.getElementById("boss-crew-status-badge"),
     bossCrewNotice: document.getElementById("boss-crew-notice"),
     bossCrewLogBox: document.getElementById("boss-crew-log-box"),
+    bossCrewLogDetails: document.getElementById("boss-crew-log-details"),
     bossCrewLogMeta: document.getElementById("boss-crew-log-meta"),
     bossCrewLogTail: document.getElementById("boss-crew-log-tail"),
     bossTicketDescription: document.getElementById("boss-ticket-description"),
+    bossTicketDescriptionActions: document.getElementById("boss-ticket-description-actions"),
     bossDialogueModeChat: document.getElementById("boss-dialogue-mode-chat"),
     bossDialogueModeAll: document.getElementById("boss-dialogue-mode-all"),
     bossDialogueCount: document.getElementById("boss-dialogue-count"),
+    bossDialogueDisclosureBar: document.getElementById("boss-dialogue-disclosure-bar"),
     bossDialogueThread: document.getElementById("boss-dialogue-thread"),
     bossDialogueError: document.getElementById("boss-dialogue-error"),
     bossDialogueForm: document.getElementById("boss-dialogue-form"),
@@ -86,6 +116,8 @@
     bossAskReasoningBtn: document.getElementById("boss-ask-reasoning-btn"),
     bossDialogueInput: document.getElementById("boss-dialogue-input"),
     bossDialogueSubmitBtn: document.getElementById("boss-dialogue-submit-btn"),
+    bossAgentDetails: document.getElementById("boss-agent-details"),
+    bossAgentDetailsMeta: document.getElementById("boss-agent-details-meta"),
 
     metricsSource: document.getElementById("metrics-source"),
     metricsStatusBadge: document.getElementById("metrics-status-badge"),
@@ -111,7 +143,9 @@
     filterStatus: document.getElementById("filter-status"),
     filterResetBtn: document.getElementById("filter-reset-btn"),
     telemetryTableBody: document.getElementById("telemetry-table-body"),
+    telemetryDisclosureBar: document.getElementById("telemetry-disclosure-bar"),
 
+    workloadsPanel: document.querySelector(".panel-workloads"),
     workloadsUser: document.getElementById("workloads-user"),
     workloadsStatusBadge: document.getElementById("workloads-status-badge"),
     workloadsNotice: document.getElementById("workloads-notice"),
@@ -139,6 +173,207 @@
     while (node.firstChild) {
       node.removeChild(node.firstChild);
     }
+  }
+
+  function shortHash(value) {
+    const str = String(value || "");
+    let hash = 2166136261;
+    for (let i = 0; i < str.length; i += 1) {
+      hash ^= str.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return (hash >>> 0).toString(36);
+  }
+
+  function setNoteExpanded(key, expanded) {
+    if (!key) {
+      return;
+    }
+    if (expanded) {
+      if (!state.expandedNotes.has(key) && state.expandedNotes.size >= MAX_EXPANDED_NOTES) {
+        const oldestKey = state.expandedNotes.values().next().value;
+        if (oldestKey !== undefined) {
+          state.expandedNotes.delete(oldestKey);
+        }
+      }
+      state.expandedNotes.add(key);
+    } else {
+      state.expandedNotes.delete(key);
+    }
+  }
+
+  function normalizeClampText(rawText) {
+    if (rawText === null || rawText === undefined) {
+      return "";
+    }
+    return String(rawText).replace(/\r\n?/g, "\n").trim();
+  }
+
+  function shouldClampText(rawText, maxChars, maxLines) {
+    const normalized = normalizeClampText(rawText);
+    if (!normalized) {
+      return false;
+    }
+    const lineCount = normalized.split("\n").length;
+    return normalized.length > maxChars || lineCount > maxLines;
+  }
+
+  function buildRunSignature(run) {
+    if (!run || typeof run !== "object") {
+      return "||||";
+    }
+    return `${run.ts || ""}|${run.project || ""}|${run.role || ""}|${run.status || ""}|${shortHash(run.notes || "")}`;
+  }
+
+  function buildRunNoteKey(scope, run, dupIdx) {
+    return `${scope}|${buildRunSignature(run)}#${dupIdx}`;
+  }
+
+  function nextDuplicateIndex(seenMap, signature) {
+    const count = seenMap.get(signature) || 0;
+    seenMap.set(signature, count + 1);
+    return count;
+  }
+
+  function isSameRun(a, b) {
+    if (!a || !b || typeof a !== "object" || typeof b !== "object") {
+      return false;
+    }
+    return (
+      (a.ts || "") === (b.ts || "") &&
+      (a.project || "") === (b.project || "") &&
+      (a.role || "") === (b.role || "") &&
+      (a.status || "") === (b.status || "") &&
+      String(a.notes || "") === String(b.notes || "")
+    );
+  }
+
+  function createClampableNote({
+    text,
+    fallback = "—",
+    clampLines = NOTE_CLAMP_2_LINES,
+    maxChars = NOTE_CLAMP_2_CHARS,
+    key = "",
+    textClass = "note-text",
+    noteIdPrefix = "note",
+  }) {
+    const normalized = normalizeClampText(text);
+    const wrap = el("div", "clampable-block");
+    if (!normalized) {
+      wrap.appendChild(el("p", textClass, fallback));
+      return wrap;
+    }
+
+    const needsClamp = shouldClampText(normalized, maxChars, clampLines);
+    const clampClass = `is-clamped-${clampLines}`;
+    const isExpanded = Boolean(key && state.expandedNotes.has(key));
+    const textEl = el(
+      "p",
+      needsClamp && !isExpanded ? `${textClass} ${clampClass}` : textClass,
+      normalized
+    );
+    wrap.appendChild(textEl);
+
+    if (needsClamp) {
+      clampDomSeq += 1;
+      const noteId = `${noteIdPrefix}-${shortHash(key || normalized)}-${clampDomSeq}`;
+      textEl.id = noteId;
+
+      const toggleBtn = el("button", "btn-text-toggle", isExpanded ? "Show less" : "Show more");
+      toggleBtn.type = "button";
+      toggleBtn.setAttribute("aria-expanded", String(isExpanded));
+      toggleBtn.setAttribute("aria-controls", noteId);
+      toggleBtn.addEventListener("click", () => {
+        const currentlyExpanded = !textEl.classList.contains(clampClass);
+        const nextExpanded = !currentlyExpanded;
+        if (key) {
+          setNoteExpanded(key, nextExpanded);
+        }
+        textEl.classList.toggle(clampClass, !nextExpanded);
+        toggleBtn.textContent = nextExpanded ? "Show less" : "Show more";
+        toggleBtn.setAttribute("aria-expanded", String(nextExpanded));
+      });
+      wrap.appendChild(toggleBtn);
+    }
+
+    return wrap;
+  }
+
+  function applyClampToTextElement(
+    textEl,
+    toggleContainer,
+    { text, fallback = "—", clampLines = DESC_CLAMP_3_LINES, maxChars = DESC_CLAMP_3_CHARS, key = "" }
+  ) {
+    if (!textEl) {
+      return;
+    }
+    textEl.classList.remove("is-clamped-2", "is-clamped-3", "is-clamped-4");
+    if (toggleContainer) {
+      clearNode(toggleContainer);
+    }
+
+    const normalized = normalizeClampText(text);
+    if (!normalized) {
+      textEl.textContent = fallback;
+      return;
+    }
+
+    textEl.textContent = normalized;
+    const needsClamp = shouldClampText(normalized, maxChars, clampLines);
+    if (!needsClamp) {
+      return;
+    }
+
+    const clampClass = `is-clamped-${clampLines}`;
+    const isExpanded = Boolean(key && state.expandedNotes.has(key));
+    textEl.classList.toggle(clampClass, !isExpanded);
+
+    if (toggleContainer) {
+      const toggleBtn = el("button", "btn-text-toggle", isExpanded ? "Show less" : "Show more");
+      toggleBtn.type = "button";
+      toggleBtn.setAttribute("aria-expanded", String(isExpanded));
+      if (textEl.id) {
+        toggleBtn.setAttribute("aria-controls", textEl.id);
+      }
+      toggleBtn.addEventListener("click", () => {
+        const currentlyExpanded = !textEl.classList.contains(clampClass);
+        const nextExpanded = !currentlyExpanded;
+        if (key) {
+          setNoteExpanded(key, nextExpanded);
+        }
+        textEl.classList.toggle(clampClass, !nextExpanded);
+        toggleBtn.textContent = nextExpanded ? "Show less" : "Show more";
+        toggleBtn.setAttribute("aria-expanded", String(nextExpanded));
+      });
+      toggleContainer.appendChild(toggleBtn);
+    }
+  }
+
+  function summarizeBoardFiles(files) {
+    let screenshotsCount = 0;
+    let docsCount = 0;
+    for (const filePath of files) {
+      const lower = String(filePath || "").toLowerCase();
+      if (
+        lower.startsWith("screenshots/") ||
+        lower.endsWith(".png") ||
+        lower.endsWith(".jpg") ||
+        lower.endsWith(".jpeg") ||
+        lower.endsWith(".webp")
+      ) {
+        screenshotsCount += 1;
+      } else {
+        docsCount += 1;
+      }
+    }
+    const parts = [];
+    if (docsCount > 0) {
+      parts.push(`${docsCount} doc${docsCount === 1 ? "" : "s"}`);
+    }
+    if (screenshotsCount > 0) {
+      parts.push(`${screenshotsCount} screenshot${screenshotsCount === 1 ? "" : "s"}`);
+    }
+    return parts.length > 0 ? parts.join(" · ") : `${files.length} files`;
   }
 
   function setBadge(node, label, variant) {
@@ -322,7 +557,7 @@
     // CPU Card
     const cpuCard = el("article", "metric-card");
     const cpuHeader = el("div", "metric-card-header");
-    cpuHeader.appendChild(el("h3", "metric-card-title", "CPU Load"));
+    cpuHeader.appendChild(el("h3", "metric-card-title", "CPU Load (1m / 5m / 15m)"));
     cpuHeader.appendChild(el("span", "badge badge-info", `${metrics.cpu.cpu_count} cores`));
     cpuCard.appendChild(cpuHeader);
     cpuCard.appendChild(
@@ -333,7 +568,6 @@
       )
     );
     const cpuDetails = el("div", "metric-detail-list");
-    cpuDetails.appendChild(createDetailRow("Intervals", "1m / 5m / 15m"));
     cpuDetails.appendChild(
       createDetailRow(
         "Tasks (running / total)",
@@ -385,7 +619,6 @@
     diskCard.appendChild(createProgressBar(metrics.disk.used_percent, "Root disk used percent"));
     const diskDetails = el("div", "metric-detail-list");
     diskDetails.appendChild(createDetailRow("Free", formatBytes(metrics.disk.free_bytes)));
-    diskDetails.appendChild(createDetailRow("Mount", metrics.disk.mount));
     diskCard.appendChild(diskDetails);
     grid.appendChild(diskCard);
 
@@ -393,7 +626,11 @@
     const cg = metrics.cgroup;
     const cgCard = el("article", "metric-card");
     const cgHeader = el("div", "metric-card-header");
-    cgHeader.appendChild(el("h3", "metric-card-title", "Cgroup v2 Limits"));
+    const cgTitle = el("h3", "metric-card-title", "Cgroup v2 Limits");
+    if (cg.path) {
+      cgTitle.title = `Cgroup path: ${cg.path}`;
+    }
+    cgHeader.appendChild(cgTitle);
     cgHeader.appendChild(
       el(
         "span",
@@ -420,19 +657,10 @@
       );
       cgDetails.appendChild(
         createDetailRow(
-          "CPU Quota",
-          cg.cpu_max_cores !== null ? `${cg.cpu_max_cores.toFixed(1)} cores` : "Unlimited"
+          "CPU Quota / PIDs",
+          `${cg.cpu_max_cores !== null ? `${cg.cpu_max_cores.toFixed(1)}c` : "Unlim"} · ${cg.pids_current ?? "N/A"}/${cg.pids_max ?? "Unlim"}`
         )
       );
-      cgDetails.appendChild(
-        createDetailRow(
-          "PIDs",
-          `${cg.pids_current ?? "N/A"} / ${cg.pids_max ?? "Unlimited"}`
-        )
-      );
-      if (cg.path) {
-        cgDetails.appendChild(createDetailRow("Path", cg.path));
-      }
       cgCard.appendChild(cgDetails);
     } else {
       cgCard.appendChild(
@@ -471,9 +699,12 @@
 
       const badges = el("div", "workspace-badges");
       if (project.is_git_repo) {
-        badges.appendChild(
-          el("span", "badge badge-info mono", project.branch ? project.branch : "HEAD unborn")
-        );
+        const branchLabel = project.branch ? project.branch : "HEAD unborn";
+        const branchBadge = el("span", "badge badge-info mono", branchLabel);
+        if (project.branch) {
+          branchBadge.title = project.branch;
+        }
+        badges.appendChild(branchBadge);
         if (project.dirty) {
           badges.appendChild(
             el("span", "badge badge-warn", `Dirty (${project.dirty_files_count})`)
@@ -489,10 +720,14 @@
 
       const commitEl = el("div", "workspace-commit");
       if (project.last_commit) {
-        commitEl.appendChild(
+        const subjectLine = el("div", "commit-subject-line");
+        subjectLine.appendChild(
           el("span", "commit-sha mono", project.last_commit.sha.slice(0, 7))
         );
-        commitEl.appendChild(el("strong", "", project.last_commit.subject));
+        const subjectSpan = el("span", "commit-subject-text", project.last_commit.subject);
+        subjectSpan.title = project.last_commit.subject;
+        subjectLine.appendChild(subjectSpan);
+        commitEl.appendChild(subjectLine);
         commitEl.appendChild(
           el(
             "span",
@@ -507,14 +742,31 @@
       }
       card.appendChild(commitEl);
 
+      const boardFiles = Array.isArray(project.agent_board_files)
+        ? project.agent_board_files
+        : [];
       const boardRow = el("div", "board-files-row");
-      boardRow.appendChild(el("span", "board-label", ".agent-board:"));
-      if (project.agent_board_files && project.agent_board_files.length > 0) {
-        for (const filePath of project.agent_board_files) {
-          boardRow.appendChild(el("span", "file-chip", filePath));
+      if (boardFiles.length >= 3) {
+        const details = el("details", "board-files-disclosure");
+        if (state.workspaceBoardExpanded[project.name]) {
+          details.open = true;
         }
+        details.addEventListener("toggle", () => {
+          state.workspaceBoardExpanded[project.name] = details.open;
+        });
+        const summary = el("summary", "board-files-summary");
+        summary.appendChild(el("span", "board-label", ".agent-board:"));
+        summary.appendChild(el("span", "mono", summarizeBoardFiles(boardFiles)));
+        details.appendChild(summary);
+        details.appendChild(el("div", "board-files-list mono", boardFiles.join(" · ")));
+        boardRow.appendChild(details);
       } else {
-        boardRow.appendChild(el("span", "panel-meta", "None"));
+        boardRow.appendChild(el("span", "board-label", ".agent-board:"));
+        if (boardFiles.length > 0) {
+          boardRow.appendChild(el("span", "board-files-inline mono", boardFiles.join(" · ")));
+        } else {
+          boardRow.appendChild(el("span", "panel-meta", "None"));
+        }
       }
       card.appendChild(boardRow);
 
@@ -562,9 +814,17 @@
   }
 
   function renderTelemetry(telemetry) {
+    state.latestTelemetry = telemetry;
     const statusInfo = collectorStatusMeta(telemetry.status);
     setBadge(els.telemetryStatusBadge, statusInfo.label, statusInfo.variant);
-    els.telemetrySummary.textContent = `Showing ${telemetry.runs.length} of ${telemetry.filtered_runs} matching (${telemetry.total_runs} total)`;
+    const runs = Array.isArray(telemetry.runs) ? telemetry.runs : [];
+    const isExpanded = Boolean(state.overviewTelemetryExpanded);
+    const visibleRuns = isExpanded ? runs : runs.slice(0, DEFAULT_OVERVIEW_TELEMETRY_LIMIT);
+
+    els.telemetrySummary.textContent =
+      runs.length === 0
+        ? `0 of ${telemetry.filtered_runs} matching (${telemetry.total_runs} total)`
+        : `Showing ${visibleRuns.length} of ${telemetry.filtered_runs} matching (${telemetry.total_runs} total)`;
     setNotice(els.telemetryNotice, telemetry.error, telemetry.status === "unavailable");
 
     els.kpiTotalRuns.textContent = String(telemetry.total_runs);
@@ -598,8 +858,12 @@
     );
 
     clearNode(els.telemetryTableBody);
+    if (els.telemetryDisclosureBar) {
+      clearNode(els.telemetryDisclosureBar);
+      els.telemetryDisclosureBar.classList.add("hidden");
+    }
 
-    if (!telemetry.runs || telemetry.runs.length === 0) {
+    if (runs.length === 0) {
       const row = el("tr");
       const hasFilters = Boolean(state.filters.project || state.filters.role || state.filters.status);
       const cell = el(
@@ -615,7 +879,8 @@
       return;
     }
 
-    for (const run of telemetry.runs) {
+    const seenSignatures = new Map();
+    for (const run of visibleRuns) {
       const row = el("tr");
       row.appendChild(el("td", "cell-ts mono", formatTimestamp(run.ts)));
       row.appendChild(el("td", "cell-project mono", run.project));
@@ -645,9 +910,56 @@
       );
       row.appendChild(statusCell);
 
-      row.appendChild(el("td", "cell-notes", run.notes || "—"));
+      const dupIdx = nextDuplicateIndex(seenSignatures, buildRunSignature(run));
+      const notesCell = el("td", "cell-notes");
+      notesCell.appendChild(
+        createClampableNote({
+          text: run.notes,
+          fallback: "—",
+          clampLines: NOTE_CLAMP_2_LINES,
+          maxChars: NOTE_CLAMP_2_CHARS,
+          key: buildRunNoteKey("overview", run, dupIdx),
+          noteIdPrefix: "ov-note",
+        })
+      );
+      row.appendChild(notesCell);
       els.telemetryTableBody.appendChild(row);
     }
+
+    if (els.telemetryDisclosureBar && runs.length > DEFAULT_OVERVIEW_TELEMETRY_LIMIT) {
+      els.telemetryDisclosureBar.classList.remove("hidden");
+      els.telemetryDisclosureBar.appendChild(
+        el(
+          "span",
+          "panel-meta mono",
+          `Showing ${visibleRuns.length} of ${runs.length} matching runs`
+        )
+      );
+      const toggleBtn = el(
+        "button",
+        "btn-secondary btn-disclosure",
+        isExpanded ? "Show fewer" : `Show all ${runs.length} runs`
+      );
+      toggleBtn.type = "button";
+      toggleBtn.setAttribute("aria-expanded", String(isExpanded));
+      toggleBtn.addEventListener("click", () => {
+        state.overviewTelemetryExpanded = !state.overviewTelemetryExpanded;
+        if (state.latestTelemetry) {
+          renderTelemetry(state.latestTelemetry);
+        }
+      });
+      els.telemetryDisclosureBar.appendChild(toggleBtn);
+    }
+  }
+
+  function createWorkloadCommandBox(text) {
+    const commandStr = String(text || "");
+    const box = el("p", "workload-command mono");
+    if (commandStr) {
+      box.title = commandStr;
+    }
+    box.appendChild(el("span", "workload-command-text", commandStr));
+    return box;
   }
 
   function createWorkloadProcessItem(proc) {
@@ -669,7 +981,7 @@
       )
     );
     item.appendChild(header);
-    item.appendChild(el("p", "workload-command mono", proc.command));
+    item.appendChild(createWorkloadCommandBox(proc.command));
     return item;
   }
 
@@ -683,7 +995,9 @@
         ? container.names.join(", ")
         : container.id.slice(0, 12);
     left.appendChild(el("span", "badge badge-ok", container.state || "running"));
-    left.appendChild(el("span", "badge badge-info mono", displayName));
+    const nameBadge = el("span", "badge badge-info mono", displayName);
+    nameBadge.title = displayName;
+    left.appendChild(nameBadge);
     header.appendChild(left);
 
     header.appendChild(
@@ -698,11 +1012,12 @@
     const detail = container.created
       ? `${container.image} · Created: ${container.created}`
       : container.image;
-    item.appendChild(el("p", "workload-command mono", detail));
+    item.appendChild(createWorkloadCommandBox(detail));
     return item;
   }
 
   function renderWorkloads(workloads) {
+    state.latestWorkloads = workloads;
     const statusInfo = collectorStatusMeta(workloads.status);
     setBadge(els.workloadsStatusBadge, statusInfo.label, statusInfo.variant);
     els.workloadsUser.textContent = `user: ${workloads.user}`;
@@ -714,29 +1029,64 @@
 
     clearNode(els.workloadsList);
 
-    const hasProcesses = workloads.processes && workloads.processes.length > 0;
-    const hasContainers = workloads.containers && workloads.containers.length > 0;
+    const processes = Array.isArray(workloads.processes) ? workloads.processes : [];
+    const containers = Array.isArray(workloads.containers) ? workloads.containers : [];
+    const activeItems = [
+      ...processes.map((proc) => ({ kind: "process", data: proc })),
+      ...containers.map((container) => ({ kind: "container", data: container })),
+    ];
+    const isIdle = activeItems.length === 0;
 
-    if (!hasProcesses && !hasContainers) {
-      const empty = el("div", "empty-state");
-      empty.appendChild(el("span", "badge badge-neutral", "Idle"));
-      empty.appendChild(el("span", "empty-state-title", "No active workloads"));
-      els.workloadsList.appendChild(empty);
+    if (els.workloadsPanel) {
+      els.workloadsPanel.classList.toggle("is-idle", isIdle);
+    }
+
+    if (isIdle) {
+      els.workloadsList.appendChild(
+        el("div", "workload-idle-strip", "Idle — no active workloads")
+      );
       return;
     }
 
-    if (hasProcesses) {
-      els.workloadsList.appendChild(el("h3", "workload-group-title", "Active Processes"));
-      for (const proc of workloads.processes) {
-        els.workloadsList.appendChild(createWorkloadProcessItem(proc));
+    const isExpanded = Boolean(state.workloadsExpanded.overview);
+    const visibleItems = isExpanded
+      ? activeItems
+      : activeItems.slice(0, DEFAULT_OVERVIEW_WORKLOADS_LIMIT);
+
+    const grid = el("div", "workloads-active-grid");
+    for (const item of visibleItems) {
+      if (item.kind === "process") {
+        grid.appendChild(createWorkloadProcessItem(item.data));
+      } else {
+        grid.appendChild(createWorkloadContainerItem(item.data));
       }
     }
+    els.workloadsList.appendChild(grid);
 
-    if (hasContainers) {
-      els.workloadsList.appendChild(el("h3", "workload-group-title", "Podman Containers"));
-      for (const container of workloads.containers) {
-        els.workloadsList.appendChild(createWorkloadContainerItem(container));
-      }
+    if (activeItems.length > DEFAULT_OVERVIEW_WORKLOADS_LIMIT) {
+      const disclosureBar = el("div", "table-disclosure-bar");
+      disclosureBar.appendChild(
+        el(
+          "span",
+          "panel-meta mono",
+          `Showing ${visibleItems.length} of ${activeItems.length} active workloads`
+        )
+      );
+      const toggleBtn = el(
+        "button",
+        "btn-secondary btn-disclosure",
+        isExpanded ? "Show fewer" : `Show all ${activeItems.length} active workloads`
+      );
+      toggleBtn.type = "button";
+      toggleBtn.setAttribute("aria-expanded", String(isExpanded));
+      toggleBtn.addEventListener("click", () => {
+        state.workloadsExpanded.overview = !state.workloadsExpanded.overview;
+        if (state.latestWorkloads) {
+          renderWorkloads(state.latestWorkloads);
+        }
+      });
+      disclosureBar.appendChild(toggleBtn);
+      els.workloadsList.appendChild(disclosureBar);
     }
   }
 
@@ -1519,18 +1869,40 @@
       tabBadge.className = `badge badge-${badgeMeta.variant} tab-badge`;
     }
 
+    if (agent.role === "boss" && els.bossAgentDetailsMeta) {
+      const ratePart =
+        agent.success_rate_percent !== null ? formatPercent(agent.success_rate_percent) : "N/A";
+      els.bossAgentDetailsMeta.textContent = `${agent.total_runs} runs · ${ratePart} · ${agent.artifact_filename}`;
+    }
+
     clearNode(container);
+
+    const allRuns = Array.isArray(agent.runs) ? agent.runs : [];
+    const activeProcesses = Array.isArray(agent.active_processes) ? agent.active_processes : [];
+    const activeContainers = Array.isArray(agent.active_containers) ? agent.active_containers : [];
+    const activeWorkloads = [
+      ...activeProcesses.map((proc) => ({ kind: "process", data: proc })),
+      ...activeContainers.map((containerItem) => ({ kind: "container", data: containerItem })),
+    ];
+    const activeCount = activeWorkloads.length;
 
     // Window 1: Agent Summary & Latest Activity
     const summaryPanel = el("section", "panel agent-summary-panel");
     const summaryHeader = el("div", "panel-header");
     const titleWrap = el("div", "panel-title-wrap");
     titleWrap.appendChild(el("h2", "panel-title", `${agent.label} Agent`));
-    titleWrap.appendChild(el("span", "panel-meta", agent.description));
+    titleWrap.appendChild(
+      el(
+        "span",
+        "panel-meta mono",
+        agent.description
+          ? `${agent.artifact_filename} · ${agent.description}`
+          : agent.artifact_filename
+      )
+    );
     summaryHeader.appendChild(titleWrap);
 
     const headerBadges = el("div", "workspace-badges");
-    headerBadges.appendChild(el("span", "badge badge-neutral mono", agent.artifact_filename));
     if (agent.is_running) {
       headerBadges.appendChild(el("span", "badge badge-info", "Running"));
     }
@@ -1551,10 +1923,6 @@
     const summaryBody = el("div", "panel-body agent-summary-body");
 
     const kpiStrip = el("div", "kpi-strip");
-    const activeCount =
-      (agent.active_processes ? agent.active_processes.length : 0) +
-      (agent.active_containers ? agent.active_containers.length : 0);
-
     const kpis = [
       {
         label: "Total Runs",
@@ -1596,27 +1964,34 @@
     latestHeader.appendChild(el("span", "agent-latest-title", "Latest Activity"));
 
     if (agent.latest_run) {
-      const latestMeta = el("div", "workspace-badges");
-      latestMeta.appendChild(
-        el("span", "panel-meta mono", formatTimestamp(agent.latest_run.ts))
-      );
-      latestMeta.appendChild(el("span", "badge badge-neutral mono", agent.latest_run.project));
-      latestMeta.appendChild(
-        el(
-          "span",
-          `badge badge-${runStatusBadgeVariant(agent.latest_run.status)}`,
-          String(agent.latest_run.status).toUpperCase()
-        )
-      );
-      latestHeader.appendChild(latestMeta);
+      const latestMetaText = [
+        formatTimestamp(agent.latest_run.ts),
+        agent.latest_run.project,
+        String(agent.latest_run.status || "").toUpperCase(),
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      latestHeader.appendChild(el("span", "panel-meta mono", latestMetaText));
       latestBox.appendChild(latestHeader);
       latestBox.appendChild(
-        el("p", "agent-latest-notes", agent.latest_run.notes || "No notes recorded for this run.")
+        createClampableNote({
+          text: agent.latest_run.notes,
+          fallback: "No notes recorded for this run.",
+          clampLines: NOTE_CLAMP_2_LINES,
+          maxChars: NOTE_CLAMP_2_CHARS,
+          key: buildRunNoteKey(`agent-latest:${agent.role}`, agent.latest_run, 0),
+          textClass: "agent-latest-notes note-text",
+          noteIdPrefix: `ag-latest-${agent.role}`,
+        })
       );
     } else {
       latestBox.appendChild(latestHeader);
       latestBox.appendChild(
-        el("p", "agent-latest-notes", `No ${agent.label} runs recorded in runs.jsonl yet.`)
+        el(
+          "p",
+          "agent-latest-notes note-text",
+          `No ${agent.label} runs recorded in runs.jsonl yet.`
+        )
       );
     }
     summaryBody.appendChild(latestBox);
@@ -1629,16 +2004,14 @@
     const activityTitleWrap = el("div", "panel-title-wrap");
     activityTitleWrap.appendChild(el("h3", "panel-title", "Process & Run History"));
     activityTitleWrap.appendChild(
-      el("span", "panel-meta mono", `${agent.runs.length} of ${agent.total_runs} runs`)
+      el("span", "panel-meta mono", `${allRuns.length} of ${agent.total_runs} runs`)
     );
     activityHeader.appendChild(activityTitleWrap);
-    activityHeader.appendChild(
-      el(
-        "span",
-        `badge ${agent.is_running ? "badge-info" : "badge-neutral"}`,
-        agent.is_running ? `${activeCount} Active` : "Idle"
-      )
-    );
+    if (agent.is_running && activeCount > 0) {
+      activityHeader.appendChild(el("span", "badge badge-info", `${activeCount} Active`));
+    } else {
+      activityHeader.appendChild(el("span", "panel-meta mono", "Idle"));
+    }
     activityPanel.appendChild(activityHeader);
 
     const activityBody = el("div", "panel-body agent-section-stack");
@@ -1654,39 +2027,74 @@
     workloadsSubHeader.appendChild(el("span", "panel-meta mono", expectedText));
     workloadsSub.appendChild(workloadsSubHeader);
 
-    const hasAgentProcesses = agent.active_processes && agent.active_processes.length > 0;
-    const hasAgentContainers = agent.active_containers && agent.active_containers.length > 0;
-
-    if (!hasAgentProcesses && !hasAgentContainers) {
-      const idleBox = el("div", "empty-state");
-      idleBox.appendChild(el("span", "badge badge-neutral", "Idle"));
-      idleBox.appendChild(
-        el(
-          "span",
-          "empty-state-title",
-          agent.workload_categories && agent.workload_categories.length > 0
-            ? `No active ${agent.workload_categories.join(" / ")} workloads`
-            : "Orchestration runs are tracked via telemetry and SPEC.md"
-        )
-      );
-      workloadsSub.appendChild(idleBox);
+    if (activeWorkloads.length === 0) {
+      const idleMsg =
+        agent.workload_categories && agent.workload_categories.length > 0
+          ? `Idle — no active ${agent.workload_categories.join(" / ")} workloads`
+          : "Idle — orchestration runs tracked via telemetry and SPEC.md";
+      workloadsSub.appendChild(el("div", "workload-idle-strip", idleMsg));
     } else {
+      const workloadsExpanded = Boolean(state.workloadsExpanded[agent.role]);
+      const visibleWorkloads = workloadsExpanded
+        ? activeWorkloads
+        : activeWorkloads.slice(0, DEFAULT_AGENT_WORKLOADS_LIMIT);
       const list = el("div", "workloads-list");
-      for (const proc of agent.active_processes || []) {
-        list.appendChild(createWorkloadProcessItem(proc));
-      }
-      for (const cont of agent.active_containers || []) {
-        list.appendChild(createWorkloadContainerItem(cont));
+      for (const item of visibleWorkloads) {
+        if (item.kind === "process") {
+          list.appendChild(createWorkloadProcessItem(item.data));
+        } else {
+          list.appendChild(createWorkloadContainerItem(item.data));
+        }
       }
       workloadsSub.appendChild(list);
+
+      if (activeWorkloads.length > DEFAULT_AGENT_WORKLOADS_LIMIT) {
+        const wlDisclosure = el("div", "table-disclosure-bar");
+        wlDisclosure.appendChild(
+          el(
+            "span",
+            "panel-meta mono",
+            `Showing ${visibleWorkloads.length} of ${activeWorkloads.length} active workloads`
+          )
+        );
+        const wlToggleBtn = el(
+          "button",
+          "btn-secondary btn-disclosure",
+          workloadsExpanded ? "Show fewer" : `Show all ${activeWorkloads.length} active workloads`
+        );
+        wlToggleBtn.type = "button";
+        wlToggleBtn.setAttribute("aria-expanded", String(workloadsExpanded));
+        wlToggleBtn.addEventListener("click", () => {
+          state.workloadsExpanded[agent.role] = !state.workloadsExpanded[agent.role];
+          renderAgentView(agent);
+        });
+        wlDisclosure.appendChild(wlToggleBtn);
+        workloadsSub.appendChild(wlDisclosure);
+      }
     }
     activityBody.appendChild(workloadsSub);
 
-    // Run History subsection
+    // Run History subsection (deduplicated against Latest Activity)
+    const deduplicatedLatest = Boolean(
+      agent.latest_run && allRuns.length > 0 && isSameRun(agent.latest_run, allRuns[0])
+    );
+    const historyRuns = deduplicatedLatest ? allRuns.slice(1) : allRuns;
+    const historyTitle = deduplicatedLatest ? "Earlier Runs" : "Recent Runs";
+    const runsExpanded = Boolean(state.agentRunsExpanded[agent.role]);
+    const visibleHistoryRuns = runsExpanded
+      ? historyRuns
+      : historyRuns.slice(0, DEFAULT_AGENT_RUNS_LIMIT);
+
     const historySub = el("div", "agent-subsection");
     const historySubHeader = el("div", "agent-subsection-header");
-    historySubHeader.appendChild(el("h4", "agent-subsection-title", "Recent Runs"));
-    historySubHeader.appendChild(el("span", "panel-meta mono", `role=${agent.role}`));
+    historySubHeader.appendChild(el("h4", "agent-subsection-title", historyTitle));
+    historySubHeader.appendChild(
+      el(
+        "span",
+        "panel-meta mono",
+        deduplicatedLatest ? `${historyRuns.length} earlier · role=${agent.role}` : `role=${agent.role}`
+      )
+    );
     historySub.appendChild(historySubHeader);
 
     const tableScroll = el("div", "table-scroll");
@@ -1704,14 +2112,27 @@
     table.appendChild(thead);
 
     const tbody = el("tbody");
-    if (!agent.runs || agent.runs.length === 0) {
+    if (allRuns.length === 0) {
       const emptyRow = el("tr");
       const emptyCell = el("td", "table-empty", `No ${agent.label} runs recorded yet.`);
       emptyCell.colSpan = 4;
       emptyRow.appendChild(emptyCell);
       tbody.appendChild(emptyRow);
+    } else if (deduplicatedLatest && historyRuns.length === 0) {
+      const singleRow = el("tr");
+      const totalLabel =
+        agent.total_runs === 1 ? "1 total run" : `${agent.total_runs} total runs`;
+      const singleCell = el(
+        "td",
+        "table-empty",
+        `Latest run is shown in Latest Activity above (${totalLabel}).`
+      );
+      singleCell.colSpan = 4;
+      singleRow.appendChild(singleCell);
+      tbody.appendChild(singleRow);
     } else {
-      for (const run of agent.runs) {
+      const seenSignatures = new Map();
+      for (const run of visibleHistoryRuns) {
         const row = el("tr");
         row.appendChild(el("td", "cell-ts mono", formatTimestamp(run.ts)));
         row.appendChild(el("td", "cell-project mono", run.project));
@@ -1725,13 +2146,52 @@
           )
         );
         row.appendChild(statusCell);
-        row.appendChild(el("td", "cell-notes", run.notes || "—"));
+
+        const dupIdx = nextDuplicateIndex(seenSignatures, buildRunSignature(run));
+        const notesCell = el("td", "cell-notes");
+        notesCell.appendChild(
+          createClampableNote({
+            text: run.notes,
+            fallback: "—",
+            clampLines: NOTE_CLAMP_2_LINES,
+            maxChars: NOTE_CLAMP_2_CHARS,
+            key: buildRunNoteKey(`agent-run:${agent.role}`, run, dupIdx),
+            noteIdPrefix: `ag-run-${agent.role}`,
+          })
+        );
+        row.appendChild(notesCell);
         tbody.appendChild(row);
       }
     }
     table.appendChild(tbody);
     tableScroll.appendChild(table);
     historySub.appendChild(tableScroll);
+
+    if (historyRuns.length > DEFAULT_AGENT_RUNS_LIMIT) {
+      const runsDisclosure = el("div", "table-disclosure-bar");
+      const noun = deduplicatedLatest ? "earlier" : "recent";
+      runsDisclosure.appendChild(
+        el(
+          "span",
+          "panel-meta mono",
+          `Showing ${visibleHistoryRuns.length} of ${historyRuns.length} ${noun} runs`
+        )
+      );
+      const runsToggleBtn = el(
+        "button",
+        "btn-secondary btn-disclosure",
+        runsExpanded ? "Show fewer" : `Show all ${historyRuns.length} ${noun} runs`
+      );
+      runsToggleBtn.type = "button";
+      runsToggleBtn.setAttribute("aria-expanded", String(runsExpanded));
+      runsToggleBtn.addEventListener("click", () => {
+        state.agentRunsExpanded[agent.role] = !state.agentRunsExpanded[agent.role];
+        renderAgentView(agent);
+      });
+      runsDisclosure.appendChild(runsToggleBtn);
+      historySub.appendChild(runsDisclosure);
+    }
+
     activityBody.appendChild(historySub);
 
     activityPanel.appendChild(activityBody);
@@ -1793,14 +2253,9 @@
       artifactHeaderActions.appendChild(modeToggle);
     }
 
-    artifactHeaderActions.appendChild(
-      el(
-        "span",
-        `badge ${artifacts.length > 0 ? "badge-ok" : "badge-neutral"}`,
-        artifacts.length > 0 ? "Available" : "None"
-      )
-    );
-    artifactHeader.appendChild(artifactHeaderActions);
+    if (artifactHeaderActions.childNodes.length > 0) {
+      artifactHeader.appendChild(artifactHeaderActions);
+    }
     artifactPanel.appendChild(artifactHeader);
 
     const artifactBody = el("div", "panel-body");
@@ -1840,8 +2295,11 @@
 
       const metaBar = el("div", "artifact-meta-bar");
       const metaLeft = el("div", "workspace-badges");
-      metaLeft.appendChild(el("span", "badge badge-info mono", activeArtifact.project));
-      metaLeft.appendChild(el("span", "mono", activeArtifact.relative_path));
+      const pathLabel =
+        artifacts.length === 1
+          ? `${activeArtifact.project} · ${activeArtifact.relative_path}`
+          : activeArtifact.relative_path;
+      metaLeft.appendChild(el("span", "mono", pathLabel));
       if (activeArtifact.truncated) {
         metaLeft.appendChild(el("span", "badge badge-warn", "Truncated preview"));
       }
@@ -1861,11 +2319,11 @@
 
       if (activeArtifact.related_files && activeArtifact.related_files.length > 0) {
         const screenshotsRow = el("div", "board-files-row");
-        screenshotsRow.style.marginBottom = "10px";
+        screenshotsRow.style.marginBottom = "8px";
         screenshotsRow.appendChild(el("span", "board-label", "Screenshots:"));
-        for (const filePath of activeArtifact.related_files) {
-          screenshotsRow.appendChild(el("span", "file-chip", filePath));
-        }
+        screenshotsRow.appendChild(
+          el("span", "board-files-inline mono", activeArtifact.related_files.join(" · "))
+        );
         artifactBody.appendChild(screenshotsRow);
       }
 
@@ -2015,6 +2473,18 @@
           displayRun.log_tail && displayRun.log_tail.trim()
             ? displayRun.log_tail
             : "Crew launched — waiting for log output…";
+
+        if (els.bossCrewLogDetails) {
+          const ticketIdKey = String(detail.id);
+          const savedOpen = state.bossCrewLogExpanded[ticketIdKey];
+          const shouldOpen =
+            savedOpen !== undefined ? Boolean(savedOpen) : displayRun.status === "running";
+          els.bossCrewLogDetails.dataset.ticketId = ticketIdKey;
+          if (els.bossCrewLogDetails.open !== shouldOpen) {
+            els.bossCrewLogDetails.dataset.programmaticOpen = String(shouldOpen);
+            els.bossCrewLogDetails.open = shouldOpen;
+          }
+        }
         els.bossCrewLogTail.scrollTop = els.bossCrewLogTail.scrollHeight;
       } else {
         els.bossCrewLogBox.classList.add("hidden");
@@ -2083,6 +2553,7 @@
         runs: [body, ...existingRuns],
       };
 
+      state.bossCrewLogExpanded[String(detail.id)] = true;
       setNotice(
         els.bossCrewNotice,
         `Launched nostromo-crew for ${body.ticket_key} (PID ${body.pid ?? "?"}). Output refreshes automatically.`
@@ -2121,16 +2592,27 @@
     els.bossTicketTitle.textContent = detail.title;
 
     clearNode(els.bossTicketBranchRow);
+    const branchParts = [];
     if (detail.branch) {
-      els.bossTicketBranchRow.appendChild(el("span", "file-chip", `branch: ${detail.branch}`));
+      branchParts.push(`branch: ${detail.branch}`);
     }
     if (detail.commit_hash) {
-      els.bossTicketBranchRow.appendChild(el("span", "file-chip", `commit: ${detail.commit_hash}`));
+      branchParts.push(`commit: ${detail.commit_hash}`);
     }
-    els.bossTicketDescription.textContent =
-      detail.description && detail.description.trim()
-        ? detail.description
-        : "No initial description provided by the ticket author.";
+    if (branchParts.length > 0) {
+      els.bossTicketBranchRow.classList.remove("hidden");
+      els.bossTicketBranchRow.textContent = branchParts.join(" · ");
+    } else {
+      els.bossTicketBranchRow.classList.add("hidden");
+    }
+
+    applyClampToTextElement(els.bossTicketDescription, els.bossTicketDescriptionActions, {
+      text: detail.description,
+      fallback: "No initial description provided by the ticket author.",
+      clampLines: DESC_CLAMP_3_LINES,
+      maxChars: DESC_CLAMP_3_CHARS,
+      key: `ticket-desc|${detail.id}`,
+    });
 
     const allEntries = Array.isArray(detail.context) ? detail.context : [];
     const dialogueEntries = allEntries.filter(
@@ -2155,42 +2637,89 @@
         ? `${dialogueEntries.length} dialogue (${allEntries.length} total)`
         : `${allEntries.length} timeline entries`;
 
+    if (els.bossDialogueDisclosureBar) {
+      clearNode(els.bossDialogueDisclosureBar);
+      els.bossDialogueDisclosureBar.classList.add("hidden");
+    }
+
     clearNode(els.bossDialogueThread);
     if (visibleEntries.length === 0) {
-      const emptyLi = el("li", "empty-state");
-      emptyLi.appendChild(
-        el(
-          "span",
-          "empty-state-title",
-          state.bossDialogueMode === "chat"
-            ? "No Boss ↔ Author dialogue yet — ask the author about the reasoning below."
-            : "No timeline entries recorded yet."
-        )
-      );
+      const emptyLi = el("li", "workload-idle-strip");
+      emptyLi.textContent =
+        state.bossDialogueMode === "chat"
+          ? "No Boss ↔ Author dialogue yet — ask the author about the reasoning below."
+          : "No timeline entries recorded yet.";
       els.bossDialogueThread.appendChild(emptyLi);
       return;
     }
 
-    for (const entry of visibleEntries) {
+    const threadExpanded = Boolean(state.bossThreadExpanded[detail.id]);
+    const startIdx =
+      !threadExpanded && visibleEntries.length > DEFAULT_BOSS_DIALOGUE_LIMIT
+        ? visibleEntries.length - DEFAULT_BOSS_DIALOGUE_LIMIT
+        : 0;
+    const shownEntries = visibleEntries.slice(startIdx);
+
+    if (els.bossDialogueDisclosureBar && visibleEntries.length > DEFAULT_BOSS_DIALOGUE_LIMIT) {
+      els.bossDialogueDisclosureBar.classList.remove("hidden");
+      els.bossDialogueDisclosureBar.appendChild(
+        el(
+          "span",
+          "panel-meta mono",
+          threadExpanded
+            ? `Showing all ${visibleEntries.length} entries`
+            : `Showing latest ${shownEntries.length} of ${visibleEntries.length} entries`
+        )
+      );
+      const threadToggleBtn = el(
+        "button",
+        "btn-secondary btn-disclosure",
+        threadExpanded ? `Show latest ${DEFAULT_BOSS_DIALOGUE_LIMIT}` : `Show all ${visibleEntries.length} entries`
+      );
+      threadToggleBtn.type = "button";
+      threadToggleBtn.setAttribute("aria-expanded", String(threadExpanded));
+      threadToggleBtn.addEventListener("click", () => {
+        state.bossThreadExpanded[detail.id] = !state.bossThreadExpanded[detail.id];
+        if (state.selectedBossTicketDetail) {
+          renderBossTicketDetail(state.selectedBossTicketDetail);
+        }
+      });
+      els.bossDialogueDisclosureBar.appendChild(threadToggleBtn);
+    }
+
+    for (let i = 0; i < shownEntries.length; i += 1) {
+      const entry = shownEntries[i];
+      const origIdx = startIdx + i;
       const roleClass =
         entry.role === "boss" ? "is-boss" : entry.role === "user" ? "is-user" : "";
       const li = el("li", `boss-dialogue-msg ${roleClass}`.trim());
 
       const hdr = el("div", "boss-dialogue-msg-header");
-      const badges = el("div", "workspace-badges");
+      const leftMeta = el("div", "boss-dialogue-meta-group");
       const roleVariant =
         entry.role === "boss" ? "info" : entry.role === "user" ? "ok" : "neutral";
       const roleLabel = entry.role === "user" ? "author (user)" : entry.role;
-      badges.appendChild(el("span", `badge badge-${roleVariant}`, roleLabel));
-      badges.appendChild(el("span", "badge badge-neutral", entry.kind));
-      if (entry.artifact_path) {
-        badges.appendChild(el("span", "file-chip", entry.artifact_path));
+      leftMeta.appendChild(el("span", `badge badge-${roleVariant}`, roleLabel));
+
+      const detailMetaParts = [entry.kind, entry.artifact_path].filter(Boolean);
+      if (detailMetaParts.length > 0) {
+        leftMeta.appendChild(el("span", "panel-meta mono", detailMetaParts.join(" · ")));
       }
-      hdr.appendChild(badges);
+      hdr.appendChild(leftMeta);
       hdr.appendChild(el("span", "panel-meta mono", formatTimestamp(entry.created_at)));
 
       li.appendChild(hdr);
-      li.appendChild(el("p", "boss-dialogue-msg-body", entry.content));
+      li.appendChild(
+        createClampableNote({
+          text: entry.content,
+          fallback: "—",
+          clampLines: MSG_CLAMP_4_LINES,
+          maxChars: MSG_CLAMP_4_CHARS,
+          key: `ticket-msg|${detail.id}|${entry.id ?? origIdx}|${entry.created_at || ""}`,
+          textClass: "boss-dialogue-msg-body",
+          noteIdPrefix: "boss-msg",
+        })
+      );
       els.bossDialogueThread.appendChild(li);
     }
   }
@@ -2255,6 +2784,11 @@
       : allTickets;
 
     clearNode(els.bossTicketList);
+    if (els.bossTicketListDisclosure) {
+      clearNode(els.bossTicketListDisclosure);
+      els.bossTicketListDisclosure.classList.add("hidden");
+    }
+
     if (filtered.length === 0) {
       const empty = el("div", "empty-state");
       empty.appendChild(el("span", "badge badge-neutral", "Empty"));
@@ -2271,18 +2805,25 @@
       return;
     }
 
-    for (const ticket of filtered) {
+    const ticketsExpanded = Boolean(state.bossTicketsExpanded);
+    const visibleTickets = ticketsExpanded
+      ? filtered
+      : filtered.slice(0, DEFAULT_BOSS_TICKETS_LIMIT);
+
+    for (const ticket of visibleTickets) {
       const isSelected = state.selectedBossTicketId === ticket.id;
       const card = el("button", `boss-ticket-card${isSelected ? " is-selected" : ""}`);
       card.type = "button";
       card.setAttribute("role", "listitem");
 
       const top = el("div", "boss-ticket-card-top");
-      const leftBadges = el("div", "workspace-badges");
-      leftBadges.appendChild(el("span", "badge badge-info mono", ticket.ticket_key));
-      leftBadges.appendChild(el("span", "badge badge-neutral mono", ticket.project));
-      leftBadges.appendChild(el("span", "badge badge-neutral", ticket.type));
-      top.appendChild(leftBadges);
+      const leftMeta = el("div", "boss-dialogue-meta-group");
+      leftMeta.appendChild(el("span", "badge badge-info mono", ticket.ticket_key));
+      leftMeta.appendChild(
+        el("span", "boss-ticket-card-meta mono", `${ticket.project} · ${ticket.type}`)
+      );
+      top.appendChild(leftMeta);
+
       const rightBadges = el("div", "workspace-badges");
       const activeRun = findLatestCrewRunForTicket(ticket.id);
       if (activeRun && activeRun.status === "running") {
@@ -2296,12 +2837,39 @@
       card.appendChild(top);
       card.appendChild(el("p", "boss-ticket-card-title", ticket.title));
       if (ticket.branch) {
-        card.appendChild(el("span", "boss-ticket-card-branch mono", ticket.branch));
+        const branchEl = el("span", "boss-ticket-card-branch mono", ticket.branch);
+        branchEl.title = ticket.branch;
+        card.appendChild(branchEl);
       }
       card.addEventListener("click", () => {
         void selectBossTicket(ticket.id);
       });
       els.bossTicketList.appendChild(card);
+    }
+
+    if (els.bossTicketListDisclosure && filtered.length > DEFAULT_BOSS_TICKETS_LIMIT) {
+      els.bossTicketListDisclosure.classList.remove("hidden");
+      els.bossTicketListDisclosure.appendChild(
+        el(
+          "span",
+          "panel-meta mono",
+          `Showing ${visibleTickets.length} of ${filtered.length} tickets`
+        )
+      );
+      const toggleBtn = el(
+        "button",
+        "btn-secondary btn-disclosure",
+        ticketsExpanded ? "Show fewer" : `Show all ${filtered.length} tickets`
+      );
+      toggleBtn.type = "button";
+      toggleBtn.setAttribute("aria-expanded", String(ticketsExpanded));
+      toggleBtn.addEventListener("click", () => {
+        state.bossTicketsExpanded = !state.bossTicketsExpanded;
+        if (state.latestTickets) {
+          renderBossTicketList(state.latestTickets);
+        }
+      });
+      els.bossTicketListDisclosure.appendChild(toggleBtn);
     }
   }
 
@@ -2645,6 +3213,27 @@
         void handleBossDialogueSubmit(event);
       });
     }
+    if (els.bossAgentDetails) {
+      els.bossAgentDetails.open = Boolean(state.bossAgentCoreExpanded);
+      els.bossAgentDetails.addEventListener("toggle", () => {
+        state.bossAgentCoreExpanded = els.bossAgentDetails.open;
+      });
+    }
+    if (els.bossCrewLogDetails) {
+      els.bossCrewLogDetails.addEventListener("toggle", () => {
+        const expectedProgrammatic = els.bossCrewLogDetails.dataset.programmaticOpen;
+        delete els.bossCrewLogDetails.dataset.programmaticOpen;
+        if (expectedProgrammatic === String(els.bossCrewLogDetails.open)) {
+          return;
+        }
+        const ticketIdKey =
+          els.bossCrewLogDetails.dataset.ticketId ||
+          (state.selectedBossTicketId !== null ? String(state.selectedBossTicketId) : "");
+        if (ticketIdKey) {
+          state.bossCrewLogExpanded[ticketIdKey] = els.bossCrewLogDetails.open;
+        }
+      });
+    }
 
     els.refreshBtn.addEventListener("click", () => {
       void refreshDashboard();
@@ -2688,6 +3277,7 @@
       state.filters.project = "";
       state.filters.role = "";
       state.filters.status = "";
+      state.overviewTelemetryExpanded = false;
       els.filterProject.value = "";
       els.filterRole.value = "";
       els.filterStatus.value = "";

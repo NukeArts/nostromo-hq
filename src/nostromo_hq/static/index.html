@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>nostromo-hq — Local Operational Dashboard</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b1017'/%3E%3Cpath d='M7 22V10h3.2l6.6 8.3V10H20v12h-3.1l-6.7-8.4V22H7zm15.2 0v-4.2H25V22h-2.8z' fill='%2358b8ff'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/static/styles.css?v=3">
+  <link rel="stylesheet" href="/static/styles.css?v=4">
 </head>
 <body>
   <div class="page-shell">
@@ -22,20 +22,22 @@
       </div>
 
       <div class="header-controls" role="region" aria-label="Dashboard refresh controls">
-        <label class="toggle-control" for="auto-refresh-toggle">
-          <input type="checkbox" id="auto-refresh-toggle" checked>
-          <span>Auto-refresh</span>
-        </label>
+        <div class="refresh-control-group">
+          <label class="toggle-control" for="auto-refresh-toggle">
+            <input type="checkbox" id="auto-refresh-toggle" checked>
+            <span>Auto-refresh</span>
+          </label>
 
-        <label class="select-control" for="refresh-interval">
-          <span class="sr-only">Auto-refresh interval</span>
-          <select id="refresh-interval" aria-label="Auto-refresh interval">
-            <option value="0">Off</option>
-            <option value="5">5s</option>
-            <option value="15" selected>15s</option>
-            <option value="30">30s</option>
-          </select>
-        </label>
+          <label class="select-control" for="refresh-interval">
+            <span class="sr-only">Auto-refresh interval</span>
+            <select id="refresh-interval" aria-label="Auto-refresh interval">
+              <option value="0">Off</option>
+              <option value="5">5s</option>
+              <option value="15" selected>15s</option>
+              <option value="30">30s</option>
+            </select>
+          </label>
+        </div>
 
         <button
           type="button"
@@ -152,6 +154,40 @@
         </div>
       </section>
 
+      <!-- Panel 4: Active Agent Workloads -->
+      <section class="panel panel-workloads is-idle" aria-labelledby="panel-workloads-title">
+        <div class="panel-header">
+          <div class="panel-title-wrap">
+            <h2 id="panel-workloads-title" class="panel-title">Active Agent Workloads</h2>
+            <span id="workloads-user" class="panel-meta mono">user: —</span>
+          </div>
+          <div class="workloads-header-right">
+            <div class="workload-counters" aria-label="Workload counts">
+              <div class="counter-card">
+                <span class="counter-label">pytest</span>
+                <span id="count-pytest" class="counter-value mono">0</span>
+              </div>
+              <div class="counter-card">
+                <span class="counter-label">chromium</span>
+                <span id="count-chromium" class="counter-value mono">0</span>
+              </div>
+              <div class="counter-card">
+                <span class="counter-label">podman</span>
+                <span id="count-podman" class="counter-value mono">0</span>
+              </div>
+            </div>
+            <span id="workloads-status-badge" class="badge badge-neutral">Loading</span>
+          </div>
+        </div>
+        <div id="workloads-notice" class="alert-banner hidden" role="status"></div>
+
+        <div class="panel-body workloads-layout">
+          <div id="workloads-list" class="workloads-list">
+            <div class="workload-idle-strip">Checking active workloads…</div>
+          </div>
+        </div>
+      </section>
+
       <!-- Panel 3: Agent Telemetry -->
       <section class="panel panel-telemetry" aria-labelledby="panel-telemetry-title">
         <div class="panel-header">
@@ -227,39 +263,7 @@
               </tbody>
             </table>
           </div>
-        </div>
-      </section>
-
-      <!-- Panel 4: Active Agent Workloads -->
-      <section class="panel panel-workloads" aria-labelledby="panel-workloads-title">
-        <div class="panel-header">
-          <div class="panel-title-wrap">
-            <h2 id="panel-workloads-title" class="panel-title">Active Agent Workloads</h2>
-            <span id="workloads-user" class="panel-meta mono">user: —</span>
-          </div>
-          <span id="workloads-status-badge" class="badge badge-neutral">Loading</span>
-        </div>
-        <div id="workloads-notice" class="alert-banner hidden" role="status"></div>
-
-        <div class="panel-body workloads-layout">
-          <div class="workload-counters" aria-label="Workload counts">
-            <div class="counter-card">
-              <span class="counter-label">pytest</span>
-              <span id="count-pytest" class="counter-value mono">0</span>
-            </div>
-            <div class="counter-card">
-              <span class="counter-label">chromium</span>
-              <span id="count-chromium" class="counter-value mono">0</span>
-            </div>
-            <div class="counter-card">
-              <span class="counter-label">podman</span>
-              <span id="count-podman" class="counter-value mono">0</span>
-            </div>
-          </div>
-
-          <div id="workloads-list" class="workloads-list">
-            <div class="empty-state">Checking active workloads…</div>
-          </div>
+          <div id="telemetry-disclosure-bar" class="table-disclosure-bar hidden"></div>
         </div>
       </section>
       </div>
@@ -290,6 +294,7 @@
               <div id="boss-ticket-list" class="boss-ticket-list" role="list">
                 <div class="empty-state">Loading tickets from nostromo-tickets…</div>
               </div>
+              <div id="boss-ticket-list-disclosure" class="table-disclosure-bar hidden"></div>
             </div>
 
             <div class="boss-ticket-dialogue-col">
@@ -300,11 +305,14 @@
 
               <div id="boss-dialogue-detail" class="boss-dialogue-detail hidden">
                 <div class="boss-dialogue-header">
-                  <div class="workspace-badges">
+                  <div class="boss-dialogue-meta-group">
                     <span id="boss-ticket-key" class="badge badge-info mono">—</span>
-                    <span id="boss-ticket-project" class="badge badge-neutral mono">—</span>
-                    <span id="boss-ticket-type" class="badge badge-neutral">—</span>
                     <span id="boss-ticket-status" class="badge badge-neutral">—</span>
+                    <span class="boss-ticket-meta-pair mono">
+                      <span id="boss-ticket-project" class="meta-inline mono">—</span>
+                      <span class="meta-sep" aria-hidden="true">·</span>
+                      <span id="boss-ticket-type" class="meta-inline mono">—</span>
+                    </span>
                   </div>
                   <div class="boss-dialogue-mode-group" role="group" aria-label="Dialogue timeline filter">
                     <button type="button" id="boss-dialogue-mode-chat" class="artifact-project-btn is-active" aria-pressed="true">Author Dialogue</button>
@@ -313,7 +321,7 @@
                 </div>
 
                 <h3 id="boss-ticket-title" class="boss-ticket-detail-title">—</h3>
-                <div id="boss-ticket-branch-row" class="boss-ticket-branch-row mono"></div>
+                <div id="boss-ticket-branch-row" class="boss-ticket-branch-row mono hidden"></div>
 
                 <div class="boss-crew-bar" role="region" aria-label="Agent crew dispatch">
                   <div class="boss-crew-controls">
@@ -329,16 +337,22 @@
                 <div id="boss-crew-notice" class="alert-banner hidden" role="status"></div>
 
                 <div id="boss-crew-log-box" class="boss-crew-log-box hidden">
-                  <div class="agent-subsection-header">
-                    <h4 class="agent-subsection-title">Live Crew Output</h4>
-                    <span id="boss-crew-log-meta" class="panel-meta mono">—</span>
-                  </div>
-                  <pre id="boss-crew-log-tail" class="boss-crew-log mono">Waiting for crew output…</pre>
+                  <details id="boss-crew-log-details" class="crew-log-disclosure">
+                    <summary class="crew-log-summary">
+                      <span class="crew-log-summary-left">
+                        <span class="agent-subsection-title">Crew Output</span>
+                        <span id="boss-crew-log-meta" class="panel-meta mono">—</span>
+                      </span>
+                      <span class="disclosure-summary-cue" aria-hidden="true"></span>
+                    </summary>
+                    <pre id="boss-crew-log-tail" class="boss-crew-log mono">Waiting for crew output…</pre>
+                  </details>
                 </div>
 
                 <div class="boss-reasoning-box">
                   <span class="agent-latest-title">Original Ticket Reasoning / Description</span>
                   <p id="boss-ticket-description" class="boss-reasoning-text">—</p>
+                  <div id="boss-ticket-description-actions" class="clamp-toggle-slot"></div>
                 </div>
 
                 <div class="boss-dialogue-thread-wrap">
@@ -346,6 +360,7 @@
                     <h4 class="agent-subsection-title">Boss ↔ Ticket Author Dialogue</h4>
                     <span id="boss-dialogue-count" class="panel-meta mono">0 messages</span>
                   </div>
+                  <div id="boss-dialogue-disclosure-bar" class="table-disclosure-bar hidden"></div>
                   <ol id="boss-dialogue-thread" class="boss-dialogue-thread"></ol>
                 </div>
 
@@ -368,7 +383,7 @@
                     <textarea
                       id="boss-dialogue-input"
                       class="boss-dialogue-textarea"
-                      rows="3"
+                      rows="2"
                       placeholder="Ask the author why this ticket was created, clarify goals, or reply as the author…"
                       required
                     ></textarea>
@@ -383,9 +398,18 @@
           </div>
         </section>
 
-        <div id="boss-agent-core" class="agent-view-subgrid">
-          <div class="empty-state">Loading Boss agent progress…</div>
-        </div>
+        <details id="boss-agent-details" class="disclosure-panel">
+          <summary class="disclosure-panel-summary">
+            <div class="disclosure-summary-left">
+              <span class="disclosure-summary-title">Boss Agent Telemetry &amp; SPEC.md Preview</span>
+              <span id="boss-agent-details-meta" class="panel-meta mono">SPEC.md</span>
+            </div>
+            <span class="disclosure-summary-cue" aria-hidden="true"></span>
+          </summary>
+          <div id="boss-agent-core" class="agent-view-subgrid disclosure-panel-body">
+            <div class="empty-state">Loading Boss agent progress…</div>
+          </div>
+        </details>
       </section>
 
       <section
@@ -434,6 +458,6 @@
     </footer>
   </div>
 
-  <script src="/static/app.js?v=3" defer></script>
+  <script src="/static/app.js?v=4" defer></script>
 </body>
 </html>
