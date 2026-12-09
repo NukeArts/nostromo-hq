@@ -146,7 +146,8 @@ body {
 
 .tab-btn:focus-visible,
 .badge-link:focus-visible,
-.artifact-project-btn:focus-visible {
+.artifact-project-btn:focus-visible,
+.artifact-mode-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -1235,6 +1236,48 @@ body {
   color: var(--text-secondary);
 }
 
+.artifact-header-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.artifact-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  gap: 2px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.artifact-mode-btn {
+  padding: 3px 9px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.artifact-mode-btn:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.artifact-mode-btn.is-active {
+  background-color: var(--accent-strong);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
 .artifact-preview {
   margin: 0;
   padding: 12px 14px;
@@ -1249,6 +1292,273 @@ body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+
+.artifact-preview-raw {
+  white-space: pre-wrap;
+  overflow: auto;
+}
+
+.artifact-preview-rendered,
+.md-preview {
+  white-space: normal;
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  line-height: 1.6;
+  color: var(--text-primary);
+  max-height: 520px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.md-preview > :first-child {
+  margin-top: 0;
+}
+
+.md-preview > :last-child {
+  margin-bottom: 0;
+}
+
+.md-preview h1,
+.md-preview h2,
+.md-preview h3,
+.md-preview h4,
+.md-preview h5,
+.md-preview h6 {
+  margin: 14px 0 8px;
+  color: var(--text-primary);
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.md-preview h1 {
+  font-size: 1.18rem;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.md-preview h2 {
+  font-size: 1.04rem;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.md-preview h3 {
+  font-size: 0.94rem;
+}
+
+.md-preview h4,
+.md-preview h5,
+.md-preview h6 {
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+}
+
+.md-preview p {
+  margin: 0 0 10px;
+  color: var(--text-primary);
+}
+
+.md-preview strong {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.md-preview em {
+  font-style: italic;
+}
+
+.md-preview .md-empty {
+  margin: 0;
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.md-preview ul,
+.md-preview ol {
+  margin: 0 0 10px;
+  padding-left: 22px;
+}
+
+.md-preview li {
+  margin: 3px 0;
+  color: var(--text-primary);
+}
+
+.md-preview li > ul,
+.md-preview li > ol {
+  margin: 4px 0 4px;
+}
+
+.md-preview li.md-task-item {
+  list-style: none;
+  margin-left: -18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.md-preview .md-task-checkbox {
+  margin: 4px 0 0;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  accent-color: var(--accent);
+  cursor: default;
+  opacity: 0.92;
+}
+
+.md-preview .md-task-label {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.md-preview li.md-task-item > ul,
+.md-preview li.md-task-item > ol {
+  flex-basis: 100%;
+  margin: 4px 0 2px 20px;
+}
+
+.md-preview code,
+.md-preview .md-inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.8em;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  padding: 1px 5px;
+  color: var(--info-text);
+}
+
+.md-preview .md-code-block {
+  margin: 10px 0;
+  padding: 10px 12px;
+  background-color: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--text-primary);
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.md-preview .md-code-block code {
+  display: block;
+  background-color: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  font-size: inherit;
+  color: var(--text-primary);
+  white-space: pre;
+}
+
+.md-preview .md-blockquote {
+  margin: 10px 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background-color: #131d2b;
+  color: var(--text-secondary);
+}
+
+.md-preview .md-blockquote p,
+.md-preview .md-blockquote li {
+  color: var(--text-secondary);
+}
+
+.md-preview .md-blockquote > :first-child {
+  margin-top: 0;
+}
+
+.md-preview .md-blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.md-preview .md-hr {
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  margin: 12px 0;
+}
+
+.md-preview .md-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 10px 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-input);
+}
+
+.md-preview .md-table {
+  width: 100%;
+  min-width: 520px;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  text-align: left;
+}
+
+.md-preview .md-table th,
+.md-preview .md-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  border-right: 1px solid var(--border-subtle);
+  vertical-align: top;
+}
+
+.md-preview .md-table th:last-child,
+.md-preview .md-table td:last-child {
+  border-right: none;
+}
+
+.md-preview .md-table th {
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+  font-weight: 650;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.md-preview .md-table td {
+  color: var(--text-primary);
+  min-width: 60px;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.md-preview .md-table tbody tr:nth-child(even) {
+  background-color: #121b28;
+}
+
+.md-preview .md-table tbody tr:hover {
+  background-color: var(--bg-hover);
+}
+
+.md-preview .md-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.md-preview .md-align-left {
+  text-align: left;
+}
+
+.md-preview .md-align-center {
+  text-align: center;
+}
+
+.md-preview .md-align-right {
+  text-align: right;
 }
 
 .cell-project {

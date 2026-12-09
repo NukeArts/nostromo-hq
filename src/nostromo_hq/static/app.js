@@ -11,6 +11,7 @@
     autoRefreshEnabled: true,
     activeTab: "overview",
     selectedArtifactProject: {},
+    artifactPreviewMode: {},
     latestAgents: null,
     latestTickets: null,
     latestCrew: null,
@@ -752,6 +753,759 @@
     return { label: "Idle", variant: "neutral" };
   }
 
+  const MAX_MD_BLOCK_DEPTH = 10;
+  const MAX_MD_INLINE_DEPTH = 4;
+  const MD_CLOSING_PUNCT_RE = /^[.,;:!?)}\]]/;
+  const MD_FENCE_OPEN_RE = /^\s{0,3}(\x60{3,})([^\x60]*)$/;
+  const MD_FENCE_CLOSE_RE = /^\s{0,3}(\x60{3,})\s*$/;
+  const MD_HEADING_RE = /^\s{0,3}(#{1,6})(?:\s+(.*)|\s*)$/;
+  const MD_HR_RE = /^\s{0,3}(?:(\*\s*){3,}|(-\s*){3,}|(_\s*){3,})$/;
+  const MD_BLOCKQUOTE_RE = /^\s{0,3}> ?(.*)$/;
+  const MD_UL_ITEM_RE = /^([ \t]*)([-*+])\s+(.*)$/;
+  const MD_OL_ITEM_RE = /^([ \t]*)(\d+)\.\s+(.*)$/;
+  const MD_TASK_ITEM_RE = /^\[([ xX])\](?:\s+(.*)|)$/;
+  const MD_TABLE_SEP_CELL_RE = /^:?-{1,}:?$/;
+
+  function normalizeMarkdownInput(markdownText) {
+    if (markdownText === null || markdownText === undefined) {
+      return "";
+    }
+    return String(markdownText).replace(/\r\n?/g, "\n");
+  }
+
+  function getArtifactPreviewMode(role) {
+    return state.artifactPreviewMode[role] === "raw" ? "raw" : "rendered";
+  }
+
+  function measureMarkdownIndent(indentStr) {
+    let width = 0;
+    for (let i = 0; i < indentStr.length; i += 1) {
+      width += indentStr[i] === "\t" ? 2 : 1;
+    }
+    return width;
+  }
+
+  function parseMarkdownListItem(line) {
+    const ulMatch = MD_UL_ITEM_RE.exec(line);
+    if (ulMatch) {
+      return {
+        type: "ul",
+        indent: measureMarkdownIndent(ulMatch[1]),
+        start: 1,
+        content: ulMatch[3],
+      };
+    }
+    const olMatch = MD_OL_ITEM_RE.exec(line);
+    if (olMatch) {
+      const parsedStart = Number.parseInt(olMatch[2], 10);
+      return {
+        type: "ol",
+        indent: measureMarkdownIndent(olMatch[1]),
+        start: Number.isFinite(parsedStart) ? parsedStart : 1,
+        content: olMatch[3],
+      };
+    }
+    return null;
+  }
+
+  function splitMarkdownTableRow(line) {
+    let trimmed = line.trim();
+    if (trimmed.startsWith("|")) {
+      trimmed = trimmed.slice(1);
+    }
+    if (trimmed.endsWith("|")) {
+      let slashCount = 0;
+      for (let k = trimmed.length - 2; k >= 0 && trimmed[k] === "\\"; k -= 1) {
+        slashCount += 1;
+      }
+      if (slashCount % 2 === 0) {
+        trimmed = trimmed.slice(0, -1);
+      }
+    }
+
+    const cells = [];
+    let current = "";
+    let i = 0;
+    while (i < trimmed.length) {
+      const ch = trimmed[i];
+      if (ch === "\\" && i + 1 < trimmed.length && trimmed[i + 1] === "|") {
+        current += "|";
+        i += 2;
+      } else if (ch === "\\" && i + 1 < trimmed.length && trimmed[i + 1] === "\\") {
+        let end = i;
+        while (end < trimmed.length && trimmed[end] === "\\") {
+          end += 1;
+        }
+        const runLen = end - i;
+        if (end < trimmed.length && trimmed[end] === "|") {
+          current += "\\".repeat(Math.floor(runLen / 2));
+          if (runLen % 2 === 1) {
+            current += "|";
+            i = end + 1;
+          } else {
+            i = end;
+          }
+        } else {
+          current += trimmed.slice(i, end);
+          i = end;
+        }
+      } else if (ch === "|") {
+        cells.push(current.trim());
+        current = "";
+        i += 1;
+      } else {
+        current += ch;
+        i += 1;
+      }
+    }
+    cells.push(current.trim());
+    return cells;
+  }
+
+  function parseMarkdownTableAlignments(separatorLine) {
+    if (!separatorLine || !separatorLine.includes("|")) {
+      return null;
+    }
+    const rawCells = splitMarkdownTableRow(separatorLine);
+    if (rawCells.length === 0) {
+      return null;
+    }
+    const alignments = [];
+    for (const cell of rawCells) {
+      if (!MD_TABLE_SEP_CELL_RE.test(cell)) {
+        return null;
+      }
+      const leftColon = cell.startsWith(":");
+      const rightColon = cell.endsWith(":");
+      if (leftColon && rightColon) {
+        alignments.push("center");
+      } else if (rightColon) {
+        alignments.push("right");
+      } else if (leftColon) {
+        alignments.push("left");
+      } else {
+        alignments.push(null);
+      }
+    }
+    return alignments;
+  }
+
+  function isMarkdownTableStart(lines, idx) {
+    if (idx + 1 >= lines.length) {
+      return false;
+    }
+    const headerLine = lines[idx];
+    if (!headerLine || !headerLine.includes("|")) {
+      return false;
+    }
+    return parseMarkdownTableAlignments(lines[idx + 1]) !== null;
+  }
+
+  function isMarkdownBlockBoundary(lines, idx) {
+    const line = lines[idx];
+    if (!line || !line.trim()) {
+      return true;
+    }
+    if (
+      MD_FENCE_OPEN_RE.test(line) ||
+      MD_HEADING_RE.test(line) ||
+      MD_HR_RE.test(line) ||
+      MD_BLOCKQUOTE_RE.test(line) ||
+      parseMarkdownListItem(line) !== null ||
+      isMarkdownTableStart(lines, idx)
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  function indexBacktickRuns(text) {
+    const runsByLen = new Map();
+    let i = 0;
+    while (i < text.length) {
+      if (text[i] === "`") {
+        let end = i + 1;
+        while (end < text.length && text[end] === "`") {
+          end += 1;
+        }
+        const len = end - i;
+        let list = runsByLen.get(len);
+        if (!list) {
+          list = [];
+          runsByLen.set(len, list);
+        }
+        list.push(i);
+        i = end;
+      } else {
+        i += 1;
+      }
+    }
+    return runsByLen;
+  }
+
+  function findNextBacktickRun(runsByLen, tickLen, minPos) {
+    const positions = runsByLen.get(tickLen);
+    if (!positions || positions.length === 0) {
+      return -1;
+    }
+    let lo = 0;
+    let hi = positions.length - 1;
+    let ans = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (positions[mid] >= minPos) {
+        ans = positions[mid];
+        hi = mid - 1;
+      } else {
+        lo = mid + 1;
+      }
+    }
+    return ans;
+  }
+
+  function findClosingBold(text, searchStart, runsByLen) {
+    let pos = searchStart;
+    let unmatchedSingleStar = false;
+
+    while (pos < text.length) {
+      if (text[pos] === "`") {
+        let end = pos + 1;
+        while (end < text.length && text[end] === "`") {
+          end += 1;
+        }
+        const tickLen = end - pos;
+        const closeTick = findNextBacktickRun(runsByLen, tickLen, end);
+        if (closeTick !== -1) {
+          pos = closeTick + tickLen;
+          continue;
+        }
+        pos = end;
+        continue;
+      }
+
+      if (text[pos] === "*") {
+        let runEnd = pos + 1;
+        while (runEnd < text.length && text[runEnd] === "*") {
+          runEnd += 1;
+        }
+        const runLen = runEnd - pos;
+        if (runLen === 1) {
+          const nextChar = pos + 1 < text.length ? text[pos + 1] : "";
+          const prevChar = pos > searchStart ? text[pos - 1] : "";
+          if (!unmatchedSingleStar && nextChar && !/\s/.test(nextChar) && !MD_CLOSING_PUNCT_RE.test(nextChar)) {
+            unmatchedSingleStar = true;
+          } else if (unmatchedSingleStar && prevChar && !/\s/.test(prevChar)) {
+            unmatchedSingleStar = false;
+          }
+          pos = runEnd;
+          continue;
+        }
+        if (runLen >= 2 && runLen <= 3 && pos > searchStart && !/\s/.test(text[pos - 1])) {
+          if (runLen === 3 && unmatchedSingleStar) {
+            return pos + 1;
+          }
+          return pos;
+        }
+        pos = runEnd;
+        continue;
+      }
+
+      pos += 1;
+    }
+
+    return -1;
+  }
+
+  function findClosingItalic(text, searchStart, runsByLen) {
+    let pos = searchStart;
+    while (pos < text.length) {
+      if (text[pos] === "`") {
+        let end = pos + 1;
+        while (end < text.length && text[end] === "`") {
+          end += 1;
+        }
+        const tickLen = end - pos;
+        const closeTick = findNextBacktickRun(runsByLen, tickLen, end);
+        if (closeTick !== -1) {
+          pos = closeTick + tickLen;
+          continue;
+        }
+        pos = end;
+        continue;
+      }
+
+      if (text[pos] === "*") {
+        let runEnd = pos + 1;
+        while (runEnd < text.length && text[runEnd] === "*") {
+          runEnd += 1;
+        }
+        const runLen = runEnd - pos;
+        if (runLen === 1) {
+          if (pos > searchStart && !/\s/.test(text[pos - 1])) {
+            return pos;
+          }
+          pos = runEnd;
+          continue;
+        }
+        if (runLen === 2) {
+          const nextChar = runEnd < text.length ? text[runEnd] : "";
+          if (nextChar && !/\s/.test(nextChar) && nextChar !== "*") {
+            const boldClose = findClosingBold(text, runEnd, runsByLen);
+            if (boldClose !== -1) {
+              pos = boldClose + 2;
+              continue;
+            }
+          }
+        }
+        pos = runEnd;
+        continue;
+      }
+
+      pos += 1;
+    }
+
+    return -1;
+  }
+
+  function renderInlineMarkdown(text, depth = 0) {
+    const fragment = document.createDocumentFragment();
+    if (!text) {
+      return fragment;
+    }
+    if (depth >= MAX_MD_INLINE_DEPTH) {
+      fragment.appendChild(document.createTextNode(text));
+      return fragment;
+    }
+
+    const runsByLen = text.includes("`") ? indexBacktickRuns(text) : new Map();
+    let boldUnavailable = false;
+    let italicUnavailable = false;
+    let plainBuf = "";
+    let i = 0;
+
+    const flushPlain = () => {
+      if (plainBuf) {
+        fragment.appendChild(document.createTextNode(plainBuf));
+        plainBuf = "";
+      }
+    };
+
+    while (i < text.length) {
+      const ch = text[i];
+
+      if (ch === "`") {
+        let runEnd = i + 1;
+        while (runEnd < text.length && text[runEnd] === "`") {
+          runEnd += 1;
+        }
+        const tickLen = runEnd - i;
+        const closePos = findNextBacktickRun(runsByLen, tickLen, runEnd);
+        if (closePos !== -1) {
+          let codeText = text.slice(runEnd, closePos);
+          if (
+            codeText.length >= 2 &&
+            codeText.startsWith(" ") &&
+            codeText.endsWith(" ") &&
+            codeText.trim().length > 0
+          ) {
+            codeText = codeText.slice(1, -1);
+          }
+          flushPlain();
+          fragment.appendChild(el("code", "md-inline-code", codeText));
+          i = closePos + tickLen;
+          continue;
+        }
+        plainBuf += text.slice(i, runEnd);
+        i = runEnd;
+        continue;
+      }
+
+      if (ch === "*") {
+        let runEnd = i + 1;
+        while (runEnd < text.length && text[runEnd] === "*") {
+          runEnd += 1;
+        }
+        const runLen = runEnd - i;
+
+        if (runLen >= 4) {
+          plainBuf += text.slice(i, runEnd);
+          i = runEnd;
+          continue;
+        }
+
+        if (runLen >= 2 && !boldUnavailable) {
+          const afterOpen = i + 2;
+          const nextChar = afterOpen < text.length ? text[afterOpen] : "";
+          const canOpenBold =
+            runLen === 2
+              ? Boolean(nextChar) && !/\s/.test(nextChar)
+              : afterOpen + 1 < text.length && !/\s/.test(text[afterOpen + 1]);
+          if (canOpenBold) {
+            const closePos = findClosingBold(text, afterOpen, runsByLen);
+            if (closePos !== -1 && closePos > afterOpen) {
+              flushPlain();
+              const strong = el("strong");
+              strong.appendChild(renderInlineMarkdown(text.slice(afterOpen, closePos), depth + 1));
+              fragment.appendChild(strong);
+              i = closePos + 2;
+              continue;
+            }
+            boldUnavailable = true;
+          }
+        }
+
+        if (runLen === 1 && !italicUnavailable) {
+          const afterOpen = i + 1;
+          const nextChar = afterOpen < text.length ? text[afterOpen] : "";
+          const canOpenItalic =
+            Boolean(nextChar) && !/\s/.test(nextChar) && !MD_CLOSING_PUNCT_RE.test(nextChar);
+          if (canOpenItalic) {
+            const closePos = findClosingItalic(text, afterOpen, runsByLen);
+            if (closePos !== -1 && closePos > afterOpen) {
+              flushPlain();
+              const em = el("em");
+              em.appendChild(renderInlineMarkdown(text.slice(afterOpen, closePos), depth + 1));
+              fragment.appendChild(em);
+              i = closePos + 1;
+              continue;
+            }
+            italicUnavailable = true;
+          }
+        }
+
+        plainBuf += text.slice(i, runEnd);
+        i = runEnd;
+        continue;
+      }
+
+      plainBuf += ch;
+      i += 1;
+    }
+
+    flushPlain();
+    return fragment;
+  }
+
+  function buildMarkdownTable(lines, startIndex) {
+    const headerCells = splitMarkdownTableRow(lines[startIndex]);
+    const alignments = parseMarkdownTableAlignments(lines[startIndex + 1]) || [];
+    const bodyRows = [];
+
+    let idx = startIndex + 2;
+    while (idx < lines.length) {
+      const line = lines[idx];
+      if (
+        !line.trim() ||
+        !line.includes("|") ||
+        MD_FENCE_OPEN_RE.test(line) ||
+        MD_HEADING_RE.test(line) ||
+        MD_HR_RE.test(line) ||
+        MD_BLOCKQUOTE_RE.test(line) ||
+        parseMarkdownListItem(line) !== null
+      ) {
+        break;
+      }
+      bodyRows.push(splitMarkdownTableRow(line));
+      idx += 1;
+    }
+
+    let colCount = Math.max(headerCells.length, alignments.length);
+    for (const row of bodyRows) {
+      if (row.length > colCount) {
+        colCount = row.length;
+      }
+    }
+
+    const wrap = el("div", "md-table-wrap");
+    const table = el("table", "md-table");
+
+    const thead = el("thead");
+    const headRow = el("tr");
+    for (let c = 0; c < colCount; c += 1) {
+      const align = alignments[c] || null;
+      const th = el("th", align ? `md-align-${align}` : "");
+      th.scope = "col";
+      if (align) {
+        th.style.textAlign = align;
+      }
+      th.appendChild(renderInlineMarkdown(c < headerCells.length ? headerCells[c] : ""));
+      headRow.appendChild(th);
+    }
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+
+    const tbody = el("tbody");
+    for (const row of bodyRows) {
+      const tr = el("tr");
+      for (let c = 0; c < colCount; c += 1) {
+        const align = alignments[c] || null;
+        const td = el("td", align ? `md-align-${align}` : "");
+        if (align) {
+          td.style.textAlign = align;
+        }
+        td.appendChild(renderInlineMarkdown(c < row.length ? row[c] : ""));
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+
+    return { element: wrap, nextIndex: idx };
+  }
+
+  function buildMarkdownList(lines, startIndex, baseIndent, depth) {
+    const firstItem = parseMarkdownListItem(lines[startIndex]);
+    const listType = firstItem.type;
+    const listEl = el(listType, listType === "ul" ? "md-list md-ul" : "md-list md-ol");
+    if (listType === "ol" && firstItem.start !== 1) {
+      listEl.start = firstItem.start;
+    }
+
+    let idx = startIndex;
+    let lastLi = null;
+    let lastLabelTarget = null;
+
+    while (idx < lines.length) {
+      if (!lines[idx].trim()) {
+        let lookahead = idx + 1;
+        while (lookahead < lines.length && !lines[lookahead].trim()) {
+          lookahead += 1;
+        }
+        if (lookahead >= lines.length) {
+          idx = lookahead;
+          break;
+        }
+        const nextItem = parseMarkdownListItem(lines[lookahead]);
+        if (
+          nextItem &&
+          (nextItem.indent > baseIndent ||
+            (nextItem.indent === baseIndent && nextItem.type === listType))
+        ) {
+          idx = lookahead;
+          continue;
+        }
+        break;
+      }
+
+      const item = parseMarkdownListItem(lines[idx]);
+      if (!item) {
+        break;
+      }
+      if (item.indent < baseIndent) {
+        break;
+      }
+      if (item.indent > baseIndent) {
+        if (lastLi && depth < MAX_MD_BLOCK_DEPTH) {
+          const nested = buildMarkdownList(lines, idx, item.indent, depth + 1);
+          lastLi.appendChild(nested.element);
+          idx = nested.nextIndex;
+          continue;
+        }
+        break;
+      }
+      if (item.type !== listType) {
+        break;
+      }
+
+      const li = el("li");
+      let labelTarget = li;
+      if (listType === "ul") {
+        const taskMatch = MD_TASK_ITEM_RE.exec(item.content);
+        if (taskMatch) {
+          const isChecked = taskMatch[1].toLowerCase() === "x";
+          li.className = "md-task-item";
+          const checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.className = "md-task-checkbox";
+          checkbox.disabled = true;
+          checkbox.checked = isChecked;
+          checkbox.tabIndex = -1;
+          checkbox.setAttribute("aria-label", isChecked ? "Completed task" : "Incomplete task");
+          li.appendChild(checkbox);
+
+          const labelSpan = el("span", "md-task-label");
+          labelSpan.appendChild(renderInlineMarkdown(taskMatch[2] || ""));
+          li.appendChild(labelSpan);
+          labelTarget = labelSpan;
+        } else {
+          li.appendChild(renderInlineMarkdown(item.content));
+        }
+      } else {
+        li.appendChild(renderInlineMarkdown(item.content));
+      }
+
+      listEl.appendChild(li);
+      lastLi = li;
+      lastLabelTarget = labelTarget;
+      idx += 1;
+
+      while (idx < lines.length) {
+        const contLine = lines[idx];
+        if (!contLine.trim()) {
+          break;
+        }
+        if (
+          parseMarkdownListItem(contLine) !== null ||
+          MD_FENCE_OPEN_RE.test(contLine) ||
+          MD_HEADING_RE.test(contLine) ||
+          MD_HR_RE.test(contLine) ||
+          MD_BLOCKQUOTE_RE.test(contLine) ||
+          isMarkdownTableStart(lines, idx)
+        ) {
+          break;
+        }
+        const leadingMatch = /^([ \t]*)/.exec(contLine);
+        const contIndent = leadingMatch ? measureMarkdownIndent(leadingMatch[1]) : 0;
+        if (contIndent > baseIndent) {
+          lastLabelTarget.appendChild(document.createTextNode(" "));
+          lastLabelTarget.appendChild(renderInlineMarkdown(contLine.trim()));
+          idx += 1;
+        } else {
+          break;
+        }
+      }
+    }
+
+    return { element: listEl, nextIndex: idx };
+  }
+
+  function parseMarkdownBlocks(lines, depth = 0) {
+    const fragment = document.createDocumentFragment();
+    let i = 0;
+
+    while (i < lines.length) {
+      const line = lines[i];
+
+      if (!line.trim()) {
+        i += 1;
+        continue;
+      }
+
+      const fenceMatch = MD_FENCE_OPEN_RE.exec(line);
+      if (fenceMatch) {
+        const fenceLen = fenceMatch[1].length;
+        const langToken = fenceMatch[2].trim().split(/\s+/)[0] || "";
+        const codeLines = [];
+        i += 1;
+        while (i < lines.length) {
+          const closeMatch = MD_FENCE_CLOSE_RE.exec(lines[i]);
+          if (closeMatch && closeMatch[1].length >= fenceLen) {
+            i += 1;
+            break;
+          }
+          codeLines.push(lines[i]);
+          i += 1;
+        }
+        const pre = el("pre", "md-code-block");
+        const code = el("code");
+        if (langToken) {
+          pre.setAttribute("data-lang", langToken);
+          code.setAttribute("data-lang", langToken);
+        }
+        code.textContent = codeLines.join("\n");
+        pre.appendChild(code);
+        fragment.appendChild(pre);
+        continue;
+      }
+
+      const headingMatch = MD_HEADING_RE.exec(line);
+      if (headingMatch) {
+        const level = Math.min(6, Math.max(1, headingMatch[1].length));
+        const rawHeading = (headingMatch[2] || "").replace(/\s+#+\s*$/, "").trim();
+        const headingEl = el(`h${level}`, `md-h${level}`);
+        headingEl.appendChild(renderInlineMarkdown(rawHeading));
+        fragment.appendChild(headingEl);
+        i += 1;
+        continue;
+      }
+
+      if (MD_HR_RE.test(line)) {
+        fragment.appendChild(el("hr", "md-hr"));
+        i += 1;
+        continue;
+      }
+
+      if (MD_BLOCKQUOTE_RE.test(line)) {
+        const quoteLines = [];
+        while (i < lines.length) {
+          const quoteMatch = MD_BLOCKQUOTE_RE.exec(lines[i]);
+          if (!quoteMatch) {
+            break;
+          }
+          quoteLines.push(quoteMatch[1]);
+          i += 1;
+        }
+        const blockquote = el("blockquote", "md-blockquote");
+        if (depth < MAX_MD_BLOCK_DEPTH) {
+          blockquote.appendChild(parseMarkdownBlocks(quoteLines, depth + 1));
+        } else {
+          const fallbackP = el("p");
+          fallbackP.appendChild(renderInlineMarkdown(quoteLines.join(" ")));
+          blockquote.appendChild(fallbackP);
+        }
+        fragment.appendChild(blockquote);
+        continue;
+      }
+
+      if (isMarkdownTableStart(lines, i)) {
+        const parsedTable = buildMarkdownTable(lines, i);
+        fragment.appendChild(parsedTable.element);
+        i = parsedTable.nextIndex;
+        continue;
+      }
+
+      const listItem = parseMarkdownListItem(line);
+      if (listItem) {
+        const parsedList = buildMarkdownList(lines, i, listItem.indent, depth);
+        fragment.appendChild(parsedList.element);
+        i = parsedList.nextIndex;
+        continue;
+      }
+
+      const paragraphLines = [line.trim()];
+      i += 1;
+      while (i < lines.length && !isMarkdownBlockBoundary(lines, i)) {
+        paragraphLines.push(lines[i].trim());
+        i += 1;
+      }
+      const p = el("p");
+      p.appendChild(renderInlineMarkdown(paragraphLines.join(" ")));
+      fragment.appendChild(p);
+    }
+
+    return fragment;
+  }
+
+  function renderMarkdownToFragment(markdownText) {
+    const normalized = normalizeMarkdownInput(markdownText);
+    if (!normalized.trim()) {
+      const emptyFrag = document.createDocumentFragment();
+      emptyFrag.appendChild(el("p", "md-empty", "(Empty file)"));
+      return emptyFrag;
+    }
+    const lines = normalized.split("\n");
+    return parseMarkdownBlocks(lines, 0);
+  }
+
+  function createArtifactPreviewElement(artifact, mode) {
+    const normalizedMode = mode === "raw" ? "raw" : "rendered";
+    const normalizedText = normalizeMarkdownInput(artifact ? artifact.preview : "");
+    if (normalizedMode === "raw") {
+      const pre = el(
+        "pre",
+        "artifact-preview artifact-preview-raw mono",
+        normalizedText.trim() ? normalizedText : "(Empty file)"
+      );
+      pre.setAttribute("data-preview-mode", "raw");
+      return pre;
+    }
+    const rendered = el("div", "artifact-preview artifact-preview-rendered md-preview");
+    rendered.setAttribute("data-preview-mode", "rendered");
+    rendered.appendChild(renderMarkdownToFragment(normalizedText));
+    return rendered;
+  }
+
   function renderAgentView(agent) {
     const container = els.agentContainers[agent.role];
     if (!container) {
@@ -997,13 +1751,56 @@
       )
     );
     artifactHeader.appendChild(artifactTitleWrap);
-    artifactHeader.appendChild(
+
+    let activeArtifact = null;
+    if (artifacts.length > 0) {
+      const preferredProject = state.selectedArtifactProject[agent.role];
+      activeArtifact =
+        artifacts.find((item) => item.project === preferredProject) || artifacts[0];
+      state.selectedArtifactProject[agent.role] = activeArtifact.project;
+    }
+
+    const artifactHeaderActions = el("div", "artifact-header-actions");
+    const currentPreviewMode = getArtifactPreviewMode(agent.role);
+    let renderedModeBtn = null;
+    let rawModeBtn = null;
+
+    if (activeArtifact && !activeArtifact.error) {
+      const modeToggle = el("div", "artifact-mode-toggle");
+      modeToggle.setAttribute("role", "group");
+      modeToggle.setAttribute("aria-label", `${agent.artifact_filename} preview display mode`);
+
+      renderedModeBtn = el(
+        "button",
+        `artifact-mode-btn${currentPreviewMode === "rendered" ? " is-active" : ""}`,
+        "Rendered"
+      );
+      renderedModeBtn.type = "button";
+      renderedModeBtn.setAttribute("data-preview-mode", "rendered");
+      renderedModeBtn.setAttribute("aria-pressed", String(currentPreviewMode === "rendered"));
+
+      rawModeBtn = el(
+        "button",
+        `artifact-mode-btn${currentPreviewMode === "raw" ? " is-active" : ""}`,
+        "Raw"
+      );
+      rawModeBtn.type = "button";
+      rawModeBtn.setAttribute("data-preview-mode", "raw");
+      rawModeBtn.setAttribute("aria-pressed", String(currentPreviewMode === "raw"));
+
+      modeToggle.appendChild(renderedModeBtn);
+      modeToggle.appendChild(rawModeBtn);
+      artifactHeaderActions.appendChild(modeToggle);
+    }
+
+    artifactHeaderActions.appendChild(
       el(
         "span",
         `badge ${artifacts.length > 0 ? "badge-ok" : "badge-neutral"}`,
         artifacts.length > 0 ? "Available" : "None"
       )
     );
+    artifactHeader.appendChild(artifactHeaderActions);
     artifactPanel.appendChild(artifactHeader);
 
     const artifactBody = el("div", "panel-body");
@@ -1020,11 +1817,6 @@
       );
       artifactBody.appendChild(emptyDoc);
     } else {
-      const preferredProject = state.selectedArtifactProject[agent.role];
-      const activeArtifact =
-        artifacts.find((item) => item.project === preferredProject) || artifacts[0];
-      state.selectedArtifactProject[agent.role] = activeArtifact.project;
-
       if (artifacts.length > 1) {
         const projectTabs = el("div", "artifact-project-tabs");
         projectTabs.setAttribute("role", "group");
@@ -1080,8 +1872,38 @@
       if (activeArtifact.error) {
         artifactBody.appendChild(el("div", "alert-banner alert-danger", activeArtifact.error));
       } else {
-        const pre = el("pre", "artifact-preview mono", activeArtifact.preview || "(Empty file)");
-        artifactBody.appendChild(pre);
+        let previewNode = createArtifactPreviewElement(activeArtifact, currentPreviewMode);
+        artifactBody.appendChild(previewNode);
+
+        const applyPreviewMode = (nextMode) => {
+          const resolvedMode = nextMode === "raw" ? "raw" : "rendered";
+          state.artifactPreviewMode[agent.role] = resolvedMode;
+          const isRendered = resolvedMode === "rendered";
+          if (renderedModeBtn) {
+            renderedModeBtn.classList.toggle("is-active", isRendered);
+            renderedModeBtn.setAttribute("aria-pressed", String(isRendered));
+          }
+          if (rawModeBtn) {
+            rawModeBtn.classList.toggle("is-active", !isRendered);
+            rawModeBtn.setAttribute("aria-pressed", String(!isRendered));
+          }
+          if (previewNode.getAttribute("data-preview-mode") !== resolvedMode) {
+            const nextPreview = createArtifactPreviewElement(activeArtifact, resolvedMode);
+            previewNode.replaceWith(nextPreview);
+            previewNode = nextPreview;
+          }
+        };
+
+        if (renderedModeBtn) {
+          renderedModeBtn.addEventListener("click", () => {
+            applyPreviewMode("rendered");
+          });
+        }
+        if (rawModeBtn) {
+          rawModeBtn.addEventListener("click", () => {
+            applyPreviewMode("raw");
+          });
+        }
       }
     }
 
