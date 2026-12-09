@@ -94,8 +94,11 @@ def test_static_and_health_routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert 'href="http' not in html
     assert 'src="http' not in html
 
+    assert index_resp.headers.get("cache-control") == "no-cache"
     assert client.get("/static/styles.css").status_code == 200
-    assert client.get("/static/app.js").status_code == 200
+    app_js_resp = client.get("/static/app.js")
+    assert app_js_resp.status_code == 200
+    assert app_js_resp.headers.get("cache-control") == "no-cache"
     assert client.get("/favicon.ico").status_code == 204
 
     health_resp = client.get("/api/health")
