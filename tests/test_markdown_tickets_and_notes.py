@@ -119,7 +119,7 @@ class _DomStructureParser(HTMLParser):
 
 
 def test_html_semantic_description_div_composer_gap_fix_and_v6_parity(tmp_path: Path) -> None:
-    """AC-1, AC-5, AC-9: Semantic div description, tightened composer markup, and ?v=6 parity."""
+    """AC-1, AC-5, AC-9: Semantic div description, tightened composer markup, and ?v=7 parity."""
     client = _make_client(tmp_path)
     index_resp = client.get("/")
     assert index_resp.status_code == 200
@@ -130,14 +130,14 @@ def test_html_semantic_description_div_composer_gap_fix_and_v6_parity(tmp_path: 
     parser.feed(html)
 
     assert parser.external_urls == []
-    assert parser.stylesheets == ["/static/styles.css?v=6"]
-    assert parser.scripts == ["/static/app.js?v=6"]
+    assert parser.stylesheets == ["/static/styles.css?v=7"]
+    assert parser.scripts == ["/static/app.js?v=7"]
     assert len(parser.all_ids) == len(set(parser.all_ids)), "Duplicate DOM IDs found in index.html"
 
-    # Byte parity and Cache-Control: no-cache for ?v=6 assets.
+    # Byte parity and Cache-Control: no-cache for ?v=7 assets.
     for versioned_url, bare_url in (
-        ("/static/styles.css?v=6", "/static/styles.css"),
-        ("/static/app.js?v=6", "/static/app.js"),
+        ("/static/styles.css?v=7", "/static/styles.css"),
+        ("/static/app.js?v=7", "/static/app.js"),
     ):
         v_resp = client.get(versioned_url)
         b_resp = client.get(bare_url)
@@ -183,7 +183,7 @@ def test_html_semantic_description_div_composer_gap_fix_and_v6_parity(tmp_path: 
     assert {"boss-dialogue-preview", "md-prose", "hidden"}.issubset(preview_classes)
 
     # Every getElementById in app.js resolves to an ID in index.html.
-    js = client.get("/static/app.js?v=6").text
+    js = client.get("/static/app.js?v=7").text
     js_ids = set(re.findall(r'document\.getElementById\("([^"]+)"\)', js))
     assert js_ids - set(parser.all_ids) == set()
 
@@ -191,7 +191,7 @@ def test_html_semantic_description_div_composer_gap_fix_and_v6_parity(tmp_path: 
 def test_markdown_rendering_in_description_and_dialogue_with_xss_safety(tmp_path: Path) -> None:
     """AC-1, AC-2, AC-4: DOM Markdown rendering, empty fallback, collapse/expand & XSS safety."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=6").text
+    js = client.get("/static/app.js?v=7").text
 
     # Zero unsafe DOM/script sinks across the entire JS bundle.
     for sink in (
@@ -250,7 +250,7 @@ def test_markdown_rendering_in_description_and_dialogue_with_xss_safety(tmp_path
 def test_composer_write_preview_toggle_and_submission_contract(tmp_path: Path) -> None:
     """AC-5: Zero-network Write/Preview toggle, empty preview fallback, and submission flow."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=6").text
+    js = client.get("/static/app.js?v=7").text
 
     assert 'bossComposerMode: "write",' in js
 
@@ -286,7 +286,7 @@ def test_composer_write_preview_toggle_and_submission_contract(tmp_path: Path) -
 def test_ticket_scoped_boss_crew_notice_and_async_selection_race_guard(tmp_path: Path) -> None:
     """AC-6: Per-ticket Object.create(null) crew notices and monotonic selectBossTicket guard."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=6").text
+    js = client.get("/static/app.js?v=7").text
 
     assert "bossCrewNotices: Object.create(null)," in js
     assert "bossTicketRequestSeq: 0," in js
@@ -320,7 +320,7 @@ def test_ticket_scoped_boss_crew_notice_and_async_selection_race_guard(tmp_path:
 def test_structured_expanded_telemetry_notes_parser_and_dom_chipizer(tmp_path: Path) -> None:
     """AC-7: Dual-state compact/structured telemetry notes across Overview & Agent views."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=6").text
+    js = client.get("/static/app.js?v=7").text
 
     for fn_name in (
         "hasMultilineMarkdownStructure",
@@ -405,7 +405,7 @@ def test_human_readable_enum_labels_zero_raw_snake_case_and_filter_key_preservat
 ) -> None:
     """AC-8: Clean Title Case labels across Boss UI while keeping API/filter enum keys intact."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=6").text
+    js = client.get("/static/app.js?v=7").text
 
     # Canonical null-prototype label maps.
     for map_name in (
@@ -467,7 +467,7 @@ def test_human_readable_enum_labels_zero_raw_snake_case_and_filter_key_preservat
 def test_styles_css_md_prose_clamping_composer_notes_and_wcag_aa_contrast(tmp_path: Path) -> None:
     """AC-3, AC-4, AC-5, AC-7, AC-10: Prose measure, no scroll trap, fades, composer & WCAG AA."""
     client = _make_client(tmp_path)
-    css = client.get("/static/styles.css?v=6").text
+    css = client.get("/static/styles.css?v=7").text
 
     assert css.count("{") == css.count("}") and css.count("{") > 0
     assert re.search(r"https?://", css) is None
@@ -541,7 +541,7 @@ def test_cycle2_crew_notice_race_guards_and_verdict_paren_note_unwrapping(
 ) -> None:
     """Cycle 2 regressions: DEF-1 stale detail race guards & DEF-2 verdict paren unwrapping."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=6").text
+    js = client.get("/static/app.js?v=7").text
 
     # DEF-1: Clearing stale detail on switch + matching selectedBossTicketId before rendering
     # crew controls, crew notices, or appending dialogue responses.

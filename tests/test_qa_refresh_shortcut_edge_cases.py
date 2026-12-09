@@ -158,7 +158,7 @@ def test_html_unique_ids_complete_form_inventory_and_no_shortcut_collisions(
     assert duplicates == set(), f"Duplicate element IDs found in index.html: {duplicates}"
 
     # All known dashboard form controls across Header, Overview, and Boss tabs must be present.
-    assert parser.form_control_ids["input"] == {"auto-refresh-toggle", "boss-crew-skip-ui"}
+    assert parser.form_control_ids["input"] == {"boss-crew-skip-ui"}
     assert parser.form_control_ids["select"] == {
         "refresh-interval",
         "filter-project",
@@ -293,7 +293,8 @@ def test_refresh_dashboard_finally_recovery_and_versioned_static_cache_parity(
     finally_block = _extract_brace_block(refresh_fn, r"\bfinally\s*\{")
     assert "state.isRefreshing = false;" in finally_block
     assert "els.refreshBtn.disabled = false;" in finally_block
-    assert 'els.refreshBtn.textContent = "Refresh";' in finally_block
+    assert 'els.refreshBtn.classList.remove("is-refreshing");' in finally_block
+    assert "els.refreshBtn.textContent" not in refresh_fn
 
     # Nowhere in the entire app.js may refreshBtn's title or aria-keyshortcuts be modified/removed.
     assert re.search(r"els\.refreshBtn\.(?:setAttribute|removeAttribute|title)\b", js) is None

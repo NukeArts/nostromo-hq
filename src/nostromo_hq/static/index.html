@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>nostromo-hq — Local Operational Dashboard</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b1017'/%3E%3Cpath d='M7 22V10h3.2l6.6 8.3V10H20v12h-3.1l-6.7-8.4V22H7zm15.2 0v-4.2H25V22h-2.8z' fill='%2358b8ff'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/static/styles.css?v=6">
+  <link rel="stylesheet" href="/static/styles.css?v=7">
 </head>
 <body>
   <div class="page-shell">
@@ -22,30 +22,41 @@
       </div>
 
       <div class="header-controls" role="region" aria-label="Dashboard refresh controls">
-        <div class="refresh-control-group">
-          <label class="toggle-control" for="auto-refresh-toggle">
-            <input type="checkbox" id="auto-refresh-toggle" checked>
-            <span>Auto-refresh</span>
-          </label>
-
-          <label class="select-control" for="refresh-interval">
-            <span class="sr-only">Auto-refresh interval</span>
-            <select id="refresh-interval" aria-label="Auto-refresh interval">
-              <option value="0">Off</option>
-              <option value="5">5s</option>
-              <option value="15" selected>15s</option>
-              <option value="30">30s</option>
-            </select>
-          </label>
+        <div id="live-refresh-pill" class="live-refresh-pill is-live">
+          <button
+            type="button"
+            id="live-refresh-toggle"
+            class="live-status-btn"
+            aria-pressed="true"
+            title="Pause auto-refresh"
+          >
+            <span class="live-dot" aria-hidden="true"></span>
+            <span id="live-refresh-label">Live</span>
+          </button>
+          <span class="live-pill-sep" aria-hidden="true">·</span>
+          <select
+            id="refresh-interval"
+            class="live-interval-select"
+            aria-label="Auto-refresh interval"
+            title="Auto-refresh interval"
+          >
+            <option value="5">5s</option>
+            <option value="15" selected>15s</option>
+            <option value="30">30s</option>
+            <option value="0">Off</option>
+          </select>
         </div>
 
         <button
           type="button"
           id="refresh-btn"
-          class="btn-primary"
+          class="btn-icon-ghost refresh-icon-btn"
+          aria-label="Refresh dashboard"
           title="Refresh dashboard (R)"
           aria-keyshortcuts="r"
-        >Refresh</button>
+        >
+          <span class="refresh-icon" aria-hidden="true">↻</span>
+        </button>
       </div>
     </header>
 
@@ -327,7 +338,7 @@
                   <div class="boss-crew-controls">
                     <button type="button" id="boss-start-crew-btn" class="btn-primary">Start Crew</button>
                     <label class="toggle-control boss-crew-skip-toggle" for="boss-crew-skip-ui">
-                      <input type="checkbox" id="boss-crew-skip-ui">
+                      <input type="checkbox" id="boss-crew-skip-ui" role="switch">
                       <span>Skip UI Grader</span>
                     </label>
                   </div>
@@ -502,6 +513,6 @@
     </footer>
   </div>
 
-  <script src="/static/app.js?v=6" defer></script>
+  <script src="/static/app.js?v=7" defer></script>
 </body>
 </html>

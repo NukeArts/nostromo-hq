@@ -23,6 +23,7 @@
     refreshTimerId: null,
     isRefreshing: false,
     intervalSeconds: 15,
+    lastActiveIntervalSeconds: 15,
     autoRefreshEnabled: true,
     activeTab: "overview",
     selectedArtifactProject: {},
@@ -58,7 +59,9 @@
   const els = {
     overallHealthBadge: document.getElementById("overall-health-badge"),
     lastUpdated: document.getElementById("last-updated"),
-    autoRefreshToggle: document.getElementById("auto-refresh-toggle"),
+    liveRefreshPill: document.getElementById("live-refresh-pill"),
+    liveRefreshToggle: document.getElementById("live-refresh-toggle"),
+    liveRefreshLabel: document.getElementById("live-refresh-label"),
     refreshInterval: document.getElementById("refresh-interval"),
     refreshBtn: document.getElementById("refresh-btn"),
     globalErrorBanner: document.getElementById("global-error-banner"),
@@ -4129,7 +4132,7 @@
     }
     state.isRefreshing = true;
     els.refreshBtn.disabled = true;
-    els.refreshBtn.textContent = "Refreshing…";
+    els.refreshBtn.classList.add("is-refreshing");
 
     try {
       const response = await fetch(`/api/dashboard${buildTelemetryQuery()}`, {
@@ -4167,7 +4170,7 @@
     } finally {
       state.isRefreshing = false;
       els.refreshBtn.disabled = false;
-      els.refreshBtn.textContent = "Refresh";
+      els.refreshBtn.classList.remove("is-refreshing");
     }
   }
 
@@ -4196,13 +4199,70 @@
     }
   }
 
+  function syncLiveRefreshUi() {
+    const isLive = Boolean(state.autoRefreshEnabled && state.intervalSeconds > 0);
+    const resumeSeconds =
+      state.lastActiveIntervalSeconds > 0 ? state.lastActiveIntervalSeconds : 15;
+
+    if (els.liveRefreshPill) {
+      els.liveRefreshPill.classList.toggle("is-live", isLive);
+      els.liveRefreshPill.classList.toggle("is-paused", !isLive);
+    }
+    if (els.liveRefreshToggle) {
+      els.liveRefreshToggle.setAttribute("aria-pressed", isLive ? "true" : "false");
+      els.liveRefreshToggle.title = isLive
+        ? "Pause auto-refresh"
+        : `Resume auto-refresh (${resumeSeconds}s)`;
+    }
+    if (els.liveRefreshLabel) {
+      els.liveRefreshLabel.textContent = isLive ? "Live" : "Paused";
+    }
+    if (els.refreshInterval) {
+      els.refreshInterval.value = isLive ? String(state.intervalSeconds) : "0";
+    }
+  }
+
   function applyAutoRefreshSchedule() {
+    syncLiveRefreshUi();
     stopAutoRefresh();
     if (state.autoRefreshEnabled && state.intervalSeconds > 0) {
       state.refreshTimerId = window.setInterval(() => {
         void refreshDashboard();
       }, state.intervalSeconds * 1000);
     }
+  }
+
+  function toggleLiveRefresh() {
+    if (state.autoRefreshEnabled && state.intervalSeconds > 0) {
+      state.lastActiveIntervalSeconds = state.intervalSeconds;
+      state.autoRefreshEnabled = false;
+      state.intervalSeconds = 0;
+    } else {
+      const resumeSeconds =
+        state.lastActiveIntervalSeconds > 0 ? state.lastActiveIntervalSeconds : 15;
+      state.intervalSeconds = resumeSeconds;
+      state.lastActiveIntervalSeconds = resumeSeconds;
+      state.autoRefreshEnabled = true;
+    }
+    applyAutoRefreshSchedule();
+  }
+
+  function setRefreshIntervalSeconds(rawSeconds) {
+    const seconds = Number(rawSeconds);
+    if (Number.isFinite(seconds) && seconds > 0) {
+      state.intervalSeconds = seconds;
+      state.lastActiveIntervalSeconds = seconds;
+      state.autoRefreshEnabled = true;
+    } else {
+      if (state.intervalSeconds > 0) {
+        state.lastActiveIntervalSeconds = state.intervalSeconds;
+      } else if (state.lastActiveIntervalSeconds <= 0) {
+        state.lastActiveIntervalSeconds = 15;
+      }
+      state.intervalSeconds = 0;
+      state.autoRefreshEnabled = false;
+    }
+    applyAutoRefreshSchedule();
   }
 
   function isEditableElement(node) {
@@ -4359,26 +4419,17 @@
 
     document.addEventListener("keydown", handleGlobalKeydown);
 
-    els.autoRefreshToggle.addEventListener("change", () => {
-      state.autoRefreshEnabled = els.autoRefreshToggle.checked;
-      if (state.autoRefreshEnabled) {
-        if (state.intervalSeconds <= 0) {
-          state.intervalSeconds = 15;
-        }
-        els.refreshInterval.value = String(state.intervalSeconds);
-      } else {
-        els.refreshInterval.value = "0";
-      }
-      applyAutoRefreshSchedule();
-    });
+    if (els.liveRefreshToggle) {
+      els.liveRefreshToggle.addEventListener("click", () => {
+        toggleLiveRefresh();
+      });
+    }
 
-    els.refreshInterval.addEventListener("change", () => {
-      const seconds = Number(els.refreshInterval.value) || 0;
-      state.intervalSeconds = seconds;
-      state.autoRefreshEnabled = seconds > 0;
-      els.autoRefreshToggle.checked = state.autoRefreshEnabled;
-      applyAutoRefreshSchedule();
-    });
+    if (els.refreshInterval) {
+      els.refreshInterval.addEventListener("change", () => {
+        setRefreshIntervalSeconds(els.refreshInterval.value);
+      });
+    }
 
     const onFilterChange = () => {
       state.filters.project = els.filterProject.value;

@@ -146,10 +146,14 @@ def test_index_refresh_button_tooltip_and_aria_contract(tmp_path: Path) -> None:
     btn = parser.refresh_buttons[0]
     assert btn.get("type") == "button"
     assert btn.get("id") == "refresh-btn"
-    assert btn.get("class") == "btn-primary"
+    btn_classes = (btn.get("class") or "").split()
+    assert "btn-icon-ghost" in btn_classes
+    assert "refresh-icon-btn" in btn_classes
+    assert "btn-primary" not in btn_classes
+    assert btn.get("aria-label") == "Refresh dashboard"
     assert btn.get("title") == "Refresh dashboard (R)"
     assert btn.get("aria-keyshortcuts") == "r"
-    assert parser.refresh_button_texts == ["Refresh"]
+    assert parser.refresh_button_texts == ["↻"]
     assert parser.form_control_tags == {"input", "select", "textarea"}
 
 
@@ -212,11 +216,12 @@ def test_refresh_dashboard_preserves_tooltip_and_aria_attributes(tmp_path: Path)
     assert resp.status_code == 200
 
     refresh_fn = _extract_js_function_body(resp.text, "refreshDashboard")
-    assert 'els.refreshBtn.textContent = "Refreshing…"' in refresh_fn
-    assert 'els.refreshBtn.textContent = "Refresh"' in refresh_fn
+    assert 'els.refreshBtn.classList.add("is-refreshing")' in refresh_fn
+    assert 'els.refreshBtn.classList.remove("is-refreshing")' in refresh_fn
     assert "els.refreshBtn.disabled = true" in refresh_fn
     assert "els.refreshBtn.disabled = false" in refresh_fn
-    # Must never strip or overwrite title / aria-keyshortcuts on refreshBtn
+    # Must never overwrite inner icon DOM or strip/overwrite title / aria attributes on refreshBtn
+    assert "els.refreshBtn.textContent" not in refresh_fn
     assert "els.refreshBtn.removeAttribute" not in refresh_fn
     assert "els.refreshBtn.setAttribute" not in refresh_fn
     assert "els.refreshBtn.title" not in refresh_fn
