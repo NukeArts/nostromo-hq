@@ -191,8 +191,8 @@ def test_note_clamping_boundaries_unbroken_tokens_newlines_empty_and_xss_safety(
     assert notes_returned["boss"] == short_multi_line
 
     html = client.get("/").text
-    css = client.get("/static/styles.css?v=5").text
-    js = client.get("/static/app.js?v=5").text
+    css = client.get("/static/styles.css?v=6").text
+    js = client.get("/static/app.js?v=6").text
 
     # Zero unsafe DOM sinks anywhere in app.js.
     for sink in (
@@ -223,14 +223,25 @@ def test_note_clamping_boundaries_unbroken_tokens_newlines_empty_and_xss_safety(
     assert "if (needsClamp)" in clamp_fn
 
     # Unbroken single-token strings wrap cleanly inside 78ch without blowing out layout.
-    for selector in (".note-text", ".boss-reasoning-text", ".boss-dialogue-msg-body"):
+    for selector in (".note-text", ".md-prose p", ".md-prose li", ".md-prose .md-blockquote"):
         block = _extract_css_rule_block(css, selector)
         assert "max-width: 78ch;" in block
         assert "overflow-wrap: anywhere;" in block
         assert "word-break: break-word;" in block
 
+    for outer_selector in (".boss-reasoning-text", ".boss-dialogue-msg-body"):
+        outer_block = _extract_css_rule_block(css, outer_selector)
+        assert "max-width: 100%;" in outer_block
+        assert "overflow-wrap: anywhere;" in outer_block
+        assert "word-break: break-word;" in outer_block
+
     # Wide Markdown tables and fenced code blocks remain unconstrained by 78ch.
-    for wide_selector in (".md-preview .md-table-wrap", ".md-preview .md-code-block"):
+    for wide_selector in (
+        ".md-preview .md-table-wrap",
+        ".md-preview .md-code-block",
+        ".md-prose .md-table-wrap",
+        ".md-prose .md-code-block",
+    ):
         wide_block = _extract_css_rule_block(css, wide_selector)
         assert "78ch" not in wide_block
 
@@ -285,7 +296,7 @@ def test_single_run_empty_and_hundred_run_agent_boundaries_and_dedup_fallback(
     assert by_role["qa"]["fail_count"] == 50
 
     # Verify JS handles 0 runs, 1 run deduplicated, 100 runs disclosed, and mismatched fallback.
-    js = client.get("/static/app.js?v=5").text
+    js = client.get("/static/app.js?v=6").text
     agent_fn = _extract_js_function(js, "renderAgentView")
     assert "if (allRuns.length === 0)" in agent_fn
     assert "else if (deduplicatedLatest && historyRuns.length === 0)" in agent_fn
@@ -301,8 +312,8 @@ def test_state_persistence_duplicate_timestamps_filter_shrink_and_r_shortcut(
     """GÖDEL Probe 3: Verify collision-safe keys, filter->0 safety, DOM parity & R shortcut."""
     client = _make_client(tmp_path)
     html = client.get("/").text
-    css = client.get("/static/styles.css?v=5").text
-    js = client.get("/static/app.js?v=5").text
+    css = client.get("/static/styles.css?v=6").text
+    js = client.get("/static/app.js?v=6").text
 
     # Every HTML id is unique and every document.getElementById(...) in app.js exists in index.html.
     parser = _IdAndAssetAuditParser()
@@ -349,7 +360,7 @@ def test_boss_crew_log_details_programmatic_sync_does_not_poison_toggle_state(
 ) -> None:
     """DEF-1 Regression: Programmatic .open sync must not fire persistent toggle overrides."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=5").text
+    js = client.get("/static/app.js?v=6").text
 
     crew_controls_fn = _extract_js_function(js, "renderBossCrewControls")
     bind_events_fn = _extract_js_function(js, "bindEvents")
@@ -392,9 +403,13 @@ def test_clamp_toggle_click_uses_visible_dom_state_after_fifo_eviction(
 ) -> None:
     """DEF-2 Regression: Clicking 'Show less' collapses on first click after FIFO eviction."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=5").text
+    js = client.get("/static/app.js?v=6").text
 
-    for fn_name in ("createClampableNote", "applyClampToTextElement"):
+    for fn_name, expected_expr in (
+        ("createClampableNote", "!textEl.classList.contains(clampClass)"),
+        ("applyClampToMarkdownElement", "!bodyEl.classList.contains(clampClass)"),
+        ("createClampableMarkdown", "!bodyEl.classList.contains(clampClass)"),
+    ):
         fn_src = _extract_js_function(js, fn_name)
         click_match = re.search(
             r'toggleBtn\.addEventListener\(\s*"click"\s*,\s*\(\)\s*=>\s*\{(.*?)\}\s*\)\s*;',
@@ -405,10 +420,10 @@ def test_clamp_toggle_click_uses_visible_dom_state_after_fifo_eviction(
         click_body = click_match.group(1)
         assert "state.expandedNotes.has(key)" not in click_body, (
             f"DEF-2: {fn_name} click handler reads state.expandedNotes.has(key) instead of the "
-            "visible DOM state (!textEl.classList.contains(clampClass)), causing FIFO-evicted "
+            f"visible DOM state ({expected_expr}), causing FIFO-evicted "
             "expanded notes to ignore the first 'Show less' click."
         )
-        assert "!textEl.classList.contains(clampClass)" in click_body
+        assert expected_expr in click_body
 
 
 def test_cycle2_boss_crew_log_state_machine_and_null_prototype_soundness(
@@ -416,7 +431,7 @@ def test_cycle2_boss_crew_log_state_machine_and_null_prototype_soundness(
 ) -> None:
     """GÖDEL Probe 6 (Cycle 2): Verify DEF-1 ordering, key normalization, and null-proto maps."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=5").text
+    js = client.get("/static/app.js?v=6").text
 
     crew_fn = _extract_js_function(js, "renderBossCrewControls")
     start_fn = _extract_js_function(js, "handleStartCrewClick")
@@ -518,8 +533,8 @@ def test_cycle2_adversarial_long_branch_prototype_name_and_workload_containment(
     assert proj["branch"] == long_branch
     assert len(proj["agent_board_files"]) == 3
 
-    css = client.get("/static/styles.css?v=5").text
-    js = client.get("/static/app.js?v=5").text
+    css = client.get("/static/styles.css?v=6").text
+    js = client.get("/static/app.js?v=6").text
 
     # Full flex-shrink chain prevents mobile protrusion on long branch or container badges.
     for selector in (
@@ -561,26 +576,27 @@ def test_cycle2_adversarial_long_branch_prototype_name_and_workload_containment(
 def test_cycle2_static_cache_parity_css_balance_and_no_stale_v3_refs(
     tmp_path: Path,
 ) -> None:
-    """GÖDEL Probe 8 (Cycle 2): Verify ?v=5 byte parity, no-cache headers, and CSS balance."""
+    """GÖDEL Probe 8 (Cycle 2): Verify ?v=6 byte parity, no-cache headers, and CSS balance."""
     client = _make_client(tmp_path)
 
     index_resp = client.get("/")
-    css_v5_resp = client.get("/static/styles.css?v=5")
+    css_v6_resp = client.get("/static/styles.css?v=6")
     css_raw_resp = client.get("/static/styles.css")
-    js_v5_resp = client.get("/static/app.js?v=5")
+    js_v6_resp = client.get("/static/app.js?v=6")
     js_raw_resp = client.get("/static/app.js")
 
-    for resp in (index_resp, css_v5_resp, css_raw_resp, js_v5_resp, js_raw_resp):
+    for resp in (index_resp, css_v6_resp, css_raw_resp, js_v6_resp, js_raw_resp):
         assert resp.status_code == 200
         assert resp.headers.get("cache-control") == "no-cache"
 
-    assert css_v5_resp.content == css_raw_resp.content
-    assert js_v5_resp.content == js_raw_resp.content
+    assert css_v6_resp.content == css_raw_resp.content
+    assert js_v6_resp.content == js_raw_resp.content
     assert "?v=3" not in index_resp.text
     assert "?v=4" not in index_resp.text
-    assert "/static/styles.css?v=5" in index_resp.text
-    assert "/static/app.js?v=5" in index_resp.text
+    assert "?v=5" not in index_resp.text
+    assert "/static/styles.css?v=6" in index_resp.text
+    assert "/static/app.js?v=6" in index_resp.text
 
     # CSS brace balance check catches stray edits or unclosed media queries.
-    css = css_v5_resp.text
+    css = css_v6_resp.text
     assert css.count("{") == css.count("}") and css.count("{") > 0

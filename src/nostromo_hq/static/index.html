@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>nostromo-hq — Local Operational Dashboard</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b1017'/%3E%3Cpath d='M7 22V10h3.2l6.6 8.3V10H20v12h-3.1l-6.7-8.4V22H7zm15.2 0v-4.2H25V22h-2.8z' fill='%2358b8ff'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/static/styles.css?v=5">
+  <link rel="stylesheet" href="/static/styles.css?v=6">
 </head>
 <body>
   <div class="page-shell">
@@ -365,7 +365,7 @@
 
                 <div class="boss-reasoning-box">
                   <span class="agent-latest-title">Original Ticket Reasoning / Description</span>
-                  <p id="boss-ticket-description" class="boss-reasoning-text">—</p>
+                  <div id="boss-ticket-description" class="boss-reasoning-text md-prose">—</div>
                   <div id="boss-ticket-description-actions" class="clamp-toggle-slot"></div>
                 </div>
 
@@ -392,8 +392,33 @@
                     <button type="button" id="boss-ask-reasoning-btn" class="btn-secondary">Ask author about reasoning</button>
                   </div>
 
-                  <label class="filter-field" for="boss-dialogue-input">
-                    <span>Message</span>
+                  <div class="boss-dialogue-field">
+                    <div class="boss-composer-header">
+                      <div class="boss-composer-label-group">
+                        <label class="boss-composer-label" for="boss-dialogue-input">Message</label>
+                        <span class="boss-composer-hint">Markdown supported</span>
+                      </div>
+                      <div
+                        class="artifact-mode-toggle boss-composer-mode-toggle"
+                        role="group"
+                        aria-label="Message composer display mode"
+                      >
+                        <button
+                          type="button"
+                          id="boss-dialogue-mode-write"
+                          class="artifact-mode-btn is-active"
+                          data-composer-mode="write"
+                          aria-pressed="true"
+                        >Write</button>
+                        <button
+                          type="button"
+                          id="boss-dialogue-mode-preview"
+                          class="artifact-mode-btn"
+                          data-composer-mode="preview"
+                          aria-pressed="false"
+                        >Preview</button>
+                      </div>
+                    </div>
                     <textarea
                       id="boss-dialogue-input"
                       class="boss-dialogue-textarea"
@@ -401,7 +426,12 @@
                       placeholder="Ask the author why this ticket was created, clarify goals, or reply as the author…"
                       required
                     ></textarea>
-                  </label>
+                    <div
+                      id="boss-dialogue-preview"
+                      class="boss-dialogue-preview md-prose hidden"
+                      aria-live="polite"
+                    ></div>
+                  </div>
 
                   <div class="boss-dialogue-actions">
                     <button type="submit" id="boss-dialogue-submit-btn" class="btn-primary">Send Message</button>
@@ -472,6 +502,6 @@
     </footer>
   </div>
 
-  <script src="/static/app.js?v=5" defer></script>
+  <script src="/static/app.js?v=6" defer></script>
 </body>
 </html>

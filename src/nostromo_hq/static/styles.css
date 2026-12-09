@@ -857,6 +857,10 @@ body {
   min-width: 0;
 }
 
+.note-content-region {
+  min-width: 0;
+}
+
 .note-text {
   margin: 0;
   max-width: 78ch;
@@ -868,9 +872,94 @@ body {
   word-break: break-word;
 }
 
+.note-structured {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.note-structured-lead {
+  margin: 0 0 5px;
+  max-width: 78ch;
+  color: var(--text-primary);
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.note-structured-lead:last-child {
+  margin-bottom: 0;
+}
+
+.note-structured-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 78ch;
+}
+
+.note-structured-list li {
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 1.52;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.note-structured .md-inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.8em;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  padding: 1px 5px;
+  color: var(--info-text);
+}
+
+.agent-latest-box .note-structured {
+  font-size: 0.84rem;
+}
+
+.agent-latest-box .note-structured .md-inline-code {
+  background-color: var(--bg-input);
+}
+
 .agent-latest-notes.note-text {
   color: var(--text-primary);
   font-size: 0.84rem;
+}
+
+.md-clamped-desc,
+.md-clamped-msg {
+  overflow: hidden;
+  position: relative;
+}
+
+.md-clamped-desc {
+  max-height: 6.2em;
+}
+
+.md-clamped-msg {
+  max-height: 7.8em;
+}
+
+.md-clamped-desc::after,
+.md-clamped-msg::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2.2em;
+  background: linear-gradient(to bottom, transparent, var(--bg-input));
+  pointer-events: none;
 }
 
 .is-clamped-2,
@@ -1276,6 +1365,7 @@ details[open] > summary .disclosure-summary-cue::after {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
   background-color: var(--bg-card);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
@@ -1611,6 +1701,7 @@ details[open] > summary .disclosure-summary-cue::after {
 }
 
 .boss-reasoning-box {
+  min-width: 0;
   background-color: var(--bg-input);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -1622,16 +1713,18 @@ details[open] > summary .disclosure-summary-cue::after {
 
 .boss-reasoning-text {
   margin: 0;
-  max-width: 78ch;
-  font-size: 0.84rem;
-  line-height: 1.48;
+  max-width: 100%;
+  min-width: 0;
+  font-size: 0.85rem;
+  line-height: 1.6;
   color: var(--text-primary);
-  white-space: pre-line;
+  white-space: normal;
   overflow-wrap: anywhere;
   word-break: break-word;
 }
 
 .boss-dialogue-thread-wrap {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -1647,6 +1740,7 @@ details[open] > summary .disclosure-summary-cue::after {
 }
 
 .boss-dialogue-msg {
+  min-width: 0;
   background-color: var(--bg-input);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -1674,11 +1768,12 @@ details[open] > summary .disclosure-summary-cue::after {
 
 .boss-dialogue-msg-body {
   margin: 0;
-  max-width: 78ch;
-  font-size: 0.84rem;
-  line-height: 1.48;
+  max-width: 100%;
+  min-width: 0;
+  font-size: 0.85rem;
+  line-height: 1.6;
   color: var(--text-primary);
-  white-space: pre-line;
+  white-space: normal;
   overflow-wrap: anywhere;
   word-break: break-word;
 }
@@ -1703,6 +1798,41 @@ details[open] > summary .disclosure-summary-cue::after {
   max-width: 280px;
 }
 
+.boss-dialogue-field {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.boss-composer-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.boss-composer-label-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.boss-composer-label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.boss-composer-hint {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
 .boss-dialogue-textarea {
   width: 100%;
   resize: vertical;
@@ -1715,6 +1845,17 @@ details[open] > summary .disclosure-summary-cue::after {
   font-family: inherit;
   font-size: 0.84rem;
   line-height: 1.45;
+}
+
+.boss-dialogue-preview {
+  min-height: 58px;
+  padding: 8px 10px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .boss-dialogue-actions {
@@ -2173,6 +2314,283 @@ details[open] > summary .disclosure-summary-cue::after {
   text-align: right;
 }
 
+/* Flow Markdown Prose (Descriptions, Dialogue, Composer Preview, Multi-line Notes) */
+.md-prose {
+  white-space: normal;
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  line-height: 1.6;
+  color: var(--text-primary);
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.md-prose > :first-child {
+  margin-top: 0;
+}
+
+.md-prose > :last-child {
+  margin-bottom: 0;
+}
+
+.md-prose h1,
+.md-prose h2,
+.md-prose h3,
+.md-prose h4,
+.md-prose h5,
+.md-prose h6 {
+  max-width: 78ch;
+  color: var(--text-primary);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.md-prose h1 {
+  margin: 10px 0 6px;
+  font-size: 1.02rem;
+  font-weight: 700;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.md-prose h2 {
+  margin: 10px 0 5px;
+  font-size: 0.94rem;
+  font-weight: 700;
+}
+
+.md-prose h3 {
+  margin: 8px 0 4px;
+  font-size: 0.88rem;
+  font-weight: 650;
+}
+
+.md-prose h4,
+.md-prose h5,
+.md-prose h6 {
+  margin: 6px 0 3px;
+  font-size: 0.84rem;
+  font-weight: 650;
+  color: var(--text-secondary);
+}
+
+.md-prose p {
+  margin: 0 0 8px;
+  max-width: 78ch;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.md-prose strong {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.md-prose em {
+  font-style: italic;
+}
+
+.md-prose .md-empty {
+  margin: 0;
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.md-prose ul,
+.md-prose ol {
+  margin: 0 0 8px;
+  padding-left: 22px;
+}
+
+.md-prose li {
+  margin: 3px 0;
+  max-width: 78ch;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.md-prose li > ul,
+.md-prose li > ol {
+  margin: 3px 0 3px;
+}
+
+.md-prose li.md-task-item {
+  list-style: none;
+  margin-left: -18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.md-prose .md-task-checkbox {
+  margin: 4px 0 0;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  accent-color: var(--accent);
+  cursor: default;
+  opacity: 0.92;
+}
+
+.md-prose .md-task-label {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.md-prose li.md-task-item > ul,
+.md-prose li.md-task-item > ol {
+  flex-basis: 100%;
+  margin: 4px 0 2px 20px;
+}
+
+.md-prose code,
+.md-prose .md-inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.8em;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  padding: 1px 5px;
+  color: var(--info-text);
+}
+
+.md-prose .md-code-block {
+  margin: 8px 0;
+  padding: 9px 11px;
+  background-color: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--text-primary);
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.md-prose .md-code-block code {
+  display: block;
+  background-color: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  font-size: inherit;
+  color: var(--text-primary);
+  white-space: pre;
+}
+
+.md-prose .md-blockquote {
+  margin: 8px 0;
+  padding: 7px 11px;
+  max-width: 78ch;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background-color: #131d2b;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.md-prose .md-blockquote p,
+.md-prose .md-blockquote li {
+  color: var(--text-secondary);
+}
+
+.md-prose .md-blockquote > :first-child {
+  margin-top: 0;
+}
+
+.md-prose .md-blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.md-prose .md-hr {
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  margin: 10px 0;
+}
+
+.md-prose .md-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 8px 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-input);
+}
+
+.md-prose .md-table {
+  width: 100%;
+  min-width: 520px;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  text-align: left;
+}
+
+.md-prose .md-table th,
+.md-prose .md-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  border-right: 1px solid var(--border-subtle);
+  vertical-align: top;
+}
+
+.md-prose .md-table th:last-child,
+.md-prose .md-table td:last-child {
+  border-right: none;
+}
+
+.md-prose .md-table th {
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+  font-weight: 650;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.md-prose .md-table td {
+  color: var(--text-primary);
+  min-width: 60px;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.md-prose .md-table tbody tr:nth-child(even) {
+  background-color: #121b28;
+}
+
+.md-prose .md-table tbody tr:hover {
+  background-color: var(--bg-hover);
+}
+
+.md-prose .md-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.md-prose .md-align-left {
+  text-align: left;
+}
+
+.md-prose .md-align-center {
+  text-align: center;
+}
+
+.md-prose .md-align-right {
+  text-align: right;
+}
+
 .cell-project {
   white-space: nowrap;
 }
@@ -2277,6 +2695,11 @@ details[open] > summary .disclosure-summary-cue::after {
 
   .filter-field {
     flex: 1 1 auto;
+  }
+
+  .boss-role-select-wrap {
+    max-width: 100%;
+    width: 100%;
   }
 
   .cell-notes {

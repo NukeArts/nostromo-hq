@@ -41,6 +41,9 @@
     bossAgentCoreExpanded: false,
     bossCrewLogExpanded: Object.create(null),
     bossThreadExpanded: Object.create(null),
+    bossCrewNotices: Object.create(null),
+    bossTicketRequestSeq: 0,
+    bossComposerMode: "write",
     bossTicketStatusFilter: "",
     selectedBossTicketId: null,
     selectedBossTicketDetail: null,
@@ -119,7 +122,10 @@
     bossDialogueForm: document.getElementById("boss-dialogue-form"),
     bossDialogueRole: document.getElementById("boss-dialogue-role"),
     bossAskReasoningBtn: document.getElementById("boss-ask-reasoning-btn"),
+    bossDialogueModeWrite: document.getElementById("boss-dialogue-mode-write"),
+    bossDialogueModePreview: document.getElementById("boss-dialogue-mode-preview"),
     bossDialogueInput: document.getElementById("boss-dialogue-input"),
+    bossDialoguePreview: document.getElementById("boss-dialogue-preview"),
     bossDialogueSubmitBtn: document.getElementById("boss-dialogue-submit-btn"),
     bossAgentDetails: document.getElementById("boss-agent-details"),
     bossAgentDetailsMeta: document.getElementById("boss-agent-details-meta"),
@@ -253,6 +259,455 @@
     );
   }
 
+  const TICKET_STATUS_LABELS = Object.assign(Object.create(null), {
+    open: "Open",
+    in_progress: "In Progress",
+    in_review: "In Review",
+    blocked: "Blocked",
+    done: "Done",
+  });
+
+  const TICKET_TYPE_LABELS = Object.assign(Object.create(null), {
+    feature: "Feature",
+    bug: "Bug",
+    task: "Task",
+  });
+
+  const TIMELINE_KIND_LABELS = Object.assign(Object.create(null), {
+    comment: "Comment",
+    spec: "Spec",
+    design: "Design",
+    handoff: "Handoff",
+    qa_report: "QA Report",
+    ui_grade: "UI Grade",
+    status_change: "Status Change",
+    git_event: "Git Event",
+  });
+
+  const ACTOR_ROLE_LABELS = Object.assign(Object.create(null), {
+    boss: "Boss",
+    user: "Author",
+    dev: "Dev",
+    qa: "QA",
+    "ui-grader": "UI Grader",
+    ui_grader: "UI Grader",
+    "ui-designer": "UI Designer",
+    ui_designer: "UI Designer",
+    system: "System",
+  });
+
+  const HUMAN_LABEL_ACRONYMS = new Set(["qa", "ui", "api", "css", "html", "id", "url", "ci", "cd"]);
+
+  function formatHumanEnumLabel(rawValue, canonicalMap, fallback = "—") {
+    const raw = rawValue === null || rawValue === undefined ? "" : String(rawValue).trim();
+    if (!raw) {
+      return fallback;
+    }
+    const key = raw.toLowerCase();
+    if (canonicalMap && canonicalMap[key]) {
+      return canonicalMap[key];
+    }
+    const words = key.split(/[_\-\s]+/).filter(Boolean);
+    if (words.length === 0) {
+      return fallback;
+    }
+    return words
+      .map((word) =>
+        HUMAN_LABEL_ACRONYMS.has(word)
+          ? word.toUpperCase()
+          : word.charAt(0).toUpperCase() + word.slice(1)
+      )
+      .join(" ");
+  }
+
+  function formatTicketStatusLabel(status) {
+    return formatHumanEnumLabel(status, TICKET_STATUS_LABELS);
+  }
+
+  function formatTicketTypeLabel(type) {
+    return formatHumanEnumLabel(type, TICKET_TYPE_LABELS);
+  }
+
+  function formatTimelineKindLabel(kind) {
+    return formatHumanEnumLabel(kind, TIMELINE_KIND_LABELS, "");
+  }
+
+  function formatActorRoleLabel(role) {
+    return formatHumanEnumLabel(role, ACTOR_ROLE_LABELS);
+  }
+
+  const NOTE_TECH_TOKEN_RE =
+    /uv run (?:pytest|ruff format --check|ruff format|ruff check|ruff)|Cache-Control:\s*no-cache|\b(?:feat|fix|task|chore)\/[A-Za-z0-9_.-]+|\b(?:UI-DEF|TKT|AC|QA|UI|DES|DEF)-\d+\b|\/(?:api|static)\/[A-Za-z0-9_./?=&%-]+|(?:\.agent-board|src|tests)\/[A-Za-z0-9_./-]+|\b(?:runs\.jsonl|app\.js|styles\.css|index\.html|SPEC\.md|DESIGN\.md|DEV_HANDOFF\.md|QA_REPORT\.md|UI_GRADE\.md)\b|\b(?=[0-9a-f]{7}\b)(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{7}\b/g;
+
+  const NOTE_ABBREV_RE = /(?:^|[\s(])(?:e\.g|i\.e|vs|etc|fig|no|v\d+)$/i;
+  const NOTE_VERDICT_PAREN_RE = /^(PASS|FAIL|OK|ERROR|WARN)\s*\(/i;
+  const NOTE_VERDICT_SENTENCE_RE = /^(PASS|FAIL|OK|ERROR|WARN)\.\s+/i;
+
+  function hasMultilineMarkdownStructure(text) {
+    if (!text || !text.includes("\n")) {
+      return false;
+    }
+    const lines = text.split("\n");
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (
+        MD_FENCE_OPEN_RE.test(line) ||
+        MD_HEADING_RE.test(line) ||
+        MD_BLOCKQUOTE_RE.test(line) ||
+        parseMarkdownListItem(line) !== null ||
+        isMarkdownTableStart(lines, i)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function findFirstTopLevelColon(text) {
+    const runsByLen = text.includes("`") ? indexBacktickRuns(text) : new Map();
+    let parenDepth = 0;
+    let bracketDepth = 0;
+    const limit = Math.min(text.length - 1, 260);
+    for (let i = 0; i < limit; i += 1) {
+      const ch = text[i];
+      if (ch === "`") {
+        let runEnd = i + 1;
+        while (runEnd < text.length && text[runEnd] === "`") {
+          runEnd += 1;
+        }
+        const closePos = findNextBacktickRun(runsByLen, runEnd - i, runEnd);
+        i = closePos !== -1 ? closePos + (runEnd - i) - 1 : runEnd - 1;
+        continue;
+      }
+      if (ch === "(") {
+        parenDepth += 1;
+      } else if (ch === ")") {
+        parenDepth = Math.max(0, parenDepth - 1);
+      } else if (ch === "[") {
+        bracketDepth += 1;
+      } else if (ch === "]") {
+        bracketDepth = Math.max(0, bracketDepth - 1);
+      } else if (
+        ch === ":" &&
+        parenDepth === 0 &&
+        bracketDepth === 0 &&
+        i >= 10 &&
+        text[i + 1] === " "
+      ) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  function splitTopLevelClauses(text, delimiterChar) {
+    const runsByLen = text.includes("`") ? indexBacktickRuns(text) : new Map();
+    const clauses = [];
+    let parenDepth = 0;
+    let bracketDepth = 0;
+    let start = 0;
+
+    const pushSlice = (endIdx) => {
+      const cleaned = text
+        .slice(start, endIdx)
+        .trim()
+        .replace(/^[;.\s]+/, "")
+        .trim();
+      if (cleaned && /[A-Za-z0-9]/.test(cleaned)) {
+        clauses.push(cleaned);
+      }
+    };
+
+    for (let i = 0; i < text.length; i += 1) {
+      const ch = text[i];
+      if (ch === "`") {
+        let runEnd = i + 1;
+        while (runEnd < text.length && text[runEnd] === "`") {
+          runEnd += 1;
+        }
+        const closePos = findNextBacktickRun(runsByLen, runEnd - i, runEnd);
+        i = closePos !== -1 ? closePos + (runEnd - i) - 1 : runEnd - 1;
+        continue;
+      }
+      if (ch === "(") {
+        parenDepth += 1;
+        continue;
+      }
+      if (ch === ")") {
+        parenDepth = Math.max(0, parenDepth - 1);
+        continue;
+      }
+      if (ch === "[") {
+        bracketDepth += 1;
+        continue;
+      }
+      if (ch === "]") {
+        bracketDepth = Math.max(0, bracketDepth - 1);
+        continue;
+      }
+      if (parenDepth !== 0 || bracketDepth !== 0) {
+        continue;
+      }
+
+      if (delimiterChar === ";" && ch === ";") {
+        pushSlice(i);
+        while (i + 1 < text.length && (text[i + 1] === ";" || text[i + 1] === " ")) {
+          i += 1;
+        }
+        start = i + 1;
+      } else if (delimiterChar === "." && ch === ".") {
+        const prev = i > 0 ? text[i - 1] : "";
+        const next = i + 1 < text.length ? text[i + 1] : "";
+        if (prev === "." || next !== " ") {
+          continue;
+        }
+        let nextWordIdx = i + 1;
+        while (nextWordIdx < text.length && text[nextWordIdx] === " ") {
+          nextWordIdx += 1;
+        }
+        if (nextWordIdx >= text.length) {
+          continue;
+        }
+        const nextChar = text[nextWordIdx];
+        if (!/[A-Z`]/.test(nextChar)) {
+          continue;
+        }
+        const prefix = text.slice(start, i);
+        if (NOTE_ABBREV_RE.test(prefix)) {
+          continue;
+        }
+        pushSlice(i + 1);
+        start = nextWordIdx;
+        i = nextWordIdx - 1;
+      }
+    }
+
+    if (start < text.length) {
+      pushSlice(text.length);
+    }
+    return clauses;
+  }
+
+  function unwrapVerdictParenthetical(text) {
+    const match = NOTE_VERDICT_PAREN_RE.exec(text);
+    if (!match) {
+      return null;
+    }
+    const openIdx = match[0].length - 1;
+    const runsByLen = text.includes("`") ? indexBacktickRuns(text) : new Map();
+    let depth = 0;
+    let closeIdx = -1;
+    for (let i = openIdx; i < text.length; i += 1) {
+      const ch = text[i];
+      if (ch === "`") {
+        let runEnd = i + 1;
+        while (runEnd < text.length && text[runEnd] === "`") {
+          runEnd += 1;
+        }
+        const closePos = findNextBacktickRun(runsByLen, runEnd - i, runEnd);
+        i = closePos !== -1 ? closePos + (runEnd - i) - 1 : runEnd - 1;
+        continue;
+      }
+      if (ch === "(") {
+        depth += 1;
+      } else if (ch === ")") {
+        depth -= 1;
+        if (depth === 0) {
+          closeIdx = i;
+          break;
+        }
+      }
+    }
+    if (closeIdx === -1) {
+      return null;
+    }
+    const inner = text.slice(openIdx + 1, closeIdx).trim();
+    if (!inner || !/[A-Za-z0-9]/.test(inner)) {
+      return null;
+    }
+    const trailing = text
+      .slice(closeIdx + 1)
+      .trim()
+      .replace(/^[.;:\s]+/, "")
+      .trim();
+
+    let bullets = splitTopLevelClauses(inner, ";");
+    if (bullets.length <= 1) {
+      bullets = splitTopLevelClauses(inner, ".");
+    }
+    if (bullets.length === 0) {
+      bullets = [inner];
+    }
+
+    if (trailing && /[A-Za-z0-9]/.test(trailing)) {
+      let trailingClauses = splitTopLevelClauses(trailing, ";");
+      if (trailingClauses.length <= 1) {
+        trailingClauses = splitTopLevelClauses(trailing, ".");
+      }
+      if (trailingClauses.length > 0) {
+        bullets = bullets.concat(trailingClauses);
+      } else {
+        bullets.push(trailing);
+      }
+    }
+
+    return {
+      verdict: match[1],
+      bullets,
+    };
+  }
+
+  function parseTelemetryNoteClauses(normalizedText) {
+    const colonIdx = findFirstTopLevelColon(normalizedText);
+    if (colonIdx !== -1) {
+      let lead = normalizedText.slice(0, colonIdx).trim();
+      let rest = normalizedText.slice(colonIdx + 1).trim();
+      if (rest) {
+        const unwrapped = unwrapVerdictParenthetical(rest);
+        if (unwrapped) {
+          lead = `${lead}: ${unwrapped.verdict}`;
+          return { lead, bullets: unwrapped.bullets };
+        }
+        const verdictSentenceMatch = NOTE_VERDICT_SENTENCE_RE.exec(rest);
+        if (verdictSentenceMatch) {
+          const remaining = rest.slice(verdictSentenceMatch[0].length).trim();
+          if (remaining) {
+            lead = `${lead}: ${verdictSentenceMatch[1]}`;
+            rest = remaining;
+          }
+        }
+        let clauses = splitTopLevelClauses(rest, ";");
+        if (clauses.length <= 1) {
+          clauses = splitTopLevelClauses(rest, ".");
+        }
+        if (clauses.length >= 2) {
+          const firstWord = clauses[0].replace(/\.$/, "");
+          if (/^(?:PASS|FAIL|OK|ERROR|WARN)$/i.test(firstWord)) {
+            lead = `${lead}: ${firstWord}`;
+            return { lead, bullets: clauses.slice(1) };
+          }
+          return { lead, bullets: clauses };
+        }
+        if (clauses.length === 1) {
+          return { lead, bullets: [clauses[0]] };
+        }
+      }
+    }
+
+    let clauses = splitTopLevelClauses(normalizedText, ";");
+    if (clauses.length <= 1) {
+      clauses = splitTopLevelClauses(normalizedText, ".");
+    }
+    if (clauses.length >= 2) {
+      return { lead: clauses[0], bullets: clauses.slice(1) };
+    }
+    return { lead: clauses[0] || normalizedText, bullets: [] };
+  }
+
+  function appendTechnicalTokenChips(fragment, plainSegment) {
+    if (!plainSegment) {
+      return;
+    }
+    NOTE_TECH_TOKEN_RE.lastIndex = 0;
+    let lastIdx = 0;
+    let match = NOTE_TECH_TOKEN_RE.exec(plainSegment);
+    while (match !== null) {
+      const startIdx = match.index;
+      const rawMatch = match[0];
+      if (startIdx > lastIdx) {
+        fragment.appendChild(document.createTextNode(plainSegment.slice(lastIdx, startIdx)));
+      }
+      let tokenText = rawMatch;
+      let trailingDots = "";
+      while (tokenText.endsWith(".")) {
+        trailingDots += ".";
+        tokenText = tokenText.slice(0, -1);
+      }
+      if (tokenText) {
+        fragment.appendChild(el("code", "md-inline-code", tokenText));
+      }
+      if (trailingDots) {
+        fragment.appendChild(document.createTextNode(trailingDots));
+      }
+      lastIdx = startIdx + rawMatch.length;
+      match = NOTE_TECH_TOKEN_RE.exec(plainSegment);
+    }
+    if (lastIdx < plainSegment.length) {
+      fragment.appendChild(document.createTextNode(plainSegment.slice(lastIdx)));
+    }
+  }
+
+  function renderStructuredInlineTokens(text) {
+    const fragment = document.createDocumentFragment();
+    if (!text) {
+      return fragment;
+    }
+    const runsByLen = text.includes("`") ? indexBacktickRuns(text) : new Map();
+    let plainStart = 0;
+    let i = 0;
+
+    while (i < text.length) {
+      if (text[i] === "`") {
+        let runEnd = i + 1;
+        while (runEnd < text.length && text[runEnd] === "`") {
+          runEnd += 1;
+        }
+        const tickLen = runEnd - i;
+        const closePos = findNextBacktickRun(runsByLen, tickLen, runEnd);
+        if (closePos !== -1) {
+          if (i > plainStart) {
+            appendTechnicalTokenChips(fragment, text.slice(plainStart, i));
+          }
+          let codeText = text.slice(runEnd, closePos);
+          if (
+            codeText.length >= 2 &&
+            codeText.startsWith(" ") &&
+            codeText.endsWith(" ") &&
+            codeText.trim().length > 0
+          ) {
+            codeText = codeText.slice(1, -1);
+          }
+          fragment.appendChild(el("code", "md-inline-code", codeText));
+          i = closePos + tickLen;
+          plainStart = i;
+          continue;
+        }
+        i = runEnd;
+        continue;
+      }
+      i += 1;
+    }
+
+    if (plainStart < text.length) {
+      appendTechnicalTokenChips(fragment, text.slice(plainStart));
+    }
+    return fragment;
+  }
+
+  function populateStructuredTelemetryNote(container, normalizedText) {
+    clearNode(container);
+    container.classList.remove("md-prose");
+    if (hasMultilineMarkdownStructure(normalizedText)) {
+      container.classList.add("md-prose");
+      container.appendChild(renderMarkdownToFragment(normalizedText, ""));
+      return;
+    }
+    const { lead, bullets } = parseTelemetryNoteClauses(normalizedText);
+    const leadEl = el("p", "note-structured-lead");
+    leadEl.appendChild(renderStructuredInlineTokens(lead));
+    container.appendChild(leadEl);
+
+    if (bullets.length > 0) {
+      const listEl = el("ul", "note-structured-list");
+      for (const bullet of bullets) {
+        const li = el("li");
+        li.appendChild(renderStructuredInlineTokens(bullet));
+        listEl.appendChild(li);
+      }
+      container.appendChild(listEl);
+    }
+  }
+
   function createClampableNote({
     text,
     fallback = "—",
@@ -270,19 +725,35 @@
     }
 
     const needsClamp = shouldClampText(normalized, maxChars, clampLines);
-    const clampClass = `is-clamped-${clampLines}`;
-    const isExpanded = Boolean(key && state.expandedNotes.has(key));
-    const textEl = el(
-      "p",
-      needsClamp && !isExpanded ? `${textClass} ${clampClass}` : textClass,
-      normalized
-    );
-    wrap.appendChild(textEl);
-
     if (needsClamp) {
+      const clampClass = `is-clamped-${clampLines}`;
+      const isExpanded = Boolean(key && state.expandedNotes.has(key));
       clampDomSeq += 1;
       const noteId = `${noteIdPrefix}-${shortHash(key || normalized)}-${clampDomSeq}`;
-      textEl.id = noteId;
+
+      const contentRegion = el("div", "note-content-region");
+      contentRegion.id = noteId;
+
+      const textEl = el(
+        "p",
+        isExpanded ? `${textClass} hidden` : `${textClass} ${clampClass}`,
+        normalized
+      );
+      const structuredEl = el("div", isExpanded ? "note-structured" : "note-structured hidden");
+      let structuredBuilt = false;
+      const ensureStructuredBuilt = () => {
+        if (!structuredBuilt) {
+          populateStructuredTelemetryNote(structuredEl, normalized);
+          structuredBuilt = true;
+        }
+      };
+      if (isExpanded) {
+        ensureStructuredBuilt();
+      }
+
+      contentRegion.appendChild(textEl);
+      contentRegion.appendChild(structuredEl);
+      wrap.appendChild(contentRegion);
 
       const toggleBtn = el("button", "btn-text-toggle", isExpanded ? "Show less" : "Show more");
       toggleBtn.type = "button";
@@ -295,63 +766,171 @@
           setNoteExpanded(key, nextExpanded);
         }
         textEl.classList.toggle(clampClass, !nextExpanded);
+        textEl.classList.toggle("hidden", nextExpanded);
+        if (nextExpanded) {
+          ensureStructuredBuilt();
+        }
+        structuredEl.classList.toggle("hidden", !nextExpanded);
         toggleBtn.textContent = nextExpanded ? "Show less" : "Show more";
         toggleBtn.setAttribute("aria-expanded", String(nextExpanded));
       });
       wrap.appendChild(toggleBtn);
+    } else {
+      wrap.appendChild(el("p", textClass, normalized));
     }
 
     return wrap;
   }
 
-  function applyClampToTextElement(
-    textEl,
+  function shouldClampMarkdown(rawText, maxChars, maxLines) {
+    const normalized = normalizeClampText(rawText);
+    if (!normalized) {
+      return false;
+    }
+    if (shouldClampText(normalized, maxChars, maxLines)) {
+      return true;
+    }
+    const lines = normalized.split("\n");
+    let listItems = 0;
+    let blockCount = 0;
+    let inNonEmptyBlock = false;
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (!line.trim()) {
+        inNonEmptyBlock = false;
+        continue;
+      }
+      if (!inNonEmptyBlock) {
+        blockCount += 1;
+        inNonEmptyBlock = true;
+      }
+      if (MD_FENCE_OPEN_RE.test(line) || isMarkdownTableStart(lines, i)) {
+        return true;
+      }
+      if (parseMarkdownListItem(line) !== null) {
+        listItems += 1;
+        if (listItems >= 3) {
+          return true;
+        }
+      }
+    }
+    return blockCount >= 3 || (blockCount >= 2 && normalized.length > Math.floor(maxChars * 0.65));
+  }
+
+  function applyClampToMarkdownElement(
+    bodyEl,
     toggleContainer,
-    { text, fallback = "—", clampLines = DESC_CLAMP_3_LINES, maxChars = DESC_CLAMP_3_CHARS, key = "" }
+    {
+      text,
+      fallback = "—",
+      clampClass = "md-clamped-desc",
+      maxLines = DESC_CLAMP_3_LINES,
+      maxChars = DESC_CLAMP_3_CHARS,
+      key = "",
+    }
   ) {
-    if (!textEl) {
+    if (!bodyEl) {
       return;
     }
-    textEl.classList.remove("is-clamped-2", "is-clamped-3", "is-clamped-4");
+    bodyEl.classList.remove(
+      "md-clamped-desc",
+      "md-clamped-msg",
+      "is-clamped-2",
+      "is-clamped-3",
+      "is-clamped-4"
+    );
+    bodyEl.classList.add("md-prose");
+    clearNode(bodyEl);
     if (toggleContainer) {
       clearNode(toggleContainer);
     }
 
     const normalized = normalizeClampText(text);
     if (!normalized) {
-      textEl.textContent = fallback;
+      bodyEl.appendChild(el("p", "md-empty", fallback));
       return;
     }
 
-    textEl.textContent = normalized;
-    const needsClamp = shouldClampText(normalized, maxChars, clampLines);
+    bodyEl.appendChild(renderMarkdownToFragment(normalized, fallback));
+    const needsClamp = shouldClampMarkdown(normalized, maxChars, maxLines);
     if (!needsClamp) {
       return;
     }
 
-    const clampClass = `is-clamped-${clampLines}`;
     const isExpanded = Boolean(key && state.expandedNotes.has(key));
-    textEl.classList.toggle(clampClass, !isExpanded);
+    bodyEl.classList.toggle(clampClass, !isExpanded);
 
     if (toggleContainer) {
       const toggleBtn = el("button", "btn-text-toggle", isExpanded ? "Show less" : "Show more");
       toggleBtn.type = "button";
       toggleBtn.setAttribute("aria-expanded", String(isExpanded));
-      if (textEl.id) {
-        toggleBtn.setAttribute("aria-controls", textEl.id);
+      if (bodyEl.id) {
+        toggleBtn.setAttribute("aria-controls", bodyEl.id);
       }
       toggleBtn.addEventListener("click", () => {
-        const currentlyExpanded = !textEl.classList.contains(clampClass);
+        const currentlyExpanded = !bodyEl.classList.contains(clampClass);
         const nextExpanded = !currentlyExpanded;
         if (key) {
           setNoteExpanded(key, nextExpanded);
         }
-        textEl.classList.toggle(clampClass, !nextExpanded);
+        bodyEl.classList.toggle(clampClass, !nextExpanded);
         toggleBtn.textContent = nextExpanded ? "Show less" : "Show more";
         toggleBtn.setAttribute("aria-expanded", String(nextExpanded));
       });
       toggleContainer.appendChild(toggleBtn);
     }
+  }
+
+  function createClampableMarkdown({
+    text,
+    fallback = "—",
+    clampClass = "md-clamped-msg",
+    maxLines = MSG_CLAMP_4_LINES,
+    maxChars = MSG_CLAMP_4_CHARS,
+    key = "",
+    bodyClass = "boss-dialogue-msg-body",
+    noteIdPrefix = "boss-msg",
+  }) {
+    const normalized = normalizeClampText(text);
+    const wrap = el("div", "clampable-block");
+    const bodyEl = el("div", `${bodyClass} md-prose`);
+    wrap.appendChild(bodyEl);
+
+    if (!normalized) {
+      bodyEl.appendChild(el("p", "md-empty", fallback));
+      return wrap;
+    }
+
+    bodyEl.appendChild(renderMarkdownToFragment(normalized, fallback));
+    const needsClamp = shouldClampMarkdown(normalized, maxChars, maxLines);
+    if (!needsClamp) {
+      return wrap;
+    }
+
+    clampDomSeq += 1;
+    const noteId = `${noteIdPrefix}-${shortHash(key || normalized)}-${clampDomSeq}`;
+    bodyEl.id = noteId;
+
+    const isExpanded = Boolean(key && state.expandedNotes.has(key));
+    bodyEl.classList.toggle(clampClass, !isExpanded);
+
+    const toggleBtn = el("button", "btn-text-toggle", isExpanded ? "Show less" : "Show more");
+    toggleBtn.type = "button";
+    toggleBtn.setAttribute("aria-expanded", String(isExpanded));
+    toggleBtn.setAttribute("aria-controls", noteId);
+    toggleBtn.addEventListener("click", () => {
+      const currentlyExpanded = !bodyEl.classList.contains(clampClass);
+      const nextExpanded = !currentlyExpanded;
+      if (key) {
+        setNoteExpanded(key, nextExpanded);
+      }
+      bodyEl.classList.toggle(clampClass, !nextExpanded);
+      toggleBtn.textContent = nextExpanded ? "Show less" : "Show more";
+      toggleBtn.setAttribute("aria-expanded", String(nextExpanded));
+    });
+    wrap.appendChild(toggleBtn);
+
+    return wrap;
   }
 
   function summarizeBoardFiles(files) {
@@ -1843,11 +2422,12 @@
     return fragment;
   }
 
-  function renderMarkdownToFragment(markdownText) {
+  function renderMarkdownToFragment(markdownText, emptyFallback) {
     const normalized = normalizeMarkdownInput(markdownText);
     if (!normalized.trim()) {
       const emptyFrag = document.createDocumentFragment();
-      emptyFrag.appendChild(el("p", "md-empty", "(Empty file)"));
+      const fallbackText = emptyFallback === undefined ? "(Empty file)" : String(emptyFallback);
+      emptyFrag.appendChild(el("p", "md-empty", fallbackText));
       return emptyFrag;
     }
     const lines = normalized.split("\n");
@@ -2758,6 +3338,63 @@
     els.bossCrewFrictionText.textContent = summary;
   }
 
+  function syncBossCrewNotice(detail) {
+    if (!els.bossCrewNotice) {
+      return;
+    }
+    if (!detail || detail.id === null || detail.id === undefined) {
+      setNotice(els.bossCrewNotice, null);
+      return;
+    }
+    if (
+      state.selectedBossTicketId !== null &&
+      String(detail.id) !== String(state.selectedBossTicketId)
+    ) {
+      return;
+    }
+    const noticeEntry = state.bossCrewNotices[String(detail.id)];
+    if (noticeEntry && noticeEntry.message) {
+      setNotice(els.bossCrewNotice, noticeEntry.message, Boolean(noticeEntry.isDanger));
+    } else {
+      setNotice(els.bossCrewNotice, null);
+    }
+  }
+
+  function renderBossComposerPreview() {
+    if (!els.bossDialoguePreview) {
+      return;
+    }
+    clearNode(els.bossDialoguePreview);
+    const draft = els.bossDialogueInput ? els.bossDialogueInput.value : "";
+    els.bossDialoguePreview.appendChild(
+      renderMarkdownToFragment(draft, "Nothing to preview yet.")
+    );
+  }
+
+  function setBossComposerMode(mode) {
+    const resolved = mode === "preview" ? "preview" : "write";
+    state.bossComposerMode = resolved;
+    const isPreview = resolved === "preview";
+
+    if (els.bossDialogueModeWrite) {
+      els.bossDialogueModeWrite.classList.toggle("is-active", !isPreview);
+      els.bossDialogueModeWrite.setAttribute("aria-pressed", String(!isPreview));
+    }
+    if (els.bossDialogueModePreview) {
+      els.bossDialogueModePreview.classList.toggle("is-active", isPreview);
+      els.bossDialogueModePreview.setAttribute("aria-pressed", String(isPreview));
+    }
+    if (els.bossDialogueInput) {
+      els.bossDialogueInput.classList.toggle("hidden", isPreview);
+    }
+    if (els.bossDialoguePreview) {
+      els.bossDialoguePreview.classList.toggle("hidden", !isPreview);
+      if (isPreview) {
+        renderBossComposerPreview();
+      }
+    }
+  }
+
   function renderBossCrewControls(detail) {
     if (!els.bossStartCrewBtn || !els.bossCrewStatusBadge) {
       return;
@@ -2767,6 +3404,7 @@
       els.bossStartCrewBtn.textContent = "Start Crew";
       setBadge(els.bossCrewStatusBadge, "Ready", "neutral");
       els.bossCrewStatusBadge.removeAttribute("title");
+      syncBossCrewNotice(null);
       renderBossCrewStepper(null);
       renderBossCrewFriction(null);
       if (els.bossCrewLogBox) {
@@ -2774,6 +3412,8 @@
       }
       return;
     }
+
+    syncBossCrewNotice(detail);
 
     const ticketRun = findLatestCrewRunForTicket(detail.id);
     const activeProjectRun = findActiveCrewRunForProject(detail.project);
@@ -2871,23 +3511,31 @@
     if (state.latestTickets) {
       renderBossTicketList(state.latestTickets);
     }
-    if (state.selectedBossTicketDetail) {
+    if (
+      state.selectedBossTicketDetail &&
+      String(state.selectedBossTicketDetail.id) === String(state.selectedBossTicketId)
+    ) {
       renderBossCrewControls(state.selectedBossTicketDetail);
     }
   }
 
   async function handleStartCrewClick() {
-    if (!state.selectedBossTicketDetail) {
+    if (
+      !state.selectedBossTicketDetail ||
+      String(state.selectedBossTicketDetail.id) !== String(state.selectedBossTicketId)
+    ) {
       return;
     }
     const detail = state.selectedBossTicketDetail;
-    setNotice(els.bossCrewNotice, null);
+    const ticketIdKey = String(detail.id);
+    delete state.bossCrewNotices[ticketIdKey];
+    syncBossCrewNotice(detail);
     els.bossStartCrewBtn.disabled = true;
     els.bossStartCrewBtn.textContent = "Starting…";
 
     try {
       const response = await fetch(
-        `/api/tickets/${encodeURIComponent(String(detail.id))}/start-crew`,
+        `/api/tickets/${encodeURIComponent(ticketIdKey)}/start-crew`,
         {
           method: "POST",
           headers: {
@@ -2924,18 +3572,31 @@
         runs: [body, ...existingRuns],
       };
 
-      setNotice(
-        els.bossCrewNotice,
-        `Launched nostromo-crew for ${body.ticket_key} (PID ${body.pid ?? "?"}). Output refreshes automatically.`
-      );
+      state.bossCrewNotices[ticketIdKey] = {
+        message: `Launched nostromo-crew for ${body.ticket_key} (PID ${body.pid ?? "?"}). Output refreshes automatically.`,
+        isDanger: false,
+      };
       if (state.latestTickets) {
         renderBossTicketList(state.latestTickets);
       }
-      renderBossCrewControls(detail);
+      if (
+        state.selectedBossTicketDetail &&
+        String(state.selectedBossTicketDetail.id) === String(state.selectedBossTicketId)
+      ) {
+        renderBossCrewControls(state.selectedBossTicketDetail);
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to start agent crew";
-      setNotice(els.bossCrewNotice, message, true);
-      renderBossCrewControls(detail);
+      state.bossCrewNotices[ticketIdKey] = {
+        message,
+        isDanger: true,
+      };
+      if (
+        state.selectedBossTicketDetail &&
+        String(state.selectedBossTicketDetail.id) === String(state.selectedBossTicketId)
+      ) {
+        renderBossCrewControls(state.selectedBossTicketDetail);
+      }
     }
   }
 
@@ -2957,8 +3618,12 @@
 
     els.bossTicketKey.textContent = detail.ticket_key;
     els.bossTicketProject.textContent = detail.project;
-    els.bossTicketType.textContent = detail.type;
-    setBadge(els.bossTicketStatus, detail.status, ticketStatusVariant(detail.status));
+    els.bossTicketType.textContent = formatTicketTypeLabel(detail.type);
+    setBadge(
+      els.bossTicketStatus,
+      formatTicketStatusLabel(detail.status),
+      ticketStatusVariant(detail.status)
+    );
     els.bossTicketTitle.textContent = detail.title;
 
     clearNode(els.bossTicketBranchRow);
@@ -2976,10 +3641,11 @@
       els.bossTicketBranchRow.classList.add("hidden");
     }
 
-    applyClampToTextElement(els.bossTicketDescription, els.bossTicketDescriptionActions, {
+    applyClampToMarkdownElement(els.bossTicketDescription, els.bossTicketDescriptionActions, {
       text: detail.description,
       fallback: "No initial description provided by the ticket author.",
-      clampLines: DESC_CLAMP_3_LINES,
+      clampClass: "md-clamped-desc",
+      maxLines: DESC_CLAMP_3_LINES,
       maxChars: DESC_CLAMP_3_CHARS,
       key: `ticket-desc|${detail.id}`,
     });
@@ -3068,10 +3734,11 @@
       const leftMeta = el("div", "boss-dialogue-meta-group");
       const roleVariant =
         entry.role === "boss" ? "info" : entry.role === "user" ? "ok" : "neutral";
-      const roleLabel = entry.role === "user" ? "author (user)" : entry.role;
+      const roleLabel = formatActorRoleLabel(entry.role);
       leftMeta.appendChild(el("span", `badge badge-${roleVariant}`, roleLabel));
 
-      const detailMetaParts = [entry.kind, entry.artifact_path].filter(Boolean);
+      const kindLabel = formatTimelineKindLabel(entry.kind);
+      const detailMetaParts = [kindLabel, entry.artifact_path].filter(Boolean);
       if (detailMetaParts.length > 0) {
         leftMeta.appendChild(el("span", "panel-meta mono", detailMetaParts.join(" · ")));
       }
@@ -3080,13 +3747,14 @@
 
       li.appendChild(hdr);
       li.appendChild(
-        createClampableNote({
+        createClampableMarkdown({
           text: entry.content,
           fallback: "—",
-          clampLines: MSG_CLAMP_4_LINES,
+          clampClass: "md-clamped-msg",
+          maxLines: MSG_CLAMP_4_LINES,
           maxChars: MSG_CLAMP_4_CHARS,
           key: `ticket-msg|${detail.id}|${entry.id ?? origIdx}|${entry.created_at || ""}`,
-          textClass: "boss-dialogue-msg-body",
+          bodyClass: "boss-dialogue-msg-body",
           noteIdPrefix: "boss-msg",
         })
       );
@@ -3095,7 +3763,18 @@
   }
 
   async function selectBossTicket(ticketId) {
+    const isTicketSwitch =
+      state.selectedBossTicketId === null ||
+      String(state.selectedBossTicketId) !== String(ticketId);
+    state.bossTicketRequestSeq += 1;
+    const requestSeq = state.bossTicketRequestSeq;
     state.selectedBossTicketId = ticketId;
+
+    if (isTicketSwitch) {
+      state.selectedBossTicketDetail = null;
+      setBossComposerMode("write");
+      syncBossCrewNotice({ id: ticketId });
+    }
     if (state.latestTickets) {
       renderBossTicketList(state.latestTickets);
     }
@@ -3109,9 +3788,21 @@
         throw new Error(`Failed to load ticket ${ticketId} (HTTP ${response.status})`);
       }
       const detail = await response.json();
+      if (
+        requestSeq !== state.bossTicketRequestSeq ||
+        String(state.selectedBossTicketId) !== String(ticketId)
+      ) {
+        return;
+      }
       state.selectedBossTicketDetail = detail;
       renderBossTicketDetail(detail);
     } catch (err) {
+      if (
+        requestSeq !== state.bossTicketRequestSeq ||
+        String(state.selectedBossTicketId) !== String(ticketId)
+      ) {
+        return;
+      }
       const message = err instanceof Error ? err.message : "Failed to load ticket details";
       setNotice(els.bossDialogueError, message, true);
     }
@@ -3127,11 +3818,20 @@
     clearNode(els.bossTicketsStatusBar);
     const statusChoices = [
       { key: "", label: `All (${ticketsPayload.total || 0})` },
-      { key: "open", label: `open (${byStatus.open || 0})` },
-      { key: "in_progress", label: `in_progress (${byStatus.in_progress || 0})` },
-      { key: "in_review", label: `in_review (${byStatus.in_review || 0})` },
-      { key: "blocked", label: `blocked (${byStatus.blocked || 0})` },
-      { key: "done", label: `done (${byStatus.done || 0})` },
+      { key: "open", label: `${formatTicketStatusLabel("open")} (${byStatus.open || 0})` },
+      {
+        key: "in_progress",
+        label: `${formatTicketStatusLabel("in_progress")} (${byStatus.in_progress || 0})`,
+      },
+      {
+        key: "in_review",
+        label: `${formatTicketStatusLabel("in_review")} (${byStatus.in_review || 0})`,
+      },
+      {
+        key: "blocked",
+        label: `${formatTicketStatusLabel("blocked")} (${byStatus.blocked || 0})`,
+      },
+      { key: "done", label: `${formatTicketStatusLabel("done")} (${byStatus.done || 0})` },
     ];
     for (const item of statusChoices) {
       const isSelected = state.bossTicketStatusFilter === item.key;
@@ -3141,6 +3841,7 @@
         item.label
       );
       btn.type = "button";
+      btn.setAttribute("data-status", item.key);
       btn.setAttribute("aria-pressed", String(isSelected));
       btn.addEventListener("click", () => {
         state.bossTicketStatusFilter = item.key;
@@ -3190,7 +3891,11 @@
       const leftMeta = el("div", "boss-dialogue-meta-group");
       leftMeta.appendChild(el("span", "badge badge-info mono", ticket.ticket_key));
       leftMeta.appendChild(
-        el("span", "boss-ticket-card-meta mono", `${ticket.project} · ${ticket.type}`)
+        el(
+          "span",
+          "boss-ticket-card-meta mono",
+          `${ticket.project} · ${formatTicketTypeLabel(ticket.type)}`
+        )
       );
       top.appendChild(leftMeta);
 
@@ -3209,7 +3914,11 @@
         rightBadges.appendChild(livePill);
       }
       rightBadges.appendChild(
-        el("span", `badge badge-${ticketStatusVariant(ticket.status)}`, ticket.status)
+        el(
+          "span",
+          `badge badge-${ticketStatusVariant(ticket.status)}`,
+          formatTicketStatusLabel(ticket.status)
+        )
       );
       top.appendChild(rightBadges);
 
@@ -3271,6 +3980,7 @@
 
     const allTickets = Array.isArray(ticketsPayload.tickets) ? ticketsPayload.tickets : [];
     if (allTickets.length === 0) {
+      state.bossTicketRequestSeq += 1;
       state.selectedBossTicketId = null;
       state.selectedBossTicketDetail = null;
       renderBossTicketDetail(null);
@@ -3288,21 +3998,26 @@
 
   async function handleBossDialogueSubmit(event) {
     event.preventDefault();
-    if (!state.selectedBossTicketDetail) {
+    if (
+      !state.selectedBossTicketDetail ||
+      String(state.selectedBossTicketDetail.id) !== String(state.selectedBossTicketId)
+    ) {
       return;
     }
     setNotice(els.bossDialogueError, null);
     const content = els.bossDialogueInput.value;
     if (!content.trim()) {
       setNotice(els.bossDialogueError, "Dialogue message cannot be empty.", true);
+      setBossComposerMode("write");
       els.bossDialogueInput.focus();
       return;
     }
+    const targetTicketId = String(state.selectedBossTicketDetail.id);
     const role = els.bossDialogueRole.value === "user" ? "user" : "boss";
     els.bossDialogueSubmitBtn.disabled = true;
     try {
       const response = await fetch(
-        `/api/tickets/${encodeURIComponent(String(state.selectedBossTicketDetail.id))}/dialogue`,
+        `/api/tickets/${encodeURIComponent(targetTicketId)}/dialogue`,
         {
           method: "POST",
           headers: {
@@ -3316,7 +4031,14 @@
         throw new Error(`Failed to send dialogue message (HTTP ${response.status})`);
       }
       const entry = await response.json();
+      if (
+        !state.selectedBossTicketDetail ||
+        String(state.selectedBossTicketDetail.id) !== targetTicketId
+      ) {
+        return;
+      }
       els.bossDialogueInput.value = "";
+      setBossComposerMode("write");
       state.selectedBossTicketDetail = {
         ...state.selectedBossTicketDetail,
         updated_at: entry.created_at,
@@ -3324,6 +4046,9 @@
       };
       renderBossTicketDetail(state.selectedBossTicketDetail);
     } catch (err) {
+      if (String(state.selectedBossTicketId) !== targetTicketId) {
+        return;
+      }
       const message = err instanceof Error ? err.message : "Failed to post dialogue message";
       setNotice(els.bossDialogueError, message, true);
     } finally {
@@ -3579,7 +4304,21 @@
           ? state.selectedBossTicketDetail.ticket_key
           : "this ticket";
         els.bossDialogueInput.value = `Reasoning check for ${key}: What motivated this ticket, and what outcome do you expect?`;
+        setBossComposerMode("write");
         els.bossDialogueInput.focus();
+      });
+    }
+    if (els.bossDialogueModeWrite) {
+      els.bossDialogueModeWrite.addEventListener("click", () => {
+        setBossComposerMode("write");
+        if (els.bossDialogueInput) {
+          els.bossDialogueInput.focus();
+        }
+      });
+    }
+    if (els.bossDialogueModePreview) {
+      els.bossDialogueModePreview.addEventListener("click", () => {
+        setBossComposerMode("preview");
       });
     }
     if (els.bossStartCrewBtn) {

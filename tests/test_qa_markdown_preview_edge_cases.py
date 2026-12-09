@@ -126,7 +126,7 @@ def test_markdown_renderer_zero_extended_xss_sinks_and_scoped_to_agent_board_onl
 ) -> None:
     """Audit app.js for extended XSS/DOM sinks and verify renderer stays strictly scoped."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=5").text
+    js = client.get("/static/app.js?v=6").text
 
     # Extended XSS / DOM / script execution sink audit across the entire frontend bundle.
     extended_forbidden = (
@@ -164,10 +164,17 @@ def test_markdown_renderer_zero_extended_xss_sinks_and_scoped_to_agent_board_onl
             is None
         ), f"Markdown renderer must never construct <{dangerous_tag}>"
 
-    # Out-of-scope boundary: Markdown rendering must only be invoked for .agent-board previews.
+    # Scope boundary: Markdown rendering is invoked only at the 5 authorized call sites.
     root_calls = re.findall(r"\brenderMarkdownToFragment\s*\(", js)
-    assert len(root_calls) == 2  # 1 definition + 1 call inside createArtifactPreviewElement
-    assert "renderMarkdownToFragment(" in _extract_js_function(js, "createArtifactPreviewElement")
+    assert len(root_calls) == 6  # 1 definition + 5 authorized call sites
+    for authorized_caller in (
+        "createArtifactPreviewElement",
+        "applyClampToMarkdownElement",
+        "createClampableMarkdown",
+        "renderBossComposerPreview",
+        "populateStructuredTelemetryNote",
+    ):
+        assert "renderMarkdownToFragment(" in _extract_js_function(js, authorized_caller)
 
     preview_calls = re.findall(r"\bcreateArtifactPreviewElement\s*\(", js)
     assert len(preview_calls) == 3  # 1 definition + 2 calls inside renderAgentView
@@ -180,7 +187,7 @@ def test_markdown_renderer_recursion_bounds_unclosed_fence_eof_and_crlf_normaliz
 ) -> None:
     """Verify bounded recursion, linear delimiter scanning, CRLF normalization, and EOF fences."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=5").text
+    js = client.get("/static/app.js?v=6").text
 
     block_depth_match = re.search(r"const\s+MAX_MD_BLOCK_DEPTH\s*=\s*(\d+)\s*;", js)
     inline_depth_match = re.search(r"const\s+MAX_MD_INLINE_DEPTH\s*=\s*(\d+)\s*;", js)
@@ -214,7 +221,7 @@ def test_markdown_renderer_recursion_bounds_unclosed_fence_eof_and_crlf_normaliz
 def test_markdown_table_inline_and_hr_boundary_invariants(tmp_path: Path) -> None:
     """Verify table alignment/padding/escaped-pipe logic and non-italicization of snake_case."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=5").text
+    js = client.get("/static/app.js?v=6").text
 
     split_fn = _extract_js_function(js, "splitMarkdownTableRow")
     assert 'trimmed[i + 1] === "|"' in split_fn
@@ -283,7 +290,7 @@ def test_artifact_error_empty_and_truncated_fence_payloads_and_refresh_persisten
     assert qa_artifacts["proj-b"]["error"] is not None
 
     # Verify JS contract: toggle suppressed on error, idempotent swap, and refresh preserves mode.
-    js = client.get("/static/app.js?v=5").text
+    js = client.get("/static/app.js?v=6").text
     agent_view_fn = _extract_js_function(js, "renderAgentView")
     assert "if (activeArtifact && !activeArtifact.error)" in agent_view_fn
     assert 'previewNode.getAttribute("data-preview-mode") !== resolvedMode' in agent_view_fn
@@ -296,8 +303,8 @@ def test_artifact_error_empty_and_truncated_fence_payloads_and_refresh_persisten
 def test_task_checkboxes_read_only_and_markdown_css_tokens_pass_wcag_aa(tmp_path: Path) -> None:
     """Verify task checkboxes stay disabled/unfocusable and Markdown CSS colors meet WCAG AA."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=5").text
-    css = client.get("/static/styles.css?v=5").text
+    js = client.get("/static/app.js?v=6").text
+    css = client.get("/static/styles.css?v=6").text
 
     # Disabled checkboxes with tabIndex=-1 cannot be mutated or capture focus from the R shortcut.
     list_fn = _extract_js_function(js, "buildMarkdownList")
@@ -332,7 +339,7 @@ def test_markdown_table_css_cycle2_scroll_containment_and_no_column_crushing_reg
 ) -> None:
     """Verify DEF-1 fix cannot silently regress via inherited or later CSS table overrides."""
     client = _make_client(tmp_path)
-    css = client.get("/static/styles.css?v=5").text
+    css = client.get("/static/styles.css?v=6").text
 
     # Collect every CSS rule block whose selector targets .md-table, .md-table th, or .md-table td.
     rule_pattern = re.compile(r"([^{}]+)\{([^{}]*)\}")
@@ -389,7 +396,7 @@ def test_markdown_table_parser_cycle2_backslash_parity_and_adjacent_list_guards(
 ) -> None:
     """Verify linear backslash-run parity splitting and adjacent-list termination boundaries."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=5").text
+    js = client.get("/static/app.js?v=6").text
 
     split_fn = _extract_js_function(js, "splitMarkdownTableRow")
     # Linear single-pass backslash-run scan without quadratic rescanning.
