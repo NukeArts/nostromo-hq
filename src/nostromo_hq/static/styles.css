@@ -1066,10 +1066,10 @@ body {
 }
 
 .data-table th {
-  padding: 7px 10px;
+  padding: 8px 12px;
   background-color: var(--bg-card);
-  color: var(--text-secondary);
-  font-size: 0.73rem;
+  color: var(--text-muted);
+  font-size: 0.72rem;
   font-weight: 650;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -1078,7 +1078,7 @@ body {
 }
 
 .data-table td {
-  padding: 7px 10px;
+  padding: 10px 12px;
   border-bottom: 1px solid var(--border-subtle);
   color: var(--text-primary);
   vertical-align: top;
@@ -1094,14 +1094,30 @@ body {
 
 .cell-ts {
   white-space: nowrap;
-  font-size: 0.77rem;
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.data-table td.cell-ts {
+  color: var(--text-muted);
+}
+
+.cell-project {
+  white-space: nowrap;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.data-table td.cell-project {
   color: var(--text-secondary);
 }
 
 .cell-notes {
   min-width: 180px;
   overflow-wrap: anywhere;
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 
 /* Readable Prose Measure & Clamping */
@@ -1116,9 +1132,9 @@ body {
 .note-text {
   margin: 0;
   max-width: 78ch;
-  color: var(--text-secondary);
-  font-size: 0.82rem;
-  line-height: 1.45;
+  color: var(--text-primary);
+  font-size: 0.88rem;
+  line-height: 1.55;
   white-space: pre-line;
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -1127,19 +1143,19 @@ body {
 .note-structured {
   min-width: 0;
   max-width: 100%;
-  font-size: 0.82rem;
-  line-height: 1.5;
-  color: var(--text-secondary);
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--text-primary);
   overflow-wrap: anywhere;
   word-break: break-word;
 }
 
 .note-structured-lead {
-  margin: 0 0 5px;
+  margin: 0 0 6px;
   max-width: 78ch;
   color: var(--text-primary);
   font-weight: 600;
-  line-height: 1.5;
+  line-height: 1.55;
   overflow-wrap: anywhere;
   word-break: break-word;
 }
@@ -1159,8 +1175,8 @@ body {
 
 .note-structured-list li {
   margin: 0;
-  color: var(--text-secondary);
-  line-height: 1.52;
+  color: var(--text-primary);
+  line-height: 1.55;
   overflow-wrap: anywhere;
   word-break: break-word;
 }
@@ -1175,17 +1191,57 @@ body {
   color: var(--info-text);
 }
 
-.agent-latest-box .note-structured {
-  font-size: 0.84rem;
+.agent-latest-box .note-structured,
+.agent-latest-notes.note-text {
+  color: var(--text-primary);
+  font-size: 0.88rem;
+  line-height: 1.55;
 }
 
 .agent-latest-box .note-structured .md-inline-code {
   background-color: var(--bg-input);
 }
 
-.agent-latest-notes.note-text {
-  color: var(--text-primary);
-  font-size: 0.84rem;
+.note-text.is-fallback,
+.agent-latest-notes.note-text.is-fallback {
+  color: var(--text-muted);
+}
+
+/* Subtle Inline Structured Run-Note Tokens (strictly inline for -webkit-line-clamp safety) */
+.note-token {
+  display: inline;
+  font-family: var(--font-mono);
+  font-size: 0.84em;
+  font-weight: 500;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+
+.note-token-ticket {
+  color: var(--info-text);
+  background-color: rgba(56, 189, 248, 0.1);
+  border-color: rgba(56, 189, 248, 0.28);
+}
+
+.note-token-sha {
+  color: var(--neutral-text);
+  background-color: rgba(148, 163, 184, 0.12);
+  border-color: var(--border-subtle);
+}
+
+.note-token-tests {
+  color: var(--ok-text);
+  background-color: rgba(34, 197, 94, 0.1);
+  border-color: rgba(34, 197, 94, 0.28);
+}
+
+.note-token-tests-partial {
+  color: var(--warn-text);
+  background-color: rgba(234, 179, 8, 0.12);
+  border-color: rgba(234, 179, 8, 0.32);
 }
 
 .md-clamped-desc,
@@ -2175,7 +2231,8 @@ details[open] > summary .disclosure-summary-cue::after {
 .agent-latest-notes {
   margin: 0;
   max-width: 78ch;
-  font-size: 0.84rem;
+  font-size: 0.88rem;
+  line-height: 1.55;
   color: var(--text-primary);
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -2948,10 +3005,6 @@ details[open] > summary .disclosure-summary-cue::after {
   background-color: var(--bg-hover);
 }
 
-.cell-project {
-  white-space: nowrap;
-}
-
 /* Subtle Footer */
 .dashboard-footer {
   display: flex;
@@ -3080,6 +3133,14 @@ details[open] > summary .disclosure-summary-cue::after {
     width: 100%;
   }
 
+  .data-table th {
+    padding: 8px 10px;
+  }
+
+  .data-table td {
+    padding: 10px 10px;
+  }
+
   .cell-notes {
     min-width: 220px;
   }
@@ -3088,10 +3149,18 @@ details[open] > summary .disclosure-summary-cue::after {
   .btn-secondary,
   .btn-disclosure,
   .btn-text-toggle,
+  .badge-link,
   .artifact-project-btn,
   .artifact-mode-btn,
   details > summary {
     min-height: 34px;
+  }
+
+  .badge-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 10px;
   }
 
   .artifact-project-btn,

@@ -634,6 +634,85 @@
     return { lead: clauses[0] || normalizedText, bullets: [] };
   }
 
+  const RUN_NOTE_TOKEN_RE =
+    /\bTKT-\d+\b|(?<![=./_-])\b\d+\/\d+[ \t]+(?:pytest(?:[ \t]+tests?)?(?:[ \t]+(?:pass(?:ed|ing)?|fail(?:ed|ing|s)?|FAIL(?:ED|ING|S)?|Fail(?:ed|ing|s)?|error(?:ed|s)?|skip(?:ped|ping)?))?|tests?(?:[ \t]+(?:pass(?:ed|ing)?|fail(?:ed|ing|s)?|FAIL(?:ED|ING|S)?|Fail(?:ed|ing|s)?|error(?:ed|s)?|skip(?:ped|ping)?))?|pass(?:ed|ing)?|fail(?:ed|ing|s)?|FAIL(?:ED|ING|S)?|Fail(?:ed|ing|s)?)\b|(?<![=./_-])\b\d+[ \t]+(?:pytest[ \t]+tests?(?:[ \t]+(?:pass(?:ed|ing)?|fail(?:ed|ing|s)?|FAIL(?:ED|ING|S)?|Fail(?:ed|ing|s)?|error(?:ed|s)?|skip(?:ped|ping)?))?|pytest[ \t]+(?:fail(?:ed|ing|s)?|FAIL(?:ED|ING|S)?|Fail(?:ed|ing|s)?|error(?:ed|s)?|skip(?:ped|ping)?)|tests(?:[ \t]+(?:pass(?:ed|ing)?|fail(?:ed|ing|s)?|FAIL(?:ED|ING|S)?|Fail(?:ed|ing|s)?|error(?:ed|s)?|skip(?:ped|ping)?))?|test[ \t]+(?:pass(?:ed|ing)?|fail(?:ed|ing|s)?|FAIL(?:ED|ING|S)?|Fail(?:ed|ing|s)?|error(?:ed|s)?|skip(?:ped|ping)?))\b|(?<![#/_-])\b(?=[0-9a-f]{7}\b)(?=[0-9a-f]{0,6}[0-9])(?=[0-9a-f]{0,6}[a-f])[0-9a-f]{7}\b/g;
+  const RUN_NOTE_TICKET_RE = /^TKT-\d+$/;
+  const RUN_NOTE_SHA_RE = /^(?=[0-9a-f]{7}$)(?=[0-9a-f]{0,6}[0-9])(?=[0-9a-f]{0,6}[a-f])[0-9a-f]{7}$/;
+  const RUN_NOTE_RATIO_PREFIX_RE = /^(\d+)\/(\d+)[ \t]+/;
+  const RUN_NOTE_COUNT_PREFIX_RE = /^(\d+)[ \t]+/;
+  const RUN_NOTE_NON_PASS_RE = /\b(?:fail(?:ed|ing|s)?|error(?:ed|s)?|skip(?:ped|ping)?)\b/i;
+
+  function classifyRunNoteToken(token) {
+    if (!token) {
+      return "";
+    }
+    if (RUN_NOTE_TICKET_RE.test(token)) {
+      return "note-token note-token-ticket";
+    }
+    if (RUN_NOTE_SHA_RE.test(token)) {
+      return "note-token note-token-sha";
+    }
+    const hasNonPassOutcome = RUN_NOTE_NON_PASS_RE.test(token);
+    const ratioMatch = RUN_NOTE_RATIO_PREFIX_RE.exec(token);
+    if (ratioMatch) {
+      if (hasNonPassOutcome) {
+        return "note-token note-token-tests-partial";
+      }
+      const normPassed = ratioMatch[1].replace(/^0+/, "") || "0";
+      const normTotal = ratioMatch[2].replace(/^0+/, "") || "0";
+      return normTotal !== "0" && normPassed === normTotal
+        ? "note-token note-token-tests"
+        : "note-token note-token-tests-partial";
+    }
+    const countMatch = RUN_NOTE_COUNT_PREFIX_RE.exec(token);
+    if (countMatch) {
+      if (hasNonPassOutcome) {
+        return "note-token note-token-tests-partial";
+      }
+      const normCount = countMatch[1].replace(/^0+/, "") || "0";
+      return normCount !== "0"
+        ? "note-token note-token-tests"
+        : "note-token note-token-tests-partial";
+    }
+    return "";
+  }
+
+  function appendRunNoteTokens(fragment, segment) {
+    if (!segment) {
+      return;
+    }
+    RUN_NOTE_TOKEN_RE.lastIndex = 0;
+    let lastIdx = 0;
+    let match = RUN_NOTE_TOKEN_RE.exec(segment);
+    while (match !== null) {
+      const startIdx = match.index;
+      const tokenText = match[0];
+      if (startIdx > lastIdx) {
+        fragment.appendChild(document.createTextNode(segment.slice(lastIdx, startIdx)));
+      }
+      const tokenClass = classifyRunNoteToken(tokenText);
+      if (tokenClass) {
+        fragment.appendChild(el("code", tokenClass, tokenText));
+      } else {
+        fragment.appendChild(document.createTextNode(tokenText));
+      }
+      lastIdx = startIdx + tokenText.length;
+      match = RUN_NOTE_TOKEN_RE.exec(segment);
+    }
+    if (lastIdx < segment.length) {
+      fragment.appendChild(document.createTextNode(segment.slice(lastIdx)));
+    }
+  }
+
+  function renderRunNoteTokens(text) {
+    const fragment = document.createDocumentFragment();
+    if (text === null || text === undefined || text === "") {
+      return fragment;
+    }
+    appendRunNoteTokens(fragment, String(text));
+    return fragment;
+  }
+
   function appendTechnicalTokenChips(fragment, plainSegment) {
     if (!plainSegment) {
       return;
@@ -645,7 +724,7 @@
       const startIdx = match.index;
       const rawMatch = match[0];
       if (startIdx > lastIdx) {
-        fragment.appendChild(document.createTextNode(plainSegment.slice(lastIdx, startIdx)));
+        appendRunNoteTokens(fragment, plainSegment.slice(lastIdx, startIdx));
       }
       let tokenText = rawMatch;
       let trailingDots = "";
@@ -654,7 +733,18 @@
         tokenText = tokenText.slice(0, -1);
       }
       if (tokenText) {
-        fragment.appendChild(el("code", "md-inline-code", tokenText));
+        const prevChar = startIdx > 0 ? plainSegment[startIdx - 1] : "";
+        const tokenClass = classifyRunNoteToken(tokenText);
+        const isBlockedSha =
+          tokenClass === "note-token note-token-sha" &&
+          (prevChar === "#" || prevChar === "/" || prevChar === "-" || prevChar === "_");
+        if (isBlockedSha) {
+          fragment.appendChild(document.createTextNode(tokenText));
+        } else if (tokenClass) {
+          fragment.appendChild(el("code", tokenClass, tokenText));
+        } else {
+          fragment.appendChild(el("code", "md-inline-code", tokenText));
+        }
       }
       if (trailingDots) {
         fragment.appendChild(document.createTextNode(trailingDots));
@@ -663,7 +753,7 @@
       match = NOTE_TECH_TOKEN_RE.exec(plainSegment);
     }
     if (lastIdx < plainSegment.length) {
-      fragment.appendChild(document.createTextNode(plainSegment.slice(lastIdx)));
+      appendRunNoteTokens(fragment, plainSegment.slice(lastIdx));
     }
   }
 
@@ -750,7 +840,7 @@
     const normalized = normalizeClampText(text);
     const wrap = el("div", "clampable-block");
     if (!normalized) {
-      wrap.appendChild(el("p", textClass, fallback));
+      wrap.appendChild(el("p", `${textClass} is-fallback`, fallback));
       return wrap;
     }
 
@@ -766,9 +856,9 @@
 
       const textEl = el(
         "p",
-        isExpanded ? `${textClass} hidden` : `${textClass} ${clampClass}`,
-        normalized
+        isExpanded ? `${textClass} hidden` : `${textClass} ${clampClass}`
       );
+      textEl.appendChild(renderRunNoteTokens(normalized));
       const structuredEl = el("div", isExpanded ? "note-structured" : "note-structured hidden");
       let structuredBuilt = false;
       const ensureStructuredBuilt = () => {
@@ -806,7 +896,9 @@
       });
       wrap.appendChild(toggleBtn);
     } else {
-      wrap.appendChild(el("p", textClass, normalized));
+      const textEl = el("p", textClass);
+      textEl.appendChild(renderRunNoteTokens(normalized));
+      wrap.appendChild(textEl);
     }
 
     return wrap;
@@ -2897,7 +2989,7 @@
       latestBox.appendChild(
         el(
           "p",
-          "agent-latest-notes note-text",
+          "agent-latest-notes note-text is-fallback",
           `No ${agent.label} runs recorded in runs.jsonl yet.`
         )
       );

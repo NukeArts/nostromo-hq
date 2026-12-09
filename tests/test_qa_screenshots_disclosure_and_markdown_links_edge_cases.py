@@ -113,7 +113,7 @@ def test_godel_probe1_exotic_url_schemes_unicode_control_bytes_and_file_smugglin
 ) -> None:
     """GÖDEL Probe 1: Exotic URL schemes, Unicode/control-char obfuscation & file:// edge cases."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=9").text
+    js = client.get("/static/app.js?v=10").text
     md_region = js[
         js.index("const MAX_MD_BLOCK_DEPTH") : js.index("function createArtifactPreviewElement")
     ]
@@ -306,7 +306,7 @@ def test_godel_probe2_delimiter_paradoxes_badge_links_depth_bounds_and_fallback_
 ) -> None:
     """GÖDEL Probe 2: Badge links, unmatched label parens, depth bounds & fallback parity."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=9").text
+    js = client.get("/static/app.js?v=10").text
     md_region = js[
         js.index("const MAX_MD_BLOCK_DEPTH") : js.index("function createArtifactPreviewElement")
     ]
@@ -503,7 +503,7 @@ def test_godel_probe3_real_agent_board_corpus_and_multiline_telemetry_note_links
 ) -> None:
     """GÖDEL Probe 3: Live .agent-board/*.md corpus & multiline telemetry note link rendering."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=9").text
+    js = client.get("/static/app.js?v=10").text
     md_region = js[
         js.index("const MAX_MD_BLOCK_DEPTH") : js.index("function createArtifactPreviewElement")
     ]
@@ -518,7 +518,26 @@ def test_godel_probe3_real_agent_board_corpus_and_multiline_telemetry_note_links
 
     repo_root = Path(__file__).resolve().parent.parent
     dev_handoff_path = repo_root / ".agent-board" / "DEV_HANDOFF.md"
-    dev_handoff_text = dev_handoff_path.read_text(encoding="utf-8")
+    live_dev_handoff_text = (
+        dev_handoff_path.read_text(encoding="utf-8") if dev_handoff_path.is_file() else ""
+    )
+
+    # Deterministic self-contained Markdown fixture representing a typical DEV_HANDOFF.md
+    # so this test stays independent of mutable per-ticket `.agent-board/DEV_HANDOFF.md` edits.
+    fixture_handoff_text = "\n".join(
+        [
+            "# Developer Handoff — Fixture",
+            "",
+            "## Modified Files",
+            "- [index.html](file:///home/agent/workspace/nostromo-hq/src/nostromo_hq/static/index.html#L1-L20)",
+            "- [styles.css](file:///home/agent/workspace/nostromo-hq/src/nostromo_hq/static/styles.css#L100-L140)",
+            "- [app.js](file:///home/agent/workspace/nostromo-hq/src/nostromo_hq/static/app.js#L250-L320)",
+            "- [app.py](file:///home/agent/workspace/nostromo-hq/src/nostromo_hq/app.py)",
+            "- [config.py](file:///home/agent/workspace/nostromo-hq/src/nostromo_hq/config.py)",
+            "- [test_app.py](file:///home/agent/workspace/nostromo-hq/tests/test_app.py)",
+            "- Reference: [MDN](https://developer.mozilla.org/en-US/)",
+        ]
+    )
 
     harness = r"""
 const vm = require("vm");
@@ -578,6 +597,31 @@ function collectNonCodeText(node, inCode = false) {
   return out;
 }
 
+function auditMarkdownDoc(mdText) {
+  const docRoot = mkNode("div", "md-preview");
+  docRoot.appendChild(ctx.renderMarkdownToFragment(mdText));
+  const docNodes = collectNodes(docRoot);
+  const docAnchors = docNodes.filter((n) => n.tagName === "A");
+  const docChips = docNodes.filter(
+    (n) => n.tagName === "CODE" && n.className.includes("md-file-link")
+  );
+  const nestedCodeInChip = docChips.filter((c) =>
+    c.children.some((ch) => ch.tagName === "CODE")
+  );
+  const nonCodeText = collectNonCodeText(docRoot);
+  return {
+    docAnchorCount: docAnchors.length,
+    docBadAnchors: docAnchors.filter((a) => !/^https?:\/\//.test(a.href)).length,
+    docChipCount: docChips.length,
+    docChipLabels: docChips.map((c) => c.textContent),
+    docChipTitlesValid: docChips.every((c) => c.title.startsWith("/home/agent/")),
+    docNestedCodeCount: nestedCodeInChip.length,
+    docImgCount: docNodes.filter((n) => n.tagName === "IMG").length,
+    docScriptCount: docNodes.filter((n) => n.tagName === "SCRIPT").length,
+    rawFileUrlOutsideCode: nonCodeText.includes("file:///"),
+  };
+}
+
 const ctx = {
   Object, Array, String, Number, Boolean, Map, Set, RegExp, Math, URL, decodeURIComponent,
   document: {
@@ -591,18 +635,11 @@ const ctx = {
 vm.createContext(ctx);
 vm.runInContext(process.env.JS_BUNDLE, ctx);
 
-// 1. Render real .agent-board/DEV_HANDOFF.md
-const docRoot = mkNode("div", "md-preview");
-docRoot.appendChild(ctx.renderMarkdownToFragment(process.env.DEV_HANDOFF));
-const docNodes = collectNodes(docRoot);
-const docAnchors = docNodes.filter((n) => n.tagName === "A");
-const docChips = docNodes.filter(
-  (n) => n.tagName === "CODE" && n.className.includes("md-file-link")
-);
-const nestedCodeInChip = docChips.filter((c) =>
-  c.children.some((ch) => ch.tagName === "CODE")
-);
-const nonCodeText = collectNonCodeText(docRoot);
+// 1. Render deterministic fixture + optional live .agent-board/DEV_HANDOFF.md smoke pass
+const fixtureAudit = auditMarkdownDoc(process.env.FIXTURE_HANDOFF);
+const liveAudit = process.env.LIVE_DEV_HANDOFF
+  ? auditMarkdownDoc(process.env.LIVE_DEV_HANDOFF)
+  : null;
 
 // 2. Render multiline telemetry note via populateStructuredTelemetryNote
 const noteContainer = mkNode("div", "note-structured");
@@ -614,15 +651,8 @@ ctx.populateStructuredTelemetryNote(noteContainer, multilineNote);
 const noteNodes = collectNodes(noteContainer);
 
 console.log(JSON.stringify({
-  docAnchorCount: docAnchors.length,
-  docBadAnchors: docAnchors.filter((a) => !/^https?:\/\//.test(a.href)).length,
-  docChipCount: docChips.length,
-  docChipLabels: docChips.map((c) => c.textContent),
-  docChipTitlesValid: docChips.every((c) => c.title.startsWith("/home/agent/")),
-  docNestedCodeCount: nestedCodeInChip.length,
-  docImgCount: docNodes.filter((n) => n.tagName === "IMG").length,
-  docScriptCount: docNodes.filter((n) => n.tagName === "SCRIPT").length,
-  rawFileUrlOutsideCode: nonCodeText.includes("file:///"),
+  ...fixtureAudit,
+  liveAudit,
   noteHasMdProse: noteContainer.classList.contains("md-prose"),
   noteAnchors: noteNodes.filter((n) => n.tagName === "A").map((a) => ({
     href: a.href,
@@ -637,7 +667,14 @@ console.log(JSON.stringify({
     bundle = "\n".join(
         [md_region, note_consts, tech_chip_fn, inline_tok_fn, multiline_fn, clause_fn, note_fn]
     )
-    res = _run_node(harness, {"JS_BUNDLE": bundle, "DEV_HANDOFF": dev_handoff_text})
+    res = _run_node(
+        harness,
+        {
+            "JS_BUNDLE": bundle,
+            "FIXTURE_HANDOFF": fixture_handoff_text,
+            "LIVE_DEV_HANDOFF": live_dev_handoff_text,
+        },
+    )
 
     assert res["docBadAnchors"] == 0
     assert res["docChipCount"] >= 6
@@ -649,6 +686,15 @@ console.log(JSON.stringify({
     assert res["docImgCount"] == 0
     assert res["docScriptCount"] == 0
     assert res["rawFileUrlOutsideCode"] is False
+
+    if res["liveAudit"] is not None:
+        live = res["liveAudit"]
+        assert live["docBadAnchors"] == 0
+        assert live["docChipTitlesValid"] is True
+        assert live["docNestedCodeCount"] == 0
+        assert live["docImgCount"] == 0
+        assert live["docScriptCount"] == 0
+        assert live["rawFileUrlOutsideCode"] is False
 
     assert res["noteHasMdProse"] is True
     assert res["noteAnchors"] == [
@@ -667,7 +713,7 @@ def test_godel_probe4_screenshots_disclosure_close_roundtrip_prototype_keys_and_
 ) -> None:
     """GÖDEL Probe 4: Close-after-open round-trip, prototype keys, malformed payloads & Raw swap."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=9").text
+    js = client.get("/static/app.js?v=10").text
     render_agent_view_src = _extract_js_function(js, "renderAgentView")
 
     harness = r"""
@@ -940,7 +986,7 @@ def test_godel_probe5_combined_delimiter_torture_and_extended_static_security_in
 ) -> None:
     """GÖDEL Probe 5: Combined-delimiter ReDoS/quadratic torture & strict anchor gating audit."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=9").text
+    js = client.get("/static/app.js?v=10").text
 
     # Extended static security invariant: only one <a> construction exists in app.js, and every
     # .href assignment in app.js is strictly gated behind classified.kind === "external".

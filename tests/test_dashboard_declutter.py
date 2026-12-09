@@ -167,8 +167,8 @@ def test_index_html_declutter_structure_disclosures_and_badge_restraint(tmp_path
     parser = _DeclutterHtmlParser()
     parser.feed(resp.text)
 
-    assert parser.stylesheets == ["/static/styles.css?v=9"]
-    assert parser.scripts == ["/static/app.js?v=9"]
+    assert parser.stylesheets == ["/static/styles.css?v=10"]
+    assert parser.scripts == ["/static/app.js?v=10"]
 
     # Overview places Active Agent Workloads (Row 2 strip) before Agent Telemetry (Row 3).
     workloads_idx = next(
@@ -215,7 +215,7 @@ def test_index_html_declutter_structure_disclosures_and_badge_restraint(tmp_path
 def test_styles_css_grid_balance_measure_cap_clamping_and_wcag_aa(tmp_path: Path) -> None:
     """Verify full-width workloads, 78ch measure cap, line clamps, mobile ergonomics & contrast."""
     client = _make_client(tmp_path)
-    resp = client.get("/static/styles.css?v=9")
+    resp = client.get("/static/styles.css?v=10")
     assert resp.status_code == 200
     assert resp.headers.get("cache-control") == "no-cache"
     css = resp.text
@@ -282,7 +282,7 @@ def test_styles_css_grid_balance_measure_cap_clamping_and_wcag_aa(tmp_path: Path
 def test_app_js_clamping_collision_safe_persistence_and_limits(tmp_path: Path) -> None:
     """Verify clamp thresholds, bounded FIFO expansion state, safe keys & default limits."""
     client = _make_client(tmp_path)
-    resp = client.get("/static/app.js?v=9")
+    resp = client.get("/static/app.js?v=10")
     assert resp.status_code == 200
     assert resp.headers.get("cache-control") == "no-cache"
     js = resp.text
@@ -351,7 +351,7 @@ def test_app_js_clamping_collision_safe_persistence_and_limits(tmp_path: Path) -
 def test_app_js_agent_deduplication_badge_discipline_and_idle_workloads(tmp_path: Path) -> None:
     """Verify latest_run deduplication, single-run fallback, badge discipline & idle strips."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=9").text
+    js = client.get("/static/app.js?v=10").text
 
     # Exact deduplication predicate.
     same_fn = _extract_js_function(js, "isSameRun")
@@ -399,8 +399,8 @@ def test_cycle2_mobile_badge_containment_workload_clamp_and_state_soundness(
 ) -> None:
     """Verify UI-DEF-1 badge truncation, workload command clamp, and DEF-1/DEF-2 guards."""
     client = _make_client(tmp_path)
-    css = client.get("/static/styles.css?v=9").text
-    js = client.get("/static/app.js?v=9").text
+    css = client.get("/static/styles.css?v=10").text
+    js = client.get("/static/app.js?v=10").text
 
     # UI-DEF-1: Workspace badges stay strictly contained inside mobile cards with ellipsis.
     badges_block = _extract_css_rule_block(css, ".workspace-badges")
