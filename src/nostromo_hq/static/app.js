@@ -1711,6 +1711,50 @@
     }
   }
 
+  function isEditableElement(node) {
+    if (!node || typeof node !== "object") {
+      return false;
+    }
+    const element = node.nodeType === 1 ? node : node.parentElement;
+    if (!element || element.nodeType !== 1) {
+      return false;
+    }
+    const tagName = typeof element.tagName === "string" ? element.tagName.toUpperCase() : "";
+    if (tagName === "INPUT" || tagName === "SELECT" || tagName === "TEXTAREA") {
+      return true;
+    }
+    if (typeof element.closest === "function" && element.closest("input, select, textarea")) {
+      return true;
+    }
+    return element.isContentEditable === true;
+  }
+
+  function handleGlobalKeydown(event) {
+    if (
+      !event ||
+      event.defaultPrevented ||
+      event.isComposing ||
+      event.keyCode === 229 ||
+      event.repeat ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    if (typeof event.key !== "string" || event.key.toLowerCase() !== "r") {
+      return;
+    }
+    if (isEditableElement(event.target) || isEditableElement(document.activeElement)) {
+      return;
+    }
+    if (!els.refreshBtn || els.refreshBtn.disabled || state.isRefreshing) {
+      return;
+    }
+    event.preventDefault();
+    els.refreshBtn.click();
+  }
+
   function bindEvents() {
     els.tabButtons.forEach((btn, idx) => {
       btn.addEventListener("click", () => {
@@ -1783,6 +1827,8 @@
     els.refreshBtn.addEventListener("click", () => {
       void refreshDashboard();
     });
+
+    document.addEventListener("keydown", handleGlobalKeydown);
 
     els.autoRefreshToggle.addEventListener("change", () => {
       state.autoRefreshEnabled = els.autoRefreshToggle.checked;
