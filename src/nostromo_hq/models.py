@@ -280,6 +280,9 @@ class AgentProgress(BaseModel):
     artifact_filename: str
     latest_status: str | None = None
     is_running: bool = False
+    active_ticket_key: str | None = None
+    active_cycle: int | None = None
+    active_stage: str | None = None
     total_runs: int = 0
     ok_count: int = 0
     pass_count: int = 0
@@ -363,6 +366,22 @@ class TicketsOverviewPayload(BaseModel):
 
 
 CrewRunStatus = Literal["running", "succeeded", "failed"]
+CrewStageStatus = Literal["running", "completed", "passed", "failed", "skipped"]
+CrewPipelineStep = Literal["boss", "design", "dev", "verify", "ship"]
+
+
+class CrewStageStep(BaseModel):
+    """Single parsed stage transition inside a nostromo-crew run log."""
+
+    stage: str
+    role: str
+    step: CrewPipelineStep
+    cycle: int | None = None
+    status: CrewStageStatus
+    verdict: Literal["pass", "fail"] | None = None
+    exit_code: int | None = None
+    started_at: str | None = None
+    finished_at: str | None = None
 
 
 class CrewStartRequest(BaseModel):
@@ -387,6 +406,13 @@ class CrewRunInfo(BaseModel):
     log_file: str
     log_tail: str = ""
     command: str
+    current_cycle: int | None = None
+    max_cycles: int = 3
+    active_roles: list[str] = Field(default_factory=list)
+    current_stage: str | None = None
+    stage_started_at: str | None = None
+    stage_history: list[CrewStageStep] = Field(default_factory=list)
+    friction_summary: str | None = None
 
 
 class CrewRunsPayload(BaseModel):

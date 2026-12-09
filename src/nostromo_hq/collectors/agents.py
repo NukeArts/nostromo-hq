@@ -18,6 +18,8 @@ from nostromo_hq.models import (
     AgentsPayload,
     CollectorStatus,
     ContainerWorkload,
+    CrewRunInfo,
+    CrewRunsPayload,
     ProcessWorkload,
     TelemetryPayload,
     TelemetryRun,
@@ -197,12 +199,57 @@ def _summarize_role_runs(
     return ok_count, pass_count, fail_count, other_count, success_rate
 
 
+def _resolve_active_crew_stage_for_role(
+    run: CrewRunInfo,
+    role: AgentRole,
+) -> tuple[str | None, int | None]:
+    """Resolve (active_stage, active_cycle) for a role in a running CrewRunInfo."""
+    for step in reversed(run.stage_history):
+        if step.role == role and step.status == "running":
+            return step.stage, step.cycle
+
+    # Fallback when synthetic CrewRunInfo provides current_stage without stage_history.
+    if run.current_stage:
+        tokens = [token.strip() for token in run.current_stage.split("+") if token.strip()]
+        role_prefixes: dict[AgentRole, tuple[str, ...]] = {
+            "boss": ("BOSS-",),
+            "dev": ("DEV-",),
+            "qa": ("QA-",),
+            "ui-grader": ("UI-GRADER-",),
+        }
+        prefixes = role_prefixes[role]
+        for token in tokens:
+            if token.startswith(prefixes):
+                cycle = None if role == "boss" else run.current_cycle
+                return token, cycle
+        if len(tokens) == 1:
+            cycle = None if role == "boss" else run.current_cycle
+            return tokens[0], cycle
+
+    return None, (None if role == "boss" else run.current_cycle)
+
+
+def _find_active_crew_for_role(
+    crew: CrewRunsPayload | None,
+    role: AgentRole,
+) -> tuple[str | None, int | None, str | None]:
+    """Find newest running crew run where role is active: (ticket_key, cycle, stage)."""
+    if crew is None:
+        return None, None, None
+    for run in crew.runs:
+        if run.status == "running" and role in run.active_roles:
+            active_stage, active_cycle = _resolve_active_crew_stage_for_role(run, role)
+            return run.ticket_key, active_cycle, active_stage
+    return None, None, None
+
+
 def collect_agents(
     settings: DashboardSettings,
     *,
     workspaces: WorkspacesPayload | None = None,
     telemetry: TelemetryPayload | None = None,
     workloads: WorkloadsPayload | None = None,
+    crew: CrewRunsPayload | None = None,
 ) -> AgentsPayload:
     """Build structured per-agent progress snapshots across Boss, Dev, QA, and UI-Grader."""
     resolved_workspaces = workspaces if workspaces is not None else collect_workspaces(settings)
@@ -235,7 +282,11 @@ def collect_agents(
         active_containers: list[ContainerWorkload] = (
             list(resolved_workloads.containers) if "podman" in defn.workload_categories else []
         )
-        is_running = bool(active_processes or active_containers)
+        active_ticket_key, active_cycle, active_stage = _find_active_crew_for_role(
+            crew,
+            defn.role,
+        )
+        is_running = bool(active_ticket_key is not None or active_processes or active_containers)
 
         artifacts: list[AgentArtifact] = []
         for project in resolved_workspaces.projects:
@@ -269,6 +320,9 @@ def collect_agents(
                 artifact_filename=defn.artifact_filename,
                 latest_status=latest_run.status if latest_run is not None else None,
                 is_running=is_running,
+                active_ticket_key=active_ticket_key,
+                active_cycle=active_cycle,
+                active_stage=active_stage,
                 total_runs=len(role_runs),
                 ok_count=ok_count,
                 pass_count=pass_count,

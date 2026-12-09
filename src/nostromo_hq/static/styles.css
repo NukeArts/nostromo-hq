@@ -348,6 +348,33 @@ body {
   color: var(--info-text);
 }
 
+.badge-info.is-live-running {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-color: var(--accent);
+}
+
+.badge-info.is-live-running::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--info-text);
+  flex: 0 0 auto;
+  animation: nostromo-live-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes nostromo-live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
 .badge-neutral {
   background-color: var(--neutral-bg);
   border-color: var(--neutral-border);
@@ -573,6 +600,15 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   vertical-align: middle;
+}
+
+.workspace-badges .badge-info.is-live-running {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .workspace-commit {
@@ -1327,6 +1363,197 @@ details[open] > summary .disclosure-summary-cue::after {
   padding: 4px 8px;
 }
 
+/* 5-Step Pipeline Stepper & 1-Line Friction Spotlight */
+.crew-stepper {
+  padding: 8px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.crew-stepper-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.crew-step {
+  position: relative;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-input);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.crew-step:not(:last-child)::after {
+  content: "›";
+  position: absolute;
+  right: -10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.crew-step-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-weight: 650;
+  line-height: 1.3;
+  min-width: 0;
+}
+
+.crew-step-glyph {
+  flex: 0 0 auto;
+  font-size: 0.74rem;
+  line-height: 1;
+}
+
+.crew-step-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crew-step-sub {
+  font-size: 0.71rem;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crew-step.is-pending {
+  background-color: var(--bg-input);
+  border-color: var(--border-subtle);
+}
+
+.crew-step.is-pending .crew-step-head {
+  color: var(--text-secondary);
+}
+
+.crew-step.is-pending .crew-step-sub {
+  color: var(--text-muted);
+}
+
+.crew-step.is-active {
+  background-color: var(--info-bg);
+  border-color: var(--accent);
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.crew-step.is-active .crew-step-head {
+  color: var(--text-primary);
+}
+
+.crew-step.is-active .crew-step-glyph {
+  color: var(--info-text);
+  animation: nostromo-live-pulse 1.8s ease-in-out infinite;
+}
+
+.crew-step.is-active .crew-step-sub {
+  color: var(--info-text);
+}
+
+.crew-step.is-passed {
+  background-color: var(--ok-bg);
+  border-color: var(--ok-border);
+}
+
+.crew-step.is-passed .crew-step-head {
+  color: var(--ok-text);
+}
+
+.crew-step.is-passed .crew-step-sub {
+  color: var(--text-primary);
+}
+
+.crew-step.is-failed {
+  background-color: var(--danger-bg);
+  border-color: var(--danger-border);
+}
+
+.crew-step.is-failed .crew-step-head,
+.crew-step.is-failed .crew-step-sub {
+  color: var(--danger-text);
+}
+
+.crew-step.is-skipped {
+  background-color: var(--bg-input);
+  border: 1px dashed var(--border-strong);
+}
+
+.crew-step.is-skipped .crew-step-head,
+.crew-step.is-skipped .crew-step-sub {
+  color: var(--text-muted);
+}
+
+.crew-friction {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.81rem;
+  line-height: 1.4;
+}
+
+.crew-friction.is-warn {
+  background-color: var(--warn-bg);
+  border-color: var(--warn-border);
+  border-left: 3px solid var(--warn-text);
+}
+
+.crew-friction.is-warn .crew-friction-label {
+  color: var(--warn-text);
+}
+
+.crew-friction.is-danger {
+  background-color: var(--danger-bg);
+  border-color: var(--danger-border);
+  border-left: 3px solid var(--danger-text);
+}
+
+.crew-friction.is-danger .crew-friction-label {
+  color: var(--danger-text);
+}
+
+.crew-friction-label {
+  font-weight: 700;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.crew-friction-text {
+  color: var(--text-primary);
+  max-width: 78ch;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badge-info.is-live-running::before,
+  .crew-step.is-active .crew-step-glyph {
+    animation: none;
+    opacity: 1;
+  }
+}
+
 .boss-crew-log-box {
   display: flex;
   flex-direction: column;
@@ -2069,6 +2296,19 @@ details[open] > summary .disclosure-summary-cue::after {
   .artifact-project-btn,
   .artifact-mode-btn {
     padding: 6px 11px;
+  }
+
+  .crew-stepper-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .crew-step:last-child {
+    grid-column: span 2;
+  }
+
+  .crew-step:not(:last-child)::after {
+    display: none;
   }
 
   .dashboard-footer {

@@ -186,11 +186,13 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
             telemetry = telemetry_future.result()
             workloads = workloads_future.result()
 
+        crew = crew_manager.list_runs()
         return collect_agents(
             resolved_settings,
             workspaces=workspaces,
             telemetry=telemetry,
             workloads=workloads,
+            crew=crew,
         )
 
     @app.get("/api/dashboard", response_model=DashboardPayload)
@@ -237,11 +239,13 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
                 )
             )
 
+        crew = crew_manager.list_runs()
         agents = collect_agents(
             resolved_settings,
             workspaces=workspaces,
             telemetry=unfiltered_telemetry,
             workloads=workloads,
+            crew=crew,
         )
 
         return DashboardPayload(
@@ -253,7 +257,7 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
             workloads=workloads,
             agents=agents,
             tickets=tickets,
-            crew=crew_manager.list_runs(),
+            crew=crew,
         )
 
     return app

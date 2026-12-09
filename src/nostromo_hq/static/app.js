@@ -98,6 +98,11 @@
     bossStartCrewBtn: document.getElementById("boss-start-crew-btn"),
     bossCrewSkipUi: document.getElementById("boss-crew-skip-ui"),
     bossCrewStatusBadge: document.getElementById("boss-crew-status-badge"),
+    bossCrewStepper: document.getElementById("boss-crew-stepper"),
+    bossCrewStepperList: document.getElementById("boss-crew-stepper-list"),
+    bossCrewFriction: document.getElementById("boss-crew-friction"),
+    bossCrewFrictionLabel: document.getElementById("boss-crew-friction-label"),
+    bossCrewFrictionText: document.getElementById("boss-crew-friction-text"),
     bossCrewNotice: document.getElementById("boss-crew-notice"),
     bossCrewLogBox: document.getElementById("boss-crew-log-box"),
     bossCrewLogDetails: document.getElementById("boss-crew-log-details"),
@@ -1092,15 +1097,26 @@
 
   function agentStatusBadgeMeta(agent) {
     if (agent.is_running) {
-      return { label: "Running", variant: "info" };
+      let label = "Running";
+      if (agent.active_cycle !== null && agent.active_cycle !== undefined) {
+        label = `Running · C${agent.active_cycle}`;
+      } else if (agent.active_stage === "BOSS-PLAN") {
+        label = "Running · Plan";
+      } else if (agent.active_stage === "BOSS-SHIP") {
+        label = "Running · Ship";
+      }
+      const title = [agent.active_ticket_key, agent.active_stage].filter(Boolean).join(" · ");
+      return { label, variant: "info", isLive: true, title };
     }
     if (agent.latest_status) {
       return {
         label: String(agent.latest_status).toUpperCase(),
         variant: runStatusBadgeVariant(agent.latest_status),
+        isLive: false,
+        title: "",
       };
     }
-    return { label: "Idle", variant: "neutral" };
+    return { label: "Idle", variant: "neutral", isLive: false, title: "" };
   }
 
   const MAX_MD_BLOCK_DEPTH = 10;
@@ -1866,7 +1882,12 @@
     const badgeMeta = agentStatusBadgeMeta(agent);
     if (tabBadge) {
       tabBadge.textContent = badgeMeta.label;
-      tabBadge.className = `badge badge-${badgeMeta.variant} tab-badge`;
+      tabBadge.className = `badge badge-${badgeMeta.variant} tab-badge${badgeMeta.isLive ? " is-live-running" : ""}`;
+      if (badgeMeta.title) {
+        tabBadge.title = badgeMeta.title;
+      } else {
+        tabBadge.removeAttribute("title");
+      }
     }
 
     if (agent.role === "boss" && els.bossAgentDetailsMeta) {
@@ -1904,9 +1925,15 @@
 
     const headerBadges = el("div", "workspace-badges");
     if (agent.is_running) {
-      headerBadges.appendChild(el("span", "badge badge-info", "Running"));
-    }
-    if (agent.latest_status) {
+      if (agent.active_ticket_key) {
+        headerBadges.appendChild(el("span", "panel-meta mono", agent.active_ticket_key));
+      }
+      const liveBadge = el("span", "badge badge-info is-live-running", badgeMeta.label);
+      if (badgeMeta.title) {
+        liveBadge.title = badgeMeta.title;
+      }
+      headerBadges.appendChild(liveBadge);
+    } else if (agent.latest_status) {
       headerBadges.appendChild(
         el(
           "span",
@@ -1914,7 +1941,7 @@
           String(agent.latest_status).toUpperCase()
         )
       );
-    } else if (!agent.is_running) {
+    } else {
       headerBadges.appendChild(el("span", "badge badge-neutral", "Idle"));
     }
     summaryHeader.appendChild(headerBadges);
@@ -1946,7 +1973,9 @@
         sub:
           activeCount > 0
             ? `${activeCount} active workload${activeCount === 1 ? "" : "s"}`
-            : "No active workloads",
+            : agent.is_running && agent.active_stage
+              ? `Active · ${agent.active_stage}`
+              : "No active workloads",
       },
     ];
 
@@ -2009,6 +2038,14 @@
     activityHeader.appendChild(activityTitleWrap);
     if (agent.is_running && activeCount > 0) {
       activityHeader.appendChild(el("span", "badge badge-info", `${activeCount} Active`));
+    } else if (agent.is_running) {
+      activityHeader.appendChild(
+        el(
+          "span",
+          "panel-meta mono",
+          agent.active_stage ? `Active · ${agent.active_stage}` : "Active"
+        )
+      );
     } else {
       activityHeader.appendChild(el("span", "panel-meta mono", "Idle"));
     }
@@ -2028,10 +2065,13 @@
     workloadsSub.appendChild(workloadsSubHeader);
 
     if (activeWorkloads.length === 0) {
+      const activeCtx = [agent.active_ticket_key, agent.active_stage].filter(Boolean).join(" · ");
       const idleMsg =
-        agent.workload_categories && agent.workload_categories.length > 0
-          ? `Idle — no active ${agent.workload_categories.join(" / ")} workloads`
-          : "Idle — orchestration runs tracked via telemetry and SPEC.md";
+        agent.is_running && activeCtx
+          ? `Active in crew (${activeCtx}) — no child workloads running`
+          : agent.workload_categories && agent.workload_categories.length > 0
+            ? `Idle — no active ${agent.workload_categories.join(" / ")} workloads`
+            : "Idle — orchestration runs tracked via telemetry and SPEC.md";
       workloadsSub.appendChild(el("div", "workload-idle-strip", idleMsg));
     } else {
       const workloadsExpanded = Boolean(state.workloadsExpanded[agent.role]);
@@ -2398,6 +2438,326 @@
     return runs.find((run) => run.status === "running" && run.project === project) || null;
   }
 
+  function formatCrewLiveActorLabel(run) {
+    if (!run || run.status !== "running") {
+      return "Starting…";
+    }
+    const roles = Array.isArray(run.active_roles) ? run.active_roles : [];
+    const maxCycles = run.max_cycles || 3;
+    const cycle = run.current_cycle;
+    const cycleSuffix = cycle !== null && cycle !== undefined ? ` · C${cycle}/${maxCycles}` : "";
+    const stage = String(run.current_stage || "");
+
+    const hasQa = roles.includes("qa");
+    const hasUi = roles.includes("ui-grader");
+    if (hasQa && hasUi) {
+      return `QA + UI${cycleSuffix}`;
+    }
+    if (hasQa) {
+      return `QA${cycleSuffix}`;
+    }
+    if (hasUi) {
+      return `UI${cycleSuffix}`;
+    }
+    if (roles.includes("dev")) {
+      return `Dev${cycleSuffix}`;
+    }
+    if (roles.includes("ui-designer")) {
+      return "Design";
+    }
+    if (roles.includes("boss")) {
+      if (stage === "BOSS-SHIP") {
+        return "Boss · Ship";
+      }
+      if (stage === "BOSS-PLAN") {
+        return "Boss · Plan";
+      }
+      return "Boss";
+    }
+    return "Starting…";
+  }
+
+  function formatCrewRunLiveTooltip(run) {
+    if (!run) {
+      return "";
+    }
+    return [run.current_stage, run.pid ? `PID ${run.pid}` : null].filter(Boolean).join(" · ");
+  }
+
+  function formatStageTooltip(entries) {
+    if (!entries || entries.length === 0) {
+      return "";
+    }
+    return entries
+      .map((entry) => {
+        const parts = [entry.stage];
+        if (entry.verdict) {
+          parts.push(`verdict=${entry.verdict}`);
+        }
+        if (entry.exit_code !== null && entry.exit_code !== undefined) {
+          parts.push(`exit=${entry.exit_code}`);
+        }
+        if (entry.started_at) {
+          parts.push(`started ${formatTimestamp(entry.started_at)}`);
+        }
+        if (entry.finished_at) {
+          parts.push(`finished ${formatTimestamp(entry.finished_at)}`);
+        }
+        return parts.join(" · ");
+      })
+      .join("\n");
+  }
+
+  function computeCrewPipelineSteps(ticketRun) {
+    const history =
+      ticketRun && Array.isArray(ticketRun.stage_history) ? ticketRun.stage_history : [];
+    const maxCycles = (ticketRun && ticketRun.max_cycles) || 3;
+    const isRunActive = Boolean(ticketRun && ticketRun.status === "running");
+
+    const latestByStep = (stepName) => {
+      for (let i = history.length - 1; i >= 0; i -= 1) {
+        if (history[i].step === stepName) {
+          return history[i];
+        }
+      }
+      return null;
+    };
+
+    // 1. Boss (BOSS-PLAN)
+    const bossEntry = latestByStep("boss");
+    let bossStep = { key: "boss", title: "Boss", state: "pending", sub: "Pending", entries: [] };
+    if (bossEntry) {
+      bossStep.entries = [bossEntry];
+      if (bossEntry.status === "running" && isRunActive) {
+        bossStep.state = "active";
+        bossStep.sub = "Plan";
+      } else if (bossEntry.status === "failed") {
+        bossStep.state = "failed";
+        bossStep.sub =
+          bossEntry.exit_code !== null && bossEntry.exit_code !== undefined
+            ? `Exit ${bossEntry.exit_code}`
+            : "Failed";
+      } else if (bossEntry.status === "passed" || bossEntry.status === "completed") {
+        bossStep.state = "passed";
+        bossStep.sub = "Done";
+      }
+    }
+
+    // 2. Design (UI-DESIGNER)
+    const designEntry = latestByStep("design");
+    const progressedPastDesign = history.some(
+      (item) => item.step === "dev" || item.step === "verify" || item.step === "ship"
+    );
+    let designStep = {
+      key: "design",
+      title: "Design",
+      state: "pending",
+      sub: "Pending",
+      entries: [],
+    };
+    if (designEntry) {
+      designStep.entries = [designEntry];
+      if (designEntry.status === "running" && isRunActive) {
+        designStep.state = "active";
+        designStep.sub = "Active";
+      } else if (designEntry.status === "failed") {
+        designStep.state = "failed";
+        designStep.sub =
+          designEntry.exit_code !== null && designEntry.exit_code !== undefined
+            ? `Exit ${designEntry.exit_code}`
+            : "Failed";
+      } else if (designEntry.status === "passed" || designEntry.status === "completed") {
+        designStep.state = "passed";
+        designStep.sub = "Done";
+      } else if (designEntry.status === "skipped") {
+        designStep.state = "skipped";
+        designStep.sub = "Skipped";
+      }
+    } else if ((ticketRun && ticketRun.skip_ui) || progressedPastDesign) {
+      designStep.state = "skipped";
+      designStep.sub = "Skipped";
+    }
+
+    // 3. Dev (latest DEV-C#)
+    const devEntry = latestByStep("dev");
+    let devStep = { key: "dev", title: "Dev", state: "pending", sub: "Pending", entries: [] };
+    if (devEntry) {
+      devStep.entries = [devEntry];
+      const cLabel = devEntry.cycle !== null && devEntry.cycle !== undefined ? `C${devEntry.cycle}` : "C1";
+      if (devEntry.status === "running" && isRunActive) {
+        devStep.state = "active";
+        devStep.sub =
+          devEntry.cycle !== null && devEntry.cycle !== undefined
+            ? `C${devEntry.cycle}/${maxCycles}`
+            : "Active";
+      } else if (devEntry.status === "failed") {
+        devStep.state = "failed";
+        devStep.sub =
+          devEntry.exit_code !== null && devEntry.exit_code !== undefined
+            ? `Exit ${devEntry.exit_code}`
+            : `${cLabel} fail`;
+      } else if (devEntry.status === "passed" || devEntry.status === "completed") {
+        devStep.state = "passed";
+        devStep.sub = `${cLabel} ok`;
+      }
+    }
+
+    // 4. QA/UI (latest verify cycle)
+    const verifyEntries = history.filter((item) => item.step === "verify");
+    let verifyStep = {
+      key: "verify",
+      title: "QA/UI",
+      state: "pending",
+      sub: "Pending",
+      entries: [],
+    };
+    if (verifyEntries.length > 0) {
+      let latestCycle = verifyEntries[verifyEntries.length - 1].cycle;
+      for (const item of verifyEntries) {
+        if (item.cycle !== null && item.cycle !== undefined) {
+          if (latestCycle === null || latestCycle === undefined || item.cycle > latestCycle) {
+            latestCycle = item.cycle;
+          }
+        }
+      }
+      const latestVerifyEntries = verifyEntries.filter((item) => item.cycle === latestCycle);
+      verifyStep.entries = latestVerifyEntries;
+      const cTag = latestCycle !== null && latestCycle !== undefined ? `C${latestCycle}` : "C1";
+      const runningVerify = isRunActive
+        ? latestVerifyEntries.filter((item) => item.status === "running")
+        : [];
+      if (runningVerify.length > 0) {
+        const qaActive = runningVerify.some((item) => item.role === "qa");
+        const uiActive = runningVerify.some((item) => item.role === "ui-grader");
+        verifyStep.state = "active";
+        if (qaActive && uiActive) {
+          verifyStep.sub = `QA+UI · ${cTag}`;
+        } else if (qaActive) {
+          verifyStep.sub = `QA · ${cTag}`;
+        } else {
+          verifyStep.sub = `UI · ${cTag}`;
+        }
+      } else if (
+        latestVerifyEntries.some((item) => item.verdict === "fail" || item.status === "failed")
+      ) {
+        verifyStep.state = "failed";
+        verifyStep.sub = `${cTag} fail`;
+      } else if (
+        latestVerifyEntries.every(
+          (item) =>
+            item.status === "passed" ||
+            (item.status === "completed" && ticketRun && ticketRun.status === "succeeded")
+        )
+      ) {
+        verifyStep.state = "passed";
+        verifyStep.sub = `${cTag} pass`;
+      } else if (latestVerifyEntries.some((item) => item.status === "completed")) {
+        if (isRunActive) {
+          verifyStep.state = "active";
+          verifyStep.sub = `${cTag}…`;
+        } else {
+          verifyStep.state = "failed";
+          verifyStep.sub = `${cTag} fail`;
+        }
+      }
+    }
+
+    // 5. Ship (BOSS-SHIP)
+    const shipEntry = latestByStep("ship");
+    let shipStep = { key: "ship", title: "Ship", state: "pending", sub: "Pending", entries: [] };
+    if (shipEntry) {
+      shipStep.entries = [shipEntry];
+      if (shipEntry.status === "running" && isRunActive) {
+        shipStep.state = "active";
+        shipStep.sub = "Ship";
+      } else if (shipEntry.status === "failed") {
+        shipStep.state = "failed";
+        shipStep.sub =
+          shipEntry.exit_code !== null && shipEntry.exit_code !== undefined
+            ? `Exit ${shipEntry.exit_code}`
+            : "Failed";
+      } else if (shipEntry.status === "passed" || shipEntry.status === "completed") {
+        shipStep.state = "passed";
+        shipStep.sub = "Shipped";
+      }
+    }
+
+    return [bossStep, designStep, devStep, verifyStep, shipStep];
+  }
+
+  const STEPPER_STATE_GLYPHS = {
+    pending: "○",
+    active: "●",
+    passed: "✓",
+    failed: "✕",
+    skipped: "–",
+  };
+
+  function renderBossCrewStepper(ticketRun) {
+    if (!els.bossCrewStepper || !els.bossCrewStepperList) {
+      return;
+    }
+    clearNode(els.bossCrewStepperList);
+    if (!ticketRun) {
+      els.bossCrewStepper.classList.add("hidden");
+      return;
+    }
+
+    els.bossCrewStepper.classList.remove("hidden");
+    const steps = computeCrewPipelineSteps(ticketRun);
+    for (const step of steps) {
+      const li = el("li", `crew-step is-${step.state}`);
+      li.setAttribute("data-step", step.key);
+      li.setAttribute("data-state", step.state);
+      li.setAttribute("aria-label", `${step.title}: ${step.state} (${step.sub})`);
+      if (step.state === "active") {
+        li.setAttribute("aria-current", "step");
+      }
+      const tooltip = formatStageTooltip(step.entries);
+      if (tooltip) {
+        li.title = tooltip;
+      }
+
+      const head = el("div", "crew-step-head");
+      const glyph = el("span", "crew-step-glyph", STEPPER_STATE_GLYPHS[step.state] || "○");
+      glyph.setAttribute("aria-hidden", "true");
+      head.appendChild(glyph);
+      head.appendChild(el("span", "crew-step-title", step.title));
+      li.appendChild(head);
+      li.appendChild(el("span", "crew-step-sub mono", step.sub));
+
+      els.bossCrewStepperList.appendChild(li);
+    }
+  }
+
+  function renderBossCrewFriction(ticketRun) {
+    if (!els.bossCrewFriction || !els.bossCrewFrictionLabel || !els.bossCrewFrictionText) {
+      return;
+    }
+    const summary =
+      ticketRun && typeof ticketRun.friction_summary === "string"
+        ? ticketRun.friction_summary.trim()
+        : "";
+    if (!summary) {
+      els.bossCrewFriction.className = "crew-friction hidden";
+      els.bossCrewFriction.setAttribute("role", "status");
+      els.bossCrewFrictionLabel.textContent = "";
+      els.bossCrewFrictionText.textContent = "";
+      return;
+    }
+
+    const isDanger = ticketRun.status === "failed";
+    els.bossCrewFriction.className = `crew-friction ${isDanger ? "is-danger" : "is-warn"}`;
+    els.bossCrewFriction.setAttribute("role", isDanger ? "alert" : "status");
+    const labelText = isDanger
+      ? summary.startsWith("Escalated")
+        ? "✕ Escalated"
+        : "✕ Aborted"
+      : "⚠ Fix Loop";
+    els.bossCrewFrictionLabel.textContent = labelText;
+    els.bossCrewFrictionText.textContent = summary;
+  }
+
   function renderBossCrewControls(detail) {
     if (!els.bossStartCrewBtn || !els.bossCrewStatusBadge) {
       return;
@@ -2406,6 +2766,9 @@
       els.bossStartCrewBtn.disabled = true;
       els.bossStartCrewBtn.textContent = "Start Crew";
       setBadge(els.bossCrewStatusBadge, "Ready", "neutral");
+      els.bossCrewStatusBadge.removeAttribute("title");
+      renderBossCrewStepper(null);
+      renderBossCrewFriction(null);
       if (els.bossCrewLogBox) {
         els.bossCrewLogBox.classList.add("hidden");
       }
@@ -2421,11 +2784,14 @@
     if (isThisRunning) {
       els.bossStartCrewBtn.disabled = true;
       els.bossStartCrewBtn.textContent = "Crew Running…";
-      setBadge(
-        els.bossCrewStatusBadge,
-        `Running${ticketRun.pid ? ` · PID ${ticketRun.pid}` : ""}`,
-        "info"
-      );
+      els.bossCrewStatusBadge.textContent = formatCrewLiveActorLabel(ticketRun);
+      els.bossCrewStatusBadge.className = "badge badge-info is-live-running";
+      const liveTitle = formatCrewRunLiveTooltip(ticketRun);
+      if (liveTitle) {
+        els.bossCrewStatusBadge.title = liveTitle;
+      } else {
+        els.bossCrewStatusBadge.removeAttribute("title");
+      }
     } else if (isOtherRunning) {
       els.bossStartCrewBtn.disabled = true;
       els.bossStartCrewBtn.textContent = "Project Busy";
@@ -2434,6 +2800,7 @@
         `Busy on ${activeProjectRun.ticket_key}`,
         "warn"
       );
+      els.bossCrewStatusBadge.removeAttribute("title");
     } else if (isDone) {
       els.bossStartCrewBtn.disabled = true;
       els.bossStartCrewBtn.textContent = "Completed";
@@ -2442,6 +2809,7 @@
       } else {
         setBadge(els.bossCrewStatusBadge, "Ticket Done", "ok");
       }
+      els.bossCrewStatusBadge.removeAttribute("title");
     } else {
       els.bossStartCrewBtn.disabled = false;
       els.bossStartCrewBtn.textContent = "Start Crew";
@@ -2456,7 +2824,11 @@
       } else {
         setBadge(els.bossCrewStatusBadge, "Ready", "neutral");
       }
+      els.bossCrewStatusBadge.removeAttribute("title");
     }
+
+    renderBossCrewStepper(ticketRun);
+    renderBossCrewFriction(ticketRun);
 
     if (els.bossCrewLogBox && els.bossCrewLogTail && els.bossCrewLogMeta) {
       const displayRun = ticketRun || activeProjectRun;
@@ -2477,8 +2849,7 @@
         if (els.bossCrewLogDetails) {
           const ticketIdKey = String(detail.id);
           const savedOpen = state.bossCrewLogExpanded[ticketIdKey];
-          const shouldOpen =
-            savedOpen !== undefined ? Boolean(savedOpen) : displayRun.status === "running";
+          const shouldOpen = savedOpen !== undefined ? Boolean(savedOpen) : false;
           els.bossCrewLogDetails.dataset.ticketId = ticketIdKey;
           if (els.bossCrewLogDetails.open !== shouldOpen) {
             els.bossCrewLogDetails.dataset.programmaticOpen = String(shouldOpen);
@@ -2553,7 +2924,6 @@
         runs: [body, ...existingRuns],
       };
 
-      state.bossCrewLogExpanded[String(detail.id)] = true;
       setNotice(
         els.bossCrewNotice,
         `Launched nostromo-crew for ${body.ticket_key} (PID ${body.pid ?? "?"}). Output refreshes automatically.`
@@ -2827,7 +3197,16 @@
       const rightBadges = el("div", "workspace-badges");
       const activeRun = findLatestCrewRunForTicket(ticket.id);
       if (activeRun && activeRun.status === "running") {
-        rightBadges.appendChild(el("span", "badge badge-info", "Crew Running"));
+        const livePill = el(
+          "span",
+          "badge badge-info is-live-running",
+          formatCrewLiveActorLabel(activeRun)
+        );
+        const liveTitle = formatCrewRunLiveTooltip(activeRun);
+        if (liveTitle) {
+          livePill.title = liveTitle;
+        }
+        rightBadges.appendChild(livePill);
       }
       rightBadges.appendChild(
         el("span", `badge badge-${ticketStatusVariant(ticket.status)}`, ticket.status)

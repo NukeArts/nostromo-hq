@@ -1,7 +1,7 @@
 """Data collectors for nostromo-hq."""
 
 from nostromo_hq.collectors.agents import collect_agents
-from nostromo_hq.collectors.crew import CrewManager
+from nostromo_hq.collectors.crew import CrewManager, parse_crew_log
 from nostromo_hq.collectors.metadata import collect_app_commit
 from nostromo_hq.collectors.metrics import collect_metrics
 from nostromo_hq.collectors.telemetry import collect_telemetry
@@ -25,5 +25,6 @@ __all__ = [
     "collect_workloads",
     "collect_workspaces",
     "fetch_ticket_detail",
+    "parse_crew_log",
     "post_ticket_dialogue",
 ]
