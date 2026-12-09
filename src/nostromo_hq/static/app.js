@@ -38,6 +38,7 @@
     agentRunsExpanded: Object.create(null),
     workloadsExpanded: Object.create(null),
     workspaceBoardExpanded: Object.create(null),
+    artifactScreenshotsExpanded: Object.create(null),
     bossTicketsExpanded: false,
     bossAgentCoreExpanded: false,
     bossCrewLogExpanded: Object.create(null),
@@ -2041,7 +2042,240 @@
     return -1;
   }
 
-  function renderInlineMarkdown(text, depth = 0) {
+  function classifyMarkdownLinkUrl(rawUrl) {
+    if (typeof rawUrl !== "string") {
+      return null;
+    }
+    if (/[\u0000-\u001F\u007F]/.test(rawUrl)) {
+      return null;
+    }
+    let candidate = rawUrl.trim();
+    if (!candidate) {
+      return null;
+    }
+    if (candidate.startsWith("<") && candidate.endsWith(">")) {
+      candidate = candidate.slice(1, -1).trim();
+      if (!candidate) {
+        return null;
+      }
+    }
+
+    if (/^https?:\/\//i.test(candidate)) {
+      if (/\s/.test(candidate)) {
+        return null;
+      }
+      try {
+        const parsed = new URL(candidate);
+        if (
+          (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+          Boolean(parsed.hostname)
+        ) {
+          return { kind: "external", href: parsed.href };
+        }
+      } catch {
+        return null;
+      }
+      return null;
+    }
+
+    if (/^file:\/\//i.test(candidate)) {
+      const rawPath = candidate.slice(7);
+      if (!rawPath || !rawPath.trim() || /^\/+$/.test(rawPath.trim())) {
+        return null;
+      }
+      let fullPath = rawPath;
+      if (fullPath.includes("%")) {
+        try {
+          const decoded = decodeURIComponent(fullPath);
+          if (!/[\u0000-\u001F\u007F]/.test(decoded)) {
+            fullPath = decoded;
+          }
+        } catch {
+          fullPath = rawPath;
+        }
+      }
+      return { kind: "file", fullPath };
+    }
+
+    return null;
+  }
+
+  function formatFileLinkLabel(label) {
+    const trimmed = label.trim();
+    if (trimmed.length >= 3 && trimmed.startsWith("`") && trimmed.endsWith("`")) {
+      const inner = trimmed.slice(1, -1);
+      if (!inner.includes("`")) {
+        const normalized =
+          inner.length >= 2 &&
+          inner.startsWith(" ") &&
+          inner.endsWith(" ") &&
+          inner.trim().length > 0
+            ? inner.slice(1, -1)
+            : inner;
+        if (normalized.trim().length > 0) {
+          return normalized;
+        }
+      }
+    }
+    return label;
+  }
+
+  function indexMarkdownLinkDelimiters(text, runsByLen) {
+    const bracketMatches = new Map();
+    const parenMatches = new Map();
+    const bracketStack = [];
+    const parenStack = [];
+
+    let pos = 0;
+    while (pos < text.length) {
+      const ch = text[pos];
+      if (ch === "\n") {
+        bracketStack.length = 0;
+        parenStack.length = 0;
+        pos += 1;
+        continue;
+      }
+      if (ch === "`") {
+        let end = pos + 1;
+        while (end < text.length && text[end] === "`") {
+          end += 1;
+        }
+        const tickLen = end - pos;
+        const closeTick = findNextBacktickRun(runsByLen, tickLen, end);
+        if (closeTick !== -1) {
+          pos = closeTick + tickLen;
+          continue;
+        }
+        pos = end;
+        continue;
+      }
+      if (ch === "[") {
+        bracketStack.push(pos);
+      } else if (ch === "]") {
+        if (bracketStack.length > 0) {
+          bracketMatches.set(bracketStack.pop(), pos);
+        }
+      } else if (ch === "(") {
+        parenStack.push(pos);
+      } else if (ch === ")") {
+        if (parenStack.length > 0) {
+          parenMatches.set(parenStack.pop(), pos);
+        }
+      }
+      pos += 1;
+    }
+
+    return { bracketMatches, parenMatches };
+  }
+
+  function parseMarkdownLinkAt(text, startIndex, runsByLen, linkIndex = null) {
+    if (
+      typeof text !== "string" ||
+      startIndex < 0 ||
+      startIndex >= text.length ||
+      text[startIndex] !== "["
+    ) {
+      return null;
+    }
+    if (startIndex > 0 && text[startIndex - 1] === "!") {
+      return null;
+    }
+
+    let closeBracket = -1;
+    if (linkIndex) {
+      const matched = linkIndex.bracketMatches.get(startIndex);
+      if (matched === undefined) {
+        return null;
+      }
+      closeBracket = matched;
+    } else {
+      let bracketDepth = 1;
+      let pos = startIndex + 1;
+      while (pos < text.length) {
+        const ch = text[pos];
+        if (ch === "\n") {
+          return null;
+        }
+        if (ch === "`") {
+          let end = pos + 1;
+          while (end < text.length && text[end] === "`") {
+            end += 1;
+          }
+          const tickLen = end - pos;
+          const closeTick = findNextBacktickRun(runsByLen, tickLen, end);
+          if (closeTick !== -1) {
+            pos = closeTick + tickLen;
+            continue;
+          }
+          pos = end;
+          continue;
+        }
+        if (ch === "[") {
+          bracketDepth += 1;
+        } else if (ch === "]") {
+          bracketDepth -= 1;
+          if (bracketDepth === 0) {
+            closeBracket = pos;
+            break;
+          }
+        }
+        pos += 1;
+      }
+      if (closeBracket === -1) {
+        return null;
+      }
+    }
+
+    const label = text.slice(startIndex + 1, closeBracket);
+    if (!label.trim()) {
+      return null;
+    }
+
+    const urlOpen = closeBracket + 1;
+    if (urlOpen >= text.length || text[urlOpen] !== "(") {
+      return null;
+    }
+
+    let closeParen = -1;
+    if (linkIndex) {
+      const matched = linkIndex.parenMatches.get(urlOpen);
+      if (matched === undefined) {
+        return null;
+      }
+      closeParen = matched;
+    } else {
+      let parenDepth = 1;
+      let pos = urlOpen + 1;
+      while (pos < text.length) {
+        const ch = text[pos];
+        if (ch === "\n") {
+          return null;
+        }
+        if (ch === "(") {
+          parenDepth += 1;
+        } else if (ch === ")") {
+          parenDepth -= 1;
+          if (parenDepth === 0) {
+            closeParen = pos;
+            break;
+          }
+        }
+        pos += 1;
+      }
+      if (closeParen === -1) {
+        return null;
+      }
+    }
+
+    const rawUrl = text.slice(urlOpen + 1, closeParen);
+    return {
+      label,
+      rawUrl,
+      endIndex: closeParen + 1,
+    };
+  }
+
+  function renderInlineMarkdown(text, depth = 0, options = {}) {
     const fragment = document.createDocumentFragment();
     if (!text) {
       return fragment;
@@ -2051,7 +2285,12 @@
       return fragment;
     }
 
+    const insideLink = Boolean(options && options.insideLink);
     const runsByLen = text.includes("`") ? indexBacktickRuns(text) : new Map();
+    const linkIndex =
+      !insideLink && text.includes("](") && text.includes(")")
+        ? indexMarkdownLinkDelimiters(text, runsByLen)
+        : null;
     let boldUnavailable = false;
     let italicUnavailable = false;
     let plainBuf = "";
@@ -2094,6 +2333,33 @@
         continue;
       }
 
+      if (ch === "[" && !insideLink && linkIndex !== null) {
+        const parsedLink = parseMarkdownLinkAt(text, i, runsByLen, linkIndex);
+        if (parsedLink) {
+          const classified = classifyMarkdownLinkUrl(parsedLink.rawUrl);
+          if (classified) {
+            flushPlain();
+            if (classified.kind === "external") {
+              const linkEl = el("a", "md-link");
+              linkEl.href = classified.href;
+              linkEl.target = "_blank";
+              linkEl.rel = "noopener noreferrer";
+              linkEl.appendChild(
+                renderInlineMarkdown(parsedLink.label, depth + 1, { insideLink: true })
+              );
+              fragment.appendChild(linkEl);
+            } else if (classified.kind === "file") {
+              const chipEl = el("code", "md-inline-code md-file-link");
+              chipEl.title = classified.fullPath;
+              chipEl.textContent = formatFileLinkLabel(parsedLink.label);
+              fragment.appendChild(chipEl);
+            }
+            i = parsedLink.endIndex;
+            continue;
+          }
+        }
+      }
+
       if (ch === "*") {
         let runEnd = i + 1;
         while (runEnd < text.length && text[runEnd] === "*") {
@@ -2119,7 +2385,9 @@
             if (closePos !== -1 && closePos > afterOpen) {
               flushPlain();
               const strong = el("strong");
-              strong.appendChild(renderInlineMarkdown(text.slice(afterOpen, closePos), depth + 1));
+              strong.appendChild(
+                renderInlineMarkdown(text.slice(afterOpen, closePos), depth + 1, options)
+              );
               fragment.appendChild(strong);
               i = closePos + 2;
               continue;
@@ -2138,7 +2406,9 @@
             if (closePos !== -1 && closePos > afterOpen) {
               flushPlain();
               const em = el("em");
-              em.appendChild(renderInlineMarkdown(text.slice(afterOpen, closePos), depth + 1));
+              em.appendChild(
+                renderInlineMarkdown(text.slice(afterOpen, closePos), depth + 1, options)
+              );
               fragment.appendChild(em);
               i = closePos + 1;
               continue;
@@ -2966,13 +3236,35 @@
       metaBar.appendChild(el("span", "mono", metaDetails.join(" · ")));
       artifactBody.appendChild(metaBar);
 
-      if (activeArtifact.related_files && activeArtifact.related_files.length > 0) {
-        const screenshotsRow = el("div", "board-files-row");
-        screenshotsRow.style.marginBottom = "8px";
-        screenshotsRow.appendChild(el("span", "board-label", "Screenshots:"));
-        screenshotsRow.appendChild(
-          el("span", "board-files-inline mono", activeArtifact.related_files.join(" · "))
-        );
+      const relatedFiles = Array.isArray(activeArtifact.related_files)
+        ? activeArtifact.related_files
+        : [];
+      if (relatedFiles.length > 0) {
+        const screenshotsRow = el("div", "board-files-row artifact-screenshots-row");
+        const expandKey = `${agent.role}:${activeArtifact.project}`;
+        const details = el("details", "board-files-disclosure artifact-screenshots-disclosure");
+        if (state.artifactScreenshotsExpanded[expandKey]) {
+          details.open = true;
+        }
+        details.addEventListener("toggle", () => {
+          state.artifactScreenshotsExpanded[expandKey] = details.open;
+        });
+
+        const summary = el("summary", "board-files-summary artifact-screenshots-summary");
+        summary.appendChild(el("span", "board-label", "Screenshots"));
+        summary.appendChild(document.createTextNode(" "));
+        const countText =
+          relatedFiles.length === 1 ? "(1 file)" : `(${relatedFiles.length} files)`;
+        summary.appendChild(el("span", "artifact-screenshots-count mono", countText));
+        details.appendChild(summary);
+
+        const filesList = el("ul", "board-files-list artifact-screenshots-list mono");
+        for (const filePath of relatedFiles) {
+          filesList.appendChild(el("li", "", String(filePath)));
+        }
+        details.appendChild(filesList);
+
+        screenshotsRow.appendChild(details);
         artifactBody.appendChild(screenshotsRow);
       }
 

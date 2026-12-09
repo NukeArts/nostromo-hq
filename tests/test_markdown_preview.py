@@ -132,12 +132,12 @@ def test_index_serves_versioned_cache_busted_static_assets_and_no_external_urls(
 
     parser = _StaticAssetParser()
     parser.feed(resp.text)
-    assert parser.stylesheets == ["/static/styles.css?v=8"]
-    assert parser.scripts == ["/static/app.js?v=8"]
+    assert parser.stylesheets == ["/static/styles.css?v=9"]
+    assert parser.scripts == ["/static/app.js?v=9"]
 
     for versioned_url, bare_url in (
-        ("/static/styles.css?v=8", "/static/styles.css"),
-        ("/static/app.js?v=8", "/static/app.js"),
+        ("/static/styles.css?v=9", "/static/styles.css"),
+        ("/static/app.js?v=9", "/static/app.js"),
     ):
         v_resp = client.get(versioned_url)
         b_resp = client.get(bare_url)
@@ -155,7 +155,7 @@ def test_app_js_has_zero_unsafe_dom_sinks_and_implements_dom_markdown_renderer(
 ) -> None:
     """Verify app.js contains zero unsafe HTML/eval sinks and defines all Markdown helpers."""
     client = _make_client(tmp_path)
-    resp = client.get("/static/app.js?v=8")
+    resp = client.get("/static/app.js?v=9")
     assert resp.status_code == 200
     js = resp.text
 
@@ -198,11 +198,15 @@ def test_app_js_has_zero_unsafe_dom_sinks_and_implements_dom_markdown_renderer(
     assert 'el("code", "md-inline-code"' in inline_fn
     assert 'el("strong")' in inline_fn
     assert 'el("em")' in inline_fn
-    # Links and images are explicitly out of scope to avoid URL-scheme XSS surfaces.
-    assert 'createElement("a")' not in inline_fn
-    assert 'el("a"' not in inline_fn
+    # Images remain strictly forbidden; external links are allowlist-gated (http/https only)
+    # with target="_blank" & rel="noopener noreferrer", and file:// renders as a <code> chip.
     assert 'createElement("img")' not in inline_fn
     assert 'el("img"' not in inline_fn
+    assert "classifyMarkdownLinkUrl(" in inline_fn
+    assert 'el("a", "md-link")' in inline_fn
+    assert 'linkEl.target = "_blank"' in inline_fn
+    assert 'linkEl.rel = "noopener noreferrer"' in inline_fn
+    assert 'el("code", "md-inline-code md-file-link")' in inline_fn
 
     blocks_fn = _extract_js_function(js, "parseMarkdownBlocks")
     assert 'el("pre", "md-code-block")' in blocks_fn
@@ -234,7 +238,7 @@ def test_app_js_has_zero_unsafe_dom_sinks_and_implements_dom_markdown_renderer(
 def test_rendered_raw_toggle_state_and_zero_network_swap_contract(tmp_path: Path) -> None:
     """Verify per-agent Rendered/Raw toggle state, ARIA attributes, and zero-network swap."""
     client = _make_client(tmp_path)
-    resp = client.get("/static/app.js?v=8")
+    resp = client.get("/static/app.js?v=9")
     assert resp.status_code == 200
     js = resp.text
 
@@ -271,7 +275,7 @@ def test_styles_css_defines_markdown_and_toggle_rules_with_scroll_containment(
 ) -> None:
     """Verify styles.css includes dark-mode Markdown, toggle, focus, and overflow rules."""
     client = _make_client(tmp_path)
-    resp = client.get("/static/styles.css?v=8")
+    resp = client.get("/static/styles.css?v=9")
     assert resp.status_code == 200
     css = resp.text
 
@@ -314,7 +318,7 @@ def test_markdown_table_css_prevents_column_crushing_and_enables_internal_scroll
 ) -> None:
     """Verify table headers/cells prevent letter-by-letter crushing and allow internal scroll."""
     client = _make_client(tmp_path)
-    resp = client.get("/static/styles.css?v=8")
+    resp = client.get("/static/styles.css?v=9")
     assert resp.status_code == 200
     css = resp.text
 
@@ -349,7 +353,7 @@ def test_markdown_table_parser_handles_following_list_and_escaped_backslashes(
 ) -> None:
     """Verify table parser terminates before adjacent list items and handles backslash parity."""
     client = _make_client(tmp_path)
-    resp = client.get("/static/app.js?v=8")
+    resp = client.get("/static/app.js?v=9")
     assert resp.status_code == 200
     js = resp.text
 
