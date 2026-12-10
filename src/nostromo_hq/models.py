@@ -11,6 +11,7 @@ CollectorStatus = Literal["ok", "degraded", "unavailable"]
 UptimeSource = Literal["host-pulse", "/proc/uptime"]
 AgentRole = Literal["boss", "ui-designer", "dev", "qa", "ui-grader"]
 WorkloadCategory = Literal["pytest", "chromium", "podman"]
+CrewSource = Literal["ui", "autopilot", "cli"]
 
 
 def _reject_bool_uptime(value: Any) -> Any:
@@ -274,6 +275,17 @@ class AgentArtifact(BaseModel):
     error: str | None = None
 
 
+class ActiveRoleCrew(BaseModel):
+    """A single running crew currently executing a specific agent role."""
+
+    crew_id: str | None = None
+    ticket_key: str
+    project: str | None = None
+    stage: str | None = None
+    cycle: int | None = None
+    source: CrewSource | None = None
+
+
 class AgentProgress(BaseModel):
     """Structured progress snapshot for a single agent role."""
 
@@ -286,6 +298,7 @@ class AgentProgress(BaseModel):
     active_ticket_key: str | None = None
     active_cycle: int | None = None
     active_stage: str | None = None
+    active_crews: list[ActiveRoleCrew] = Field(default_factory=list)
     total_runs: int = 0
     ok_count: int = 0
     pass_count: int = 0
@@ -371,7 +384,6 @@ class TicketsOverviewPayload(BaseModel):
 CrewRunStatus = Literal["running", "succeeded", "failed"]
 CrewStageStatus = Literal["running", "completed", "passed", "failed", "skipped"]
 CrewPipelineStep = Literal["boss", "design", "dev", "verify", "ship"]
-CrewSource = Literal["ui", "autopilot", "cli"]
 
 
 class CrewStageStep(BaseModel):

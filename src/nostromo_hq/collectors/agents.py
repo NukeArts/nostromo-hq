@@ -7,12 +7,13 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from nostromo_hq.collectors.crew import CrewManager
+from nostromo_hq.collectors.crew import CrewManager, _crew_slot_sort_key
 from nostromo_hq.collectors.telemetry import MAX_LIMIT, collect_telemetry
 from nostromo_hq.collectors.workloads import collect_workloads
 from nostromo_hq.collectors.workspaces import collect_workspaces
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import (
+    ActiveRoleCrew,
     AgentArtifact,
     AgentProgress,
     AgentRole,
@@ -255,18 +256,79 @@ def _resolve_active_crew_stage_for_role(
     return None, (None if role in _PRE_CYCLE_ROLES else run.current_cycle)
 
 
+def _active_role_crew_rank(item: ActiveRoleCrew) -> tuple[int, int, int, int]:
+    """Rank duplicate ActiveRoleCrew entries by metadata richness."""
+    return (
+        1 if (item.crew_id and item.crew_id.strip()) else 0,
+        1 if (item.stage and item.stage.strip()) else 0,
+        1 if item.cycle is not None else 0,
+        1 if (item.project and item.project.strip()) else 0,
+    )
+
+
+def _find_active_crews_for_role(
+    crew: CrewRunsPayload | None,
+    role: AgentRole,
+) -> list[ActiveRoleCrew]:
+    """Collect all running crews active in `role`, deduplicated by ticket_key and slot-sorted."""
+    if crew is None:
+        return []
+
+    by_ticket: dict[str, ActiveRoleCrew] = {}
+    for run in crew.runs:
+        if run.status != "running" or role not in run.active_roles:
+            continue
+        active_stage, active_cycle = _resolve_active_crew_stage_for_role(run, role)
+        cleaned_key = run.ticket_key.strip() or run.ticket_key
+        norm_key = cleaned_key.upper()
+        cleaned_crew_id = (
+            run.crew_id.strip() if isinstance(run.crew_id, str) and run.crew_id.strip() else None
+        )
+        cleaned_project = (
+            run.project.strip() if isinstance(run.project, str) and run.project.strip() else None
+        )
+        candidate = ActiveRoleCrew(
+            crew_id=cleaned_crew_id,
+            ticket_key=cleaned_key,
+            project=cleaned_project,
+            stage=active_stage,
+            cycle=active_cycle,
+            source=run.source,
+        )
+        existing = by_ticket.get(norm_key)
+        if existing is None:
+            by_ticket[norm_key] = candidate
+            continue
+
+        if _active_role_crew_rank(candidate) > _active_role_crew_rank(existing):
+            winner, loser = candidate, existing
+        else:
+            winner, loser = existing, candidate
+
+        by_ticket[norm_key] = ActiveRoleCrew(
+            crew_id=winner.crew_id or loser.crew_id,
+            ticket_key=winner.ticket_key,
+            project=winner.project or loser.project,
+            stage=winner.stage or loser.stage,
+            cycle=winner.cycle if winner.cycle is not None else loser.cycle,
+            source=winner.source or loser.source,
+        )
+
+    active_crews = list(by_ticket.values())
+    active_crews.sort(key=lambda item: (_crew_slot_sort_key(item.crew_id), item.ticket_key.upper()))
+    return active_crews
+
+
 def _find_active_crew_for_role(
     crew: CrewRunsPayload | None,
     role: AgentRole,
 ) -> tuple[str | None, int | None, str | None]:
-    """Find newest running crew run where role is active: (ticket_key, cycle, stage)."""
-    if crew is None:
+    """Find primary running crew run where role is active: (ticket_key, cycle, stage)."""
+    active_crews = _find_active_crews_for_role(crew, role)
+    if not active_crews:
         return None, None, None
-    for run in crew.runs:
-        if run.status == "running" and role in run.active_roles:
-            active_stage, active_cycle = _resolve_active_crew_stage_for_role(run, role)
-            return run.ticket_key, active_cycle, active_stage
-    return None, None, None
+    primary = active_crews[0]
+    return primary.ticket_key, primary.cycle, primary.stage
 
 
 def collect_agents(
@@ -309,11 +371,12 @@ def collect_agents(
         active_containers: list[ContainerWorkload] = (
             list(resolved_workloads.containers) if "podman" in defn.workload_categories else []
         )
-        active_ticket_key, active_cycle, active_stage = _find_active_crew_for_role(
-            resolved_crew,
-            defn.role,
-        )
-        is_running = bool(active_ticket_key is not None or active_processes or active_containers)
+        active_crews = _find_active_crews_for_role(resolved_crew, defn.role)
+        primary_crew = active_crews[0] if active_crews else None
+        active_ticket_key = primary_crew.ticket_key if primary_crew is not None else None
+        active_cycle = primary_crew.cycle if primary_crew is not None else None
+        active_stage = primary_crew.stage if primary_crew is not None else None
+        is_running = bool(active_crews or active_processes or active_containers)
 
         artifacts: list[AgentArtifact] = []
         for project in resolved_workspaces.projects:
@@ -350,6 +413,7 @@ def collect_agents(
                 active_ticket_key=active_ticket_key,
                 active_cycle=active_cycle,
                 active_stage=active_stage,
+                active_crews=active_crews,
                 total_runs=len(role_runs),
                 ok_count=ok_count,
                 pass_count=pass_count,

@@ -72,6 +72,11 @@
         data-tab="overview"
       >
         <span class="tab-label">Overview</span>
+        <span
+          id="tab-status-overview"
+          class="badge badge-info tab-badge is-live-running hidden"
+          aria-hidden="true"
+        ></span>
       </button>
       <button
         type="button"
@@ -149,6 +154,30 @@
         role="tabpanel"
         aria-labelledby="tab-overview"
       >
+      <!-- Panel 0: Active Crews (Fixed-Height 2-Slot Strip) -->
+      <section
+        id="overview-active-crews"
+        class="panel overview-active-crews"
+        aria-labelledby="overview-active-crews-title"
+        aria-live="polite"
+      >
+        <div class="overview-active-crews-header">
+          <h2 id="overview-active-crews-title" class="panel-title overview-active-crews-title">Active Crews</h2>
+          <span id="overview-active-crews-badge" class="badge badge-neutral">Loading</span>
+        </div>
+        <div id="overview-active-crews-notice" class="alert-banner overview-active-crews-alert hidden" role="status"></div>
+        <div id="overview-active-crews-grid" class="overview-active-crews-grid">
+          <div class="overview-crew-slot-idle" data-crew-slot="Crew 1" aria-label="Crew 1: Checking active crews">
+            <span class="overview-crew-slot-idle-dot" aria-hidden="true"></span>
+            <span class="overview-crew-slot-idle-text">Crew 1 · Checking…</span>
+          </div>
+          <div class="overview-crew-slot-idle" data-crew-slot="Crew 2" aria-label="Crew 2: Checking active crews">
+            <span class="overview-crew-slot-idle-dot" aria-hidden="true"></span>
+            <span class="overview-crew-slot-idle-text">Crew 2 · Checking…</span>
+          </div>
+        </div>
+      </section>
+
       <!-- Panel 1: Host & Cgroup Metrics -->
       <section class="panel panel-metrics" aria-labelledby="panel-metrics-title">
         <div class="panel-header">

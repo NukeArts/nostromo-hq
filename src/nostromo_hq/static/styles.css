@@ -161,6 +161,7 @@ body {
 .tab-badge {
   font-size: 0.68rem;
   padding: 1px 7px;
+  font-variant-numeric: tabular-nums;
 }
 
 .badge-link {
@@ -626,6 +627,112 @@ body {
 
 .panel-metrics {
   grid-column: span 6;
+}
+
+/* Overview Active Crews Fixed-Height 2-Slot Strip (0px CLS) */
+.panel.overview-active-crews {
+  grid-column: span 12;
+  padding: 10px 14px;
+}
+
+.overview-active-crews-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: nowrap;
+  height: 24px;
+  margin-bottom: 8px;
+}
+
+.overview-active-crews-title {
+  font-size: 0.95rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#overview-active-crews-badge {
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.overview-active-crews-alert {
+  margin-top: 0;
+  margin-bottom: 8px;
+}
+
+.overview-active-crews-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: stretch;
+}
+
+.crew-slot-card.overview-crew-slot-card {
+  width: 100%;
+  min-width: 0;
+  height: 82px;
+  min-height: 82px;
+  max-height: 82px;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 7px 11px;
+  gap: 3px;
+}
+
+.overview-crew-slot-card .crew-slot-top {
+  height: 22px;
+  min-height: 22px;
+  flex: 0 0 auto;
+}
+
+.overview-crew-slot-card .crew-slot-title {
+  height: 18px;
+  line-height: 18px;
+  flex: 0 0 auto;
+}
+
+.overview-crew-slot-card .crew-slot-foot {
+  height: 18px;
+  min-height: 18px;
+  flex: 0 0 auto;
+}
+
+.overview-crew-slot-idle {
+  width: 100%;
+  min-width: 0;
+  height: 82px;
+  min-height: 82px;
+  max-height: 82px;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 7px 11px;
+  background-color: var(--bg-input);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.overview-crew-slot-idle-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--border-strong);
+  flex: 0 0 auto;
+}
+
+.overview-crew-slot-idle-text {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .panel-workspaces {
@@ -2812,6 +2919,11 @@ details[open] > summary .disclosure-summary-cue::after {
   word-break: break-word;
 }
 
+.agent-live-context-sep {
+  color: var(--text-muted);
+  margin: 0 6px;
+}
+
 .agent-activity-panel {
   grid-column: span 12;
 }
@@ -3690,6 +3802,22 @@ details[open] > summary .disclosure-summary-cue::after {
 }
 
 @media (max-width: 720px) {
+  .tab-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .tab-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tab-btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
   .boss-active-crews-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
@@ -3982,5 +4110,52 @@ details[open] > summary .disclosure-summary-cue::after {
 
   #boss-tickets-panel[data-mobile-view="detail"] .boss-mobile-detail-bar {
     display: flex;
+  }
+
+  .crew-slot-card.overview-crew-slot-card {
+    flex: initial;
+    width: 100%;
+    min-width: 0;
+    height: 82px;
+    min-height: 82px;
+    max-height: 82px;
+    padding: 7px 11px;
+    gap: 3px;
+  }
+
+  .crew-slot-card.overview-crew-slot-card .crew-slot-project,
+  .crew-slot-card.overview-crew-slot-card .crew-slot-env {
+    display: block;
+  }
+
+  .crew-slot-card.overview-crew-slot-card .crew-slot-origin {
+    display: inline-flex;
+  }
+
+  .crew-slot-card.overview-crew-slot-card .crew-slot-title {
+    display: block;
+  }
+}
+
+@media (max-width: 720px) {
+  .panel.overview-active-crews {
+    padding: 10px 12px;
+  }
+
+  .overview-active-crews-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .crew-slot-card.overview-crew-slot-card,
+  .overview-crew-slot-idle {
+    height: 80px;
+    min-height: 80px;
+    max-height: 80px;
+    padding: 6px 10px;
+  }
+
+  .crew-slot-card.overview-crew-slot-card {
+    gap: 3px;
   }
 }
