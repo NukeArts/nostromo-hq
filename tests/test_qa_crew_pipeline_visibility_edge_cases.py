@@ -190,7 +190,7 @@ def test_godel_probe_spoof_resistance_xss_payloads_and_invalid_clocks(tmp_path: 
             )
         )
     )
-    js = client.get("/static/app.js?v=12").text
+    js = client.get("/static/app.js?v=13").text
     for fn_name in (
         "formatCrewLiveActorLabel",
         "formatCrewRunLiveTooltip",
@@ -343,7 +343,7 @@ def test_godel_probe_parallel_partial_completion_ui_designer_and_multi_project_c
 
     # Verify frontend strictly scopes stepper & friction to ticketRun (zero cross-ticket bleed).
     client = TestClient(create_app(settings))
-    js = client.get("/static/app.js?v=12").text
+    js = client.get("/static/app.js?v=13").text
     controls_fn = _extract_js_function(js, "renderBossCrewControls")
     assert "renderBossCrewStepper(ticketRun);" in controls_fn
     assert "renderBossCrewFriction(ticketRun);" in controls_fn
@@ -428,7 +428,7 @@ def test_godel_probe_scroll_out_midnight_rollover_startup_skew_and_cache_parity(
     parser = _IdAuditParser()
     parser.feed(index_resp.text)
     assert len(parser.all_ids) == len(set(parser.all_ids))
-    js_v6 = client.get("/static/app.js?v=12")
+    js_v6 = client.get("/static/app.js?v=13")
     js_raw = client.get("/static/app.js")
     assert js_v6.headers.get("cache-control") == "no-cache"
     assert js_v6.content == js_raw.content
@@ -521,7 +521,7 @@ def test_def3_frontend_verify_step_does_not_show_passed_on_failed_unverdicted_ru
             )
         )
     )
-    js = client.get("/static/app.js?v=12").text
+    js = client.get("/static/app.js?v=13").text
     stepper_fn = _extract_js_function(js, "computeCrewPipelineSteps")
 
     # After the `every(passed || (completed && succeeded))` branch, hitting `some(completed)` with

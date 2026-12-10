@@ -186,8 +186,8 @@ def test_html_unified_live_pill_ghost_refresh_dark_switch_and_accent_budget(
 
     # Unique IDs & v7 cache-busting parity
     assert len(parser.all_ids) == len(set(parser.all_ids))
-    assert parser.stylesheets == ["/static/styles.css?v=12"]
-    assert parser.scripts == ["/static/app.js?v=12"]
+    assert parser.stylesheets == ["/static/styles.css?v=13"]
+    assert parser.scripts == ["/static/app.js?v=13"]
 
     # Legacy 3-widget cluster completely removed
     assert "auto-refresh-toggle" not in parser.elements_by_id
@@ -204,7 +204,9 @@ def test_html_unified_live_pill_ghost_refresh_dark_switch_and_accent_budget(
     assert toggle_tag == "button"
     assert toggle_attrs.get("type") == "button"
     assert toggle_attrs.get("aria-pressed") == "true"
-    assert toggle_attrs.get("title") == "Pause auto-refresh"
+    assert toggle_attrs.get("aria-label") == "Pause auto-refresh"
+    assert toggle_attrs.get("data-tooltip") == "Pause auto-refresh"
+    assert toggle_attrs.get("title") is None
     assert parser.live_label_text.strip() == "Live"
     assert any(
         child_tag == "span"
@@ -234,7 +236,8 @@ def test_html_unified_live_pill_ghost_refresh_dark_switch_and_accent_budget(
     assert "refresh-icon-btn" in btn_classes
     assert "btn-primary" not in btn_classes
     assert btn_attrs.get("aria-label") == "Refresh dashboard"
-    assert btn_attrs.get("title") == "Refresh dashboard (R)"
+    assert btn_attrs.get("data-tooltip") == "Refresh dashboard (R)"
+    assert btn_attrs.get("title") is None
     assert btn_attrs.get("aria-keyshortcuts") == "r"
     assert parser.refresh_btn_text.strip() == "↻"
     assert any(
@@ -261,8 +264,8 @@ def test_css_dark_switches_zero_raw_checkboxes_contrast_reduced_motion_and_mobil
     client = _make_client(tmp_path)
 
     for versioned_url, bare_url in (
-        ("/static/styles.css?v=12", "/static/styles.css"),
-        ("/static/app.js?v=12", "/static/app.js"),
+        ("/static/styles.css?v=13", "/static/styles.css"),
+        ("/static/app.js?v=13", "/static/app.js"),
     ):
         v_resp = client.get(versioned_url)
         b_resp = client.get(bare_url)
@@ -274,7 +277,7 @@ def test_css_dark_switches_zero_raw_checkboxes_contrast_reduced_motion_and_mobil
         assert "http://" not in v_resp.text
         assert "https://" not in v_resp.text
 
-    css = client.get("/static/styles.css?v=12").text
+    css = client.get("/static/styles.css?v=13").text
     assert css.count("{") == css.count("}")
 
     # Global dark color-scheme for native popups & scrollbars
@@ -357,7 +360,7 @@ def test_behavioral_live_pill_state_machine_timer_hygiene_spin_and_r_shortcut(
 ) -> None:
     """AC-2, AC-3, AC-6: V8 behavioral proof of polling state machine, spin recovery & R guards."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=12").text
+    js = client.get("/static/app.js?v=13").text
 
     # Ensure zero stale auto-refresh-toggle references remain in app.js
     assert "auto-refresh-toggle" not in js
@@ -474,7 +477,8 @@ function ensureEl(id, tag = "div") {
 ensureEl("live-refresh-pill", "div").className = "live-refresh-pill is-live";
 const liveToggle = ensureEl("live-refresh-toggle", "button");
 liveToggle.setAttribute("aria-pressed", "true");
-liveToggle.title = "Pause auto-refresh";
+liveToggle.setAttribute("aria-label", "Pause auto-refresh");
+liveToggle.setAttribute("data-tooltip", "Pause auto-refresh");
 const liveLabel = ensureEl("live-refresh-label", "span");
 liveLabel.textContent = "Live";
 liveToggle.appendChild(liveLabel);
@@ -484,7 +488,7 @@ refreshInterval.value = "15";
 
 const refreshBtn = ensureEl("refresh-btn", "button");
 refreshBtn.className = "btn-icon-ghost refresh-icon-btn";
-refreshBtn.title = "Refresh dashboard (R)";
+refreshBtn.setAttribute("data-tooltip", "Refresh dashboard (R)");
 refreshBtn.setAttribute("aria-label", "Refresh dashboard");
 refreshBtn.setAttribute("aria-keyshortcuts", "r");
 const refreshIcon = createElementMock("span");
@@ -607,7 +611,9 @@ vm.runInContext(instrumented, sandbox);
     pill.classList.contains("is-paused") &&
     !pill.classList.contains("is-live") &&
     liveToggle.getAttribute("aria-pressed") === "false" &&
-    liveToggle.title === "Resume auto-refresh (15s)" &&
+    liveToggle.getAttribute("data-tooltip") === "Resume auto-refresh (15s)" &&
+    liveToggle.getAttribute("aria-label") === "Resume auto-refresh (15s)" &&
+    !liveToggle.getAttribute("title") &&
     liveLabel.textContent === "Paused" &&
     refreshInterval.value === "0" &&
     activeTimers.size === 0;
@@ -619,7 +625,9 @@ vm.runInContext(instrumented, sandbox);
     hq.state.intervalSeconds === 15 &&
     pill.classList.contains("is-live") &&
     liveToggle.getAttribute("aria-pressed") === "true" &&
-    liveToggle.title === "Pause auto-refresh" &&
+    liveToggle.getAttribute("data-tooltip") === "Pause auto-refresh" &&
+    liveToggle.getAttribute("aria-label") === "Pause auto-refresh" &&
+    !liveToggle.getAttribute("title") &&
     liveLabel.textContent === "Live" &&
     refreshInterval.value === "15" &&
     activeTimers.size === 1 &&
@@ -636,7 +644,8 @@ vm.runInContext(instrumented, sandbox);
 
   liveToggle.click();
   const paused5TitleOk =
-    liveToggle.title === "Resume auto-refresh (5s)" && activeTimers.size === 0;
+    liveToggle.getAttribute("data-tooltip") === "Resume auto-refresh (5s)" &&
+    activeTimers.size === 0;
 
   liveToggle.click();
   const resumed5Ok =
@@ -653,7 +662,7 @@ vm.runInContext(instrumented, sandbox);
     hq.state.intervalSeconds === 0 &&
     hq.state.lastActiveIntervalSeconds === 5 &&
     liveLabel.textContent === "Paused" &&
-    liveToggle.title === "Resume auto-refresh (5s)" &&
+    liveToggle.getAttribute("data-tooltip") === "Resume auto-refresh (5s)" &&
     activeTimers.size === 0;
 
   liveToggle.click();
@@ -683,7 +692,7 @@ vm.runInContext(instrumented, sandbox);
   const recovered500Ok =
     refreshBtn.disabled === false &&
     !refreshBtn.classList.contains("is-refreshing") &&
-    refreshBtn.title === "Refresh dashboard (R)" &&
+    refreshBtn.getAttribute("data-tooltip") === "Refresh dashboard (R)" &&
     refreshBtn.getAttribute("aria-label") === "Refresh dashboard" &&
     refreshBtn.getAttribute("aria-keyshortcuts") === "r" &&
     refreshBtn.children.length === 1 &&

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>nostromo-hq — Local Operational Dashboard</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b1017'/%3E%3Cpath d='M7 22V10h3.2l6.6 8.3V10H20v12h-3.1l-6.7-8.4V22H7zm15.2 0v-4.2H25V22h-2.8z' fill='%2358b8ff'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/static/styles.css?v=12">
+  <link rel="stylesheet" href="/static/styles.css?v=13">
 </head>
 <body>
   <div class="page-shell">
@@ -28,7 +28,8 @@
             id="live-refresh-toggle"
             class="live-status-btn"
             aria-pressed="true"
-            title="Pause auto-refresh"
+            aria-label="Pause auto-refresh"
+            data-tooltip="Pause auto-refresh"
           >
             <span class="live-dot" aria-hidden="true"></span>
             <span id="live-refresh-label">Live</span>
@@ -38,7 +39,7 @@
             id="refresh-interval"
             class="live-interval-select"
             aria-label="Auto-refresh interval"
-            title="Auto-refresh interval"
+            data-tooltip="Auto-refresh interval"
           >
             <option value="5">5s</option>
             <option value="15" selected>15s</option>
@@ -52,7 +53,7 @@
           id="refresh-btn"
           class="btn-icon-ghost refresh-icon-btn"
           aria-label="Refresh dashboard"
-          title="Refresh dashboard (R)"
+          data-tooltip="Refresh dashboard (R)"
           aria-keyshortcuts="r"
         >
           <span class="refresh-icon" aria-hidden="true">↻</span>
@@ -531,6 +532,6 @@
   </div>
 
   <div id="nostromo-tooltip" class="nostromo-tooltip hidden" role="tooltip"></div>
-  <script src="/static/app.js?v=12" defer></script>
+  <script src="/static/app.js?v=13" defer></script>
 </body>
 </html>

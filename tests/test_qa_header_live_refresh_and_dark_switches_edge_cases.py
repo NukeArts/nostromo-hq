@@ -148,7 +148,7 @@ def test_godel_probe1_adversarial_intervals_bfcache_desync_and_timer_contention(
 ) -> None:
     """GÖDEL Probe 1: Corrupted intervals, double-pause, bfcache desync & timer/manual race."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=12").text
+    js = client.get("/static/app.js?v=13").text
 
     # Static guard: setRefreshIntervalSeconds validates finiteness & positivity.
     set_interval_fn = _extract_js_function(js, "setRefreshIntervalSeconds")
@@ -272,7 +272,7 @@ refreshInterval.value = "0"; // Stale browser-restored value prior to boot
 
 const refreshBtn = ensureEl("refresh-btn", "button");
 refreshBtn.className = "btn-icon-ghost refresh-icon-btn";
-refreshBtn.title = "Refresh dashboard (R)";
+refreshBtn.setAttribute("data-tooltip", "Refresh dashboard (R)");
 refreshBtn.setAttribute("aria-label", "Refresh dashboard");
 refreshBtn.setAttribute("aria-keyshortcuts", "r");
 const refreshIcon = createElementMock("span");
@@ -387,7 +387,9 @@ vm.runInContext(instrumented, sandbox);
       refreshInterval.value !== "0" ||
       liveToggle.getAttribute("aria-pressed") !== "false" ||
       liveLabel.textContent !== "Paused" ||
-      liveToggle.title !== "Resume auto-refresh (30s)" ||
+      liveToggle.getAttribute("data-tooltip") !== "Resume auto-refresh (30s)" ||
+      liveToggle.getAttribute("aria-label") !== "Resume auto-refresh (30s)" ||
+      Boolean(liveToggle.getAttribute("title")) ||
       activeTimers.size !== 0
     ) {
       allCorruptedPausedCleanly = false;
@@ -409,7 +411,9 @@ vm.runInContext(instrumented, sandbox);
   hq.state.intervalSeconds = 0;
   hq.state.lastActiveIntervalSeconds = Number.NaN;
   hq.syncLiveRefreshUi();
-  const nanTitleFallbackOk = liveToggle.title === "Resume auto-refresh (15s)";
+  const nanTitleFallbackOk =
+    liveToggle.getAttribute("data-tooltip") === "Resume auto-refresh (15s)" &&
+    liveToggle.getAttribute("aria-label") === "Resume auto-refresh (15s)";
   hq.toggleLiveRefresh();
   const nanResumeFallbackOk =
     hq.state.autoRefreshEnabled === true &&
@@ -466,7 +470,7 @@ vm.runInContext(instrumented, sandbox);
     hq.state.isRefreshing === false &&
     refreshBtn.disabled === false &&
     !refreshBtn.classList.contains("is-refreshing") &&
-    refreshBtn.title === "Refresh dashboard (R)" &&
+    refreshBtn.getAttribute("data-tooltip") === "Refresh dashboard (R)" &&
     refreshBtn.getAttribute("aria-label") === "Refresh dashboard" &&
     refreshBtn.getAttribute("aria-keyshortcuts") === "r" &&
     refreshBtn.children.length === 1 &&
@@ -511,8 +515,8 @@ def test_godel_probe2_exhaustive_checkbox_and_markdown_container_coverage(
     """GÖDEL Probe 2: Exhaustive checkbox inventory, markdown container classes & switch math."""
     client = _make_client(tmp_path)
     html = client.get("/").text
-    css = client.get("/static/styles.css?v=12").text
-    js = client.get("/static/app.js?v=12").text
+    css = client.get("/static/styles.css?v=13").text
+    js = client.get("/static/app.js?v=13").text
 
     # 1. Exhaustive HTML <input> audit: every static <input> is wrapped in a styled .toggle-control
     parser = _CheckboxAndLabelAuditParser()
@@ -598,7 +602,7 @@ def test_godel_probe3_inline_svg_data_uri_validity_css_cascade_and_accent_budget
     """GÖDEL Probe 3: Inline SVG XML/contrast validity, CSS cascade order & strict accent audit."""
     client = _make_client(tmp_path)
     html = client.get("/").text
-    css = client.get("/static/styles.css?v=12").text
+    css = client.get("/static/styles.css?v=13").text
 
     # 1. Every data:image/svg+xml URI in HTML and CSS must decode to valid SVG XML with namespace
     css_svgs = re.findall(r'url\("(data:image/svg\+xml,[^"]+)"\)', css)
@@ -666,7 +670,7 @@ def test_godel_probe4_r_shortcut_bubbling_focus_asymmetry_and_skip_ui_payload(
 ) -> None:
     """GÖDEL Probe 4: R shortcut child-target/focus-asymmetry & skip_ui crew launch payload."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=12").text
+    js = client.get("/static/app.js?v=13").text
 
     harness_js = r"""
 const fs = require("fs");
@@ -971,11 +975,11 @@ def test_godel_probe5_missing_dom_node_resilience_and_strict_static_cache_parity
 
     for stale_ver in range(1, 10):
         assert re.search(rf"\?v={stale_ver}(?!\d)", html) is None
-    assert "/static/styles.css?v=12" in html
-    assert "/static/app.js?v=12" in html
+    assert "/static/styles.css?v=13" in html
+    assert "/static/app.js?v=13" in html
 
-    js_resp = client.get("/static/app.js?v=12")
-    css_resp = client.get("/static/styles.css?v=12")
+    js_resp = client.get("/static/app.js?v=13")
+    css_resp = client.get("/static/styles.css?v=13")
     assert js_resp.headers.get("cache-control") == "no-cache"
     assert css_resp.headers.get("cache-control") == "no-cache"
     assert "http://" not in js_resp.text and "https://" not in js_resp.text

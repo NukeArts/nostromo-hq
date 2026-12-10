@@ -151,7 +151,8 @@ def test_index_refresh_button_tooltip_and_aria_contract(tmp_path: Path) -> None:
     assert "refresh-icon-btn" in btn_classes
     assert "btn-primary" not in btn_classes
     assert btn.get("aria-label") == "Refresh dashboard"
-    assert btn.get("title") == "Refresh dashboard (R)"
+    assert btn.get("data-tooltip") == "Refresh dashboard (R)"
+    assert btn.get("title") is None
     assert btn.get("aria-keyshortcuts") == "r"
     assert parser.refresh_button_texts == ["↻"]
     assert parser.form_control_tags == {"input", "select", "textarea"}

@@ -121,7 +121,7 @@ class _AssetParser(HTMLParser):
 
 
 def test_ac6_cache_hygiene_v9_asset_parity_and_no_stale_v8(tmp_path: Path) -> None:
-    """AC-6: index.html uses ?v=12, zero stale ?v=8, no-cache headers, and exact byte parity."""
+    """AC-6: index.html uses ?v=13, zero stale ?v=8, no-cache headers, and exact byte parity."""
     client = _make_client(tmp_path)
 
     root_resp = client.get("/")
@@ -131,12 +131,12 @@ def test_ac6_cache_hygiene_v9_asset_parity_and_no_stale_v8(tmp_path: Path) -> No
 
     parser = _AssetParser()
     parser.feed(root_resp.text)
-    assert parser.stylesheets == ["/static/styles.css?v=12"]
-    assert parser.scripts == ["/static/app.js?v=12"]
+    assert parser.stylesheets == ["/static/styles.css?v=13"]
+    assert parser.scripts == ["/static/app.js?v=13"]
 
     for versioned, bare in (
-        ("/static/styles.css?v=12", "/static/styles.css"),
-        ("/static/app.js?v=12", "/static/app.js"),
+        ("/static/styles.css?v=13", "/static/styles.css"),
+        ("/static/app.js?v=13", "/static/app.js"),
     ):
         v_resp = client.get(versioned)
         b_resp = client.get(bare)
@@ -150,7 +150,7 @@ def test_ac6_cache_hygiene_v9_asset_parity_and_no_stale_v8(tmp_path: Path) -> No
 def test_ac1_screenshots_disclosure_static_contract(tmp_path: Path) -> None:
     """AC-1: renderAgentView uses collapsible <details> with per-role/project state persistence."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=12").text
+    js = client.get("/static/app.js?v=13").text
 
     assert "artifactScreenshotsExpanded: Object.create(null)," in js
 
@@ -178,7 +178,7 @@ def test_ac1_screenshots_disclosure_runtime_state_machine_and_xss(tmp_path: Path
         return
 
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=12").text
+    js = client.get("/static/app.js?v=13").text
     render_agent_view_src = _extract_js_function(js, "renderAgentView")
 
     harness = r"""
@@ -468,7 +468,7 @@ console.log(JSON.stringify({
 def test_ac2_ac3_ac4_markdown_links_runtime_matrix_and_xss_rejection(tmp_path: Path) -> None:
     """AC-2, AC-3, AC-4: Runtime verification of http(s), file://, formatting & XSS rejections."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=12").text
+    js = client.get("/static/app.js?v=13").text
 
     # Static zero-sink security check (no literal javascript:, no setAttribute href, no innerHTML).
     for forbidden in (
@@ -514,6 +514,7 @@ function mkNode(tag, cls = "", text = "") {
     children: [],
     setAttribute(k, v) { this.attrs[k] = String(v); },
     getAttribute(k) { return this.attrs[k] ?? null; },
+    removeAttribute(k) { delete this.attrs[k]; if (k === "title") this.title = ""; },
     appendChild(child) {
       if (child && child.tagName === "#FRAG") {
         this.children.push(...child.children);
@@ -552,7 +553,7 @@ const ctx = {
 };
 
 vm.createContext(ctx);
-vm.runInContext(process.env.MD_SRC, ctx);
+vm.runInContext(process.env.TOOLTIP_SRC + "\n" + process.env.MD_SRC, ctx);
 
 function renderInline(md) {
   const root = mkNode("div");
@@ -669,7 +670,11 @@ const docNodes = collectNodes(docRoot);
 const docAnchors = docNodes.filter((n) => n.tagName === "A").map((a) => a.href);
 const docFileChips = docNodes
   .filter((n) => n.tagName === "CODE" && n.className.includes("md-file-link"))
-  .map((c) => ({ text: c.textContent, title: c.title }));
+  .map((c) => ({
+    text: c.textContent,
+    tooltip: c.getAttribute("data-tooltip"),
+    nativeTitle: c.getAttribute("title") || c.title,
+  }));
 
 console.log(JSON.stringify({
   extAnchors: extAnchors.map((a) => ({
@@ -682,7 +687,11 @@ console.log(JSON.stringify({
     hasCode: collectNodes(a).some((n) => n.tagName === "CODE"),
   })),
   fileAnchorCount: fileAnchors.length,
-  fileChips: fileChips.map((c) => ({ text: c.textContent, title: c.title })),
+  fileChips: fileChips.map((c) => ({
+    text: c.textContent,
+    tooltip: c.getAttribute("data-tooltip"),
+    nativeTitle: c.getAttribute("title") || c.title,
+  })),
   nestedCodeCount: nestedCodes.length,
   rejectedResults,
   xssFileAnchors: xssFileNodes.filter((n) => n.tagName === "A").length,
@@ -696,9 +705,10 @@ console.log(JSON.stringify({
 }));
 """
 
+    tooltip_src = _extract_js_function(js, "setCustomTooltip")
     proc = subprocess.run(
         [node_bin, "-e", harness],
-        env={"MD_SRC": md_region},
+        env={"MD_SRC": md_region, "TOOLTIP_SRC": tooltip_src},
         check=True,
         capture_output=True,
         text=True,
@@ -728,14 +738,16 @@ console.log(JSON.stringify({
     assert res["fileChips"] == [
         {
             "text": "app.js",
-            "title": "/home/agent/workspace/nostromo-hq/src/nostromo_hq/static/app.js#L10-L20",
+            "tooltip": "/home/agent/workspace/nostromo-hq/src/nostromo_hq/static/app.js#L10-L20",
+            "nativeTitle": "",
         },
         {
             "text": "index.html",
-            "title": "/home/agent/workspace/nostromo-hq/src/nostromo_hq/static/index.html",
+            "tooltip": "/home/agent/workspace/nostromo-hq/src/nostromo_hq/static/index.html",
+            "nativeTitle": "",
         },
-        {"text": "my doc", "title": "/home/agent/My Docs/readme.md"},
-        {"text": "bad pct", "title": "/home/agent/bad%ZZfile.md"},
+        {"text": "my doc", "tooltip": "/home/agent/My Docs/readme.md", "nativeTitle": ""},
+        {"text": "bad pct", "tooltip": "/home/agent/bad%ZZfile.md", "nativeTitle": ""},
     ]
 
     # AC-4: Strict XSS rejection & non-link preservation
@@ -759,8 +771,8 @@ console.log(JSON.stringify({
         "https://example.com/task",
     ]
     assert res["docFileChips"] == [
-        {"text": "app.js", "title": "/home/agent/app.js"},
-        {"text": "index.html", "title": "/home/agent/index.html"},
+        {"text": "app.js", "tooltip": "/home/agent/app.js", "nativeTitle": ""},
+        {"text": "index.html", "tooltip": "/home/agent/index.html", "nativeTitle": ""},
     ]
 
 
@@ -771,7 +783,7 @@ def test_ac4_markdown_links_linear_time_anti_dos_probe(tmp_path: Path) -> None:
         return
 
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=12").text
+    js = client.get("/static/app.js?v=13").text
     md_region = js[js.index("const MAX_MD_BLOCK_DEPTH") : js.index("function buildMarkdownTable")]
 
     harness = r"""
@@ -803,7 +815,7 @@ const ctx = {
 };
 
 vm.createContext(ctx);
-vm.runInContext(process.env.MD_SRC, ctx);
+vm.runInContext(process.env.TOOLTIP_SRC + "\n" + process.env.MD_SRC, ctx);
 
 const cases = [
   { name: "open_brackets_5000", input: "[".repeat(5000) },
@@ -823,9 +835,10 @@ const timings = cases.map(({ name, input }) => {
 console.log(JSON.stringify(timings));
 """
 
+    tooltip_src = _extract_js_function(js, "setCustomTooltip")
     proc = subprocess.run(
         [node_bin, "-e", harness],
-        env={"MD_SRC": md_region},
+        env={"MD_SRC": md_region, "TOOLTIP_SRC": tooltip_src},
         check=True,
         capture_output=True,
         text=True,
@@ -839,7 +852,7 @@ console.log(JSON.stringify(timings));
 def test_ac5_css_rules_focus_visible_mobile_and_wcag_aa_contrast(tmp_path: Path) -> None:
     """AC-5: Verify Screenshots/link CSS rules, mobile targets, balanced braces & WCAG AA."""
     client = _make_client(tmp_path)
-    css = client.get("/static/styles.css?v=12").text
+    css = client.get("/static/styles.css?v=13").text
 
     assert css.count("{") == css.count("}")
     assert "http://" not in css and "https://" not in css

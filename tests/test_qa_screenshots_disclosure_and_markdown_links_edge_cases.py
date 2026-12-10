@@ -113,10 +113,14 @@ def test_godel_probe1_exotic_url_schemes_unicode_control_bytes_and_file_smugglin
 ) -> None:
     """GÖDEL Probe 1: Exotic URL schemes, Unicode/control-char obfuscation & file:// edge cases."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=12").text
-    md_region = js[
-        js.index("const MAX_MD_BLOCK_DEPTH") : js.index("function createArtifactPreviewElement")
-    ]
+    js = client.get("/static/app.js?v=13").text
+    md_region = (
+        _extract_js_function(js, "setCustomTooltip")
+        + "\n"
+        + js[
+            js.index("const MAX_MD_BLOCK_DEPTH") : js.index("function createArtifactPreviewElement")
+        ]
+    )
 
     harness = r"""
 const vm = require("vm");
@@ -306,10 +310,14 @@ def test_godel_probe2_delimiter_paradoxes_badge_links_depth_bounds_and_fallback_
 ) -> None:
     """GÖDEL Probe 2: Badge links, unmatched label parens, depth bounds & fallback parity."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=12").text
-    md_region = js[
-        js.index("const MAX_MD_BLOCK_DEPTH") : js.index("function createArtifactPreviewElement")
-    ]
+    js = client.get("/static/app.js?v=13").text
+    md_region = (
+        _extract_js_function(js, "setCustomTooltip")
+        + "\n"
+        + js[
+            js.index("const MAX_MD_BLOCK_DEPTH") : js.index("function createArtifactPreviewElement")
+        ]
+    )
 
     harness = r"""
 const vm = require("vm");
@@ -327,6 +335,7 @@ function mkNode(tag, cls = "", text = "") {
     children: [],
     setAttribute(k, v) { this.attrs[k] = String(v); },
     getAttribute(k) { return this.attrs[k] ?? null; },
+    removeAttribute(k) { delete this.attrs[k]; if (k === "title") this.title = ""; },
     appendChild(child) {
       if (child && child.tagName === "#FRAG") this.children.push(...child.children);
       else this.children.push(child);
@@ -384,7 +393,7 @@ function inspect(md) {
       .map((a) => ({ href: a.href, text: collectText(a) })),
     chips: nodes
       .filter((n) => n.tagName === "CODE" && n.className.includes("md-file-link"))
-      .map((c) => ({ text: c.textContent, title: c.title })),
+      .map((c) => ({ text: c.textContent, title: c.getAttribute("data-tooltip") || "" })),
     imgs: nodes.filter((n) => n.tagName === "IMG").length,
     nestedAnchor: hasNestedAnchor(root),
     fullText: collectText(root),
@@ -503,10 +512,14 @@ def test_godel_probe3_real_agent_board_corpus_and_multiline_telemetry_note_links
 ) -> None:
     """GÖDEL Probe 3: Live .agent-board/*.md corpus & multiline telemetry note link rendering."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=12").text
-    md_region = js[
-        js.index("const MAX_MD_BLOCK_DEPTH") : js.index("function createArtifactPreviewElement")
-    ]
+    js = client.get("/static/app.js?v=13").text
+    md_region = (
+        _extract_js_function(js, "setCustomTooltip")
+        + "\n"
+        + js[
+            js.index("const MAX_MD_BLOCK_DEPTH") : js.index("function createArtifactPreviewElement")
+        ]
+    )
     note_fn = _extract_js_function(js, "populateStructuredTelemetryNote")
     multiline_fn = _extract_js_function(js, "hasMultilineMarkdownStructure")
     clause_fn = _extract_js_function(js, "parseTelemetryNoteClauses")
@@ -572,6 +585,7 @@ function mkNode(tag, cls = "", text = "") {
     children: [],
     setAttribute(k, v) { this.attrs[k] = String(v); },
     getAttribute(k) { return this.attrs[k] ?? null; },
+    removeAttribute(k) { delete this.attrs[k]; if (k === "title") this.title = ""; },
     appendChild(child) {
       if (child && child.tagName === "#FRAG") this.children.push(...child.children);
       else this.children.push(child);
@@ -614,7 +628,12 @@ function auditMarkdownDoc(mdText) {
     docBadAnchors: docAnchors.filter((a) => !/^https?:\/\//.test(a.href)).length,
     docChipCount: docChips.length,
     docChipLabels: docChips.map((c) => c.textContent),
-    docChipTitlesValid: docChips.every((c) => c.title.startsWith("/home/agent/")),
+    docChipTitlesValid: docChips.every(
+      (c) =>
+        (c.getAttribute("data-tooltip") || "").startsWith("/home/agent/") &&
+        !c.getAttribute("title") &&
+        !c.title
+    ),
     docNestedCodeCount: nestedCodeInChip.length,
     docImgCount: docNodes.filter((n) => n.tagName === "IMG").length,
     docScriptCount: docNodes.filter((n) => n.tagName === "SCRIPT").length,
@@ -661,11 +680,21 @@ console.log(JSON.stringify({
   })),
   noteChips: noteNodes
     .filter((n) => n.tagName === "CODE" && n.className.includes("md-file-link"))
-    .map((c) => ({ text: c.textContent, title: c.title })),
+    .map((c) => ({ text: c.textContent, title: c.getAttribute("data-tooltip") || "" })),
 }));
 """
+    tooltip_fn = _extract_js_function(js, "setCustomTooltip")
     bundle = "\n".join(
-        [md_region, note_consts, tech_chip_fn, inline_tok_fn, multiline_fn, clause_fn, note_fn]
+        [
+            tooltip_fn,
+            md_region,
+            note_consts,
+            tech_chip_fn,
+            inline_tok_fn,
+            multiline_fn,
+            clause_fn,
+            note_fn,
+        ]
     )
     res = _run_node(
         harness,
@@ -713,7 +742,7 @@ def test_godel_probe4_screenshots_disclosure_close_roundtrip_prototype_keys_and_
 ) -> None:
     """GÖDEL Probe 4: Close-after-open round-trip, prototype keys, malformed payloads & Raw swap."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=12").text
+    js = client.get("/static/app.js?v=13").text
     render_agent_view_src = _extract_js_function(js, "renderAgentView")
 
     harness = r"""
@@ -1001,7 +1030,7 @@ def test_godel_probe5_combined_delimiter_torture_and_extended_static_security_in
 ) -> None:
     """GÖDEL Probe 5: Combined-delimiter ReDoS/quadratic torture & strict anchor gating audit."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=12").text
+    js = client.get("/static/app.js?v=13").text
 
     # Extended static security invariant: only one <a> construction exists in app.js, and every
     # .href assignment in app.js is strictly gated behind classified.kind === "external".

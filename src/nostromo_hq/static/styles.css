@@ -2054,6 +2054,15 @@ details[open] > summary .disclosure-summary-cue::after {
   white-space: nowrap;
 }
 
+@keyframes nostromoTooltipIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .nostromo-tooltip {
   position: fixed;
   top: 0;
@@ -2066,11 +2075,15 @@ details[open] > summary .disclosure-summary-cue::after {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   color: var(--text-primary);
-  font-size: 0.76rem;
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 500;
   line-height: 1.45;
+  letter-spacing: 0.01em;
   white-space: pre-line;
   overflow-wrap: anywhere;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  animation: nostromoTooltipIn 90ms ease-out;
 }
 
 .crew-step:focus-visible,
@@ -2269,7 +2282,8 @@ details[open] > summary .disclosure-summary-cue::after {
 
 @media (prefers-reduced-motion: reduce) {
   .badge-info.is-live-running::before,
-  .crew-step.is-active .crew-step-glyph {
+  .crew-step.is-active .crew-step-glyph,
+  .nostromo-tooltip {
     animation: none;
     opacity: 1;
   }
@@ -3436,6 +3450,13 @@ details[open] > summary .disclosure-summary-cue::after {
   color: var(--text-secondary);
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+#footer-host-uptime[data-tooltip] {
+  text-decoration: underline dotted var(--border-strong);
+  text-underline-offset: 3px;
+  cursor: help;
+  border-radius: 3px;
 }
 
 /* Responsive Breakpoints */

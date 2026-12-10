@@ -218,12 +218,32 @@
   }
 
   function hideDarkTooltip() {
+    const prevTrigger = activeTooltipTrigger;
     activeTooltipTrigger = null;
+    if (prevTrigger && typeof prevTrigger.getAttribute === "function") {
+      const existing = String(prevTrigger.getAttribute("aria-describedby") || "").trim();
+      if (existing) {
+        const remaining = existing
+          .split(/\s+/)
+          .filter((token) => token && token !== "nostromo-tooltip");
+        if (remaining.length > 0) {
+          if (typeof prevTrigger.setAttribute === "function") {
+            prevTrigger.setAttribute("aria-describedby", remaining.join(" "));
+          }
+        } else if (typeof prevTrigger.removeAttribute === "function") {
+          prevTrigger.removeAttribute("aria-describedby");
+        }
+      }
+    }
     if (!activeTooltipEl) {
       return;
     }
     activeTooltipEl.classList.add("hidden");
     activeTooltipEl.textContent = "";
+    if (activeTooltipEl.style) {
+      activeTooltipEl.style.left = "0px";
+      activeTooltipEl.style.top = "0px";
+    }
   }
 
   function positionDarkTooltip(trigger, tip) {
@@ -236,6 +256,9 @@
     ) {
       return;
     }
+    // Reset coordinates before measuring so CSS shrink-to-fit never constrains width to a stale right-edge `left`.
+    tip.style.left = "0px";
+    tip.style.top = "0px";
     const margin = 8;
     const rect = trigger.getBoundingClientRect();
     const tipRect = tip.getBoundingClientRect();
@@ -247,27 +270,53 @@
       top = rect.bottom + margin;
     }
     const maxTop = Math.max(margin, vh - tipRect.height - margin);
-    top = Math.max(margin, Math.min(top, maxTop));
+    top = Math.floor(Math.max(margin, Math.min(top, maxTop)));
 
     let left = rect.left + (rect.width - tipRect.width) / 2;
     const maxLeft = Math.max(margin, vw - tipRect.width - margin);
-    left = Math.max(margin, Math.min(left, maxLeft));
+    left = Math.floor(Math.max(margin, Math.min(left, maxLeft)));
 
-    tip.style.top = `${Math.round(top)}px`;
-    tip.style.left = `${Math.round(left)}px`;
+    tip.style.top = `${top}px`;
+    tip.style.left = `${left}px`;
   }
 
   function showDarkTooltip(trigger) {
     if (!trigger || typeof trigger.getAttribute !== "function") {
       return;
     }
-    const text = trigger.getAttribute("data-tooltip");
+    const text = String(trigger.getAttribute("data-tooltip") || "").trim();
     if (!text) {
       hideDarkTooltip();
       return;
     }
+    if (activeTooltipTrigger && activeTooltipTrigger !== trigger) {
+      const prevTrigger = activeTooltipTrigger;
+      if (typeof prevTrigger.getAttribute === "function") {
+        const prevExisting = String(prevTrigger.getAttribute("aria-describedby") || "").trim();
+        if (prevExisting) {
+          const remaining = prevExisting
+            .split(/\s+/)
+            .filter((token) => token && token !== "nostromo-tooltip");
+          if (remaining.length > 0) {
+            if (typeof prevTrigger.setAttribute === "function") {
+              prevTrigger.setAttribute("aria-describedby", remaining.join(" "));
+            }
+          } else if (typeof prevTrigger.removeAttribute === "function") {
+            prevTrigger.removeAttribute("aria-describedby");
+          }
+        }
+      }
+    }
     const tip = ensureDarkTooltipElement();
     activeTooltipTrigger = trigger;
+    if (typeof trigger.setAttribute === "function") {
+      const existing = String(trigger.getAttribute("aria-describedby") || "").trim();
+      const tokens = existing ? existing.split(/\s+/).filter(Boolean) : [];
+      if (!tokens.includes("nostromo-tooltip")) {
+        tokens.push("nostromo-tooltip");
+        trigger.setAttribute("aria-describedby", tokens.join(" "));
+      }
+    }
     tip.textContent = text;
     tip.classList.remove("hidden");
     positionDarkTooltip(trigger, tip);
@@ -276,7 +325,10 @@
   function findTooltipTrigger(node) {
     let cur = node;
     while (cur && cur.nodeType === 1) {
-      if (typeof cur.getAttribute === "function" && cur.getAttribute("data-tooltip")) {
+      if (
+        typeof cur.getAttribute === "function" &&
+        String(cur.getAttribute("data-tooltip") || "").trim()
+      ) {
         return cur;
       }
       cur = cur.parentElement || cur.parentNode;
@@ -299,6 +351,21 @@
       const cleanedAria = String(ariaLabel).trim();
       if (cleanedAria) {
         node.setAttribute("aria-label", cleanedAria);
+      }
+    }
+    if (typeof activeTooltipTrigger !== "undefined" && activeTooltipTrigger === node) {
+      if (cleaned) {
+        if (
+          typeof ensureDarkTooltipElement === "function" &&
+          typeof positionDarkTooltip === "function"
+        ) {
+          const tip = ensureDarkTooltipElement();
+          tip.textContent = cleaned;
+          tip.classList.remove("hidden");
+          positionDarkTooltip(node, tip);
+        }
+      } else if (typeof hideDarkTooltip === "function") {
+        hideDarkTooltip();
       }
     }
   }
@@ -329,20 +396,32 @@
     });
     document.addEventListener("focusin", (event) => {
       const trigger = findTooltipTrigger(event && event.target);
-      if (trigger) {
-        showDarkTooltip(trigger);
-      } else {
+      if (!trigger) {
         hideDarkTooltip();
+        return;
       }
+      if (typeof trigger.matches === "function") {
+        let isFocusVisible = true;
+        try {
+          isFocusVisible = trigger.matches(":focus-visible");
+        } catch {
+          isFocusVisible = true;
+        }
+        if (!isFocusVisible) {
+          hideDarkTooltip();
+          return;
+        }
+      }
+      showDarkTooltip(trigger);
     });
     document.addEventListener("focusout", (event) => {
       const nextTrigger = findTooltipTrigger(event && event.relatedTarget);
-      if (nextTrigger) {
-        showDarkTooltip(nextTrigger);
-      } else {
-        hideDarkTooltip();
+      if (nextTrigger && nextTrigger === activeTooltipTrigger) {
+        return;
       }
+      hideDarkTooltip();
     });
+    document.addEventListener("pointerdown", hideDarkTooltip, true);
     if (typeof window.addEventListener === "function") {
       window.addEventListener("scroll", hideDarkTooltip, true);
       window.addEventListener("resize", hideDarkTooltip);
@@ -1359,9 +1438,11 @@
 
       els.footerHostUptime.textContent = formatUptime(uptimeSeconds);
       if (uptimeSource) {
-        els.footerHostUptime.setAttribute("title", `Source: ${uptimeSource}`);
+        setCustomTooltip(els.footerHostUptime, `Source: ${uptimeSource}`);
+        els.footerHostUptime.setAttribute("tabindex", "0");
       } else {
-        els.footerHostUptime.removeAttribute("title");
+        setCustomTooltip(els.footerHostUptime, null);
+        els.footerHostUptime.removeAttribute("tabindex");
       }
     }
   }
@@ -1714,7 +1795,7 @@
     const cgHeader = el("div", "metric-card-header");
     const cgTitle = el("h3", "metric-card-title", "Cgroup v2 Limits");
     if (cg.path) {
-      cgTitle.title = `Cgroup path: ${cg.path}`;
+      setCustomTooltip(cgTitle, `Cgroup path: ${cg.path}`);
     }
     cgHeader.appendChild(cgTitle);
     cgHeader.appendChild(
@@ -1788,7 +1869,7 @@
         const branchLabel = project.branch ? project.branch : "HEAD unborn";
         const branchBadge = el("span", "badge badge-info mono", branchLabel);
         if (project.branch) {
-          branchBadge.title = project.branch;
+          setCustomTooltip(branchBadge, project.branch);
         }
         badges.appendChild(branchBadge);
         if (project.dirty) {
@@ -1811,7 +1892,7 @@
           el("span", "commit-sha mono", project.last_commit.sha.slice(0, 7))
         );
         const subjectSpan = el("span", "commit-subject-text", project.last_commit.subject);
-        subjectSpan.title = project.last_commit.subject;
+        setCustomTooltip(subjectSpan, project.last_commit.subject);
         subjectLine.appendChild(subjectSpan);
         commitEl.appendChild(subjectLine);
         commitEl.appendChild(
@@ -1976,7 +2057,8 @@
       if (AGENT_ROLES.includes(normalizedRole)) {
         const roleBtn = el("button", "badge badge-info badge-link", run.role);
         roleBtn.type = "button";
-        roleBtn.title = `Open ${run.role} tab`;
+        const roleTooltip = `Open ${run.role} tab`;
+        setCustomTooltip(roleBtn, roleTooltip, roleTooltip);
         roleBtn.addEventListener("click", () => {
           setActiveTab(normalizedRole, { focusTab: true });
         });
@@ -2042,7 +2124,7 @@
     const commandStr = String(text || "");
     const box = el("p", "workload-command mono");
     if (commandStr) {
-      box.title = commandStr;
+      setCustomTooltip(box, commandStr);
     }
     box.appendChild(el("span", "workload-command-text", commandStr));
     return box;
@@ -2082,7 +2164,7 @@
         : container.id.slice(0, 12);
     left.appendChild(el("span", "badge badge-ok", container.state || "running"));
     const nameBadge = el("span", "badge badge-info mono", displayName);
-    nameBadge.title = displayName;
+    setCustomTooltip(nameBadge, displayName);
     left.appendChild(nameBadge);
     header.appendChild(left);
 
@@ -2857,7 +2939,7 @@
               fragment.appendChild(linkEl);
             } else if (classified.kind === "file") {
               const chipEl = el("code", "md-inline-code md-file-link");
-              chipEl.title = classified.fullPath;
+              setCustomTooltip(chipEl, classified.fullPath);
               chipEl.textContent = formatFileLinkLabel(parsedLink.label);
               fragment.appendChild(chipEl);
             }
@@ -3269,11 +3351,7 @@
     if (tabBadge) {
       tabBadge.textContent = badgeMeta.label;
       tabBadge.className = `badge badge-${badgeMeta.variant} tab-badge${badgeMeta.isLive ? " is-live-running" : ""}`;
-      if (badgeMeta.title) {
-        tabBadge.title = badgeMeta.title;
-      } else {
-        tabBadge.removeAttribute("title");
-      }
+      setCustomTooltip(tabBadge, badgeMeta.title || null);
     }
 
     if (agent.role === "boss" && els.bossAgentDetailsMeta) {
@@ -3317,7 +3395,7 @@
       }
       const liveBadge = el("span", "badge badge-info is-live-running", badgeMeta.label);
       if (badgeMeta.title) {
-        liveBadge.title = badgeMeta.title;
+        setCustomTooltip(liveBadge, badgeMeta.title);
       }
       headerBadges.appendChild(liveBadge);
     } else if (agent.latest_status) {
@@ -5620,6 +5698,7 @@
   }
 
   function setActiveTab(tabId, { focusTab = false, updateHash = true } = {}) {
+    hideDarkTooltip();
     const resolved = VALID_TABS.has(tabId) ? tabId : "overview";
     state.activeTab = resolved;
 
@@ -5770,9 +5849,10 @@
     }
     if (els.liveRefreshToggle) {
       els.liveRefreshToggle.setAttribute("aria-pressed", isLive ? "true" : "false");
-      els.liveRefreshToggle.title = isLive
+      const toggleTip = isLive
         ? "Pause auto-refresh"
         : `Resume auto-refresh (${resumeSeconds}s)`;
+      setCustomTooltip(els.liveRefreshToggle, toggleTip, toggleTip);
     }
     if (els.liveRefreshLabel) {
       els.liveRefreshLabel.textContent = isLive ? "Live" : "Paused";
