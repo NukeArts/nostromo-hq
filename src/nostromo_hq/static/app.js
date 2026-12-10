@@ -7012,14 +7012,214 @@
     }
   }
 
+  const IGNORED_TICKET_STATUS_KEYS = new Set([
+    "__proto__",
+    "prototype",
+    "constructor",
+    "tostring",
+    "valueof",
+    "hasownproperty",
+    "isprototypeof",
+    "propertyisenumerable",
+    "tolocalestring",
+  ]);
+
+  const CANONICAL_SUMMARY_LABEL_TO_KEY = Object.assign(Object.create(null), {
+    open: "open",
+    "in progress": "in_progress",
+    "in review": "in_review",
+    blocked: "blocked",
+    done: "done",
+  });
+
+  function isIgnoredTicketStatusKey(rawKey) {
+    if (rawKey === null || rawKey === undefined) {
+      return true;
+    }
+    const trimmed = String(rawKey).trim();
+    if (!trimmed) {
+      return true;
+    }
+    const lower = trimmed.toLowerCase();
+    return (
+      IGNORED_TICKET_STATUS_KEYS.has(lower) ||
+      Object.prototype.hasOwnProperty.call(Object.prototype, trimmed) ||
+      Object.prototype.hasOwnProperty.call(Object.prototype, lower)
+    );
+  }
+
+  function sanitizeSummaryCount(value) {
+    if (value === null || value === undefined || typeof value === "boolean") {
+      return 0;
+    }
+    if (typeof value === "string" && value.trim() === "") {
+      return 0;
+    }
+    if (typeof value === "object" || typeof value === "symbol") {
+      return 0;
+    }
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) {
+      return 0;
+    }
+    return Math.max(0, Math.trunc(numeric));
+  }
+
+  function parseOptionalSummaryTotal(value) {
+    if (value === null || value === undefined || typeof value === "boolean") {
+      return null;
+    }
+    if (typeof value === "string" && value.trim() === "") {
+      return null;
+    }
+    if (typeof value === "object" || typeof value === "symbol") {
+      return null;
+    }
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) {
+      return null;
+    }
+    return Math.max(0, Math.trunc(numeric));
+  }
+
+  function humanizeSummaryStatusKey(statusKey) {
+    return String(statusKey || "")
+      .trim()
+      .toLowerCase()
+      .replace(/[_\-\s]+/g, " ")
+      .trim();
+  }
+
+  function formatBossTicketsSummary(ticketsPayload) {
+    const payload =
+      ticketsPayload !== null &&
+      ticketsPayload !== undefined &&
+      typeof ticketsPayload === "object"
+        ? ticketsPayload
+        : null;
+    const hasByStatusObject =
+      payload !== null &&
+      payload.by_status !== null &&
+      typeof payload.by_status === "object" &&
+      !Array.isArray(payload.by_status);
+    const rawByStatus = hasByStatusObject
+      ? payload.by_status
+      : payload !== null && Array.isArray(payload.tickets)
+        ? recomputeTicketsByStatus(payload.tickets)
+        : Object.create(null);
+
+    const canonicalCounts = Object.assign(Object.create(null), {
+      open: 0,
+      in_progress: 0,
+      in_review: 0,
+      blocked: 0,
+      done: 0,
+    });
+    const unknownBuckets = new Map();
+    let unnamedCount = 0;
+
+    for (const rawKey of Object.keys(rawByStatus)) {
+      if (isIgnoredTicketStatusKey(rawKey)) {
+        continue;
+      }
+      const count = sanitizeSummaryCount(rawByStatus[rawKey]);
+      const normalizedKey = String(rawKey).trim().toLowerCase();
+      if (Object.prototype.hasOwnProperty.call(canonicalCounts, normalizedKey)) {
+        canonicalCounts[normalizedKey] += count;
+        continue;
+      }
+      if (count <= 0) {
+        continue;
+      }
+      const humanizedLabel = humanizeSummaryStatusKey(normalizedKey);
+      if (!humanizedLabel) {
+        unnamedCount += count;
+        continue;
+      }
+      const mappedCanonical = CANONICAL_SUMMARY_LABEL_TO_KEY[humanizedLabel];
+      if (mappedCanonical) {
+        canonicalCounts[mappedCanonical] += count;
+        continue;
+      }
+      const existing = unknownBuckets.get(normalizedKey);
+      if (existing) {
+        existing.count += count;
+      } else {
+        unknownBuckets.set(normalizedKey, {
+          key: normalizedKey,
+          label: humanizedLabel,
+          count,
+        });
+      }
+    }
+
+    let bucketSum =
+      canonicalCounts.open +
+      canonicalCounts.in_progress +
+      canonicalCounts.in_review +
+      canonicalCounts.blocked +
+      canonicalCounts.done +
+      unnamedCount;
+    for (const entry of unknownBuckets.values()) {
+      bucketSum += entry.count;
+    }
+
+    const reportedTotal =
+      payload !== null ? parseOptionalSummaryTotal(payload.total) : null;
+    let effectiveTotal = bucketSum;
+    let unaccounted = unnamedCount;
+    if (reportedTotal !== null && reportedTotal > bucketSum) {
+      unaccounted += reportedTotal - bucketSum;
+      effectiveTotal = reportedTotal;
+    }
+
+    const sortedUnknowns = Array.from(unknownBuckets.values()).sort((a, b) =>
+      a.key < b.key ? -1 : a.key > b.key ? 1 : 0
+    );
+
+    if (unaccounted > 0) {
+      const existingOther = sortedUnknowns.find((entry) => entry.label === "other");
+      if (existingOther) {
+        existingOther.count += unaccounted;
+        unaccounted = 0;
+      }
+    }
+
+    const segments = [
+      `${effectiveTotal} ${effectiveTotal === 1 ? "ticket" : "tickets"}`,
+      `${canonicalCounts.open} open`,
+    ];
+
+    if (canonicalCounts.in_progress > 0) {
+      segments.push(`${canonicalCounts.in_progress} in progress`);
+    }
+    if (canonicalCounts.in_review > 0) {
+      segments.push(`${canonicalCounts.in_review} in review`);
+    }
+    if (canonicalCounts.blocked > 0) {
+      segments.push(`${canonicalCounts.blocked} blocked`);
+    }
+    for (const entry of sortedUnknowns) {
+      if (entry.count > 0) {
+        segments.push(`${entry.count} ${entry.label}`);
+      }
+    }
+    if (unaccounted > 0) {
+      segments.push(`${unaccounted} other`);
+    }
+    segments.push(`${canonicalCounts.done} done`);
+
+    return segments.join(" · ");
+  }
+
   function recomputeTicketsByStatus(tickets) {
-    const byStatus = {};
+    const byStatus = Object.create(null);
     for (const statusKey of CANONICAL_TICKET_STATUSES) {
       byStatus[statusKey] = 0;
     }
     for (const ticket of tickets) {
       const statusKey = String((ticket && ticket.status) || "").trim().toLowerCase();
-      if (!statusKey) {
+      if (!statusKey || isIgnoredTicketStatusKey(statusKey)) {
         continue;
       }
       byStatus[statusKey] = (byStatus[statusKey] || 0) + 1;
@@ -7054,7 +7254,10 @@
       tickets: updatedTickets,
     };
     if (els.bossTicketsSummary) {
-      els.bossTicketsSummary.textContent = `${state.latestTickets.total} tickets · ${byStatus.open || 0} open · ${byStatus.in_progress || 0} in progress · ${byStatus.done || 0} done`;
+      const nextSummary = formatBossTicketsSummary(state.latestTickets);
+      if (els.bossTicketsSummary.textContent !== nextSummary) {
+        els.bossTicketsSummary.textContent = nextSummary;
+      }
     }
     renderBossTicketList(state.latestTickets);
     if (state.latestTelemetry) {
@@ -7085,9 +7288,11 @@
         const statusInfo = collectorStatusMeta(ticketsPayload.status);
         setBadge(els.bossTicketsStatusBadge, statusInfo.label, statusInfo.variant);
       }
-      const byStatus = ticketsPayload.by_status || {};
       if (els.bossTicketsSummary) {
-        els.bossTicketsSummary.textContent = `${ticketsPayload.total} tickets · ${byStatus.open || 0} open · ${byStatus.in_progress || 0} in progress · ${byStatus.done || 0} done`;
+        const nextSummary = formatBossTicketsSummary(ticketsPayload);
+        if (els.bossTicketsSummary.textContent !== nextSummary) {
+          els.bossTicketsSummary.textContent = nextSummary;
+        }
       }
       renderBossTicketList(ticketsPayload);
       pruneAllStaleLaunchNotices();
@@ -7769,8 +7974,12 @@
     state.latestTickets = ticketsPayload;
     const statusInfo = collectorStatusMeta(ticketsPayload.status);
     setBadge(els.bossTicketsStatusBadge, statusInfo.label, statusInfo.variant);
-    const byStatus = ticketsPayload.by_status || {};
-    els.bossTicketsSummary.textContent = `${ticketsPayload.total} tickets · ${byStatus.open || 0} open · ${byStatus.in_progress || 0} in progress · ${byStatus.done || 0} done`;
+    if (els.bossTicketsSummary) {
+      const nextSummary = formatBossTicketsSummary(ticketsPayload);
+      if (els.bossTicketsSummary.textContent !== nextSummary) {
+        els.bossTicketsSummary.textContent = nextSummary;
+      }
+    }
     state.bossDetailFetchError = null;
     setNotice(
       els.bossTicketsNotice,

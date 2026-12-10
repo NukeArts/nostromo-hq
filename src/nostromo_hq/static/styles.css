@@ -784,6 +784,12 @@ body {
   color: var(--text-secondary);
 }
 
+#boss-tickets-summary {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+
 .panel-body {
   min-width: 0;
 }
@@ -4325,6 +4331,37 @@ details[open] > summary .disclosure-summary-cue::after {
   .crew-slot-card .crew-slot-title,
   .crew-slot-card .crew-slot-env {
     display: none;
+  }
+
+  #boss-tickets-panel:not([data-mobile-view="detail"]) > .panel-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 4px;
+  }
+
+  #boss-tickets-panel:not([data-mobile-view="detail"]) > .panel-header > .panel-title-wrap {
+    display: contents;
+  }
+
+  #boss-tickets-title {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+  }
+
+  #boss-tickets-status-badge {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  #boss-tickets-summary {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
   }
 
   #boss-tickets-panel[data-mobile-view="list"] .boss-ticket-dialogue-col {
