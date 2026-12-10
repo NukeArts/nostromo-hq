@@ -1124,6 +1124,394 @@
     }
   }
 
+  const ACTIVITY_WRAPPER_FILLER_WORDS = new Set([
+    "base",
+    "main",
+    "commit",
+    "vs",
+    "from",
+    "on",
+    "at",
+    "ref",
+    "sha",
+    "head",
+    "merged",
+    "branch",
+    "ticket",
+  ]);
+  const ACTIVITY_WRAPPER_SEP_CHARS = new Set([
+    " ",
+    "\t",
+    "+",
+    ",",
+    ";",
+    "&",
+    "|",
+    "·",
+    ":",
+    "/",
+    "-",
+    "–",
+    "—",
+    ">",
+    "→",
+  ]);
+  const ACTIVITY_MEANINGFUL_CHAR_RE = /[\p{L}\p{N}\p{Extended_Pictographic}]/u;
+
+  function isActivityWordChar(ch) {
+    const code = ch.charCodeAt(0);
+    return (
+      (code >= 48 && code <= 57) ||
+      (code >= 65 && code <= 90) ||
+      (code >= 97 && code <= 122) ||
+      code === 95
+    );
+  }
+
+  function isStandaloneActivityTicket(text, startIdx, endIdx) {
+    const prevChar = startIdx > 0 ? text[startIdx - 1] : "";
+    const nextChar = endIdx < text.length ? text[endIdx] : "";
+    if (prevChar === "/" || prevChar === "_" || prevChar === "-") {
+      return false;
+    }
+    if (nextChar === "/" || nextChar === "_") {
+      return false;
+    }
+    if (nextChar === "-" && endIdx + 1 < text.length && /[A-Za-z0-9]/.test(text[endIdx + 1])) {
+      return false;
+    }
+    return true;
+  }
+
+  function stripExtractedBackticks(text, marker) {
+    if (!text.includes("`") || !text.includes(marker)) {
+      return text;
+    }
+    let out = "";
+    let i = 0;
+    while (i < text.length) {
+      if (text[i] === "`") {
+        const closeIdx = text.indexOf("`", i + 1);
+        if (closeIdx !== -1) {
+          const inner = text.slice(i + 1, closeIdx);
+          if (inner.includes(marker)) {
+            const rest = inner.split(marker).join("").trim();
+            let sepOnly = true;
+            for (let k = 0; k < rest.length; k += 1) {
+              if (!ACTIVITY_WRAPPER_SEP_CHARS.has(rest[k])) {
+                sepOnly = false;
+                break;
+              }
+            }
+            if (!rest || sepOnly) {
+              out += marker;
+              i = closeIdx + 1;
+              continue;
+            }
+          }
+          out += text.slice(i, closeIdx + 1);
+          i = closeIdx + 1;
+          continue;
+        }
+      }
+      out += text[i];
+      i += 1;
+    }
+    return out;
+  }
+
+  function stripExtractedWrappers(text, marker) {
+    if (!text.includes(marker)) {
+      return text;
+    }
+    const src = stripExtractedBackticks(text, marker);
+    const out = [];
+    const stack = [];
+    const mLen = marker.length;
+    let i = 0;
+
+    while (i < src.length) {
+      if (src.startsWith(marker, i)) {
+        out.push(marker);
+        if (stack.length > 0) {
+          stack[stack.length - 1].hasMarker = true;
+        }
+        i += mLen;
+        continue;
+      }
+
+      const ch = src[i];
+      if (ch === "(" || ch === "[") {
+        stack.push({
+          closeCh: ch === "(" ? ")" : "]",
+          outStart: out.length,
+          hasMarker: false,
+          hasNonFiller: false,
+        });
+        out.push(ch);
+        i += 1;
+        continue;
+      }
+
+      if (
+        (ch === ")" || ch === "]") &&
+        stack.length > 0 &&
+        stack[stack.length - 1].closeCh === ch
+      ) {
+        const frame = stack.pop();
+        if (frame.hasMarker && !frame.hasNonFiller) {
+          out.length = frame.outStart;
+          out.push(marker);
+          if (stack.length > 0) {
+            stack[stack.length - 1].hasMarker = true;
+          }
+        } else {
+          out.push(ch);
+          if (stack.length > 0) {
+            if (frame.hasMarker) {
+              stack[stack.length - 1].hasMarker = true;
+            }
+            stack[stack.length - 1].hasNonFiller = true;
+          }
+        }
+        i += 1;
+        continue;
+      }
+
+      if (isActivityWordChar(ch)) {
+        let j = i + 1;
+        while (j < src.length && isActivityWordChar(src[j])) {
+          j += 1;
+        }
+        const word = src.slice(i, j);
+        out.push(word);
+        if (stack.length > 0 && !ACTIVITY_WRAPPER_FILLER_WORDS.has(word.toLowerCase())) {
+          stack[stack.length - 1].hasNonFiller = true;
+        }
+        i = j;
+        continue;
+      }
+
+      out.push(ch);
+      if (stack.length > 0 && !ACTIVITY_WRAPPER_SEP_CHARS.has(ch)) {
+        stack[stack.length - 1].hasNonFiller = true;
+      }
+      i += 1;
+    }
+
+    return out.join("");
+  }
+
+  function escapeActivityRegExp(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  function cleanExtractedActivitySummary(marked, marker) {
+    let s = stripExtractedWrappers(marked, marker);
+    const m = escapeActivityRegExp(marker);
+
+    const adjacentMarkerRe = new RegExp(`${m}[ \\t+,&/|·>→\\-]*${m}`, "g");
+    const openFillerSepRe = new RegExp(
+      `([(\\[])[ \\t]*(?:base|commit|sha|ref)[ \\t]+${m}[ \\t,;:+&\\-–—/|·]+`,
+      "gi"
+    );
+    const openSepRe = new RegExp(`([(\\[])[ \\t]*${m}[ \\t,;:+&\\-–—/|·]+`, "g");
+    const closeSepRe = new RegExp(`[ \\t,;+&\\-–—/|·]+${m}[ \\t]*([)\\]])`, "g");
+    const clauseSepAfterRe = new RegExp(`([:;])[ \\t]*${m}[ \\t,;+&/|·]+`, "g");
+    const commaMarkerCommaRe = new RegExp(`([,;])[ \\t]*${m}[ \\t]*\\1`, "g");
+    const commaMarkerSemiRe = new RegExp(`,[ \\t]*${m}[ \\t]*;`, "g");
+    const semiMarkerCommaRe = new RegExp(`;[ \\t]*${m}[ \\t]*,`, "g");
+    const conjBeforeEndRe = new RegExp(
+      `[ \\t]*[+&][ \\t]*${m}(?=[ \\t]*(?:[.;,)?!\\]]|$))`,
+      "g"
+    );
+    const trailingSepBeforeDotRe = new RegExp(
+      `[ \\t]*[,;:+&\\-–—][ \\t]*${m}(?=[ \\t]*\\.(?:$|[\\s)\\]]))`,
+      "g"
+    );
+    const danglingPrepRe = new RegExp(
+      `(^|[ \\t(\\[])(?:of|for|on|at|from)[ \\t]+${m}(?=[ \\t]*(?:[:;,.)\\]—–]|\\n|$|(?:\\b(?:on|in|at|for|of|with|from|to)\\b)))`,
+      "gi"
+    );
+    const leadingMarkerRe = new RegExp(
+      `^[ \\t]*${m}[ \\t:;,+&|·/—–>→]*(?:-(?=[ \\t]|$))?[ \\t]*`,
+      "g"
+    );
+    const trailingMarkerRe = new RegExp(`[ \\t:;,+&|·/—–>→]*${m}[ \\t]*$`, "g");
+
+    for (let pass = 0; pass < 4; pass += 1) {
+      const prev = s;
+      s = stripExtractedWrappers(s, marker);
+      s = s.replace(adjacentMarkerRe, marker);
+      s = s.replace(openFillerSepRe, "$1");
+      s = s.replace(openSepRe, "$1");
+      s = s.replace(closeSepRe, "$1");
+      s = s.replace(clauseSepAfterRe, "$1 ");
+      s = s.replace(commaMarkerCommaRe, "$1");
+      s = s.replace(commaMarkerSemiRe, ";");
+      s = s.replace(semiMarkerCommaRe, ";");
+      s = s.replace(conjBeforeEndRe, marker);
+      s = s.replace(trailingSepBeforeDotRe, marker);
+      s = s.replace(danglingPrepRe, `$1${marker}`);
+      s = s.replace(leadingMarkerRe, "");
+      s = s.replace(trailingMarkerRe, "");
+      if (s === prev) {
+        break;
+      }
+    }
+
+    s = s.split(marker).join(" ");
+    const cleanedLines = [];
+    const rawLines = s.split("\n");
+    for (let i = 0; i < rawLines.length; i += 1) {
+      let line = rawLines[i]
+        .replace(/[ \t]{2,}/g, " ")
+        .replace(/[ \t]+([,;:])/g, "$1")
+        .replace(/[ \t]+(\.(?=$|[\s)\]]))/g, "$1")
+        .replace(/([(\[])[ \t]+/g, "$1")
+        .replace(/[ \t]+([)\]])/g, "$1")
+        .replace(/([:;])[ \t]*[,;]+/g, "$1")
+        .replace(/,[ \t]*,/g, ",")
+        .replace(/;[ \t]*;/g, ";")
+        .trim();
+      line = line.replace(/^(?:[:;,+&|·—–]|->|→|-(?=\s|$))+\s*/, "");
+      line = line.replace(/\s*(?:[:;,+&|·—–]|->|→|(?<=\s)-)+$/, "");
+      line = line.trim();
+      if (line && ACTIVITY_MEANINGFUL_CHAR_RE.test(line)) {
+        cleanedLines.push(line);
+      }
+    }
+
+    return cleanedLines.join("\n").trim();
+  }
+
+  function parseActivityNoteParts(rawText) {
+    const text = rawText === null || rawText === undefined ? "" : String(rawText);
+    if (!text.trim()) {
+      return { leadTicket: null, summary: "", shas: [], tests: [] };
+    }
+    let marker = "\uE000";
+    while (text.includes(marker)) {
+      marker += "0";
+    }
+
+    let leadTicket = null;
+    const shas = [];
+    const seenShas = new Set();
+    const tests = [];
+    const seenTests = new Set();
+
+    RUN_NOTE_TOKEN_RE.lastIndex = 0;
+    let lastIdx = 0;
+    let marked = "";
+    let match = RUN_NOTE_TOKEN_RE.exec(text);
+    while (match !== null) {
+      const startIdx = match.index;
+      const tokenText = match[0];
+      const endIdx = startIdx + tokenText.length;
+      const tokenClass = classifyRunNoteToken(tokenText);
+
+      if (startIdx > lastIdx) {
+        marked += text.slice(lastIdx, startIdx);
+      }
+
+      let extracted = false;
+      if (tokenClass === "note-token note-token-ticket") {
+        if (isStandaloneActivityTicket(text, startIdx, endIdx)) {
+          if (leadTicket === null) {
+            leadTicket = tokenText;
+            extracted = true;
+          } else if (leadTicket === tokenText) {
+            extracted = true;
+          }
+        }
+      } else if (tokenClass === "note-token note-token-sha") {
+        if (!seenShas.has(tokenText)) {
+          seenShas.add(tokenText);
+          shas.push(tokenText);
+        }
+        extracted = true;
+      } else if (
+        tokenClass === "note-token note-token-tests" ||
+        tokenClass === "note-token note-token-tests-partial"
+      ) {
+        if (!seenTests.has(tokenText)) {
+          seenTests.add(tokenText);
+          tests.push({ text: tokenText, cls: tokenClass });
+        }
+        extracted = true;
+      }
+
+      marked += extracted ? marker : tokenText;
+      lastIdx = endIdx;
+      match = RUN_NOTE_TOKEN_RE.exec(text);
+    }
+
+    if (lastIdx < text.length) {
+      marked += text.slice(lastIdx);
+    }
+
+    const summary = cleanExtractedActivitySummary(marked, marker);
+    return { leadTicket, summary, shas, tests };
+  }
+
+  function buildActivityNoteRow(normalizedText, { textClass = "note-text", clampClass = "", isExpanded = false } = {}) {
+    const parts = parseActivityNoteParts(normalizedText);
+    const hasMeta = parts.shas.length > 0 || parts.tests.length > 0;
+    let summaryText = parts.summary;
+    if (!parts.leadTicket && !summaryText && !hasMeta) {
+      summaryText = normalizedText;
+    }
+    const hasMain = Boolean(parts.leadTicket || summaryText);
+
+    const rowClasses = ["note-activity-row"];
+    if (!hasMain && hasMeta) {
+      rowClasses.push("is-meta-only");
+    }
+    if (isExpanded) {
+      rowClasses.push("hidden");
+    }
+    const rowEl = el("div", rowClasses.join(" "));
+    let proseEl = null;
+
+    if (hasMain) {
+      const mainEl = el("div", "note-activity-main");
+      const proseClasses = [textClass, "note-activity-prose"];
+      if (clampClass && !isExpanded) {
+        proseClasses.push(clampClass);
+      }
+      if (isExpanded) {
+        proseClasses.push("hidden");
+      }
+      proseEl = el("p", proseClasses.join(" "));
+      if (parts.leadTicket) {
+        proseEl.appendChild(
+          el("code", "note-token note-token-ticket note-lead-ticket", parts.leadTicket)
+        );
+      }
+      if (summaryText) {
+        proseEl.appendChild(el("span", "note-summary-text", summaryText));
+      }
+      mainEl.appendChild(proseEl);
+      rowEl.appendChild(mainEl);
+    } else if (clampClass && !isExpanded) {
+      rowEl.classList.add(clampClass);
+    }
+
+    if (hasMeta) {
+      const metaEl = el("div", "note-activity-meta");
+      for (let i = 0; i < parts.shas.length; i += 1) {
+        metaEl.appendChild(el("code", "note-token note-token-sha", parts.shas[i]));
+      }
+      for (let i = 0; i < parts.tests.length; i += 1) {
+        metaEl.appendChild(el("code", parts.tests[i].cls, parts.tests[i].text));
+      }
+      rowEl.appendChild(metaEl);
+    }
+
+    return { rowEl, proseEl };
+  }
+
   function createClampableNote({
     text,
     fallback = "—",
@@ -1132,6 +1520,7 @@
     key = "",
     textClass = "note-text",
     noteIdPrefix = "note",
+    activityRow = false,
   }) {
     const normalized = normalizeClampText(text);
     const wrap = el("div", "clampable-block");
@@ -1150,11 +1539,21 @@
       const contentRegion = el("div", "note-content-region");
       contentRegion.id = noteId;
 
-      const textEl = el(
-        "p",
-        isExpanded ? `${textClass} hidden` : `${textClass} ${clampClass}`
-      );
-      textEl.appendChild(renderRunNoteTokens(normalized));
+      let collapsedEl = null;
+      let textEl = null;
+      if (activityRow) {
+        const built = buildActivityNoteRow(normalized, { textClass, clampClass, isExpanded });
+        collapsedEl = built.rowEl;
+        textEl = built.proseEl || built.rowEl;
+      } else {
+        textEl = el(
+          "p",
+          isExpanded ? `${textClass} hidden` : `${textClass} ${clampClass}`
+        );
+        textEl.appendChild(renderRunNoteTokens(normalized));
+        collapsedEl = textEl;
+      }
+
       const structuredEl = el("div", isExpanded ? "note-structured" : "note-structured hidden");
       let structuredBuilt = false;
       const ensureStructuredBuilt = () => {
@@ -1167,7 +1566,7 @@
         ensureStructuredBuilt();
       }
 
-      contentRegion.appendChild(textEl);
+      contentRegion.appendChild(collapsedEl);
       contentRegion.appendChild(structuredEl);
       wrap.appendChild(contentRegion);
 
@@ -1182,7 +1581,10 @@
           setNoteExpanded(key, nextExpanded);
         }
         textEl.classList.toggle(clampClass, !nextExpanded);
-        textEl.classList.toggle("hidden", nextExpanded);
+        collapsedEl.classList.toggle("hidden", nextExpanded);
+        if (collapsedEl !== textEl) {
+          textEl.classList.toggle("hidden", nextExpanded);
+        }
         if (nextExpanded) {
           ensureStructuredBuilt();
         }
@@ -1191,6 +1593,13 @@
         toggleBtn.setAttribute("aria-expanded", String(nextExpanded));
       });
       wrap.appendChild(toggleBtn);
+    } else if (activityRow) {
+      const built = buildActivityNoteRow(normalized, {
+        textClass,
+        clampClass: "",
+        isExpanded: false,
+      });
+      wrap.appendChild(built.rowEl);
     } else {
       const textEl = el("p", textClass);
       textEl.appendChild(renderRunNoteTokens(normalized));
@@ -2511,6 +2920,7 @@
           maxChars: NOTE_CLAMP_2_CHARS,
           key: buildRunNoteKey("overview", run, dupIdx),
           noteIdPrefix: "ov-note",
+          activityRow: true,
         })
       );
       row.appendChild(notesCell);
@@ -4614,6 +5024,7 @@
             maxChars: NOTE_CLAMP_2_CHARS,
             key: buildRunNoteKey(`agent-run:${agent.role}`, run, dupIdx),
             noteIdPrefix: `ag-run-${agent.role}`,
+            activityRow: true,
           })
         );
         row.appendChild(notesCell);

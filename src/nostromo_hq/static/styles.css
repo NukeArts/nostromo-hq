@@ -1337,11 +1337,21 @@ body {
   white-space: nowrap;
 }
 
+.data-table th:not(:last-child) {
+  width: 1%;
+  white-space: nowrap;
+}
+
 .data-table td {
   padding: 10px 12px;
   border-bottom: 1px solid var(--border-subtle);
   color: var(--text-primary);
   vertical-align: top;
+}
+
+.data-table td:not(.cell-notes):not(.table-empty) {
+  width: 1%;
+  white-space: nowrap;
 }
 
 .data-table tbody tr:last-child td {
@@ -1424,6 +1434,12 @@ body {
   color: var(--text-primary);
 }
 
+.data-table td.cell-notes {
+  width: 100%;
+  max-width: none;
+  color: var(--text-primary);
+}
+
 /* Readable Prose Measure & Clamping */
 .clampable-block {
   min-width: 0;
@@ -1431,6 +1447,12 @@ body {
 
 .note-content-region {
   min-width: 0;
+}
+
+.data-table td.cell-notes .clampable-block,
+.data-table td.cell-notes .note-content-region {
+  width: 100%;
+  max-width: none;
 }
 
 .note-text {
@@ -1444,6 +1466,58 @@ body {
   word-break: break-word;
 }
 
+.data-table td.cell-notes .note-text,
+.data-table td.cell-notes .note-activity-prose {
+  max-width: none;
+  width: 100%;
+  font-size: 1rem;
+  line-height: 1.55;
+  letter-spacing: 0.01em;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.data-table td.cell-notes .note-text.is-fallback {
+  color: var(--text-muted);
+}
+
+.note-activity-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.note-activity-row.is-meta-only {
+  justify-content: flex-start;
+}
+
+.note-activity-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.note-activity-meta {
+  flex: 0 1 auto;
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  max-width: 34%;
+  padding-top: 1px;
+}
+
+.note-activity-row.is-meta-only .note-activity-meta {
+  margin-left: 0;
+  justify-content: flex-start;
+  max-width: 100%;
+}
+
 .note-structured {
   min-width: 0;
   max-width: 100%;
@@ -1452,6 +1526,14 @@ body {
   color: var(--text-primary);
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+
+.data-table td.cell-notes .note-structured {
+  max-width: none;
+  width: 100%;
+  font-size: 1rem;
+  line-height: 1.55;
+  letter-spacing: 0.01em;
 }
 
 .note-structured-lead {
@@ -1475,6 +1557,15 @@ body {
   flex-direction: column;
   gap: 3px;
   max-width: 78ch;
+}
+
+.data-table td.cell-notes .note-structured-lead,
+.data-table td.cell-notes .note-structured-list {
+  max-width: none;
+}
+
+.data-table td.cell-notes .btn-text-toggle {
+  font-size: 0.8rem;
 }
 
 .note-structured-list li {
@@ -1522,6 +1613,23 @@ body {
   border: 1px solid transparent;
   vertical-align: baseline;
   white-space: nowrap;
+}
+
+.note-lead-ticket {
+  font-size: 0.84em;
+  font-weight: 550;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  padding: 1px 6px;
+  margin-right: 6px;
+}
+
+.note-activity-meta .note-token {
+  font-size: 0.82rem;
+  font-weight: 550;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  padding: 1px 6px;
 }
 
 .note-token-ticket {
@@ -4030,6 +4138,29 @@ details[open] > summary .disclosure-summary-cue::after {
 
   .cell-notes {
     min-width: 220px;
+  }
+
+  .data-table td.cell-notes {
+    min-width: 240px;
+  }
+
+  .note-activity-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .note-activity-meta {
+    margin-left: 0;
+    justify-content: flex-start;
+    max-width: 100%;
+    padding-top: 0;
+  }
+
+  .data-table td.cell-notes .btn-text-toggle {
+    min-height: 34px;
+    padding: 6px 8px;
+    margin-left: -8px;
   }
 
   .btn-primary,

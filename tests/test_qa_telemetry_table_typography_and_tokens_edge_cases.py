@@ -823,7 +823,7 @@ def test_godel_probe6_full_table_cascade_and_mobile_badge_link_touch_target(
     assert mob_justify == "center"
     assert mob_pad == "6px 10px"
 
-    # Mobile table cell padding & notes min-width stay intact.
+    # Mobile table cell padding & notes min-width (upgraded to 240px in TKT-0023) stay intact.
     mob_td_pad, _, _ = _resolve_winning_property(
         mobile_rules, [*table_prefix, ("td", {"cell-notes"})], "padding"
     )
@@ -831,7 +831,7 @@ def test_godel_probe6_full_table_cascade_and_mobile_badge_link_touch_target(
         mobile_rules, [*table_prefix, ("td", {"cell-notes"})], "min-width"
     )
     assert mob_td_pad == "10px 10px"
-    assert mob_notes_min_w == "220px"
+    assert mob_notes_min_w == "240px"
 
 
 def test_godel_probe7_clampable_note_lifecycle_state_persistence_and_duplicate_keys(
