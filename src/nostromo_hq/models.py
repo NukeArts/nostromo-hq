@@ -296,10 +296,16 @@ class ActiveRoleCrew(BaseModel):
 
     crew_id: str | None = None
     ticket_key: str
+    ticket_id: int | None = None
+    title: str | None = None
     project: str | None = None
+    branch: str | None = None
     stage: str | None = None
     cycle: int | None = None
+    max_cycles: int | None = None
     source: CrewSource | None = None
+    started_at: str | None = None
+    stage_started_at: str | None = None
 
 
 class AgentProgress(BaseModel):

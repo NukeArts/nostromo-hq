@@ -495,12 +495,12 @@ def test_api_endpoints_serialize_crew_and_isolate_dashboard_agents(
 
 
 # ---------------------------------------------------------------------------
-# AC-4: Static HTML, CSS, Cache-Busting (?v=18), Security & WCAG AA Contrast
+# AC-4: Static HTML, CSS, Cache-Busting (?v=19), Security & WCAG AA Contrast
 # ---------------------------------------------------------------------------
 
 
 def test_static_html_css_v16_parity_contrast_and_hygiene(tmp_path: Path) -> None:
-    """AC-4 & DES-1..DES-8: Verify ?v=18 parity, filter-bar order, CSS tokens, and WCAG AA."""
+    """AC-4 & DES-1..DES-8: Verify ?v=19 parity, filter-bar order, CSS tokens, and WCAG AA."""
     settings = _make_settings(tmp_path)
     client = TestClient(create_app(settings))
 
@@ -511,8 +511,8 @@ def test_static_html_css_v16_parity_contrast_and_hygiene(tmp_path: Path) -> None
 
     parser = _FilterBarAuditParser()
     parser.feed(html)
-    assert parser.stylesheets == ["/static/styles.css?v=18"]
-    assert parser.scripts == ["/static/app.js?v=18"]
+    assert parser.stylesheets == ["/static/styles.css?v=19"]
+    assert parser.scripts == ["/static/app.js?v=19"]
     assert parser.title_attrs == []
     assert parser.filter_bar_control_ids == [
         "filter-project",
@@ -531,8 +531,8 @@ def test_static_html_css_v16_parity_contrast_and_hygiene(tmp_path: Path) -> None
                 f"Stale ?v=15 found in {src_file}"
             )
 
-    css_resp = client.get("/static/styles.css?v=18")
-    js_resp = client.get("/static/app.js?v=18")
+    css_resp = client.get("/static/styles.css?v=19")
+    js_resp = client.get("/static/app.js?v=19")
     assert css_resp.status_code == 200
     assert js_resp.status_code == 200
     assert css_resp.headers.get("cache-control") == "no-cache"

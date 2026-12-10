@@ -190,7 +190,7 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
 
     @app.get("/api/agents", response_model=AgentsPayload)
     def get_agents() -> AgentsPayload:
-        with ThreadPoolExecutor(max_workers=3) as executor:
+        with ThreadPoolExecutor(max_workers=4) as executor:
             workspaces_future = executor.submit(collect_workspaces, resolved_settings)
             telemetry_future = executor.submit(
                 collect_telemetry,
@@ -198,10 +198,12 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
                 limit=MAX_LIMIT,
             )
             workloads_future = executor.submit(collect_workloads, resolved_settings)
+            tickets_future = executor.submit(collect_tickets_overview, resolved_settings)
 
             workspaces = workspaces_future.result()
             telemetry = telemetry_future.result()
             workloads = workloads_future.result()
+            tickets = tickets_future.result()
 
         crew = crew_manager.list_runs()
         return collect_agents(
@@ -210,6 +212,7 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
             telemetry=telemetry,
             workloads=workloads,
             crew=crew,
+            tickets=tickets,
         )
 
     @app.get("/api/dashboard", response_model=DashboardPayload)
@@ -265,6 +268,7 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
             telemetry=unfiltered_telemetry,
             workloads=workloads,
             crew=crew,
+            tickets=tickets,
         )
 
         return DashboardPayload(
