@@ -144,7 +144,7 @@ def _extract_cpu_and_tooltip_runtime(js: str) -> str:
 def test_godel_probe1_strict_svg_dom_and_live_polling_tooltip_teardown(tmp_path: Path) -> None:
     """GÖDEL Probe 1: Real SVGAnimatedString read-only className + clearNode tooltip cleanup."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=17").text
+    js = client.get("/static/app.js?v=18").text
     runtime = _extract_cpu_and_tooltip_runtime(js)
 
     script = f"""
@@ -405,7 +405,7 @@ def test_godel_probe2_ieee754_threshold_parity_and_extreme_coercion_boundaries(
 ) -> None:
     """GÖDEL Probe 2: 1..128 core IEEE 754 exact thresholds, -0, huge spikes, bad resolvers."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=17").text
+    js = client.get("/static/app.js?v=18").text
     runtime = _extract_cpu_and_tooltip_runtime(js)
 
     script = f"""
@@ -517,7 +517,7 @@ def test_godel_probe3_ring_buffer_immutability_exact_fifo_and_partial_outages(
 ) -> None:
     """GÖDEL Probe 3: Pure transitions, corrupt history scrub, exact 23->24->25->26 FIFO."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=17").text
+    js = client.get("/static/app.js?v=18").text
     runtime = _extract_cpu_and_tooltip_runtime(js)
 
     script = f"""
@@ -597,7 +597,7 @@ console.log(JSON.stringify({{
 def test_godel_probe4_strict_svg_path_grammar_and_micro_jitter_damping(tmp_path: Path) -> None:
     """GÖDEL Probe 4: Strict SVG path grammar, monotonic X, viewBox bounds, micro-jitter floor."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=17").text
+    js = client.get("/static/app.js?v=18").text
     runtime = _extract_cpu_and_tooltip_runtime(js)
 
     script = f"""
@@ -666,11 +666,11 @@ console.log(JSON.stringify(cases));
 def test_godel_probe5_full_js_syntax_css_box_model_and_zero_stale_versions(
     tmp_path: Path,
 ) -> None:
-    """GÖDEL Probe 5: Full app.js syntax, 32px==28px+border+padding fit, mobile & ?v=17 parity."""
+    """GÖDEL Probe 5: Full app.js syntax, 32px==28px+border+padding fit, mobile & ?v=18 parity."""
     client = _make_client(tmp_path)
     html = client.get("/").text
-    css = client.get("/static/styles.css?v=17").text
-    js = client.get("/static/app.js?v=17").text
+    css = client.get("/static/styles.css?v=18").text
+    js = client.get("/static/app.js?v=18").text
 
     # 1. Full app.js syntax check via Node (covers entire IIFE, not just extracted helpers)
     node_bin = _find_node_binary()
@@ -707,7 +707,7 @@ def test_godel_probe5_full_js_syntax_css_box_model_and_zero_stale_versions(
     assert "grid-template-columns: minmax(0, 1fr);" in mobile_match.group(1)
 
     # 4. Zero stale ?v=11 references anywhere in served HTML or repo src/
-    assert "?v=17" in html
+    assert "?v=18" in html
     assert "?v=11" not in html
     src_root = Path(__file__).resolve().parents[1] / "src"
     for src_file in src_root.rglob("*"):

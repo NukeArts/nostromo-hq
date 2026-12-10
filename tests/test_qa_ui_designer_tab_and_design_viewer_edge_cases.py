@@ -395,7 +395,7 @@ def test_godel_probe4_frontend_state_transitions_tooltip_clear_raw_scroll_xss_an
 
     client = _make_client(tmp_path, monkeypatch)
     app_js_file = tmp_path / "app_runtime.js"
-    app_js_file.write_text(client.get("/static/app.js?v=17").text, encoding="utf-8")
+    app_js_file.write_text(client.get("/static/app.js?v=18").text, encoding="utf-8")
 
     def _base_snap() -> dict[str, object]:
         return {
@@ -1065,8 +1065,8 @@ def test_godel_probe5_global_src_hygiene_unique_ids_and_css_cascade_integrity(
 
     client = _make_client(tmp_path, monkeypatch)
     html = client.get("/").text
-    css = client.get("/static/styles.css?v=17").text
-    js = client.get("/static/app.js?v=17").text
+    css = client.get("/static/styles.css?v=18").text
+    js = client.get("/static/app.js?v=18").text
 
     # 2. Globally unique HTML IDs after adding UI-Designer tab/badge/panel
     class _IdAudit(HTMLParser):

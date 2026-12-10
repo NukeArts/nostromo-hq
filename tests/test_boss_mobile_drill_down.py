@@ -144,11 +144,11 @@ class _MobileBossHtmlParser(HTMLParser):
 def test_html_css_contracts_accessibility_contrast_and_v13_cache_parity(
     tmp_path: Path,
 ) -> None:
-    """AC-1, AC-2, AC-3, AC-5 & DES-1..DES-8: HTML structure, CSS cascade, contrast, and ?v=17."""
+    """AC-1, AC-2, AC-3, AC-5 & DES-1..DES-8: HTML structure, CSS cascade, contrast, and ?v=18."""
     client = _make_client(tmp_path)
     html_resp = client.get("/")
-    css_resp = client.get("/static/styles.css?v=17")
-    js_resp = client.get("/static/app.js?v=17")
+    css_resp = client.get("/static/styles.css?v=18")
+    js_resp = client.get("/static/app.js?v=18")
 
     for resp in (html_resp, css_resp, js_resp):
         assert resp.status_code == 200
@@ -158,19 +158,19 @@ def test_html_css_contracts_accessibility_contrast_and_v13_cache_parity(
     css = css_resp.text
     js = js_resp.text
 
-    # AC-5: Cache-busting ?v=17 with zero stale prior asset pins and byte parity
+    # AC-5: Cache-busting ?v=18 with zero stale prior asset pins and byte parity
     assert f"?v={12}" not in html
     parser = _MobileBossHtmlParser()
     parser.feed(html)
     assert len(parser.all_ids) == len(set(parser.all_ids))
-    assert parser.stylesheets == ["/static/styles.css?v=17"]
-    assert parser.scripts == ["/static/app.js?v=17"]
+    assert parser.stylesheets == ["/static/styles.css?v=18"]
+    assert parser.scripts == ["/static/app.js?v=18"]
     assert parser.primary_buttons == ["boss-start-crew-btn", "boss-dialogue-submit-btn"]
     assert parser.boss_elements_with_title == []
 
     for versioned_url, bare_url in (
-        ("/static/styles.css?v=17", "/static/styles.css"),
-        ("/static/app.js?v=17", "/static/app.js"),
+        ("/static/styles.css?v=18", "/static/styles.css"),
+        ("/static/app.js?v=18", "/static/app.js"),
     ):
         v_resp = client.get(versioned_url)
         b_resp = client.get(bare_url)
@@ -287,7 +287,7 @@ def test_mobile_drill_down_state_machine_polling_errors_and_reduced_motion(
 ) -> None:
     """AC-1..AC-4 & Probes 1..5: Mobile 390x844 full drill-down behavioral suite in Node VM."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=17").text
+    js = client.get("/static/app.js?v=18").text
 
     harness_js = r"""
 const fs = require("fs");
@@ -881,7 +881,7 @@ function walk(el) {
 def test_desktop_and_tablet_non_regression_and_breakpoint_boundary(tmp_path: Path) -> None:
     """AC-1, AC-4 & Probe 6: Desktop (1440px) & Tablet (768px) never trigger mobile drill-down."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=17").text
+    js = client.get("/static/app.js?v=18").text
 
     harness_js = r"""
 const fs = require("fs");

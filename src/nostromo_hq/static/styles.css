@@ -1217,6 +1217,72 @@ body {
   color: var(--text-muted);
 }
 
+/* Overview Actionable Boss Telemetry KPIs (scoped to #telemetry-kpis) */
+#telemetry-kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  align-items: stretch;
+}
+
+#telemetry-kpis .kpi-card {
+  padding: 8px 11px;
+  gap: 2px;
+  justify-content: space-between;
+}
+
+#telemetry-kpis .kpi-label {
+  align-self: flex-start;
+  border-radius: 3px;
+}
+
+#telemetry-kpis .kpi-label[data-tooltip]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+#telemetry-kpis .kpi-value {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+#telemetry-kpis .kpi-sub {
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word;
+}
+
+#telemetry-kpis .kpi-sub-chunk {
+  display: inline-block;
+  max-width: 100%;
+}
+
+#telemetry-kpis .kpi-card.is-friction-clean {
+  border-left: 3px solid var(--ok-border);
+}
+
+#telemetry-kpis .kpi-card.is-friction-clean .kpi-value {
+  color: var(--ok-text);
+}
+
+#telemetry-kpis .kpi-card.is-friction-warn {
+  border-left: 3px solid var(--warn-border);
+}
+
+#telemetry-kpis .kpi-card.is-friction-warn .kpi-value {
+  color: var(--warn-text);
+}
+
+#telemetry-kpis .kpi-card.is-friction-danger {
+  border-left: 3px solid var(--danger-border);
+}
+
+#telemetry-kpis .kpi-card.is-friction-danger .kpi-value {
+  color: var(--danger-text);
+}
+
 .filter-bar {
   display: flex;
   flex-wrap: wrap;
@@ -3911,6 +3977,24 @@ details[open] > summary .disclosure-summary-cue::after {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  #telemetry-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  #telemetry-kpis .kpi-card {
+    padding: 8px 9px;
+  }
+
+  #telemetry-kpis .kpi-value {
+    font-size: 0.98rem;
+  }
+
+  #telemetry-kpis .kpi-sub {
+    font-size: 0.72rem;
+  }
+
   .filter-bar {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4176,5 +4260,11 @@ details[open] > summary .disclosure-summary-cue::after {
 
   .crew-slot-card.overview-crew-slot-card {
     gap: 3px;
+  }
+}
+
+@media (max-width: 340px) {
+  #telemetry-kpis {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -219,6 +219,21 @@ class TelemetryPayload(BaseModel):
     available_roles: list[str] = Field(default_factory=list)
     available_statuses: list[str] = Field(default_factory=list)
     available_crews: list[str] = Field(default_factory=list)
+    runs_24h: int = 0
+    avg_cycles: float | None = None
+    qa_pass_count: int = 0
+    qa_fail_count: int = 0
+    qa_pass_rate_percent: float | None = None
+    ui_pass_count: int = 0
+    ui_fail_count: int = 0
+    ui_pass_rate_percent: float | None = None
+    gate_pass_count: int = 0
+    gate_fail_count: int = 0
+    gate_pass_rate_percent: float | None = None
+    fails_24h: int = 0
+    clean_streak: int = 0
+    last_fail_ts: str | None = None
+    last_fail_role: str | None = None
     runs: list[TelemetryRun] = Field(default_factory=list)
 
 

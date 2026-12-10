@@ -389,7 +389,7 @@ def test_godel_probe1_full_five_tab_dom_zero_native_title_sweep(tmp_path: Path) 
     """GÖDEL Probe 1: Zero native HTML/SVG/JS title attrs across all 5 tabs & all 20 sites."""
     client = _make_client(tmp_path)
     html = client.get("/").text
-    js = client.get("/static/app.js?v=17").text
+    js = client.get("/static/app.js?v=18").text
 
     # Static HTML & SVG <title> audit
     parser = _FullHtmlAuditParser()
@@ -648,7 +648,7 @@ def test_godel_probe2_aria_describedby_token_boundary_nested_swap_and_isolation(
 ) -> None:
     """GÖDEL Probe 2: Substring-trap aria-describedby tokens, nested triggers & isolation."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=17").text
+    js = client.get("/static/app.js?v=18").text
 
     body_js = r"""
 const hq = sandbox.__hq;
@@ -734,7 +734,7 @@ console.log(JSON.stringify({
 def test_godel_probe3_live_mutation_whitespace_detach_and_tab_teardown(tmp_path: Path) -> None:
     """GÖDEL Probe 3: Live toggle sync, whitespace clear, deep detach & footer uptime teardown."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=17").text
+    js = client.get("/static/app.js?v=18").text
 
     body_js = r"""
 const hq = sandbox.__hq;
@@ -844,7 +844,7 @@ def test_godel_probe4_shrink_to_fit_repositioning_xss_and_viewport_clamping(
     before calling `tip.getBoundingClientRect()`.
     """
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=17").text
+    js = client.get("/static/app.js?v=18").text
 
     body_js = r"""
 const hq = sandbox.__hq;
@@ -968,7 +968,7 @@ def test_godel_probe5_pointer_touch_focus_visible_and_all_dismissal_modalities(
 ) -> None:
     """GÖDEL Probe 5: Capture-phase pointerdown/scroll, focus-visible gating & focusout rules."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=17").text
+    js = client.get("/static/app.js?v=18").text
 
     body_js = r"""
 const hq = sandbox.__hq;
@@ -1068,12 +1068,12 @@ console.log(JSON.stringify({
 def test_godel_probe6_cache_bust_v13_no_stale_v12_css_balance_and_helper_parity(
     tmp_path: Path,
 ) -> None:
-    """GÖDEL Probe 6: ?v=17 cache parity, zero stale version pins, CSS balance & helper parity."""
+    """GÖDEL Probe 6: ?v=18 cache parity, zero stale version pins, CSS balance & helper parity."""
     client = _make_client(tmp_path)
     root = client.get("/")
-    css_v13 = client.get("/static/styles.css?v=17")
+    css_v13 = client.get("/static/styles.css?v=18")
     css_bare = client.get("/static/styles.css")
-    js_v13 = client.get("/static/app.js?v=17")
+    js_v13 = client.get("/static/app.js?v=18")
     js_bare = client.get("/static/app.js")
 
     for resp in (root, css_v13, css_bare, js_v13, js_bare):
@@ -1085,8 +1085,8 @@ def test_godel_probe6_cache_bust_v13_no_stale_v12_css_balance_and_helper_parity(
 
     parser = _FullHtmlAuditParser()
     parser.feed(root.text)
-    assert parser.stylesheets == ["/static/styles.css?v=17"]
-    assert parser.scripts == ["/static/app.js?v=17"]
+    assert parser.stylesheets == ["/static/styles.css?v=18"]
+    assert parser.scripts == ["/static/app.js?v=18"]
 
     # Zero stale prior asset version pins across src/ and tests/
     stale_v12 = f"?v={12}"
@@ -1126,7 +1126,7 @@ def test_godel_probe7_cycle2_pre_measure_reset_order_subpixel_and_extreme_bounds
 ) -> None:
     """GÖDEL Probe 7 (Cycle 2): Reset-before-measure order, subpixel math & extreme bounds."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=17").text
+    js = client.get("/static/app.js?v=18").text
 
     body_js = r"""
 const hq = sandbox.__hq;
@@ -1236,7 +1236,7 @@ def test_godel_probe8_cycle2_whitespace_shadowing_and_hostile_event_targets(
 ) -> None:
     """GÖDEL Probe 8 (Cycle 2): Whitespace child never shadows parent; non-element targets safe."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=17").text
+    js = client.get("/static/app.js?v=18").text
 
     body_js = r"""
 const hq = sandbox.__hq;
@@ -1322,7 +1322,7 @@ def test_godel_probe9_cycle2_no_ghost_resurrection_and_set_custom_tooltip_edge_v
 ) -> None:
     """GÖDEL Probe 9 (Cycle 2): No ghost resurrection after pointerdown & edge tooltip values."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=17").text
+    js = client.get("/static/app.js?v=18").text
 
     body_js = r"""
 const hq = sandbox.__hq;

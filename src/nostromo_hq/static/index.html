@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>nostromo-hq — Local Operational Dashboard</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b1017'/%3E%3Cpath d='M7 22V10h3.2l6.6 8.3V10H20v12h-3.1l-6.7-8.4V22H7zm15.2 0v-4.2H25V22h-2.8z' fill='%2358b8ff'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/static/styles.css?v=17">
+  <link rel="stylesheet" href="/static/styles.css?v=18">
 </head>
 <body>
   <div class="page-shell">
@@ -255,25 +255,41 @@
 
         <div class="panel-body telemetry-layout">
           <div id="telemetry-kpis" class="kpi-strip" aria-label="Telemetry summary metrics">
-            <div class="kpi-card">
-              <span class="kpi-label">Total Runs</span>
-              <span id="kpi-total-runs" class="kpi-value mono">—</span>
-              <span class="kpi-sub">All recorded runs</span>
+            <div id="kpi-card-shipped" class="kpi-card">
+              <span
+                class="kpi-label"
+                tabindex="0"
+                data-tooltip="Completed tickets and current backlog breakdown (active = in progress + in review)"
+              >Tickets Shipped</span>
+              <span id="kpi-shipped-value" class="kpi-value mono">—</span>
+              <span id="kpi-shipped-sub" class="kpi-sub">Loading tickets…</span>
             </div>
-            <div class="kpi-card">
-              <span class="kpi-label">OK / Pass</span>
-              <span id="kpi-ok-pass" class="kpi-value mono">—</span>
-              <span id="kpi-ok-pass-detail" class="kpi-sub">OK: — · Pass: —</span>
+            <div id="kpi-card-velocity" class="kpi-card">
+              <span
+                class="kpi-label"
+                tabindex="0"
+                data-tooltip="Tickets marked Done in the last 24h, 24h agent steps, and average dev cycles per ticket"
+              >24h Velocity</span>
+              <span id="kpi-velocity-value" class="kpi-value mono">—</span>
+              <span id="kpi-velocity-sub" class="kpi-sub">Loading 24h metrics…</span>
             </div>
-            <div class="kpi-card">
-              <span class="kpi-label">Fail</span>
-              <span id="kpi-fail-runs" class="kpi-value mono">—</span>
-              <span id="kpi-fail-detail" class="kpi-sub">Failed / error runs</span>
+            <div id="kpi-card-gates" class="kpi-card">
+              <span
+                class="kpi-label"
+                tabindex="0"
+                data-tooltip="Combined pass rate across graded QA and UI Grader runs (excludes ok/other steps)"
+              >Gate Pass Rate</span>
+              <span id="kpi-gates-value" class="kpi-value mono">—</span>
+              <span id="kpi-gates-sub" class="kpi-sub">Loading gate metrics…</span>
             </div>
-            <div class="kpi-card">
-              <span class="kpi-label">Pass Rate</span>
-              <span id="kpi-pass-rate" class="kpi-value mono">N/A</span>
-              <span id="kpi-success-rate" class="kpi-sub">Graded runs</span>
+            <div id="kpi-card-friction" class="kpi-card">
+              <span
+                class="kpi-label"
+                tabindex="0"
+                data-tooltip="Failures across all agent roles in the last 24h and current consecutive clean streak"
+              >Pipeline Friction</span>
+              <span id="kpi-friction-value" class="kpi-value mono">—</span>
+              <span id="kpi-friction-sub" class="kpi-sub">Checking pipeline…</span>
             </div>
           </div>
 
@@ -614,6 +630,6 @@
   </div>
 
   <div id="nostromo-tooltip" class="nostromo-tooltip hidden" role="tooltip"></div>
-  <script src="/static/app.js?v=17" defer></script>
+  <script src="/static/app.js?v=18" defer></script>
 </body>
 </html>

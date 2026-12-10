@@ -6,7 +6,7 @@ import json
 import logging
 import re
 from collections import Counter
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from pydantic import ValidationError
@@ -19,6 +19,9 @@ logger = logging.getLogger(__name__)
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 500
 _CREW_SLOT_RE = re.compile(r"^crew[\s_-]*(\d+)$", re.IGNORECASE)
+_TICKET_KEY_RE = re.compile(r"\bTKT-\d+\b", re.IGNORECASE)
+_WINDOW_24H = timedelta(hours=24)
+_FUTURE_CLOCK_SKEW = timedelta(minutes=5)
 
 
 def _parse_crew(value: Any) -> str | None:
@@ -37,17 +40,35 @@ def _crew_sort_key(label: str) -> tuple[int, int, str, str]:
     return (1, 0, label.casefold(), label)
 
 
+def _parse_timestamp_utc(ts: str) -> datetime | None:
+    """Parse an ISO-8601 timestamp string into a timezone-aware UTC datetime."""
+    cleaned = ts.strip()
+    if not cleaned:
+        return None
+    try:
+        parsed = datetime.fromisoformat(cleaned.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            return parsed.replace(tzinfo=UTC)
+        return parsed.astimezone(UTC)
+    except ValueError:
+        return None
+
+
 def _parse_timestamp_sort_key(ts: str) -> tuple[int, float]:
     """Convert an ISO-8601 string to a comparable UTC timestamp tuple."""
-    if not ts:
+    parsed = _parse_timestamp_utc(ts)
+    if parsed is None:
         return (0, 0.0)
-    try:
-        parsed = datetime.fromisoformat(ts.replace("Z", "+00:00"))
-        if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=UTC)
-        return (1, parsed.timestamp())
-    except ValueError:
-        return (0, 0.0)
+    return (1, parsed.timestamp())
+
+
+def _resolve_reference_now(now: datetime | None) -> datetime:
+    """Normalize an optional reference timestamp to timezone-aware UTC."""
+    if now is None:
+        return datetime.now(UTC)
+    if now.tzinfo is None:
+        return now.replace(tzinfo=UTC)
+    return now.astimezone(UTC)
 
 
 def collect_telemetry(
@@ -58,10 +79,14 @@ def collect_telemetry(
     status: str | None = None,
     crew: str | None = None,
     limit: int = DEFAULT_LIMIT,
+    now: datetime | None = None,
 ) -> TelemetryPayload:
     """Read runs.jsonl, compute summary stats, and return filtered runs newest-first."""
     telemetry_file = settings.telemetry_file
     safe_limit = max(1, min(limit, MAX_LIMIT))
+    reference_now = _resolve_reference_now(now)
+    window_start = reference_now - _WINDOW_24H
+    window_end = reference_now + _FUTURE_CLOCK_SKEW
 
     if not telemetry_file.exists():
         return TelemetryPayload(
@@ -121,6 +146,17 @@ def collect_telemetry(
     pass_count = 0
     fail_count = 0
     other_count = 0
+    runs_24h = 0
+    fails_24h = 0
+    qa_pass_count = 0
+    qa_fail_count = 0
+    ui_pass_count = 0
+    ui_fail_count = 0
+    clean_streak = 0
+    seen_fail = False
+    last_fail_ts: str | None = None
+    last_fail_role: str | None = None
+    dev_cycles_by_ticket: Counter[str] = Counter()
     role_counts: Counter[str] = Counter()
     project_counts: Counter[str] = Counter()
     crew_counts: Counter[str] = Counter()
@@ -133,20 +169,75 @@ def collect_telemetry(
             crew_counts[run.crew] += 1
         statuses_seen.add(run.status)
 
+        normalized_role = run.role.strip().lower()
         normalized_status = run.status.strip().lower()
+        is_fail = normalized_status in {"fail", "error"}
+
         if normalized_status == "ok":
             ok_count += 1
         elif normalized_status == "pass":
             pass_count += 1
-        elif normalized_status in {"fail", "error"}:
+        elif is_fail:
             fail_count += 1
         else:
             other_count += 1
+
+        if not seen_fail:
+            if is_fail:
+                seen_fail = True
+                last_fail_ts = run.ts
+                last_fail_role = run.role
+            else:
+                clean_streak += 1
+
+        run_dt = _parse_timestamp_utc(run.ts)
+        if run_dt is not None and window_start <= run_dt <= window_end:
+            runs_24h += 1
+            if is_fail:
+                fails_24h += 1
+
+        if normalized_role == "dev":
+            ticket_match = _TICKET_KEY_RE.search(run.notes)
+            if ticket_match:
+                dev_cycles_by_ticket[ticket_match.group(0).upper()] += 1
+        elif normalized_role == "qa":
+            if normalized_status == "pass":
+                qa_pass_count += 1
+            elif is_fail:
+                qa_fail_count += 1
+        elif normalized_role == "ui-grader":
+            if normalized_status == "pass":
+                ui_pass_count += 1
+            elif is_fail:
+                ui_fail_count += 1
 
     graded_total = pass_count + fail_count
     pass_rate_percent = round((pass_count / graded_total) * 100.0, 1) if graded_total > 0 else None
     success_rate_percent = (
         round(((ok_count + pass_count) / total_runs) * 100.0, 1) if total_runs > 0 else None
+    )
+
+    avg_cycles = (
+        round(sum(dev_cycles_by_ticket.values()) / len(dev_cycles_by_ticket), 1)
+        if dev_cycles_by_ticket
+        else None
+    )
+
+    qa_graded_total = qa_pass_count + qa_fail_count
+    qa_pass_rate_percent = (
+        round((qa_pass_count / qa_graded_total) * 100.0, 1) if qa_graded_total > 0 else None
+    )
+
+    ui_graded_total = ui_pass_count + ui_fail_count
+    ui_pass_rate_percent = (
+        round((ui_pass_count / ui_graded_total) * 100.0, 1) if ui_graded_total > 0 else None
+    )
+
+    gate_pass_count = qa_pass_count + ui_pass_count
+    gate_fail_count = qa_fail_count + ui_fail_count
+    gate_graded_total = gate_pass_count + gate_fail_count
+    gate_pass_rate_percent = (
+        round((gate_pass_count / gate_graded_total) * 100.0, 1) if gate_graded_total > 0 else None
     )
 
     project_filter = project.strip().lower() if project and project.strip() else None
@@ -193,5 +284,20 @@ def collect_telemetry(
         available_roles=sorted(role_counts.keys()),
         available_statuses=sorted(statuses_seen),
         available_crews=sorted(crew_counts.keys(), key=_crew_sort_key),
+        runs_24h=runs_24h,
+        avg_cycles=avg_cycles,
+        qa_pass_count=qa_pass_count,
+        qa_fail_count=qa_fail_count,
+        qa_pass_rate_percent=qa_pass_rate_percent,
+        ui_pass_count=ui_pass_count,
+        ui_fail_count=ui_fail_count,
+        ui_pass_rate_percent=ui_pass_rate_percent,
+        gate_pass_count=gate_pass_count,
+        gate_fail_count=gate_fail_count,
+        gate_pass_rate_percent=gate_pass_rate_percent,
+        fails_24h=fails_24h,
+        clean_streak=clean_streak,
+        last_fail_ts=last_fail_ts,
+        last_fail_role=last_fail_role,
         runs=filtered[:safe_limit],
     )
