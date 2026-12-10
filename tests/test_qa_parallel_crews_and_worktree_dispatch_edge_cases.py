@@ -581,7 +581,7 @@ def _run_node_harness(tmp_path: Path, body_js: str) -> subprocess.CompletedProce
             )
         )
     )
-    js = client.get("/static/app.js?v=13").text
+    js = client.get("/static/app.js?v=14").text
     node_bin = _find_node_binary()
     assert node_bin is not None, "Node runtime required for behavioral frontend tests"
 

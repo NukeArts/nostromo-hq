@@ -3540,15 +3540,20 @@ details[open] > summary .disclosure-summary-cue::after {
   }
 
   .tab-bar {
-    padding: 6px;
-    gap: 6px;
+    padding: 5px;
+    gap: 5px;
   }
 
   .tab-btn {
-    padding: 6px 10px;
+    padding: 5px 8px;
     min-height: 36px;
-    font-size: 0.82rem;
-    gap: 6px;
+    font-size: 0.8rem;
+    gap: 5px;
+  }
+
+  .tab-badge {
+    font-size: 0.65rem;
+    padding: 1px 6px;
   }
 
   .header-controls {

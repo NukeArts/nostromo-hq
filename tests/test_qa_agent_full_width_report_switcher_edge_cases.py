@@ -173,6 +173,7 @@ def _build_unmocked_agent_runtime_source(js_source: str) -> str:
 
 
 _UNMOCKED_DOM_PREAMBLE = r"""
+const fs = require("fs");
 const vm = require("vm");
 
 let focusedNode = null;
@@ -376,7 +377,10 @@ function createRealAppContext(roles) {
     fetch: () => { fetchCalls += 1; throw new Error("fetch must not be called"); },
   };
   vm.createContext(ctx);
-  vm.runInContext(process.env.REAL_APP_SRC, ctx);
+  const appSrc = process.env.REAL_APP_SRC_PATH
+    ? fs.readFileSync(process.env.REAL_APP_SRC_PATH, "utf8")
+    : process.env.REAL_APP_SRC;
+  vm.runInContext(appSrc, ctx);
   return {
     ctx,
     containers,
@@ -535,7 +539,7 @@ def test_godel_probe1_unmocked_real_collect_agents_markdown_and_tokens(tmp_path:
     real_payload = collect_agents(settings, workloads=workloads, crew=crew).model_dump(mode="json")
 
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=13").text
+    js = client.get("/static/app.js?v=14").text
     real_src = _build_unmocked_agent_runtime_source(js)
 
     script = (
@@ -619,9 +623,11 @@ console.log(JSON.stringify({
 """
     )
 
+    src_file = tmp_path / "real_app_src_probe1.js"
+    src_file.write_text(real_src, encoding="utf-8")
     env = {
         **os.environ,
-        "REAL_APP_SRC": real_src,
+        "REAL_APP_SRC_PATH": str(src_file),
         "AGENTS_PAYLOAD": json.dumps(real_payload),
     }
     proc = subprocess.run([node_bin, "-e", script], env=env, capture_output=True, text=True)
@@ -655,7 +661,7 @@ def test_godel_probe2_six_way_state_orthogonality_and_boss_disclosure_lifecycle(
     assert node_bin is not None
 
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=13").text
+    js = client.get("/static/app.js?v=14").text
     real_src = _build_unmocked_agent_runtime_source(js)
 
     script = (
@@ -833,7 +839,9 @@ console.log(JSON.stringify({
 """
     )
 
-    env = {**os.environ, "REAL_APP_SRC": real_src}
+    src_file = tmp_path / "real_app_src_probe2.js"
+    src_file.write_text(real_src, encoding="utf-8")
+    env = {**os.environ, "REAL_APP_SRC_PATH": str(src_file)}
     proc = subprocess.run([node_bin, "-e", script], env=env, capture_output=True, text=True)
     assert proc.returncode == 0, f"Node failed: {proc.stderr}"
     out = json.loads(proc.stdout)
@@ -862,7 +870,7 @@ def test_godel_probe3_boundary_paradoxes_mixed_workloads_and_prototype_roles(
     assert node_bin is not None
 
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=13").text
+    js = client.get("/static/app.js?v=14").text
     real_src = _build_unmocked_agent_runtime_source(js)
 
     script = (
@@ -1052,7 +1060,9 @@ console.log(JSON.stringify({
 """
     )
 
-    env = {**os.environ, "REAL_APP_SRC": real_src}
+    src_file = tmp_path / "real_app_src_probe3.js"
+    src_file.write_text(real_src, encoding="utf-8")
+    env = {**os.environ, "REAL_APP_SRC_PATH": str(src_file)}
     proc = subprocess.run([node_bin, "-e", script], env=env, capture_output=True, text=True)
     assert proc.returncode == 0, f"Node failed: {proc.stderr}"
     out = json.loads(proc.stdout)
@@ -1103,7 +1113,7 @@ def test_godel_probe4_global_id_uniqueness_keyboard_wrap_and_r_shortcut_coexiste
 
     client = _make_client(tmp_path)
     html = client.get("/").text
-    js = client.get("/static/app.js?v=13").text
+    js = client.get("/static/app.js?v=14").text
     real_src = _build_unmocked_agent_runtime_source(js)
 
     class _IdCollector(HTMLParser):
@@ -1266,9 +1276,11 @@ console.log(JSON.stringify({
 """
     )
 
+    src_file = tmp_path / "real_app_src_probe4.js"
+    src_file.write_text(real_src, encoding="utf-8")
     env = {
         **os.environ,
-        "REAL_APP_SRC": real_src,
+        "REAL_APP_SRC_PATH": str(src_file),
         "STATIC_IDS": json.dumps(static_ids),
     }
     proc = subprocess.run([node_bin, "-e", script], env=env, capture_output=True, text=True)
@@ -1317,7 +1329,7 @@ console.log(JSON.stringify({
 def test_godel_probe5_css_cascade_order_hidden_override_and_grid_parity(tmp_path: Path) -> None:
     """GÖDEL Probe 5: CSS specificity order, .hidden !important, 12-col grid parity & AA math."""
     client = _make_client(tmp_path)
-    css = client.get("/static/styles.css?v=13").text
+    css = client.get("/static/styles.css?v=14").text
 
     # 1. Equal-specificity cascade check: .agent-view-switch-btn.is-active MUST come AFTER :hover
     # so hovering an active segment never clobbers --accent-strong with --bg-hover.

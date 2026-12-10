@@ -78,10 +78,12 @@ def test_static_and_health_routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert "Active Agent Workloads" in html
     assert 'id="tab-overview"' in html
     assert 'id="tab-boss"' in html
+    assert 'id="tab-ui-designer"' in html
     assert 'id="tab-dev"' in html
     assert 'id="tab-qa"' in html
     assert 'id="tab-ui-grader"' in html
     assert 'id="panel-tab-boss"' in html
+    assert 'id="panel-tab-ui-designer"' in html
     assert 'id="boss-tickets-panel"' in html
     assert 'id="boss-dialogue-form"' in html
     assert 'id="boss-start-crew-btn"' in html
@@ -197,6 +199,7 @@ def test_unified_dashboard_and_individual_endpoints(
     assert dash_json["agents"] == agents.json()
     assert [item["role"] for item in dash_json["agents"]["agents"]] == [
         "boss",
+        "ui-designer",
         "dev",
         "qa",
         "ui-grader",

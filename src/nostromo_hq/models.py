@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 
 CollectorStatus = Literal["ok", "degraded", "unavailable"]
 UptimeSource = Literal["host-pulse", "/proc/uptime"]
-AgentRole = Literal["boss", "dev", "qa", "ui-grader"]
+AgentRole = Literal["boss", "ui-designer", "dev", "qa", "ui-grader"]
 WorkloadCategory = Literal["pytest", "chromium", "podman"]
 
 

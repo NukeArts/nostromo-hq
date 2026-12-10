@@ -55,6 +55,13 @@ _AGENT_DEFINITIONS: tuple[_AgentDefinition, ...] = (
         workload_categories=(),
     ),
     _AgentDefinition(
+        role="ui-designer",
+        label="UI-Designer",
+        description="UI/UX Architecture & Visual Hierarchy — authors DESIGN.md",
+        artifact_filename="DESIGN.md",
+        workload_categories=(),
+    ),
+    _AgentDefinition(
         role="dev",
         label="Dev",
         description="Implementation & Fixes — builds features and resolves defects",
@@ -200,6 +207,25 @@ def _summarize_role_runs(
     return ok_count, pass_count, fail_count, other_count, success_rate
 
 
+_PRE_CYCLE_ROLES: frozenset[AgentRole] = frozenset({"boss", "ui-designer"})
+
+_ROLE_STAGE_PREFIXES: dict[AgentRole, tuple[str, ...]] = {
+    "boss": ("BOSS-",),
+    "ui-designer": ("UI-DESIGNER",),
+    "dev": ("DEV-",),
+    "qa": ("QA-",),
+    "ui-grader": ("UI-GRADER-",),
+}
+
+
+def _token_matches_role(token: str, role: AgentRole) -> bool:
+    """Return True when a crew stage token belongs to the given agent role."""
+    upper = token.upper()
+    if role == "ui-designer":
+        return upper == "UI-DESIGNER"
+    return upper.startswith(_ROLE_STAGE_PREFIXES[role])
+
+
 def _resolve_active_crew_stage_for_role(
     run: CrewRunInfo,
     role: AgentRole,
@@ -207,27 +233,26 @@ def _resolve_active_crew_stage_for_role(
     """Resolve (active_stage, active_cycle) for a role in a running CrewRunInfo."""
     for step in reversed(run.stage_history):
         if step.role == role and step.status == "running":
-            return step.stage, step.cycle
+            cycle = None if role in _PRE_CYCLE_ROLES else step.cycle
+            return step.stage, cycle
 
     # Fallback when synthetic CrewRunInfo provides current_stage without stage_history.
     if run.current_stage:
         tokens = [token.strip() for token in run.current_stage.split("+") if token.strip()]
-        role_prefixes: dict[AgentRole, tuple[str, ...]] = {
-            "boss": ("BOSS-",),
-            "dev": ("DEV-",),
-            "qa": ("QA-",),
-            "ui-grader": ("UI-GRADER-",),
-        }
-        prefixes = role_prefixes[role]
         for token in tokens:
-            if token.startswith(prefixes):
-                cycle = None if role == "boss" else run.current_cycle
+            if _token_matches_role(token, role):
+                cycle = None if role in _PRE_CYCLE_ROLES else run.current_cycle
                 return token, cycle
         if len(tokens) == 1:
-            cycle = None if role == "boss" else run.current_cycle
-            return tokens[0], cycle
+            belongs_to_other_role = any(
+                other_role != role and _token_matches_role(tokens[0], other_role)
+                for other_role in _ROLE_STAGE_PREFIXES
+            )
+            if not belongs_to_other_role:
+                cycle = None if role in _PRE_CYCLE_ROLES else run.current_cycle
+                return tokens[0], cycle
 
-    return None, (None if role == "boss" else run.current_cycle)
+    return None, (None if role in _PRE_CYCLE_ROLES else run.current_cycle)
 
 
 def _find_active_crew_for_role(
@@ -252,7 +277,7 @@ def collect_agents(
     workloads: WorkloadsPayload | None = None,
     crew: CrewRunsPayload | None = None,
 ) -> AgentsPayload:
-    """Build structured per-agent progress snapshots across Boss, Dev, QA, and UI-Grader."""
+    """Build structured per-agent progress snapshots for all canonical pipeline roles."""
     resolved_workspaces = workspaces if workspaces is not None else collect_workspaces(settings)
     resolved_telemetry = (
         telemetry if telemetry is not None else collect_telemetry(settings, limit=MAX_LIMIT)

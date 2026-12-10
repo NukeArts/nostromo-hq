@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const AGENT_ROLES = ["boss", "dev", "qa", "ui-grader"];
+  const AGENT_ROLES = ["boss", "ui-designer", "dev", "qa", "ui-grader"];
   const VALID_TABS = new Set(["overview", ...AGENT_ROLES]);
   const DEFAULT_OVERVIEW_TELEMETRY_LIMIT = 8;
   const DEFAULT_AGENT_RUNS_LIMIT = 5;
@@ -82,18 +82,21 @@
     tabPanels: {
       overview: document.getElementById("panel-tab-overview"),
       boss: document.getElementById("panel-tab-boss"),
+      "ui-designer": document.getElementById("panel-tab-ui-designer"),
       dev: document.getElementById("panel-tab-dev"),
       qa: document.getElementById("panel-tab-qa"),
       "ui-grader": document.getElementById("panel-tab-ui-grader"),
     },
     agentContainers: {
       boss: document.getElementById("boss-agent-core"),
+      "ui-designer": document.getElementById("panel-tab-ui-designer"),
       dev: document.getElementById("panel-tab-dev"),
       qa: document.getElementById("panel-tab-qa"),
       "ui-grader": document.getElementById("panel-tab-ui-grader"),
     },
     tabStatusBadges: {
       boss: document.getElementById("tab-status-boss"),
+      "ui-designer": document.getElementById("tab-status-ui-designer"),
       dev: document.getElementById("tab-status-dev"),
       qa: document.getElementById("tab-status-qa"),
       "ui-grader": document.getElementById("tab-status-ui-grader"),
@@ -2274,6 +2277,8 @@
         label = "Running · Plan";
       } else if (agent.active_stage === "BOSS-SHIP") {
         label = "Running · Ship";
+      } else if (agent.active_stage === "UI-DESIGNER") {
+        label = "Running · Design";
       }
       const title = [agent.active_ticket_key, agent.active_stage].filter(Boolean).join(" · ");
       return { label, variant: "info", isLive: true, title };
@@ -2311,6 +2316,7 @@
 
   const AGENT_REPORT_LABELS = Object.freeze({
     boss: "Spec",
+    "ui-designer": "Design",
     dev: "Dev Handoff",
     qa: "QA Report",
     "ui-grader": "UI Grade",
@@ -3332,6 +3338,7 @@
   function createArtifactPreviewElement(artifact, mode) {
     const normalizedMode = mode === "raw" ? "raw" : "rendered";
     const normalizedText = normalizeMarkdownInput(artifact ? artifact.preview : "");
+    const projectName = artifact && artifact.project ? String(artifact.project) : "";
     if (normalizedMode === "raw") {
       const pre = el(
         "pre",
@@ -3339,10 +3346,12 @@
         normalizedText.trim() ? normalizedText : "(Empty file)"
       );
       pre.setAttribute("data-preview-mode", "raw");
+      pre.setAttribute("data-artifact-project", projectName);
       return pre;
     }
     const rendered = el("div", "artifact-preview artifact-preview-rendered md-preview");
     rendered.setAttribute("data-preview-mode", "rendered");
+    rendered.setAttribute("data-artifact-project", projectName);
     rendered.appendChild(renderMarkdownToFragment(normalizedText));
     return rendered;
   }
@@ -3351,6 +3360,33 @@
     const container = els.agentContainers[agent.role];
     if (!container) {
       return;
+    }
+
+    let prevPreviewState = null;
+    if (typeof container.querySelector === "function") {
+      const existingPreview = container.querySelector(".artifact-preview");
+      if (existingPreview) {
+        prevPreviewState = {
+          project:
+            typeof existingPreview.getAttribute === "function"
+              ? existingPreview.getAttribute("data-artifact-project") || ""
+              : "",
+          mode:
+            typeof existingPreview.getAttribute === "function"
+              ? existingPreview.getAttribute("data-preview-mode") || ""
+              : "",
+          scrollTop:
+            typeof existingPreview.scrollTop === "number" &&
+            Number.isFinite(existingPreview.scrollTop)
+              ? existingPreview.scrollTop
+              : 0,
+          scrollLeft:
+            typeof existingPreview.scrollLeft === "number" &&
+            Number.isFinite(existingPreview.scrollLeft)
+              ? existingPreview.scrollLeft
+              : 0,
+        };
+      }
     }
 
     const tabBadge = els.tabStatusBadges[agent.role];
@@ -3627,6 +3663,7 @@
     artifactPanel.appendChild(artifactHeader);
 
     const artifactBody = el("div", "panel-body");
+    let activePreviewNode = null;
 
     if (artifacts.length === 0) {
       const emptyDoc = el("div", "empty-state");
@@ -3721,6 +3758,7 @@
         artifactBody.appendChild(el("div", "alert-banner alert-danger", activeArtifact.error));
       } else {
         let previewNode = createArtifactPreviewElement(activeArtifact, currentPreviewMode);
+        activePreviewNode = previewNode;
         artifactBody.appendChild(previewNode);
 
         const applyPreviewMode = (nextMode) => {
@@ -3757,6 +3795,21 @@
 
     artifactPanel.appendChild(artifactBody);
     container.appendChild(artifactPanel);
+
+    if (
+      activePreviewNode &&
+      prevPreviewState &&
+      activeArtifact &&
+      prevPreviewState.project === (activeArtifact.project || "") &&
+      prevPreviewState.mode === currentPreviewMode
+    ) {
+      if (prevPreviewState.scrollTop > 0) {
+        activePreviewNode.scrollTop = prevPreviewState.scrollTop;
+      }
+      if (prevPreviewState.scrollLeft > 0) {
+        activePreviewNode.scrollLeft = prevPreviewState.scrollLeft;
+      }
+    }
 
     // Secondary View (On-Demand): Full-Width Live Workloads & Run History
     const activityPanel = el(
@@ -3798,18 +3851,27 @@
     const expectedText =
       agent.workload_categories && agent.workload_categories.length > 0
         ? `Monitors: ${agent.workload_categories.join(", ")}`
-        : "Orchestrator role";
+        : agent.role === "ui-designer"
+          ? "Design role"
+          : agent.role === "boss"
+            ? "Orchestrator role"
+            : `${agent.label || "Agent"} role`;
     workloadsSubHeader.appendChild(el("span", "panel-meta mono", expectedText));
     workloadsSub.appendChild(workloadsSubHeader);
 
     if (activeWorkloads.length === 0) {
       const activeCtx = [agent.active_ticket_key, agent.active_stage].filter(Boolean).join(" · ");
+      const artifactRef = agent.artifact_filename || "artifact";
       const idleMsg =
         agent.is_running && activeCtx
           ? `Active in crew (${activeCtx}) — no child workloads running`
           : agent.workload_categories && agent.workload_categories.length > 0
             ? `Idle — no active ${agent.workload_categories.join(" / ")} workloads`
-            : "Idle — orchestration runs tracked via telemetry and SPEC.md";
+            : agent.role === "ui-designer"
+              ? `Idle — design runs tracked via telemetry and ${artifactRef}`
+              : agent.role === "boss"
+                ? `Idle — orchestration runs tracked via telemetry and ${artifactRef}`
+                : `Idle — runs tracked via telemetry and ${artifactRef}`;
       workloadsSub.appendChild(el("div", "workload-idle-strip", idleMsg));
     } else {
       const workloadsExpanded = Boolean(state.workloadsExpanded[agent.role]);

@@ -452,14 +452,26 @@ def test_collect_agents_propagates_live_crew_roles_with_zero_workloads(
     )
 
     agents_payload = collect_agents(settings, workloads=empty_workloads, crew=crew_payload)
-    assert [a.role for a in agents_payload.agents] == ["boss", "dev", "qa", "ui-grader"]
+    assert [a.role for a in agents_payload.agents] == [
+        "boss",
+        "ui-designer",
+        "dev",
+        "qa",
+        "ui-grader",
+    ]
     by_role = {a.role: a for a in agents_payload.agents}
 
-    # Boss & Dev are idle (UI-DESIGNER does not falsely light up Boss or Dev)
+    # Boss & Dev are idle (UI-DESIGNER lights up ui-designer only, never Boss or Dev)
     assert by_role["boss"].is_running is False
     assert by_role["boss"].active_ticket_key is None
     assert by_role["dev"].is_running is False
     assert by_role["dev"].active_stage is None
+
+    # UI-Designer lights up strictly for TKT-0006 with active_cycle=None
+    assert by_role["ui-designer"].is_running is True
+    assert by_role["ui-designer"].active_ticket_key == "TKT-0006"
+    assert by_role["ui-designer"].active_cycle is None
+    assert by_role["ui-designer"].active_stage == "UI-DESIGNER"
 
     # Both QA and UI-Grader light up simultaneously on Cycle 2
     assert by_role["qa"].is_running is True
@@ -586,12 +598,12 @@ def test_frontend_stepper_friction_live_badges_collapsed_log_and_wcag_aa(tmp_pat
         )
     )
     html = client.get("/").text
-    css = client.get("/static/styles.css?v=13").text
-    js = client.get("/static/app.js?v=13").text
+    css = client.get("/static/styles.css?v=14").text
+    js = client.get("/static/app.js?v=14").text
 
     # 1. HTML structure: stepper + friction spotlight directly after crew bar, before log box
-    assert "/static/styles.css?v=13" in html
-    assert "/static/app.js?v=13" in html
+    assert "/static/styles.css?v=14" in html
+    assert "/static/app.js?v=14" in html
     assert html.index('class="boss-crew-bar"') < html.index('id="boss-crew-stepper"')
     assert html.index('id="boss-crew-stepper"') < html.index('id="boss-crew-friction"')
     assert html.index('id="boss-crew-friction"') < html.index('id="boss-crew-log-box"')
@@ -727,6 +739,6 @@ def test_cycle2_edge_cases_abort_vs_escalation_oversized_lines_and_failed_verify
             )
         )
     )
-    js = client.get("/static/app.js?v=13").text
+    js = client.get("/static/app.js?v=14").text
     assert 'verifyStep.state = isRunActive ? "active" : "passed";' not in js
     assert 'verifyStep.state = "failed";\n          verifyStep.sub = `${cTag} fail`;' in js

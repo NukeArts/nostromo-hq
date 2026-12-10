@@ -146,7 +146,13 @@ def test_collect_agents_aggregates_runs_workloads_and_board_docs(
 
     assert payload.status == "ok"
     assert payload.error is None
-    assert [agent.role for agent in payload.agents] == ["boss", "dev", "qa", "ui-grader"]
+    assert [agent.role for agent in payload.agents] == [
+        "boss",
+        "ui-designer",
+        "dev",
+        "qa",
+        "ui-grader",
+    ]
 
     by_role = {agent.role: agent for agent in payload.agents}
 
@@ -265,5 +271,5 @@ def test_collect_agents_handles_unavailable_sources_gracefully(
 
     assert payload.status == "unavailable"
     assert payload.error is not None
-    assert len(payload.agents) == 4
+    assert len(payload.agents) == 5
     assert all(agent.total_runs == 0 and not agent.artifacts for agent in payload.agents)
