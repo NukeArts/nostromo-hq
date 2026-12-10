@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>nostromo-hq — Local Operational Dashboard</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b1017'/%3E%3Cpath d='M7 22V10h3.2l6.6 8.3V10H20v12h-3.1l-6.7-8.4V22H7zm15.2 0v-4.2H25V22h-2.8z' fill='%2358b8ff'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/static/styles.css?v=14">
+  <link rel="stylesheet" href="/static/styles.css?v=15">
 </head>
 <body>
   <div class="page-shell">
@@ -406,7 +406,10 @@
 
                 <div id="boss-crew-friction" class="crew-friction hidden" role="status">
                   <span id="boss-crew-friction-label" class="crew-friction-label"></span>
-                  <span id="boss-crew-friction-text" class="crew-friction-text"></span>
+                  <div class="crew-friction-body">
+                    <span id="boss-crew-friction-text" class="crew-friction-text"></span>
+                    <div id="boss-crew-friction-actions" class="clamp-toggle-slot"></div>
+                  </div>
                 </div>
 
                 <div id="boss-crew-notice" class="alert-banner hidden" role="status"></div>
@@ -575,6 +578,6 @@
   </div>
 
   <div id="nostromo-tooltip" class="nostromo-tooltip hidden" role="tooltip"></div>
-  <script src="/static/app.js?v=14" defer></script>
+  <script src="/static/app.js?v=15" defer></script>
 </body>
 </html>

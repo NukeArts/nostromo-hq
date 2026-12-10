@@ -414,6 +414,7 @@ class CrewRunInfo(BaseModel):
     stage_started_at: str | None = None
     stage_history: list[CrewStageStep] = Field(default_factory=list)
     friction_summary: str | None = None
+    failure_reason: str | None = None
     crew_id: str | None = None
     source: CrewSource = "ui"
     worktree: str | None = None

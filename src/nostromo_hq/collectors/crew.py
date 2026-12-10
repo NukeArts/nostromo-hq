@@ -41,6 +41,8 @@ MAX_PARSE_LOG_BYTES = 32 * 1024 * 1024
 MAX_PARSE_LINE_BYTES = 64 * 1024
 _PARSE_TAIL_FALLBACK_BYTES = 2 * 1024 * 1024
 MAX_FRICTION_SUMMARY_CHARS = 140
+MAX_FAILURE_REASON_CHARS = 1000
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 _CANONICAL_ROLE_ORDER: tuple[str, ...] = ("boss", "ui-designer", "dev", "qa", "ui-grader")
 _ROLE_ORDER_INDEX: dict[str, int] = {role: idx for idx, role in enumerate(_CANONICAL_ROLE_ORDER)}
@@ -797,6 +799,21 @@ def _sanitize_friction_summary(summary: str | None) -> str | None:
     return cleaned
 
 
+def _sanitize_failure_reason(value: Any) -> str | None:
+    """Normalize failure_reason into clean single-line prose capped at MAX_FAILURE_REASON_CHARS."""
+    if not isinstance(value, str):
+        return None
+    stripped = _CONTROL_CHARS_RE.sub("", value)
+    cleaned = " ".join(
+        stripped.replace("\r", " ").replace("\n", " ").replace("\t", " ").split()
+    ).strip()
+    if not cleaned:
+        return None
+    if len(cleaned) > MAX_FAILURE_REASON_CHARS:
+        return cleaned[: MAX_FAILURE_REASON_CHARS - 1].rstrip() + "…"
+    return cleaned
+
+
 def _format_failed_actors(qa_ok: bool, ui_ok: bool, *, skip_ui: bool) -> str:
     """Format which verifier(s) failed a cycle."""
     qa_failed = not qa_ok
@@ -1211,13 +1228,16 @@ class _TrackedCrewRun:
 def _merge_memory_and_state_run(mem: CrewRunInfo, state: CrewRunInfo) -> CrewRunInfo:
     """Merge an in-memory UI CrewRunInfo with a matching persistent crew-state record."""
     both_running = mem.status == "running" and state.status == "running"
+    both_failed = mem.status == "failed" and state.status == "failed"
     same_status = state.status == mem.status
+    state_is_merge_conflict = (state.current_stage or "").strip().upper() == "MERGE-CONFLICT"
     merged_stage_history = mem.stage_history if mem.stage_history else state.stage_history
-    merged_current_stage = (
-        (state.current_stage or mem.current_stage)
-        if both_running
-        else (mem.current_stage or state.current_stage)
-    )
+    if both_running:
+        merged_current_stage = state.current_stage or mem.current_stage
+    elif both_failed and state_is_merge_conflict:
+        merged_current_stage = state.current_stage
+    else:
+        merged_current_stage = mem.current_stage or state.current_stage
     merged_cycle = state.current_cycle if state.current_cycle is not None else mem.current_cycle
     merged_roles = (
         state.active_roles
@@ -1229,6 +1249,11 @@ def _merge_memory_and_state_run(mem: CrewRunInfo, state: CrewRunInfo) -> CrewRun
         mem.exit_code if mem.exit_code is not None else (state.exit_code if same_status else None)
     )
     merged_friction = mem.friction_summary or (state.friction_summary if same_status else None)
+    merged_failure_reason = (
+        (mem.failure_reason or (state.failure_reason if state.status == "failed" else None))
+        if mem.status == "failed"
+        else None
+    )
     return CrewRunInfo(
         ticket_id=mem.ticket_id if mem.ticket_id is not None else state.ticket_id,
         ticket_key=mem.ticket_key,
@@ -1249,6 +1274,7 @@ def _merge_memory_and_state_run(mem: CrewRunInfo, state: CrewRunInfo) -> CrewRun
         stage_started_at=mem.stage_started_at or state.stage_started_at,
         stage_history=merged_stage_history,
         friction_summary=merged_friction,
+        failure_reason=merged_failure_reason,
         crew_id=state.crew_id or mem.crew_id,
         source=mem.source,
         worktree=state.worktree or mem.worktree,
@@ -1385,6 +1411,7 @@ class CrewManager:
             ticket_id = _parse_positive_int(payload.get("ticket_id"))
 
             friction_summary: str | None = None
+            failure_reason: str | None = None
             if status == "running":
                 if not _is_crew_pid_alive(pid, proc_root=proc_root):
                     status = "failed"
@@ -1394,6 +1421,7 @@ class CrewManager:
                     friction_summary = _sanitize_friction_summary(
                         f"Aborted: crew process exited unexpectedly ({pid_desc} not running)"
                     )
+                    failure_reason = _sanitize_failure_reason(payload.get("failure_reason"))
                 elif not active_roles and current_stage:
                     inferred_roles = []
                     for tok in current_stage.strip().upper().split("+"):
@@ -1404,6 +1432,7 @@ class CrewManager:
             else:
                 active_roles = []
                 if status == "failed":
+                    failure_reason = _sanitize_failure_reason(payload.get("failure_reason"))
                     provided_friction = _parse_optional_str(payload.get("friction_summary"))
                     if provided_friction:
                         friction_summary = _sanitize_friction_summary(provided_friction)
@@ -1417,6 +1446,9 @@ class CrewManager:
                         )
                     else:
                         friction_summary = "Crew run failed"
+
+            if status != "failed":
+                failure_reason = None
 
             stage_history = _synthesize_stage_history(
                 current_stage=current_stage,
@@ -1451,6 +1483,7 @@ class CrewManager:
                     stage_started_at=updated_at or started_at if current_stage else None,
                     stage_history=stage_history,
                     friction_summary=friction_summary,
+                    failure_reason=failure_reason,
                     crew_id=crew_id,
                     source=source,
                     worktree=worktree,

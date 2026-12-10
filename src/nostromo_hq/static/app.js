@@ -132,6 +132,7 @@
     bossCrewFriction: document.getElementById("boss-crew-friction"),
     bossCrewFrictionLabel: document.getElementById("boss-crew-friction-label"),
     bossCrewFrictionText: document.getElementById("boss-crew-friction-text"),
+    bossCrewFrictionActions: document.getElementById("boss-crew-friction-actions"),
     bossCrewNotice: document.getElementById("boss-crew-notice"),
     bossCrewLogBox: document.getElementById("boss-crew-log-box"),
     bossCrewLogDetails: document.getElementById("boss-crew-log-details"),
@@ -4750,32 +4751,319 @@
     }
   }
 
-  function renderBossCrewFriction(ticketRun) {
+  const BOSS_FRICTION_CLAMP_CHARS = 150;
+  const BOSS_FRICTION_CLAMP_LINES = 2;
+  const MAX_FRICTION_FALLBACK_CHARS = 1000;
+  const MERGE_CONFLICT_COMMENT_RE =
+    /merge\s+conflict|non-tiny\s+merge\s+conflict|post-rebase\s+check\s+failed|git\s+rebase\s+--abort/i;
+  const MERGE_CONFLICT_BOILERPLATE_RE =
+    /\bmain\b[^\n]*\buntouched\b|\breopen\s+the\s+ticket\b|\bgit\s+rebase\s+--abort\b/i;
+  const MERGE_CONFLICT_HEADING_RE = /^merge\s+conflict\s+needs\s+your\s+review\b.*:?$/i;
+  const OPAQUE_MERGE_CONFLICT_SUMMARY_RE = /^Aborted:\s*MERGE-CONFLICT\b/i;
+  const MERGE_CONFLICT_DEFAULT_FALLBACK =
+    "Merge conflict while rebasing onto main — review branch and ticket comments before rerunning.";
+  const FRICTION_TECH_TOKEN_RE =
+    /uv run (?:pytest|ruff format --check|ruff format|ruff check|ruff|[A-Za-z0-9_.-]+)|\bgit\s+(?:rebase|merge|checkout|cherry-pick|reset|status)(?:\s+--?[A-Za-z0-9-]+)*|Cache-Control:\s*no-cache|\b(?:feat|fix|task|chore|bugfix|hotfix|refactor)\/[A-Za-z0-9_.-]+|\b[A-Z][A-Z0-9_]{2,}=\/[A-Za-z0-9_./:-]+|\/(?:api|static|home|tmp|var|etc|usr|opt)\/[A-Za-z0-9_./?=&%:-]+|(?:\.agent-board|src|tests|docs|scripts)\/[A-Za-z0-9_./-]+|\b[A-Za-z0-9_][A-Za-z0-9_.-]*\.(?:py|js|mjs|cjs|ts|tsx|jsx|html|css|scss|json|jsonl|toml|yaml|yml|md|sh|sql|txt|cfg|ini|lock)\b|\bTKT-\d+\b|\b(?=[0-9a-f]{7}\b)(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{7}\b/g;
+
+  function appendFrictionTokenChips(fragment, plainSegment) {
+    if (!plainSegment) {
+      return;
+    }
+    FRICTION_TECH_TOKEN_RE.lastIndex = 0;
+    let lastIdx = 0;
+    let match = FRICTION_TECH_TOKEN_RE.exec(plainSegment);
+    while (match !== null) {
+      const startIdx = match.index;
+      const rawMatch = match[0];
+      if (startIdx > lastIdx) {
+        fragment.appendChild(document.createTextNode(plainSegment.slice(lastIdx, startIdx)));
+      }
+      let tokenText = rawMatch;
+      let trailingDots = "";
+      while (tokenText.endsWith(".")) {
+        trailingDots += ".";
+        tokenText = tokenText.slice(0, -1);
+      }
+      if (tokenText) {
+        const prevChar = startIdx > 0 ? plainSegment[startIdx - 1] : "";
+        if (RUN_NOTE_TICKET_RE.test(tokenText)) {
+          fragment.appendChild(el("code", "note-token note-token-ticket", tokenText));
+        } else if (RUN_NOTE_SHA_RE.test(tokenText)) {
+          const isBlockedSha =
+            prevChar === "#" || prevChar === "/" || prevChar === "-" || prevChar === "_";
+          if (isBlockedSha) {
+            fragment.appendChild(document.createTextNode(tokenText));
+          } else {
+            fragment.appendChild(el("code", "note-token note-token-sha", tokenText));
+          }
+        } else {
+          fragment.appendChild(el("code", "md-inline-code", tokenText));
+        }
+      }
+      if (trailingDots) {
+        fragment.appendChild(document.createTextNode(trailingDots));
+      }
+      lastIdx = startIdx + rawMatch.length;
+      match = FRICTION_TECH_TOKEN_RE.exec(plainSegment);
+    }
+    if (lastIdx < plainSegment.length) {
+      fragment.appendChild(document.createTextNode(plainSegment.slice(lastIdx)));
+    }
+  }
+
+  function renderBossFrictionTokens(text) {
+    const fragment = document.createDocumentFragment();
+    if (!text) {
+      return fragment;
+    }
+    const runsByLen = text.includes("`") ? indexBacktickRuns(text) : new Map();
+    let plainStart = 0;
+    let i = 0;
+
+    while (i < text.length) {
+      if (text[i] === "`") {
+        let runEnd = i + 1;
+        while (runEnd < text.length && text[runEnd] === "`") {
+          runEnd += 1;
+        }
+        const tickLen = runEnd - i;
+        const closePos = findNextBacktickRun(runsByLen, tickLen, runEnd);
+        if (closePos !== -1) {
+          if (i > plainStart) {
+            appendFrictionTokenChips(fragment, text.slice(plainStart, i));
+          }
+          let codeText = text.slice(runEnd, closePos);
+          if (
+            codeText.length >= 2 &&
+            codeText.startsWith(" ") &&
+            codeText.endsWith(" ") &&
+            codeText.trim().length > 0
+          ) {
+            codeText = codeText.slice(1, -1);
+          }
+          fragment.appendChild(el("code", "md-inline-code", codeText));
+          i = closePos + tickLen;
+          plainStart = i;
+          continue;
+        }
+        i = runEnd;
+        continue;
+      }
+      i += 1;
+    }
+
+    if (plainStart < text.length) {
+      appendFrictionTokenChips(fragment, text.slice(plainStart));
+    }
+    return fragment;
+  }
+
+  function cleanMergeConflictCommentLine(rawLine) {
+    let line = String(rawLine || "").trim();
+    if (!line) {
+      return "";
+    }
+    line = line
+      .replace(/^#{1,6}\s+/, "")
+      .replace(/^>\s*/, "")
+      .replace(/^(?:[-*+]|\d+\.)\s+/, "")
+      .trim();
+    line = line
+      .replace(/\*\*([^*]+)\*\*/g, "$1")
+      .replace(/^\*\*|\*\*$/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    return line;
+  }
+
+  function extractMergeConflictFallbackFromContext(detail) {
+    if (!detail || !Array.isArray(detail.context) || detail.context.length === 0) {
+      return "";
+    }
+    for (let idx = detail.context.length - 1; idx >= 0; idx -= 1) {
+      const entry = detail.context[idx];
+      if (!entry || typeof entry !== "object") {
+        continue;
+      }
+      const role = String(entry.role || "").trim().toLowerCase();
+      const kind = String(entry.kind || "").trim().toLowerCase();
+      if (role !== "boss" || kind !== "comment") {
+        continue;
+      }
+      const content = typeof entry.content === "string" ? entry.content : "";
+      if (!content || !MERGE_CONFLICT_COMMENT_RE.test(content)) {
+        continue;
+      }
+
+      const lines = content.replace(/\r\n?/g, "\n").split("\n");
+      const substantiveLines = [];
+      let fallbackHeading = "";
+      for (const rawLine of lines) {
+        const cleaned = cleanMergeConflictCommentLine(rawLine);
+        if (!cleaned) {
+          continue;
+        }
+        if (MERGE_CONFLICT_BOILERPLATE_RE.test(cleaned)) {
+          continue;
+        }
+        if (MERGE_CONFLICT_HEADING_RE.test(cleaned)) {
+          if (!fallbackHeading) {
+            fallbackHeading = cleaned.replace(/:+$/, "").trim();
+          }
+          continue;
+        }
+        substantiveLines.push(cleaned);
+      }
+
+      let extracted =
+        substantiveLines.length > 0 ? substantiveLines.join(" ") : fallbackHeading;
+      extracted = extracted.replace(/\s+/g, " ").trim();
+      if (!extracted) {
+        continue;
+      }
+      if (extracted.length > MAX_FRICTION_FALLBACK_CHARS) {
+        extracted = `${extracted.slice(0, MAX_FRICTION_FALLBACK_CHARS - 1).trimEnd()}…`;
+      }
+      return extracted;
+    }
+    return "";
+  }
+
+  function clearFallbackFrictionToggles() {
+    if (!els.bossCrewFriction || !els.bossCrewFriction.children) {
+      return;
+    }
+    const children = Array.from(els.bossCrewFriction.children);
+    for (const child of children) {
+      if (
+        child &&
+        child.tagName === "BUTTON" &&
+        child.classList &&
+        child.classList.contains("btn-text-toggle")
+      ) {
+        els.bossCrewFriction.removeChild(child);
+      }
+    }
+  }
+
+  function renderBossCrewFriction(ticketRun, detail = null) {
     if (!els.bossCrewFriction || !els.bossCrewFrictionLabel || !els.bossCrewFrictionText) {
       return;
     }
-    const summary =
-      ticketRun && typeof ticketRun.friction_summary === "string"
-        ? ticketRun.friction_summary.trim()
-        : "";
-    if (!summary) {
+    const actionsSlot =
+      els.bossCrewFrictionActions || document.getElementById("boss-crew-friction-actions");
+
+    const hideBanner = () => {
       els.bossCrewFriction.className = "crew-friction hidden";
       els.bossCrewFriction.setAttribute("role", "status");
       els.bossCrewFrictionLabel.textContent = "";
-      els.bossCrewFrictionText.textContent = "";
+      clearNode(els.bossCrewFrictionText);
+      els.bossCrewFrictionText.className = "crew-friction-text";
+      if (actionsSlot) {
+        clearNode(actionsSlot);
+      } else {
+        clearFallbackFrictionToggles();
+      }
+    };
+
+    const isFailed = Boolean(ticketRun && ticketRun.status === "failed");
+    const isMergeConflictStage =
+      isFailed &&
+      String(ticketRun.current_stage || "").trim().toUpperCase() === "MERGE-CONFLICT";
+    const failureReason =
+      isFailed && typeof ticketRun.failure_reason === "string"
+        ? ticketRun.failure_reason.trim()
+        : "";
+    const frictionSummary =
+      ticketRun && typeof ticketRun.friction_summary === "string"
+        ? ticketRun.friction_summary.trim()
+        : "";
+
+    let displayText = "";
+    if (isFailed && failureReason) {
+      displayText = failureReason;
+    } else if (isMergeConflictStage) {
+      const commentFallback = extractMergeConflictFallbackFromContext(detail);
+      if (commentFallback) {
+        displayText = commentFallback;
+      } else if (frictionSummary && !OPAQUE_MERGE_CONFLICT_SUMMARY_RE.test(frictionSummary)) {
+        displayText = frictionSummary;
+      } else {
+        displayText = MERGE_CONFLICT_DEFAULT_FALLBACK;
+      }
+    } else {
+      displayText = frictionSummary;
+    }
+
+    if (!displayText) {
+      hideBanner();
       return;
     }
 
-    const isDanger = ticketRun.status === "failed";
-    els.bossCrewFriction.className = `crew-friction ${isDanger ? "is-danger" : "is-warn"}`;
-    els.bossCrewFriction.setAttribute("role", isDanger ? "alert" : "status");
-    const labelText = isDanger
-      ? summary.startsWith("Escalated")
-        ? "✕ Escalated"
-        : "✕ Aborted"
-      : "⚠ Fix Loop";
+    const isMergeConflict =
+      isMergeConflictStage ||
+      (isFailed && Boolean(failureReason) && /\bmerge\s+conflict\b/i.test(failureReason));
+    const labelText = isMergeConflict
+      ? "✕ Merge Conflict"
+      : isFailed
+        ? frictionSummary.startsWith("Escalated")
+          ? "✕ Escalated"
+          : "✕ Aborted"
+        : "⚠ Fix Loop";
+
+    els.bossCrewFriction.className = `crew-friction ${isFailed ? "is-danger" : "is-warn"}`;
+    els.bossCrewFriction.setAttribute("role", isFailed ? "alert" : "status");
     els.bossCrewFrictionLabel.textContent = labelText;
-    els.bossCrewFrictionText.textContent = summary;
+
+    clearNode(els.bossCrewFrictionText);
+    els.bossCrewFrictionText.appendChild(renderBossFrictionTokens(displayText));
+
+    if (actionsSlot) {
+      clearNode(actionsSlot);
+    } else {
+      clearFallbackFrictionToggles();
+    }
+
+    const needsClamp = shouldClampText(
+      displayText,
+      BOSS_FRICTION_CLAMP_CHARS,
+      BOSS_FRICTION_CLAMP_LINES
+    );
+    if (needsClamp) {
+      const ticketKey =
+        (ticketRun && ticketRun.ticket_key) ||
+        (detail && detail.ticket_key) ||
+        (detail && detail.id !== undefined && detail.id !== null ? String(detail.id) : "unknown");
+      const expandKey = `boss-friction:${ticketKey}:${shortHash(displayText)}`;
+      let isExpanded = state.expandedNotes.has(expandKey);
+
+      const toggleBtn = el("button", "btn-text-toggle");
+      toggleBtn.type = "button";
+      toggleBtn.setAttribute("aria-controls", "boss-crew-friction-text");
+
+      const applyClampState = () => {
+        els.bossCrewFrictionText.className = isExpanded
+          ? "crew-friction-text"
+          : "crew-friction-text is-clamped-2";
+        toggleBtn.textContent = isExpanded ? "Show less" : "Show more";
+        toggleBtn.setAttribute("aria-expanded", String(isExpanded));
+      };
+
+      toggleBtn.addEventListener("click", () => {
+        isExpanded = !isExpanded;
+        setNoteExpanded(expandKey, isExpanded);
+        applyClampState();
+      });
+      applyClampState();
+
+      if (actionsSlot) {
+        actionsSlot.appendChild(toggleBtn);
+      } else {
+        els.bossCrewFriction.appendChild(toggleBtn);
+      }
+    } else {
+      els.bossCrewFrictionText.className = "crew-friction-text";
+    }
   }
 
   function syncBossCrewNotice(detail) {
@@ -4884,7 +5172,7 @@
       renderBossCrewMeta(null);
       syncBossCrewNotice(null);
       renderBossCrewStepper(null);
-      renderBossCrewFriction(null);
+      renderBossCrewFriction(null, null);
       if (els.bossCrewLogBox) {
         els.bossCrewLogBox.classList.add("hidden");
       }
@@ -4951,7 +5239,7 @@
     }
 
     renderBossCrewStepper(ticketRun);
-    renderBossCrewFriction(ticketRun);
+    renderBossCrewFriction(ticketRun, detail);
 
     if (els.bossCrewLogBox && els.bossCrewLogTail && els.bossCrewLogMeta) {
       const hasLocalLog = Boolean(

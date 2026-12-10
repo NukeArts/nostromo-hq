@@ -453,7 +453,7 @@ def test_godel_probe1_real_api_agents_end_to_end_chronological_and_status_parity
     assert by_role["ui-grader"]["total_runs"] == 5
     assert by_role["boss"]["total_runs"] == 0
 
-    js = client.get("/static/app.js?v=14").text
+    js = client.get("/static/app.js?v=15").text
     bundle = _build_real_agent_bundle(js)
 
     script = (
@@ -605,7 +605,7 @@ def test_godel_probe2_duplicate_identical_runs_at_row1_and_row2_isolation(
     assert node_bin is not None, "Node.js runtime is required"
 
     client = _make_client_with_telemetry(tmp_path, [])
-    js = client.get("/static/app.js?v=14").text
+    js = client.get("/static/app.js?v=15").text
     bundle = _build_real_agent_bundle(js)
 
     script = (
@@ -725,7 +725,7 @@ def test_godel_probe3_lifecycle_state_transitions_live_to_idle_rotation_and_expa
     assert node_bin is not None, "Node.js runtime is required"
 
     client = _make_client_with_telemetry(tmp_path, [])
-    js = client.get("/static/app.js?v=14").text
+    js = client.get("/static/app.js?v=15").text
     bundle = _build_real_agent_bundle(js)
 
     script = (
@@ -950,8 +950,8 @@ def test_godel_probe4_exact_clamp_boundaries_tokens_fallback_and_full_wcag_contr
     assert node_bin is not None, "Node.js runtime is required"
 
     client = _make_client_with_telemetry(tmp_path, [])
-    css = client.get("/static/styles.css?v=14").text
-    js = client.get("/static/app.js?v=14").text
+    css = client.get("/static/styles.css?v=15").text
+    js = client.get("/static/app.js?v=15").text
     bundle = _build_real_agent_bundle(js)
 
     # 1. Exact WCAG AA contrast audit for ALL note-token chips + badges over row-1 tint & hover
@@ -1121,7 +1121,7 @@ def test_godel_probe5_adversarial_sparse_unicode_xss_status_and_keyboard_wraparo
     assert node_bin is not None, "Node.js runtime is required"
 
     client = _make_client_with_telemetry(tmp_path, [])
-    js = client.get("/static/app.js?v=14").text
+    js = client.get("/static/app.js?v=15").text
     bundle = _build_real_agent_bundle(js)
 
     script = (

@@ -2313,14 +2313,15 @@ details[open] > summary .disclosure-summary-cue::after {
 
 .crew-friction {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 8px;
-  padding: 7px 10px;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 6px 10px;
+  padding: 8px 11px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
-  font-size: 0.81rem;
-  line-height: 1.4;
+  font-size: 0.84rem;
+  line-height: 1.58;
+  overflow: visible;
 }
 
 .crew-friction.is-warn {
@@ -2344,17 +2345,126 @@ details[open] > summary .disclosure-summary-cue::after {
 }
 
 .crew-friction-label {
+  font-size: 0.84rem;
   font-weight: 700;
+  line-height: 1.58;
   white-space: nowrap;
   flex: 0 0 auto;
 }
 
-.crew-friction-text {
-  color: var(--text-primary);
-  max-width: 78ch;
-  overflow-wrap: anywhere;
+.crew-friction-body {
+  flex: 1 1 0;
   min-width: 0;
-  flex: 1 1 200px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.crew-friction-text {
+  display: block;
+  color: var(--text-primary);
+  font-size: 0.86rem;
+  line-height: 1.58;
+  max-width: 82ch;
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.crew-friction-text.is-clamped-2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.crew-friction .md-inline-code,
+.crew-friction .note-token {
+  display: inline;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  font-weight: 500;
+  padding: 1px 5px;
+  border-radius: 4px;
+  vertical-align: baseline;
+}
+
+.crew-friction .md-inline-code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.crew-friction .note-token-ticket,
+.crew-friction .note-token-sha {
+  white-space: nowrap;
+}
+
+.crew-friction.is-danger .md-inline-code {
+  color: var(--info-text);
+  background-color: #210c12;
+  border: 1px solid rgba(252, 165, 165, 0.26);
+}
+
+.crew-friction.is-danger .note-token-ticket {
+  color: var(--info-text);
+  background-color: #161d2b;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+}
+
+.crew-friction.is-danger .note-token-sha {
+  color: var(--text-primary);
+  background-color: #261219;
+  border: 1px solid rgba(214, 226, 240, 0.28);
+}
+
+.crew-friction.is-warn .md-inline-code {
+  color: var(--info-text);
+  background-color: #221907;
+  border: 1px solid rgba(253, 224, 71, 0.28);
+}
+
+.crew-friction.is-warn .note-token-ticket {
+  color: var(--info-text);
+  background-color: #18232d;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+}
+
+.crew-friction.is-warn .note-token-sha {
+  color: var(--text-primary);
+  background-color: #241b08;
+  border: 1px solid rgba(214, 226, 240, 0.28);
+}
+
+.crew-friction .btn-text-toggle {
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-top: 3px;
+  padding: 2px 7px;
+  margin-left: -7px;
+  border-radius: 4px;
+  color: #93d5ff;
+}
+
+.crew-friction.is-danger .btn-text-toggle:hover {
+  color: #bae6fd;
+  background-color: #521a25;
+  text-decoration: underline;
+}
+
+.crew-friction.is-warn .btn-text-toggle:hover {
+  color: #bae6fd;
+  background-color: #4a3811;
+  text-decoration: underline;
+}
+
+.crew-friction .btn-text-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2377,6 +2487,7 @@ details[open] > summary .disclosure-summary-cue::after {
   .live-interval-select,
   .btn-icon-ghost,
   .crew-slot-card,
+  .crew-friction .btn-text-toggle,
   .boss-mobile-back-btn,
   .toggle-control,
   .toggle-control input[type="checkbox"],
@@ -3663,6 +3774,23 @@ details[open] > summary .disclosure-summary-cue::after {
   .artifact-mode-btn,
   details > summary {
     min-height: 34px;
+  }
+
+  .crew-friction {
+    flex-direction: column;
+    gap: 4px;
+    padding: 9px 10px;
+  }
+
+  .crew-friction-body {
+    flex: 0 1 auto;
+    width: 100%;
+  }
+
+  .crew-friction .btn-text-toggle {
+    min-height: 34px;
+    padding: 6px 8px;
+    margin-left: -8px;
   }
 
   .badge-link {

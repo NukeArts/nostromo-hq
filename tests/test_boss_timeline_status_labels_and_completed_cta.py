@@ -129,7 +129,7 @@ class _BossHtmlParser(HTMLParser):
 def test_html_boss_heading_id_primary_cta_preservation_and_v8_cache_parity(
     tmp_path: Path,
 ) -> None:
-    """AC-3, AC-4, AC-6: Verify #boss-dialogue-heading, btn-primary CTA, and ?v=14 parity."""
+    """AC-3, AC-4, AC-6: Verify #boss-dialogue-heading, btn-primary CTA, and ?v=15 parity."""
     client = _make_client(tmp_path)
     resp = client.get("/")
     assert resp.status_code == 200
@@ -141,8 +141,8 @@ def test_html_boss_heading_id_primary_cta_preservation_and_v8_cache_parity(
     parser.feed(html)
 
     assert len(parser.all_ids) == len(set(parser.all_ids))
-    assert parser.stylesheets == ["/static/styles.css?v=14"]
-    assert parser.scripts == ["/static/app.js?v=14"]
+    assert parser.stylesheets == ["/static/styles.css?v=15"]
+    assert parser.scripts == ["/static/app.js?v=15"]
 
     # AC-3: Deterministic #boss-dialogue-heading markup
     heading_tag, heading_attrs = parser.elements_by_id["boss-dialogue-heading"]
@@ -157,10 +157,10 @@ def test_html_boss_heading_id_primary_cta_preservation_and_v8_cache_parity(
     assert parser.start_crew_text.strip() == "Start Crew"
     assert parser.primary_buttons == ["boss-start-crew-btn", "boss-dialogue-submit-btn"]
 
-    # AC-6: Byte parity and Cache-Control: no-cache for ?v=14 assets
+    # AC-6: Byte parity and Cache-Control: no-cache for ?v=15 assets
     for versioned_url, bare_url in (
-        ("/static/styles.css?v=14", "/static/styles.css"),
-        ("/static/app.js?v=14", "/static/app.js"),
+        ("/static/styles.css?v=15", "/static/styles.css"),
+        ("/static/app.js?v=15", "/static/app.js"),
     ):
         v_resp = client.get(versioned_url)
         b_resp = client.get(bare_url)
@@ -178,7 +178,7 @@ def test_css_quiet_disabled_secondary_cta_contract_and_wcag_aa_contrast(
 ) -> None:
     """AC-4, AC-5: Verify .btn-secondary:disabled quiet styling, hover guard, and contrast."""
     client = _make_client(tmp_path)
-    css = client.get("/static/styles.css?v=14").text
+    css = client.get("/static/styles.css?v=15").text
 
     assert css.count("{") == css.count("}")
 
@@ -212,7 +212,7 @@ def test_behavioral_status_change_humanizer_heading_sync_and_completed_cta_state
 ) -> None:
     """AC-1..AC-4: Node VM execution of app.js proving formatting, immutability, heading & CTA."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=14").text
+    js = client.get("/static/app.js?v=15").text
 
     # Confirm zero innerHTML sinks in app.js
     assert ".innerHTML" not in js
