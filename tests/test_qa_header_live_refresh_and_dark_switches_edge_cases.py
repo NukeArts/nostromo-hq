@@ -148,7 +148,7 @@ def test_godel_probe1_adversarial_intervals_bfcache_desync_and_timer_contention(
 ) -> None:
     """GÖDEL Probe 1: Corrupted intervals, double-pause, bfcache desync & timer/manual race."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=11").text
+    js = client.get("/static/app.js?v=12").text
 
     # Static guard: setRefreshIntervalSeconds validates finiteness & positivity.
     set_interval_fn = _extract_js_function(js, "setRefreshIntervalSeconds")
@@ -511,8 +511,8 @@ def test_godel_probe2_exhaustive_checkbox_and_markdown_container_coverage(
     """GÖDEL Probe 2: Exhaustive checkbox inventory, markdown container classes & switch math."""
     client = _make_client(tmp_path)
     html = client.get("/").text
-    css = client.get("/static/styles.css?v=11").text
-    js = client.get("/static/app.js?v=11").text
+    css = client.get("/static/styles.css?v=12").text
+    js = client.get("/static/app.js?v=12").text
 
     # 1. Exhaustive HTML <input> audit: every static <input> is wrapped in a styled .toggle-control
     parser = _CheckboxAndLabelAuditParser()
@@ -598,7 +598,7 @@ def test_godel_probe3_inline_svg_data_uri_validity_css_cascade_and_accent_budget
     """GÖDEL Probe 3: Inline SVG XML/contrast validity, CSS cascade order & strict accent audit."""
     client = _make_client(tmp_path)
     html = client.get("/").text
-    css = client.get("/static/styles.css?v=11").text
+    css = client.get("/static/styles.css?v=12").text
 
     # 1. Every data:image/svg+xml URI in HTML and CSS must decode to valid SVG XML with namespace
     css_svgs = re.findall(r'url\("(data:image/svg\+xml,[^"]+)"\)', css)
@@ -666,7 +666,7 @@ def test_godel_probe4_r_shortcut_bubbling_focus_asymmetry_and_skip_ui_payload(
 ) -> None:
     """GÖDEL Probe 4: R shortcut child-target/focus-asymmetry & skip_ui crew launch payload."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=11").text
+    js = client.get("/static/app.js?v=12").text
 
     harness_js = r"""
 const fs = require("fs");
@@ -971,11 +971,11 @@ def test_godel_probe5_missing_dom_node_resilience_and_strict_static_cache_parity
 
     for stale_ver in range(1, 10):
         assert re.search(rf"\?v={stale_ver}(?!\d)", html) is None
-    assert "/static/styles.css?v=11" in html
-    assert "/static/app.js?v=11" in html
+    assert "/static/styles.css?v=12" in html
+    assert "/static/app.js?v=12" in html
 
-    js_resp = client.get("/static/app.js?v=11")
-    css_resp = client.get("/static/styles.css?v=11")
+    js_resp = client.get("/static/app.js?v=12")
+    css_resp = client.get("/static/styles.css?v=12")
     assert js_resp.headers.get("cache-control") == "no-cache"
     assert css_resp.headers.get("cache-control") == "no-cache"
     assert "http://" not in js_resp.text and "https://" not in js_resp.text

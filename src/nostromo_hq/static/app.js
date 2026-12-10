@@ -16,6 +16,12 @@
   const DESC_CLAMP_3_LINES = 3;
   const MSG_CLAMP_4_CHARS = 280;
   const MSG_CLAMP_4_LINES = 4;
+  const MAX_CPU_SPARKLINE_POINTS = 24;
+  const CPU_SPARKLINE_WIDTH = 120;
+  const CPU_SPARKLINE_HEIGHT = 28;
+  const CPU_SPARKLINE_TOP_PAD = 4;
+  const CPU_SPARKLINE_BOTTOM_Y = 25;
+  const SVG_NS = "http" + "://www.w3.org/2000/svg";
 
   let clampDomSeq = 0;
 
@@ -34,6 +40,7 @@
     latestAgents: null,
     latestTickets: null,
     latestCrew: null,
+    cpuLoadHistory: [],
     expandedNotes: new Set(),
     overviewTelemetryExpanded: false,
     agentRunsExpanded: Object.create(null),
@@ -1388,8 +1395,188 @@
     return "";
   }
 
-  function createProgressBar(percent, label) {
-    const clamped = Math.max(0, Math.min(100, Number(percent) || 0));
+  function cpuProgressLevel(percent) {
+    const value = Number(percent);
+    if (!Number.isFinite(value) || value < 70) {
+      return "";
+    }
+    if (value > 90) {
+      return "level-danger";
+    }
+    return "level-warn";
+  }
+
+  function sanitizeCpuLoadSample(value) {
+    if (value === null || value === undefined || value === "") {
+      return 0;
+    }
+    const num = Number(value);
+    if (!Number.isFinite(num) || num < 0) {
+      return 0;
+    }
+    return num;
+  }
+
+  function computeCpuUtilizationPercent(load1m, cpuCount) {
+    if (
+      load1m === null ||
+      load1m === undefined ||
+      load1m === "" ||
+      cpuCount === null ||
+      cpuCount === undefined ||
+      cpuCount === ""
+    ) {
+      return 0;
+    }
+    const load = Number(load1m);
+    const cores = Number(cpuCount);
+    if (!Number.isFinite(load) || !Number.isFinite(cores) || cores <= 0 || load <= 0) {
+      return 0;
+    }
+    const raw = (load / cores) * 100;
+    if (!Number.isFinite(raw)) {
+      return 0;
+    }
+    return Math.max(0, Math.min(100, raw));
+  }
+
+  function formatCoreCount(cpuCount) {
+    const count = Number(cpuCount);
+    const safeCount = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
+    return `${safeCount} ${safeCount === 1 ? "core" : "cores"}`;
+  }
+
+  function recordCpuLoadHistory(history, cpu) {
+    const next = Array.isArray(history)
+      ? history.filter((v) => typeof v === "number" && Number.isFinite(v) && v >= 0)
+      : [];
+    if (!cpu || typeof cpu !== "object") {
+      return next.slice(-MAX_CPU_SPARKLINE_POINTS);
+    }
+    if (next.length === 0) {
+      const load15 = sanitizeCpuLoadSample(cpu.load_15m);
+      const load5 = sanitizeCpuLoadSample(cpu.load_5m);
+      const load1 = sanitizeCpuLoadSample(cpu.load_1m);
+      next.push(load15, load5, load1);
+    } else if (
+      cpu.load_1m !== null &&
+      cpu.load_1m !== undefined &&
+      cpu.load_1m !== "" &&
+      Number.isFinite(Number(cpu.load_1m))
+    ) {
+      next.push(sanitizeCpuLoadSample(cpu.load_1m));
+    }
+    if (next.length > MAX_CPU_SPARKLINE_POINTS) {
+      return next.slice(next.length - MAX_CPU_SPARKLINE_POINTS);
+    }
+    return next;
+  }
+
+  function buildCpuSparklineGeometry(samples) {
+    const rawList = Array.isArray(samples) && samples.length > 0 ? samples : [0];
+    const clean = rawList.map((v) => sanitizeCpuLoadSample(v));
+    let peak = 0;
+    let minVal = clean[0];
+    for (let i = 0; i < clean.length; i += 1) {
+      if (clean[i] > peak) {
+        peak = clean[i];
+      }
+      if (clean[i] < minVal) {
+        minVal = clean[i];
+      }
+    }
+    const latest = clean[clean.length - 1];
+    const plotSeries = clean.length === 1 ? [clean[0], clean[0]] : clean;
+    const isAllZero = peak === 0;
+    const isFlatNonZero = !isAllZero && minVal === peak;
+    const yMax = isAllZero ? 0.01 : isFlatNonZero ? peak * 1.25 : Math.max(peak, 0.01);
+    const ySpan = CPU_SPARKLINE_BOTTOM_Y - CPU_SPARKLINE_TOP_PAD;
+
+    const points = plotSeries.map((val, idx) => {
+      const x = (idx / (plotSeries.length - 1)) * CPU_SPARKLINE_WIDTH;
+      let y;
+      if (isAllZero) {
+        y = 24.5;
+      } else {
+        const ratio = Math.max(0, Math.min(1, val / yMax));
+        y = CPU_SPARKLINE_BOTTOM_Y - ratio * ySpan;
+      }
+      return {
+        x: Number(x.toFixed(2)),
+        y: Number(y.toFixed(2)),
+      };
+    });
+
+    const lineSegments = points.map((pt, idx) => `${idx === 0 ? "M" : "L"} ${pt.x.toFixed(2)} ${pt.y.toFixed(2)}`);
+    const linePath = lineSegments.join(" ");
+    const firstPt = points[0];
+    const lastPt = points[points.length - 1];
+    const areaPath = `${linePath} L ${lastPt.x.toFixed(2)} ${CPU_SPARKLINE_HEIGHT.toFixed(2)} L ${firstPt.x.toFixed(2)} ${CPU_SPARKLINE_HEIGHT.toFixed(2)} Z`;
+
+    return {
+      points,
+      linePath,
+      areaPath,
+      peak,
+      latest,
+      yMax,
+      sampleCount: clean.length,
+    };
+  }
+
+  function createCpuSparkline(samples, utilPct, cpuCount) {
+    const geom = buildCpuSparklineGeometry(samples);
+    const levelClass = cpuProgressLevel(utilPct);
+    const coreText = formatCoreCount(cpuCount);
+    const latestText = geom.latest.toFixed(2);
+    const peakText = geom.peak.toFixed(2);
+    const scaleMaxText = geom.yMax.toFixed(2);
+
+    const tooltipText = `CPU 1m load trend (${geom.sampleCount}/${MAX_CPU_SPARKLINE_POINTS} samples) · Latest ${latestText} · Peak ${peakText} · Scale 0–${scaleMaxText}`;
+    const sparklineAria = `CPU 1-minute load trend across ${geom.sampleCount} samples: latest ${latestText}, peak ${peakText}, ${utilPct.toFixed(1)}% of ${coreText}`;
+
+    const block = el("div", "cpu-sparkline-block");
+    const frame = el("div", `cpu-sparkline-frame ${levelClass}`.trim());
+    frame.setAttribute("tabindex", "0");
+    setCustomTooltip(frame, tooltipText, sparklineAria);
+
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("class", `cpu-sparkline-svg ${levelClass}`.trim());
+    svg.setAttribute("viewBox", `0 0 ${CPU_SPARKLINE_WIDTH} ${CPU_SPARKLINE_HEIGHT}`);
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", sparklineAria);
+    svg.setAttribute("focusable", "false");
+
+    const area = document.createElementNS(SVG_NS, "path");
+    area.setAttribute("class", "cpu-sparkline-area");
+    area.setAttribute("d", geom.areaPath);
+    svg.appendChild(area);
+
+    const line = document.createElementNS(SVG_NS, "path");
+    line.setAttribute("class", "cpu-sparkline-line");
+    line.setAttribute("d", geom.linePath);
+    line.setAttribute("fill", "none");
+    line.setAttribute("stroke-width", "1.75");
+    line.setAttribute("stroke-linecap", "round");
+    line.setAttribute("stroke-linejoin", "round");
+    line.setAttribute("vector-effect", "non-scaling-stroke");
+    svg.appendChild(line);
+
+    frame.appendChild(svg);
+    block.appendChild(frame);
+
+    const caption = el("div", "cpu-sparkline-caption");
+    caption.appendChild(el("span", "cpu-sparkline-caption-label", "Load trend"));
+    caption.appendChild(el("span", "cpu-sparkline-caption-peak mono", `Peak ${peakText}`));
+    block.appendChild(caption);
+
+    return block;
+  }
+
+  function createProgressBar(percent, label, levelResolver = progressLevel) {
+    const numeric = Number(percent);
+    const clamped = Number.isFinite(numeric) ? Math.max(0, Math.min(100, numeric)) : 0;
     const track = el("div", "progress-track");
     track.setAttribute("role", "progressbar");
     track.setAttribute("aria-label", label);
@@ -1397,7 +1584,8 @@
     track.setAttribute("aria-valuemax", "100");
     track.setAttribute("aria-valuenow", String(Math.round(clamped)));
 
-    const fill = el("div", `progress-fill ${progressLevel(clamped)}`.trim());
+    const resolveLevel = typeof levelResolver === "function" ? levelResolver : progressLevel;
+    const fill = el("div", `progress-fill ${resolveLevel(clamped)}`.trim());
     fill.style.width = `${clamped}%`;
     track.appendChild(fill);
     return track;
@@ -1431,26 +1619,48 @@
     const grid = el("div", "metrics-grid");
 
     // CPU Card
-    const cpuCard = el("article", "metric-card");
+    const cpu = metrics.cpu;
+    const load1m = sanitizeCpuLoadSample(cpu.load_1m);
+    const load5m = sanitizeCpuLoadSample(cpu.load_5m);
+    const load15m = sanitizeCpuLoadSample(cpu.load_15m);
+    const coreCountLabel = formatCoreCount(cpu.cpu_count);
+    const cpuUtilPct = computeCpuUtilizationPercent(cpu.load_1m, cpu.cpu_count);
+    state.cpuLoadHistory = recordCpuLoadHistory(state.cpuLoadHistory, cpu);
+
+    const cpuCard = el("article", "metric-card metric-card-cpu");
     const cpuHeader = el("div", "metric-card-header");
     cpuHeader.appendChild(el("h3", "metric-card-title", "CPU Load (1m / 5m / 15m)"));
-    cpuHeader.appendChild(el("span", "badge badge-info", `${metrics.cpu.cpu_count} cores`));
+    cpuHeader.appendChild(el("span", "badge badge-info", coreCountLabel));
     cpuCard.appendChild(cpuHeader);
     cpuCard.appendChild(
       el(
         "div",
         "metric-primary mono",
-        `${metrics.cpu.load_1m.toFixed(2)} / ${metrics.cpu.load_5m.toFixed(2)} / ${metrics.cpu.load_15m.toFixed(2)}`
+        `${load1m.toFixed(2)} / ${load5m.toFixed(2)} / ${load15m.toFixed(2)}`
+      )
+    );
+    cpuCard.appendChild(
+      createProgressBar(
+        cpuUtilPct,
+        `CPU 1-minute load utilization (${cpuUtilPct.toFixed(1)}% of ${coreCountLabel})`,
+        cpuProgressLevel
       )
     );
     const cpuDetails = el("div", "metric-detail-list");
+    const cpuCueRow = createDetailRow(
+      "Utilization (1m)",
+      `${cpuUtilPct.toFixed(1)}% of ${coreCountLabel}`
+    );
+    cpuCueRow.classList.add("cpu-load-cue-row");
+    cpuDetails.appendChild(cpuCueRow);
     cpuDetails.appendChild(
       createDetailRow(
         "Tasks (running / total)",
-        `${metrics.cpu.running_tasks} / ${metrics.cpu.total_tasks}`
+        `${cpu.running_tasks} / ${cpu.total_tasks}`
       )
     );
     cpuCard.appendChild(cpuDetails);
+    cpuCard.appendChild(createCpuSparkline(state.cpuLoadHistory, cpuUtilPct, cpu.cpu_count));
     grid.appendChild(cpuCard);
 
     // Memory Card

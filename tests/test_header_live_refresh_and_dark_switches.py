@@ -186,8 +186,8 @@ def test_html_unified_live_pill_ghost_refresh_dark_switch_and_accent_budget(
 
     # Unique IDs & v7 cache-busting parity
     assert len(parser.all_ids) == len(set(parser.all_ids))
-    assert parser.stylesheets == ["/static/styles.css?v=11"]
-    assert parser.scripts == ["/static/app.js?v=11"]
+    assert parser.stylesheets == ["/static/styles.css?v=12"]
+    assert parser.scripts == ["/static/app.js?v=12"]
 
     # Legacy 3-widget cluster completely removed
     assert "auto-refresh-toggle" not in parser.elements_by_id
@@ -261,8 +261,8 @@ def test_css_dark_switches_zero_raw_checkboxes_contrast_reduced_motion_and_mobil
     client = _make_client(tmp_path)
 
     for versioned_url, bare_url in (
-        ("/static/styles.css?v=11", "/static/styles.css"),
-        ("/static/app.js?v=11", "/static/app.js"),
+        ("/static/styles.css?v=12", "/static/styles.css"),
+        ("/static/app.js?v=12", "/static/app.js"),
     ):
         v_resp = client.get(versioned_url)
         b_resp = client.get(bare_url)
@@ -274,7 +274,7 @@ def test_css_dark_switches_zero_raw_checkboxes_contrast_reduced_motion_and_mobil
         assert "http://" not in v_resp.text
         assert "https://" not in v_resp.text
 
-    css = client.get("/static/styles.css?v=11").text
+    css = client.get("/static/styles.css?v=12").text
     assert css.count("{") == css.count("}")
 
     # Global dark color-scheme for native popups & scrollbars
@@ -357,7 +357,7 @@ def test_behavioral_live_pill_state_machine_timer_hygiene_spin_and_r_shortcut(
 ) -> None:
     """AC-2, AC-3, AC-6: V8 behavioral proof of polling state machine, spin recovery & R guards."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=11").text
+    js = client.get("/static/app.js?v=12").text
 
     # Ensure zero stale auto-refresh-toggle references remain in app.js
     assert "auto-refresh-toggle" not in js

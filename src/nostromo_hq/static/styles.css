@@ -761,6 +761,82 @@ body {
   background-color: #ef4444;
 }
 
+.metric-card-cpu .metric-detail-list {
+  margin-top: 4px;
+  gap: 2px;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.metric-detail-row.cpu-load-cue-row span:last-child {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.cpu-sparkline-block {
+  margin-top: 5px;
+}
+
+.cpu-sparkline-frame {
+  height: 32px;
+  padding: 1px 4px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  --sparkline-stroke: var(--accent);
+  --sparkline-fill: rgba(92, 184, 255, 0.16);
+}
+
+.cpu-sparkline-frame.level-warn {
+  --sparkline-stroke: #eab308;
+  --sparkline-fill: rgba(234, 179, 8, 0.18);
+}
+
+.cpu-sparkline-frame.level-danger {
+  --sparkline-stroke: #ef4444;
+  --sparkline-fill: rgba(239, 68, 68, 0.2);
+}
+
+.cpu-sparkline-frame:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.cpu-sparkline-svg {
+  display: block;
+  width: 100%;
+  height: 28px;
+}
+
+.cpu-sparkline-area {
+  fill: var(--sparkline-fill);
+}
+
+.cpu-sparkline-line {
+  fill: none;
+  stroke: var(--sparkline-stroke);
+}
+
+.cpu-sparkline-caption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+  font-size: 0.72rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.cpu-sparkline-caption-label {
+  color: var(--text-muted);
+}
+
+.cpu-sparkline-caption-peak {
+  color: var(--text-secondary);
+}
+
 /* Panel 2: Workspaces */
 .workspace-list {
   display: flex;
