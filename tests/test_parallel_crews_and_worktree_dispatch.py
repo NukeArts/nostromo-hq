@@ -711,7 +711,7 @@ class _Tkt16HtmlParser(HTMLParser):
 def test_frontend_html_css_contracts_dark_tooltip_wcag_aa_and_v11_cache(
     tmp_path: Path,
 ) -> None:
-    """AC-6 & DES-1..DES-7: Verify HTML structure, CSS balance, WCAG AA contrast & ?v=15 parity."""
+    """AC-6 & DES-1..DES-7: Verify HTML structure, CSS balance, WCAG AA contrast & ?v=16 parity."""
     client = TestClient(
         create_app(
             DashboardSettings(
@@ -722,8 +722,8 @@ def test_frontend_html_css_contracts_dark_tooltip_wcag_aa_and_v11_cache(
         )
     )
     html_resp = client.get("/")
-    css_resp = client.get("/static/styles.css?v=15")
-    js_resp = client.get("/static/app.js?v=15")
+    css_resp = client.get("/static/styles.css?v=16")
+    js_resp = client.get("/static/app.js?v=16")
 
     for resp in (html_resp, css_resp, js_resp):
         assert resp.status_code == 200
@@ -736,8 +736,8 @@ def test_frontend_html_css_contracts_dark_tooltip_wcag_aa_and_v11_cache(
     parser = _Tkt16HtmlParser()
     parser.feed(html)
     assert len(parser.all_ids) == len(set(parser.all_ids))
-    assert parser.stylesheets == ["/static/styles.css?v=15"]
-    assert parser.scripts == ["/static/app.js?v=15"]
+    assert parser.stylesheets == ["/static/styles.css?v=16"]
+    assert parser.scripts == ["/static/app.js?v=16"]
     assert parser.primary_buttons == ["boss-start-crew-btn", "boss-dialogue-submit-btn"]
 
     # Active Crews strip sits above #boss-tickets-panel; #boss-crew-meta inline in crew bar
@@ -783,7 +783,7 @@ def test_frontend_behavioral_active_crews_badges_tooltips_notices_and_reopen_cle
             )
         )
     )
-    js = client.get("/static/app.js?v=15").text
+    js = client.get("/static/app.js?v=16").text
     node_bin = _find_node_binary()
     assert node_bin is not None, "Node runtime required for behavioral frontend tests"
 

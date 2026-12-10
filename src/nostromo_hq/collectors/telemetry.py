@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from collections import Counter
 from datetime import UTC, datetime
+from typing import Any
 
 from pydantic import ValidationError
 
@@ -16,6 +18,23 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 500
+_CREW_SLOT_RE = re.compile(r"^crew[\s_-]*(\d+)$", re.IGNORECASE)
+
+
+def _parse_crew(value: Any) -> str | None:
+    """Safely parse and trim an optional crew slot string from raw JSON."""
+    if not isinstance(value, str):
+        return None
+    cleaned = value.strip()
+    return cleaned if cleaned else None
+
+
+def _crew_sort_key(label: str) -> tuple[int, int, str, str]:
+    """Sort numeric crew slots naturally (Crew 1, Crew 2, Crew 10) before custom labels."""
+    match = _CREW_SLOT_RE.match(label.strip())
+    if match:
+        return (0, int(match.group(1)), label.casefold(), label)
+    return (1, 0, label.casefold(), label)
 
 
 def _parse_timestamp_sort_key(ts: str) -> tuple[int, float]:
@@ -37,6 +56,7 @@ def collect_telemetry(
     project: str | None = None,
     role: str | None = None,
     status: str | None = None,
+    crew: str | None = None,
     limit: int = DEFAULT_LIMIT,
 ) -> TelemetryPayload:
     """Read runs.jsonl, compute summary stats, and return filtered runs newest-first."""
@@ -78,6 +98,7 @@ def collect_telemetry(
                 role=str(data.get("role") or "unknown"),
                 status=str(data.get("status") or "unknown"),
                 notes=str(data.get("notes") or ""),
+                crew=_parse_crew(data.get("crew")),
             )
             parsed_entries.append((line_no, run))
         except (json.JSONDecodeError, ValidationError, ValueError) as exc:
@@ -102,11 +123,14 @@ def collect_telemetry(
     other_count = 0
     role_counts: Counter[str] = Counter()
     project_counts: Counter[str] = Counter()
+    crew_counts: Counter[str] = Counter()
     statuses_seen: set[str] = set()
 
     for run in all_runs:
         role_counts[run.role] += 1
         project_counts[run.project] += 1
+        if run.crew is not None:
+            crew_counts[run.crew] += 1
         statuses_seen.add(run.status)
 
         normalized_status = run.status.strip().lower()
@@ -128,6 +152,7 @@ def collect_telemetry(
     project_filter = project.strip().lower() if project and project.strip() else None
     role_filter = role.strip().lower() if role and role.strip() else None
     status_filter = status.strip().lower() if status and status.strip() else None
+    crew_filter = crew.strip().lower() if crew and crew.strip() else None
 
     filtered: list[TelemetryRun] = []
     for run in all_runs:
@@ -136,6 +161,8 @@ def collect_telemetry(
         if role_filter and run.role.strip().lower() != role_filter:
             continue
         if status_filter and run.status.strip().lower() != status_filter:
+            continue
+        if crew_filter and (run.crew is None or run.crew.strip().lower() != crew_filter):
             continue
         filtered.append(run)
 
@@ -161,8 +188,10 @@ def collect_telemetry(
         malformed_lines_count=malformed_lines_count,
         by_role=dict(sorted(role_counts.items())),
         by_project=dict(sorted(project_counts.items())),
+        by_crew=dict(sorted(crew_counts.items(), key=lambda item: _crew_sort_key(item[0]))),
         available_projects=sorted(project_counts.keys()),
         available_roles=sorted(role_counts.keys()),
         available_statuses=sorted(statuses_seen),
+        available_crews=sorted(crew_counts.keys(), key=_crew_sort_key),
         runs=filtered[:safe_limit],
     )

@@ -114,6 +114,7 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
         project: str | None = Query(default=None, description="Filter runs by project name"),
         role: str | None = Query(default=None, description="Filter runs by agent role"),
         status: str | None = Query(default=None, description="Filter runs by status"),
+        crew: str | None = Query(default=None, description="Filter runs by crew slot"),
         limit: int = Query(default=DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
     ) -> TelemetryPayload:
         return collect_telemetry(
@@ -121,6 +122,7 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
             project=project,
             role=role,
             status=status,
+            crew=crew,
             limit=limit,
         )
 
@@ -200,9 +202,10 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
         project: str | None = Query(default=None, description="Filter telemetry by project"),
         role: str | None = Query(default=None, description="Filter telemetry by role"),
         status: str | None = Query(default=None, description="Filter telemetry by status"),
+        crew: str | None = Query(default=None, description="Filter runs by crew slot"),
         limit: int = Query(default=DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
     ) -> DashboardPayload:
-        has_telemetry_filters = bool(project or role or status)
+        has_telemetry_filters = bool(project or role or status or crew)
         with ThreadPoolExecutor(max_workers=7) as executor:
             commit_future = executor.submit(collect_app_commit, resolved_settings)
             metrics_future = executor.submit(collect_metrics, resolved_settings)
@@ -213,6 +216,7 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
                 project=project,
                 role=role,
                 status=status,
+                crew=crew,
                 limit=limit,
             )
             unfiltered_telemetry_future = (

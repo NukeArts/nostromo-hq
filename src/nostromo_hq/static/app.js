@@ -66,6 +66,7 @@
     filters: {
       project: "",
       role: "",
+      crew: "",
       status: "",
     },
   };
@@ -179,6 +180,7 @@
     kpiSuccessRate: document.getElementById("kpi-success-rate"),
     filterProject: document.getElementById("filter-project"),
     filterRole: document.getElementById("filter-role"),
+    filterCrew: document.getElementById("filter-crew"),
     filterStatus: document.getElementById("filter-status"),
     filterResetBtn: document.getElementById("filter-reset-btn"),
     telemetryTableBody: document.getElementById("telemetry-table-body"),
@@ -505,9 +507,10 @@
 
   function buildRunSignature(run) {
     if (!run || typeof run !== "object") {
-      return "||||";
+      return "|||||";
     }
-    return `${run.ts || ""}|${run.project || ""}|${run.role || ""}|${run.status || ""}|${shortHash(run.notes || "")}`;
+    const crew = typeof run.crew === "string" ? run.crew.trim() : "";
+    return `${run.ts || ""}|${run.project || ""}|${run.role || ""}|${crew}|${run.status || ""}|${shortHash(run.notes || "")}`;
   }
 
   function buildRunNoteKey(scope, run, dupIdx) {
@@ -2031,6 +2034,14 @@
       "All roles",
       state.filters.role
     );
+    if (els.filterCrew) {
+      syncSelectOptions(
+        els.filterCrew,
+        telemetry.available_crews || [],
+        "All crews",
+        state.filters.crew
+      );
+    }
     syncSelectOptions(
       els.filterStatus,
       telemetry.available_statuses || [],
@@ -2046,7 +2057,9 @@
 
     if (runs.length === 0) {
       const row = el("tr");
-      const hasFilters = Boolean(state.filters.project || state.filters.role || state.filters.status);
+      const hasFilters = Boolean(
+        state.filters.project || state.filters.role || state.filters.crew || state.filters.status
+      );
       const cell = el(
         "td",
         "table-empty",
@@ -2066,7 +2079,7 @@
       row.appendChild(el("td", "cell-ts mono", formatTimestamp(run.ts)));
       row.appendChild(el("td", "cell-project mono", run.project));
 
-      const roleCell = el("td");
+      const roleCell = el("td", "cell-role");
       const normalizedRole = String(run.role || "").trim().toLowerCase();
       if (AGENT_ROLES.includes(normalizedRole)) {
         const roleBtn = el("button", "badge badge-info badge-link", run.role);
@@ -2079,6 +2092,12 @@
         roleCell.appendChild(roleBtn);
       } else {
         roleCell.appendChild(el("span", "badge badge-info", run.role));
+      }
+      const crewLabel = typeof run.crew === "string" ? run.crew.trim() : "";
+      if (crewLabel) {
+        const crewTag = el("span", "run-crew-tag mono", crewLabel);
+        crewTag.setAttribute("data-crew-label", "true");
+        roleCell.appendChild(crewTag);
       }
       row.appendChild(roleCell);
 
@@ -3539,9 +3558,12 @@
     latestHeader.appendChild(el("span", "agent-latest-title", "Latest Activity"));
 
     if (resolvedLatestRun) {
+      const latestCrewLabel =
+        typeof resolvedLatestRun.crew === "string" ? resolvedLatestRun.crew.trim() : "";
       const latestMetaText = [
         formatTimestamp(resolvedLatestRun.ts),
         resolvedLatestRun.project,
+        latestCrewLabel,
         String(resolvedLatestRun.status || "").toUpperCase(),
       ]
         .filter(Boolean)
@@ -3994,7 +4016,17 @@
         } else {
           row.appendChild(el("td", "cell-ts mono", formatTimestamp(run.ts)));
         }
-        row.appendChild(el("td", "cell-project mono", run.project || "—"));
+        const crewLabel = typeof run.crew === "string" ? run.crew.trim() : "";
+        if (crewLabel) {
+          const projectCell = el("td", "cell-project mono");
+          projectCell.appendChild(document.createTextNode(run.project || "—"));
+          const crewTag = el("span", "run-crew-tag mono", crewLabel);
+          crewTag.setAttribute("data-crew-label", "true");
+          projectCell.appendChild(crewTag);
+          row.appendChild(projectCell);
+        } else {
+          row.appendChild(el("td", "cell-project mono", run.project || "—"));
+        }
 
         const statusCell = el("td");
         statusCell.appendChild(
@@ -6383,6 +6415,9 @@
     if (state.filters.role) {
       params.set("role", state.filters.role);
     }
+    if (state.filters.crew) {
+      params.set("crew", state.filters.crew);
+    }
     if (state.filters.status) {
       params.set("status", state.filters.status);
     }
@@ -6718,21 +6753,31 @@
     const onFilterChange = () => {
       state.filters.project = els.filterProject.value;
       state.filters.role = els.filterRole.value;
+      if (els.filterCrew) {
+        state.filters.crew = els.filterCrew.value;
+      }
       state.filters.status = els.filterStatus.value;
       void refreshTelemetryOnly();
     };
 
     els.filterProject.addEventListener("change", onFilterChange);
     els.filterRole.addEventListener("change", onFilterChange);
+    if (els.filterCrew) {
+      els.filterCrew.addEventListener("change", onFilterChange);
+    }
     els.filterStatus.addEventListener("change", onFilterChange);
 
     els.filterResetBtn.addEventListener("click", () => {
       state.filters.project = "";
       state.filters.role = "";
+      state.filters.crew = "";
       state.filters.status = "";
       state.overviewTelemetryExpanded = false;
       els.filterProject.value = "";
       els.filterRole.value = "";
+      if (els.filterCrew) {
+        els.filterCrew.value = "";
+      }
       els.filterStatus.value = "";
       void refreshTelemetryOnly();
     });

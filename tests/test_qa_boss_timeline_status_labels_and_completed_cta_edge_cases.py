@@ -12,7 +12,7 @@ the Developer's own test suite:
    tickets hitting the 0-dialogue early return, empty-list recovery, and posting a
    dialogue comment on a Done ticket.
 4. CSS cascade override audit across media queries, non-disabled .btn-secondary
-   preservation, zero backend scope leakage, and ?v=15 cache-busting hygiene.
+   preservation, zero backend scope leakage, and ?v=16 cache-busting hygiene.
 """
 
 from __future__ import annotations
@@ -342,7 +342,7 @@ def test_godel_probe1_status_change_regex_boundaries_prototype_keys_idempotency_
 ) -> None:
     """GÖDEL Probe 1: Idempotency, prototype keys, backticks, `$` metas, 7 non-SC kinds, ReDoS."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=15").text
+    js = client.get("/static/app.js?v=16").text
     node_bin = _find_node_binary()
     assert node_bin is not None, "Node runtime required for GÖDEL Probe 1"
 
@@ -617,7 +617,7 @@ def test_godel_probe2_start_crew_cta_async_races_out_of_order_fetches_and_status
 ) -> None:
     """GÖDEL Probe 2: Async races on #boss-start-crew-btn, out-of-order fetches & status cases."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=15").text
+    js = client.get("/static/app.js?v=16").text
     node_bin = _find_node_binary()
     assert node_bin is not None, "Node runtime required for GÖDEL Probe 2"
 
@@ -850,7 +850,7 @@ def test_godel_probe3_boss_heading_sync_inflight_mode_click_empty_dialogue_and_r
 ) -> None:
     """GÖDEL Probe 3: Heading & aria-pressed sync across in-flight switch, 0-dialogue & submit."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=15").text
+    js = client.get("/static/app.js?v=16").text
     node_bin = _find_node_binary()
     assert node_bin is not None, "Node runtime required for GÖDEL Probe 3"
 
@@ -1064,11 +1064,11 @@ class _ButtonInventoryParser(HTMLParser):
 def test_godel_probe4_css_cascade_override_audit_scope_isolation_and_cache_hygiene(
     tmp_path: Path,
 ) -> None:
-    """GÖDEL Probe 4: CSS cascade order, static button inventory, backend isolation & ?v=15."""
+    """GÖDEL Probe 4: CSS cascade order, static button inventory, backend isolation & ?v=16."""
     client = _make_client(tmp_path)
     html_resp = client.get("/")
-    css_resp = client.get("/static/styles.css?v=15")
-    js_resp = client.get("/static/app.js?v=15")
+    css_resp = client.get("/static/styles.css?v=16")
+    js_resp = client.get("/static/app.js?v=16")
 
     assert html_resp.status_code == 200
     assert css_resp.status_code == 200

@@ -163,6 +163,7 @@ def test_html_unique_ids_complete_form_inventory_and_no_shortcut_collisions(
         "refresh-interval",
         "filter-project",
         "filter-role",
+        "filter-crew",
         "filter-status",
         "boss-dialogue-role",
     }

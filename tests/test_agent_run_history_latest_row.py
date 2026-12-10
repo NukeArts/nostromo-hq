@@ -354,7 +354,7 @@ function createHarnessContext(roles) {
 def test_v14_cache_hygiene_css_tokens_wcag_aa_contrast_and_zero_native_titles(
     tmp_path: Path,
 ) -> None:
-    """AC-5 & DES-6/DES-8: ?v=15 cache parity, CSS tokens, WCAG AA >= 4.5:1 & JS syntax."""
+    """AC-5 & DES-6/DES-8: ?v=16 cache parity, CSS tokens, WCAG AA >= 4.5:1 & JS syntax."""
     client = _make_client(tmp_path)
     root_resp = client.get("/")
     assert root_resp.status_code == 200
@@ -366,13 +366,13 @@ def test_v14_cache_hygiene_css_tokens_wcag_aa_contrast_and_zero_native_titles(
 
     parser = _HtmlAuditParser()
     parser.feed(html)
-    assert parser.stylesheets == ["/static/styles.css?v=15"]
-    assert parser.scripts == ["/static/app.js?v=15"]
+    assert parser.stylesheets == ["/static/styles.css?v=16"]
+    assert parser.scripts == ["/static/app.js?v=16"]
     assert parser.title_attrs == [], f"Native title attributes found: {parser.title_attrs}"
 
     for versioned, plain in (
-        ("/static/styles.css?v=15", "/static/styles.css"),
-        ("/static/app.js?v=15", "/static/app.js"),
+        ("/static/styles.css?v=16", "/static/styles.css"),
+        ("/static/app.js?v=16", "/static/app.js"),
     ):
         r_ver = client.get(versioned)
         r_plain = client.get(plain)
@@ -381,8 +381,8 @@ def test_v14_cache_hygiene_css_tokens_wcag_aa_contrast_and_zero_native_titles(
         assert r_plain.headers.get("cache-control") == "no-cache"
         assert r_ver.content == r_plain.content
 
-    css = client.get("/static/styles.css?v=15").text
-    js = client.get("/static/app.js?v=15").text
+    css = client.get("/static/styles.css?v=16").text
+    js = client.get("/static/app.js?v=16").text
 
     assert css.count("{") == css.count("}") and css.count("{") > 0
     assert re.search(r"https?://", css) is None
@@ -446,7 +446,7 @@ def test_cycle2_pass_after_cycle1_fail_status_parity_across_all_agent_tabs(
     assert node_bin is not None, "Node.js runtime is required"
 
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=15").text
+    js = client.get("/static/app.js?v=16").text
     bundle = _build_real_agent_bundle(js)
 
     script = (
@@ -618,7 +618,7 @@ def test_boundary_run_counts_0_1_5_6_and_55_capped(tmp_path: Path) -> None:
     assert node_bin is not None, "Node.js runtime is required"
 
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=15").text
+    js = client.get("/static/app.js?v=16").text
     bundle = _build_real_agent_bundle(js)
 
     script = (
@@ -821,7 +821,7 @@ def test_latest_activity_clamping_sync_keyboard_polling_and_expand_isolation(
     assert node_bin is not None, "Node.js runtime is required"
 
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=15").text
+    js = client.get("/static/app.js?v=16").text
     bundle = _build_real_agent_bundle(js)
 
     script = (
@@ -999,7 +999,7 @@ def test_active_running_partial_synthetic_and_xss_payload_resilience(tmp_path: P
     assert node_bin is not None, "Node.js runtime is required"
 
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=15").text
+    js = client.get("/static/app.js?v=16").text
     bundle = _build_real_agent_bundle(js)
 
     script = (

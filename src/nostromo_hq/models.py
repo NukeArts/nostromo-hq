@@ -192,6 +192,7 @@ class TelemetryRun(BaseModel):
     role: str
     status: str
     notes: str = ""
+    crew: str | None = None
 
 
 class TelemetryPayload(BaseModel):
@@ -211,9 +212,11 @@ class TelemetryPayload(BaseModel):
     malformed_lines_count: int = 0
     by_role: dict[str, int] = Field(default_factory=dict)
     by_project: dict[str, int] = Field(default_factory=dict)
+    by_crew: dict[str, int] = Field(default_factory=dict)
     available_projects: list[str] = Field(default_factory=list)
     available_roles: list[str] = Field(default_factory=list)
     available_statuses: list[str] = Field(default_factory=list)
+    available_crews: list[str] = Field(default_factory=list)
     runs: list[TelemetryRun] = Field(default_factory=list)
 
 
