@@ -2976,6 +2976,70 @@ details[open] > summary .disclosure-summary-cue::after {
   gap: 7px;
 }
 
+.boss-dialogue-thread-header {
+  gap: 6px 10px;
+}
+
+.boss-dialogue-thread-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.boss-triage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.boss-triage-pill:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.boss-triage-pill.is-awaiting {
+  background-color: var(--info-bg);
+  border-color: var(--info-border);
+  color: var(--info-text);
+}
+
+.boss-triage-pill.is-awaiting::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--info-text);
+  flex: 0 0 auto;
+}
+
+.boss-triage-pill.is-handled {
+  background-color: var(--ok-bg);
+  border-color: var(--ok-border);
+  color: var(--ok-text);
+}
+
+.boss-triage-pill.is-handled::before {
+  content: "✓";
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ok-text);
+  flex: 0 0 auto;
+}
+
 .boss-dialogue-thread {
   list-style: none;
   margin: 0;
@@ -4394,6 +4458,10 @@ details[open] > summary .disclosure-summary-cue::after {
   .boss-role-select-wrap {
     max-width: 100%;
     width: 100%;
+  }
+
+  .boss-dialogue-thread-meta {
+    justify-content: flex-start;
   }
 
   .data-table th {

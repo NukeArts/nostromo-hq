@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>nostromo-hq — Local Operational Dashboard</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b1017'/%3E%3Cpath d='M7 22V10h3.2l6.6 8.3V10H20v12h-3.1l-6.7-8.4V22H7zm15.2 0v-4.2H25V22h-2.8z' fill='%2358b8ff'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/static/styles.css?v=20">
+  <link rel="stylesheet" href="/static/styles.css?v=21">
 </head>
 <body>
   <div class="page-shell">
@@ -486,9 +486,19 @@
                 </div>
 
                 <div class="boss-dialogue-thread-wrap">
-                  <div class="agent-subsection-header">
+                  <div class="agent-subsection-header boss-dialogue-thread-header">
                     <h4 id="boss-dialogue-heading" class="agent-subsection-title">Boss ↔ Ticket Author Dialogue</h4>
-                    <span id="boss-dialogue-count" class="panel-meta mono">0 messages</span>
+                    <div class="boss-dialogue-thread-meta">
+                      <span
+                        id="boss-dialogue-triage-status"
+                        class="boss-triage-pill hidden"
+                        role="status"
+                        aria-live="polite"
+                        data-triage-state="none"
+                        tabindex="0"
+                      ></span>
+                      <span id="boss-dialogue-count" class="panel-meta mono">0 messages</span>
+                    </div>
                   </div>
                   <div id="boss-dialogue-disclosure-bar" class="table-disclosure-bar hidden"></div>
                   <ol id="boss-dialogue-thread" class="boss-dialogue-thread"></ol>
@@ -501,8 +511,8 @@
                     <label class="filter-field boss-role-select-wrap" for="boss-dialogue-role">
                       <span>Speak as</span>
                       <select id="boss-dialogue-role">
-                        <option value="boss" selected>Boss (ask / clarify reasoning)</option>
-                        <option value="user">Ticket Author (explain reasoning)</option>
+                        <option value="user" selected>Ticket Author (You)</option>
+                        <option value="boss">Boss (ask / clarify reasoning)</option>
                       </select>
                     </label>
                     <button type="button" id="boss-ask-reasoning-btn" class="btn-secondary">Ask author about reasoning</button>
@@ -630,6 +640,6 @@
   </div>
 
   <div id="nostromo-tooltip" class="nostromo-tooltip hidden" role="tooltip"></div>
-  <script src="/static/app.js?v=20" defer></script>
+  <script src="/static/app.js?v=21" defer></script>
 </body>
 </html>

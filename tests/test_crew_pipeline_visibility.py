@@ -598,12 +598,12 @@ def test_frontend_stepper_friction_live_badges_collapsed_log_and_wcag_aa(tmp_pat
         )
     )
     html = client.get("/").text
-    css = client.get("/static/styles.css?v=20").text
-    js = client.get("/static/app.js?v=20").text
+    css = client.get("/static/styles.css?v=21").text
+    js = client.get("/static/app.js?v=21").text
 
     # 1. HTML structure: stepper + friction spotlight directly after crew bar, before log box
-    assert "/static/styles.css?v=20" in html
-    assert "/static/app.js?v=20" in html
+    assert "/static/styles.css?v=21" in html
+    assert "/static/app.js?v=21" in html
     assert html.index('class="boss-crew-bar"') < html.index('id="boss-crew-stepper"')
     assert html.index('id="boss-crew-stepper"') < html.index('id="boss-crew-friction"')
     assert html.index('id="boss-crew-friction"') < html.index('id="boss-crew-log-box"')
@@ -739,6 +739,6 @@ def test_cycle2_edge_cases_abort_vs_escalation_oversized_lines_and_failed_verify
             )
         )
     )
-    js = client.get("/static/app.js?v=20").text
+    js = client.get("/static/app.js?v=21").text
     assert 'verifyStep.state = isRunActive ? "active" : "passed";' not in js
     assert 'verifyStep.state = "failed";\n          verifyStep.sub = `${cTag} fail`;' in js

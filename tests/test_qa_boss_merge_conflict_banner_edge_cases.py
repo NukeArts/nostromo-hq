@@ -313,7 +313,7 @@ def test_qa_godel_comment_fallback_preserves_python_dunder_filenames(tmp_path: P
             )
         )
     )
-    app_js = client.get("/static/app.js?v=20").text
+    app_js = client.get("/static/app.js?v=21").text
 
     harness = r"""
 const fs = require("fs");
@@ -394,7 +394,7 @@ def test_qa_godel_fallback_role_spoofing_boilerplate_skip_xss_and_redos(tmp_path
             )
         )
     )
-    app_js = client.get("/static/app.js?v=20").text
+    app_js = client.get("/static/app.js?v=21").text
 
     harness = r"""
 const fs = require("fs");
@@ -585,7 +585,7 @@ def test_qa_godel_poll_persistence_same_text_isolation_and_reopen_suppression(
             )
         )
     )
-    app_js = client.get("/static/app.js?v=20").text
+    app_js = client.get("/static/app.js?v=21").text
 
     harness = r"""
 const fs = require("fs");
@@ -1000,7 +1000,7 @@ def test_qa_godel_css_chip_inline_focus_contrast_and_mobile_wrap_rules(tmp_path:
             )
         )
     )
-    css = client.get("/static/styles.css?v=20").text
+    css = client.get("/static/styles.css?v=21").text
 
     # Inline code chip wrap rules prevent horizontal overflow on long unspaced VIRTUAL_ENV paths
     code_rule = re.search(r"\.crew-friction\s+\.md-inline-code\s*\{([^}]+)\}", css)
@@ -1159,7 +1159,7 @@ def test_qa_godel_cycle2_label_precedence_clamp_boundary_and_legacy_dom_idempote
             )
         )
     )
-    app_js = client.get("/static/app.js?v=20").text
+    app_js = client.get("/static/app.js?v=21").text
 
     harness = r"""
 const fs = require("fs");
@@ -1447,7 +1447,7 @@ def test_qa_godel_cycle2_exhaustive_wcag_aa_contrast_matrix(tmp_path: Path) -> N
             )
         )
     )
-    css = client.get("/static/styles.css?v=20").text
+    css = client.get("/static/styles.css?v=21").text
     palette: dict[str, str] = dict(re.findall(r"(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;", css))
 
     def resolve_color(expr: str) -> str:

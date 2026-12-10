@@ -246,7 +246,7 @@ def _contrast_ratio(fg: tuple[float, float, float], bg: tuple[float, float, floa
 
 
 def test_static_v18_cache_hygiene_security_and_zero_native_titles(tmp_path: Path) -> None:
-    """AC-4 & DES-8: ?v=20 parity, no-cache headers, zero unsafe sinks, zero native titles."""
+    """AC-4 & DES-8: ?v=21 parity, no-cache headers, zero unsafe sinks, zero native titles."""
     client = _make_client(tmp_path)
     root_resp = client.get("/")
     assert root_resp.status_code == 200
@@ -258,14 +258,14 @@ def test_static_v18_cache_hygiene_security_and_zero_native_titles(tmp_path: Path
 
     parser = _StaticAuditParser()
     parser.feed(html)
-    assert parser.stylesheets == ["/static/styles.css?v=20"]
-    assert parser.scripts == ["/static/app.js?v=20"]
+    assert parser.stylesheets == ["/static/styles.css?v=21"]
+    assert parser.scripts == ["/static/app.js?v=21"]
     assert parser.native_titles == []
     assert parser.external_urls == []
 
     for versioned, plain in (
-        ("/static/styles.css?v=20", "/static/styles.css"),
-        ("/static/app.js?v=20", "/static/app.js"),
+        ("/static/styles.css?v=21", "/static/styles.css"),
+        ("/static/app.js?v=21", "/static/app.js"),
     ):
         r_ver = client.get(versioned)
         r_plain = client.get(plain)
@@ -275,8 +275,8 @@ def test_static_v18_cache_hygiene_security_and_zero_native_titles(tmp_path: Path
         assert r_plain.headers.get("cache-control") == "no-cache"
         assert r_ver.content == r_plain.content
 
-    css = client.get("/static/styles.css?v=20").text
-    js = client.get("/static/app.js?v=20").text
+    css = client.get("/static/styles.css?v=21").text
+    js = client.get("/static/app.js?v=21").text
     assert css.count("{") == css.count("}") and css.count("{") > 0
     assert re.search(r"https?://", css) is None
     assert re.search(r"https?://", js) is None
@@ -302,7 +302,7 @@ def test_css_full_width_14px_table_notes_cascade_prose_boundary_and_wcag_aa(
 ) -> None:
     """AC-1, AC-4 & DES-1..DES-8: Cascade resolution, 78ch prose boundary, mobile stack & WCAG."""
     client = _make_client(tmp_path)
-    css = client.get("/static/styles.css?v=20").text
+    css = client.get("/static/styles.css?v=21").text
 
     desktop_rules = _iter_top_level_css_rules(css)
     mobile_css = _extract_media_block(css, "@media (max-width: 640px)")
@@ -477,7 +477,7 @@ def test_parse_activity_note_parts_spec_examples_debris_traps_xss_unicode_and_re
 ) -> None:
     """AC-2 & AC-5: Runtime parser verification for SPEC examples, guards, XSS, Unicode & ReDoS."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=20").text
+    js = client.get("/static/app.js?v=21").text
     node_bin = _find_node_binary()
 
     md_idx_slice = js[
@@ -738,7 +738,7 @@ def test_activity_row_clamp_expand_collapse_refresh_persistence_and_table_wiring
 ) -> None:
     """AC-3 & DES-5: Wiring in Overview/Run History, 2-line clamp, expand/collapse & persistence."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=20").text
+    js = client.get("/static/app.js?v=21").text
     node_bin = _find_node_binary()
 
     # Verify renderTelemetry and renderAgentView Run History enable activityRow: true,
@@ -1000,7 +1000,7 @@ def test_deterministic_real_world_corpus_replay_zero_debris_and_safe_ratios(
 ) -> None:
     """AC-2 & AC-5: Deterministic replay of real-world corpus note shapes yields zero debris."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=20").text
+    js = client.get("/static/app.js?v=21").text
     node_bin = _find_node_binary()
 
     md_idx_slice = js[
@@ -1135,7 +1135,7 @@ def test_node_parser_strips_filler_prefix_in_mixed_wrappers_without_harming_plai
 ) -> None:
     """Filler words like commit/base before extracted SHAs inside mixed wrappers are stripped."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=20").text
+    js = client.get("/static/app.js?v=21").text
     node_bin = _find_node_binary()
     combined = js[
         js.index("const RUN_NOTE_TOKEN_RE =") : js.index("function buildActivityNoteRow(")

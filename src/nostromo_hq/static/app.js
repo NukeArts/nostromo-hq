@@ -166,6 +166,7 @@
     bossDialogueModeChat: document.getElementById("boss-dialogue-mode-chat"),
     bossDialogueModeAll: document.getElementById("boss-dialogue-mode-all"),
     bossDialogueHeading: document.getElementById("boss-dialogue-heading"),
+    bossDialogueTriageStatus: document.getElementById("boss-dialogue-triage-status"),
     bossDialogueCount: document.getElementById("boss-dialogue-count"),
     bossDialogueDisclosureBar: document.getElementById("boss-dialogue-disclosure-bar"),
     bossDialogueThread: document.getElementById("boss-dialogue-thread"),
@@ -8576,6 +8577,83 @@
     }
   }
 
+  const BOSS_TRIAGE_WATCHED_STATUSES = new Set(["blocked", "done"]);
+  const BOSS_TRIAGE_COPY = {
+    awaiting: {
+      label: "Awaiting Boss triage…",
+      tooltip:
+        "Latest comment is from the ticket author — Boss Comment Watcher will triage automatically on the next autopilot sweep.",
+    },
+    handled: {
+      label: "Handled by Boss",
+      tooltip: "Boss has already replied to the latest author comment on this ticket.",
+    },
+  };
+
+  function deriveBossDialogueTriageState(detail) {
+    if (!detail || typeof detail !== "object") {
+      return "none";
+    }
+    const status = String(detail.status || "").trim().toLowerCase();
+    if (!BOSS_TRIAGE_WATCHED_STATUSES.has(status)) {
+      return "none";
+    }
+    const context = Array.isArray(detail.context) ? detail.context : [];
+    const comments = context.filter(
+      (entry) => String(entry && entry.kind ? entry.kind : "").trim().toLowerCase() === "comment"
+    );
+    if (comments.length === 0) {
+      return "none";
+    }
+    let lastUserIdx = -1;
+    let lastBossIdx = -1;
+    for (let i = 0; i < comments.length; i += 1) {
+      const role = String(comments[i] && comments[i].role ? comments[i].role : "")
+        .trim()
+        .toLowerCase();
+      if (role === "user") {
+        lastUserIdx = i;
+      } else if (role === "boss") {
+        lastBossIdx = i;
+      }
+    }
+    if (lastUserIdx === -1) {
+      return "none";
+    }
+    if (lastUserIdx === comments.length - 1) {
+      return "awaiting";
+    }
+    if (lastBossIdx > lastUserIdx) {
+      return "handled";
+    }
+    return "none";
+  }
+
+  function renderBossDialogueTriageStatus(detail) {
+    const pill = els.bossDialogueTriageStatus;
+    if (!pill) {
+      return "none";
+    }
+    const triageState = deriveBossDialogueTriageState(detail);
+    pill.setAttribute("data-triage-state", triageState);
+    if (pill.dataset) {
+      pill.dataset.triageState = triageState;
+    }
+    pill.classList.remove("is-awaiting", "is-handled");
+    if (triageState === "awaiting" || triageState === "handled") {
+      const meta = BOSS_TRIAGE_COPY[triageState];
+      pill.textContent = meta.label;
+      pill.classList.add(triageState === "awaiting" ? "is-awaiting" : "is-handled");
+      pill.classList.remove("hidden");
+      setCustomTooltip(pill, meta.tooltip);
+    } else {
+      pill.textContent = "";
+      pill.classList.add("hidden");
+      setCustomTooltip(pill, "");
+    }
+    return triageState;
+  }
+
   function renderBossTicketDetail(detail) {
     if (!els.bossDialogueDetail || !els.bossDialogueEmpty) {
       return;
@@ -8586,6 +8664,7 @@
       els.bossDialogueEmpty.classList.remove("hidden");
       syncBossMobileDetailTicketKey("—");
       renderBossCrewControls(null);
+      renderBossDialogueTriageStatus(null);
       return;
     }
 
@@ -8657,6 +8736,8 @@
       state.bossDialogueMode === "chat"
         ? `${dialogueEntries.length} dialogue (${allEntries.length} total)`
         : `${allEntries.length} timeline entries`;
+
+    renderBossDialogueTriageStatus(detail);
 
     if (els.bossDialogueDisclosureBar) {
       clearNode(els.bossDialogueDisclosureBar);
@@ -8779,6 +8860,10 @@
         els.bossDialogueEmpty.classList.remove("hidden");
       }
       renderBossCrewControls(null);
+      renderBossDialogueTriageStatus(null);
+      if (els.bossDialogueRole) {
+        els.bossDialogueRole.value = "user";
+      }
       setBossComposerMode("write");
       syncBossCrewNotice({ id: ticketId });
     }
@@ -9089,7 +9174,8 @@
       return;
     }
     const targetTicketId = String(state.selectedBossTicketDetail.id);
-    const role = els.bossDialogueRole.value === "user" ? "user" : "boss";
+    const role =
+      els.bossDialogueRole && els.bossDialogueRole.value === "boss" ? "boss" : "user";
     els.bossDialogueSubmitBtn.disabled = true;
     try {
       const response = await fetch(
