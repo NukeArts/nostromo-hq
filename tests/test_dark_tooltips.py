@@ -381,7 +381,7 @@ def test_static_html_zero_native_titles_portal_and_v13_cache_hygiene(tmp_path: P
     assert root.headers.get("cache-control") == "no-cache"
     html = root.text
 
-    for stale in range(1, 13):
+    for stale in range(1, 14):
         assert re.search(rf"\?v={stale}(?!\d)", html) is None, f"Stale ?v={stale} in index.html"
 
     parser = _TooltipHtmlAuditParser()

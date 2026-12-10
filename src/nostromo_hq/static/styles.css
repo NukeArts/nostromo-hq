@@ -1168,6 +1168,30 @@ body {
   background-color: var(--bg-hover);
 }
 
+.data-table tbody tr.run-row-latest {
+  background-color: rgba(92, 184, 255, 0.07);
+}
+
+.data-table tbody tr.run-row-latest:hover {
+  background-color: var(--bg-hover);
+}
+
+.data-table tbody tr.run-row-latest td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.run-latest-tag {
+  display: block;
+  width: fit-content;
+  margin-top: 3px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--info-text);
+}
+
 .cell-ts {
   white-space: nowrap;
   font-size: 0.76rem;
@@ -1346,12 +1370,18 @@ body {
   pointer-events: none;
 }
 
+.is-clamped-1,
 .is-clamped-2,
 .is-clamped-3,
 .is-clamped-4 {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.is-clamped-1 {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
 }
 
 .is-clamped-2 {

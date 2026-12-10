@@ -161,7 +161,7 @@ def test_static_v12_parity_cache_hygiene_and_safe_dom_invariants(tmp_path: Path)
     assert root_resp.headers.get("cache-control") == "no-cache"
     html = root_resp.text
 
-    for stale in range(1, 13):
+    for stale in range(1, 14):
         assert re.search(rf"\?v={stale}(?!\d)", html) is None, f"Stale ?v={stale} in index.html"
 
     parser = _AssetParser()

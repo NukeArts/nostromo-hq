@@ -358,6 +358,8 @@ function createRealAppContext(roles) {
     DEFAULT_OVERVIEW_WORKLOADS_LIMIT: 4,
     DEFAULT_AGENT_WORKLOADS_LIMIT: 3,
     MAX_EXPANDED_NOTES: 200,
+    NOTE_CLAMP_1_CHARS: 110,
+    NOTE_CLAMP_1_LINES: 1,
     NOTE_CLAMP_2_CHARS: 140,
     NOTE_CLAMP_2_LINES: 2,
     DESC_CLAMP_3_CHARS: 220,
@@ -760,7 +762,9 @@ findOne(uiRoot, (n) => n.getAttribute("data-preview-mode") === "raw").click();
 findOne(uiRoot, (n) => n.getAttribute("data-agent-view") === "history").click();
 findOne(
   uiRoot,
-  (n) => n.tagName === "BUTTON" && n.textContent.includes("earlier runs")
+  (n) =>
+    n.tagName === "BUTTON" &&
+    /^Show all \d+ runs$/.test(n.textContent)
 ).click();
 findOne(
   containers["ui-grader"],
@@ -931,7 +935,7 @@ for (const [key, badVal] of [
   nonFiniteResults[key] = btn.textContent;
 }
 
-// 2. Single deduplicated run (total_runs=1) & capped runs (55 total, 50 in array)
+// 2. Single run (total_runs=1 -> real row 1 marked Latest) & capped runs (55 total, 50 in array)
 const singleRun = {
   ts: "2026-12-09T23:01:00Z",
   project: "p",
@@ -949,7 +953,14 @@ const singleHistLabel = findOne(
 const singleTableEmpty = findOne(
   containers.qa,
   (n) => n.classList.contains("table-empty")
-).textContent;
+);
+const singleLatestRow = findOne(
+  containers.qa,
+  (n) => n.tagName === "TR" && n.classList.contains("run-row-latest")
+);
+const singleLatestTag = singleLatestRow
+  ? findOne(singleLatestRow, (n) => n.classList.contains("run-latest-tag"))
+  : null;
 
 const fiftyRuns = Array.from({ length: 50 }, (_, i) => ({
   ts: `2026-12-09T20:${String(i).padStart(2, "0")}:00Z`,
@@ -1051,7 +1062,9 @@ console.log(JSON.stringify({
   fetchCalls,
   nonFiniteResults,
   singleHistLabel,
-  singleTableEmpty,
+  singleHasEmptyPlaceholder: Boolean(singleTableEmpty),
+  singleLatestAttr: singleLatestRow ? singleLatestRow.getAttribute("data-latest-run") : null,
+  singleLatestTagText: singleLatestTag ? singleLatestTag.textContent : null,
   cappedHistLabel,
   cappedActivityMeta,
   liveEdgeMatrix,
@@ -1076,7 +1089,9 @@ console.log(JSON.stringify({
         "string": "Run History (3)",
     }
     assert out["singleHistLabel"] == "Run History (1)"
-    assert "1 total run" in out["singleTableEmpty"]
+    assert out["singleHasEmptyPlaceholder"] is False
+    assert out["singleLatestAttr"] == "true"
+    assert out["singleLatestTagText"] == "Latest"
     assert out["cappedHistLabel"] == "Run History (55)"
     assert out["cappedActivityMeta"] == "50 of 55 runs"
 

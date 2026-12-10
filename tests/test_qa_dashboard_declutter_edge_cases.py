@@ -295,14 +295,14 @@ def test_single_run_empty_and_hundred_run_agent_boundaries_and_dedup_fallback(
     assert by_role["qa"]["pass_count"] == 50
     assert by_role["qa"]["fail_count"] == 50
 
-    # Verify JS handles 0 runs, 1 run deduplicated, 100 runs disclosed, and mismatched fallback.
+    # Verify JS handles 0 runs, 1 run at row 1, 100 runs disclosed, and latest_run fallback.
     js = client.get("/static/app.js?v=14").text
     agent_fn = _extract_js_function(js, "renderAgentView")
-    assert "if (allRuns.length === 0)" in agent_fn
-    assert "else if (deduplicatedLatest && historyRuns.length === 0)" in agent_fn
-    assert 'agent.total_runs === 1 ? "1 total run" : `${agent.total_runs} total runs`' in agent_fn
-    assert "const historyRuns = deduplicatedLatest ? allRuns.slice(1) : allRuns;" in agent_fn
-    assert 'const historyTitle = deduplicatedLatest ? "Earlier Runs" : "Recent Runs";' in agent_fn
+    assert "if (historyRuns.length === 0)" in agent_fn
+    assert 'el("h4", "agent-subsection-title", "Run History")' in agent_fn
+    assert "Showing ${visibleHistoryRuns.length} of ${historyRuns.length} runs" in agent_fn
+    assert "run-row-latest" in agent_fn
+    assert "Earlier Runs" not in agent_fn
     assert "if (historyRuns.length > DEFAULT_AGENT_RUNS_LIMIT)" in agent_fn
 
 

@@ -505,7 +505,7 @@ def test_create_clampable_note_short_clamped_expanded_fallback_and_persistence(
 
     agent_fn = _extract_js_function(js, "renderAgentView")
     assert "DEFAULT_AGENT_RUNS_LIMIT" in agent_fn
-    assert "isSameRun(agent.latest_run, allRuns[0])" in agent_fn
+    assert "run-row-latest" in agent_fn
     assert agent_fn.count("createClampableNote(") >= 2
 
     node_bin = _find_node_binary()

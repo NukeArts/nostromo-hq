@@ -475,6 +475,8 @@ function createHarnessContext(roles) {
     },
     DEFAULT_AGENT_RUNS_LIMIT: 5,
     DEFAULT_AGENT_WORKLOADS_LIMIT: 3,
+    NOTE_CLAMP_1_LINES: 1,
+    NOTE_CLAMP_1_CHARS: 110,
     NOTE_CLAMP_2_LINES: 2,
     NOTE_CLAMP_2_CHARS: 140,
     fetch: () => { fetchCalls += 1; throw new Error("fetch must not be called"); },
@@ -694,10 +696,10 @@ const afterAutoRefresh = {
   uiGrader: inspectRole("ui-grader"),
 };
 
-// Inside QA Run History, click "Show all N earlier runs" and "Show all N active workloads"
+// Inside QA Run History, click "Show all N runs" and "Show all N active workloads"
 const qaRunsBtn = findOne(
   containers.qa,
-  (n) => n.tagName === "BUTTON" && n.textContent.includes("earlier runs")
+  (n) => n.tagName === "BUTTON" && n.textContent === "Show all 10 runs"
 );
 qaRunsBtn.click();
 const qaAfterExpandRuns = inspectRole("qa");

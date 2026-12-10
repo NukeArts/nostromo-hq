@@ -359,10 +359,14 @@ def test_app_js_agent_deduplication_badge_discipline_and_idle_workloads(tmp_path
         assert field in same_fn
 
     agent_fn = _extract_js_function(js, "renderAgentView")
-    assert "isSameRun(agent.latest_run, allRuns[0])" in agent_fn
-    assert "const historyRuns = deduplicatedLatest ? allRuns.slice(1) : allRuns;" in agent_fn
-    assert 'const historyTitle = deduplicatedLatest ? "Earlier Runs" : "Recent Runs";' in agent_fn
-    assert "Latest run is shown in Latest Activity above" in agent_fn
+    assert 'el("h4", "agent-subsection-title", "Run History")' in agent_fn
+    assert "run-row-latest" in agent_fn
+    assert 'row.setAttribute("data-latest-run", "true")' in agent_fn
+    assert 'el("span", "run-latest-tag mono", "Latest")' in agent_fn
+    assert "NOTE_CLAMP_1_LINES" in agent_fn
+    assert 'latestBox.classList.toggle("hidden", !showReport)' in agent_fn
+    assert "Earlier Runs" not in agent_fn
+    assert "Latest run is shown in Latest Activity above" not in agent_fn
     assert "DEFAULT_AGENT_RUNS_LIMIT" in agent_fn
     assert "DEFAULT_AGENT_WORKLOADS_LIMIT" in agent_fn
     assert "workload-idle-strip" in agent_fn

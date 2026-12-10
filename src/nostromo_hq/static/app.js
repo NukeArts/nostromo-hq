@@ -10,6 +10,8 @@
   const DEFAULT_BOSS_TICKETS_LIMIT = 8;
   const DEFAULT_BOSS_DIALOGUE_LIMIT = 5;
   const MAX_EXPANDED_NOTES = 200;
+  const NOTE_CLAMP_1_CHARS = 110;
+  const NOTE_CLAMP_1_LINES = 1;
   const NOTE_CLAMP_2_CHARS = 140;
   const NOTE_CLAMP_2_LINES = 2;
   const DESC_CLAMP_3_CHARS = 220;
@@ -1223,6 +1225,7 @@
     bodyEl.classList.remove(
       "md-clamped-desc",
       "md-clamped-msg",
+      "is-clamped-1",
       "is-clamped-2",
       "is-clamped-3",
       "is-clamped-4"
@@ -2269,6 +2272,9 @@
   }
 
   function agentStatusBadgeMeta(agent) {
+    if (!agent || typeof agent !== "object") {
+      return { label: "Idle", variant: "neutral", isLive: false, title: "" };
+    }
     if (agent.is_running) {
       let label = "Running";
       if (agent.active_cycle !== null && agent.active_cycle !== undefined) {
@@ -2283,10 +2289,14 @@
       const title = [agent.active_ticket_key, agent.active_stage].filter(Boolean).join(" · ");
       return { label, variant: "info", isLive: true, title };
     }
-    if (agent.latest_status) {
+    const runs = Array.isArray(agent.runs) ? agent.runs.filter(Boolean) : [];
+    const fallbackRun =
+      runs[0] || (agent.latest_run && typeof agent.latest_run === "object" ? agent.latest_run : null);
+    const resolvedStatus = agent.latest_status || (fallbackRun ? fallbackRun.status : null);
+    if (resolvedStatus) {
       return {
-        label: String(agent.latest_status).toUpperCase(),
-        variant: runStatusBadgeVariant(agent.latest_status),
+        label: String(resolvedStatus).toUpperCase(),
+        variant: runStatusBadgeVariant(resolvedStatus),
         isLive: false,
         title: "",
       };
@@ -3405,7 +3415,21 @@
 
     clearNode(container);
 
-    const allRuns = Array.isArray(agent.runs) ? agent.runs : [];
+    const allRuns = Array.isArray(agent.runs) ? agent.runs.filter(Boolean) : [];
+    const historyRuns =
+      allRuns.length > 0
+        ? allRuns
+        : agent.latest_run && typeof agent.latest_run === "object"
+          ? [agent.latest_run]
+          : [];
+    const resolvedLatestRun =
+      agent.latest_run && typeof agent.latest_run === "object"
+        ? agent.latest_run
+        : historyRuns[0] || null;
+    const resolvedIdleStatus =
+      agent.latest_status || (historyRuns[0] ? historyRuns[0].status : null);
+    const activeView = getAgentActiveView(agent.role);
+    const isReportView = activeView === "report";
     const activeProcesses = Array.isArray(agent.active_processes) ? agent.active_processes : [];
     const activeContainers = Array.isArray(agent.active_containers) ? agent.active_containers : [];
     const activeWorkloads = [
@@ -3441,12 +3465,12 @@
         setCustomTooltip(liveBadge, badgeMeta.title);
       }
       headerBadges.appendChild(liveBadge);
-    } else if (agent.latest_status) {
+    } else if (resolvedIdleStatus) {
       headerBadges.appendChild(
         el(
           "span",
-          `badge badge-${runStatusBadgeVariant(agent.latest_status)}`,
-          String(agent.latest_status).toUpperCase()
+          `badge badge-${runStatusBadgeVariant(resolvedIdleStatus)}`,
+          String(resolvedIdleStatus).toUpperCase()
         )
       );
     } else {
@@ -3508,15 +3532,16 @@
     }
     summaryBody.appendChild(kpiStrip);
 
-    const latestBox = el("div", "agent-latest-box");
+    const latestBox = el("div", `agent-latest-box${isReportView ? "" : " hidden"}`);
+    latestBox.hidden = !isReportView;
     const latestHeader = el("div", "agent-latest-header");
     latestHeader.appendChild(el("span", "agent-latest-title", "Latest Activity"));
 
-    if (agent.latest_run) {
+    if (resolvedLatestRun) {
       const latestMetaText = [
-        formatTimestamp(agent.latest_run.ts),
-        agent.latest_run.project,
-        String(agent.latest_run.status || "").toUpperCase(),
+        formatTimestamp(resolvedLatestRun.ts),
+        resolvedLatestRun.project,
+        String(resolvedLatestRun.status || "").toUpperCase(),
       ]
         .filter(Boolean)
         .join(" · ");
@@ -3524,11 +3549,11 @@
       latestBox.appendChild(latestHeader);
       latestBox.appendChild(
         createClampableNote({
-          text: agent.latest_run.notes,
+          text: resolvedLatestRun.notes,
           fallback: "No notes recorded for this run.",
-          clampLines: NOTE_CLAMP_2_LINES,
-          maxChars: NOTE_CLAMP_2_CHARS,
-          key: buildRunNoteKey(`agent-latest:${agent.role}`, agent.latest_run, 0),
+          clampLines: NOTE_CLAMP_1_LINES,
+          maxChars: NOTE_CLAMP_1_CHARS,
+          key: buildRunNoteKey(`agent-latest:${agent.role}`, resolvedLatestRun, 0),
           textClass: "agent-latest-notes note-text",
           noteIdPrefix: `ag-latest-${agent.role}`,
         })
@@ -3547,9 +3572,7 @@
     summaryPanel.appendChild(summaryBody);
     container.appendChild(summaryPanel);
 
-    const activeView = getAgentActiveView(agent.role);
-    const isReportView = activeView === "report";
-    const runCount = Number.isFinite(agent.total_runs) ? agent.total_runs : allRuns.length;
+    const runCount = Number.isFinite(agent.total_runs) ? agent.total_runs : historyRuns.length;
     const reportLabel = getAgentReportLabel(agent);
     const roleKey = String(agent.role || "agent");
     const reportTabId = `agent-${roleKey}-tab-report`;
@@ -3824,7 +3847,7 @@
     const activityTitleWrap = el("div", "panel-title-wrap");
     activityTitleWrap.appendChild(el("h3", "panel-title", "Process & Run History"));
     activityTitleWrap.appendChild(
-      el("span", "panel-meta mono", `${allRuns.length} of ${agent.total_runs} runs`)
+      el("span", "panel-meta mono", `${historyRuns.length} of ${runCount} runs`)
     );
     activityHeader.appendChild(activityTitleWrap);
     if (agent.is_running && activeCount > 0) {
@@ -3914,12 +3937,7 @@
     }
     activityBody.appendChild(workloadsSub);
 
-    // Run History subsection (deduplicated against Latest Activity)
-    const deduplicatedLatest = Boolean(
-      agent.latest_run && allRuns.length > 0 && isSameRun(agent.latest_run, allRuns[0])
-    );
-    const historyRuns = deduplicatedLatest ? allRuns.slice(1) : allRuns;
-    const historyTitle = deduplicatedLatest ? "Earlier Runs" : "Recent Runs";
+    // Run History subsection (complete chronological runs, newest at row 1)
     const runsExpanded = Boolean(state.agentRunsExpanded[agent.role]);
     const visibleHistoryRuns = runsExpanded
       ? historyRuns
@@ -3927,12 +3945,12 @@
 
     const historySub = el("div", "agent-subsection");
     const historySubHeader = el("div", "agent-subsection-header");
-    historySubHeader.appendChild(el("h4", "agent-subsection-title", historyTitle));
+    historySubHeader.appendChild(el("h4", "agent-subsection-title", "Run History"));
     historySubHeader.appendChild(
       el(
         "span",
         "panel-meta mono",
-        deduplicatedLatest ? `${historyRuns.length} earlier · role=${agent.role}` : `role=${agent.role}`
+        `Showing ${visibleHistoryRuns.length} of ${historyRuns.length} runs · role=${agent.role}`
       )
     );
     historySub.appendChild(historySubHeader);
@@ -3952,37 +3970,37 @@
     table.appendChild(thead);
 
     const tbody = el("tbody");
-    if (allRuns.length === 0) {
+    if (historyRuns.length === 0) {
       const emptyRow = el("tr");
       const emptyCell = el("td", "table-empty", `No ${agent.label} runs recorded yet.`);
       emptyCell.colSpan = 4;
       emptyRow.appendChild(emptyCell);
       tbody.appendChild(emptyRow);
-    } else if (deduplicatedLatest && historyRuns.length === 0) {
-      const singleRow = el("tr");
-      const totalLabel =
-        agent.total_runs === 1 ? "1 total run" : `${agent.total_runs} total runs`;
-      const singleCell = el(
-        "td",
-        "table-empty",
-        `Latest run is shown in Latest Activity above (${totalLabel}).`
-      );
-      singleCell.colSpan = 4;
-      singleRow.appendChild(singleCell);
-      tbody.appendChild(singleRow);
     } else {
       const seenSignatures = new Map();
-      for (const run of visibleHistoryRuns) {
-        const row = el("tr");
-        row.appendChild(el("td", "cell-ts mono", formatTimestamp(run.ts)));
-        row.appendChild(el("td", "cell-project mono", run.project));
+      for (let rowIdx = 0; rowIdx < visibleHistoryRuns.length; rowIdx += 1) {
+        const run = visibleHistoryRuns[rowIdx];
+        const isLatestRow = rowIdx === 0;
+        const row = el("tr", isLatestRow ? "run-row-latest" : "");
+        if (isLatestRow) {
+          row.setAttribute("data-latest-run", "true");
+        }
+        if (isLatestRow) {
+          const tsCell = el("td", "cell-ts mono");
+          tsCell.appendChild(document.createTextNode(formatTimestamp(run.ts)));
+          tsCell.appendChild(el("span", "run-latest-tag mono", "Latest"));
+          row.appendChild(tsCell);
+        } else {
+          row.appendChild(el("td", "cell-ts mono", formatTimestamp(run.ts)));
+        }
+        row.appendChild(el("td", "cell-project mono", run.project || "—"));
 
         const statusCell = el("td");
         statusCell.appendChild(
           el(
             "span",
             `badge badge-${runStatusBadgeVariant(run.status)}`,
-            String(run.status).toUpperCase()
+            run.status ? String(run.status).toUpperCase() : "—"
           )
         );
         row.appendChild(statusCell);
@@ -4009,18 +4027,17 @@
 
     if (historyRuns.length > DEFAULT_AGENT_RUNS_LIMIT) {
       const runsDisclosure = el("div", "table-disclosure-bar");
-      const noun = deduplicatedLatest ? "earlier" : "recent";
       runsDisclosure.appendChild(
         el(
           "span",
           "panel-meta mono",
-          `Showing ${visibleHistoryRuns.length} of ${historyRuns.length} ${noun} runs`
+          `Showing ${visibleHistoryRuns.length} of ${historyRuns.length} runs`
         )
       );
       const runsToggleBtn = el(
         "button",
         "btn-secondary btn-disclosure",
-        runsExpanded ? "Show fewer" : `Show all ${historyRuns.length} ${noun} runs`
+        runsExpanded ? "Show fewer" : `Show all ${historyRuns.length} runs`
       );
       runsToggleBtn.type = "button";
       runsToggleBtn.setAttribute("aria-expanded", String(runsExpanded));
@@ -4051,6 +4068,9 @@
       historyViewBtn.classList.toggle("is-active", !showReport);
       historyViewBtn.setAttribute("aria-selected", String(!showReport));
       historyViewBtn.tabIndex = !showReport ? 0 : -1;
+
+      latestBox.classList.toggle("hidden", !showReport);
+      latestBox.hidden = !showReport;
 
       artifactPanel.classList.toggle("hidden", !showReport);
       artifactPanel.hidden = !showReport;
