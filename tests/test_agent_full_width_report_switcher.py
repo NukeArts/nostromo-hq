@@ -171,7 +171,7 @@ def _contrast_ratio(fg_hex: str, bg_hex: str) -> float:
 
 
 def test_v11_cache_hygiene_security_invariants_and_js_contracts(tmp_path: Path) -> None:
-    """AC-5, AC-6, AC-7: ?v=16 asset parity, no-cache headers, zero unsafe sinks & JS contracts."""
+    """AC-5, AC-6, AC-7: ?v=17 asset parity, no-cache headers, zero unsafe sinks & JS contracts."""
     client = _make_client(tmp_path)
     root_resp = client.get("/")
     assert root_resp.status_code == 200
@@ -183,14 +183,14 @@ def test_v11_cache_hygiene_security_invariants_and_js_contracts(tmp_path: Path) 
 
     parser = _IndexAssetAndBossParser()
     parser.feed(html)
-    assert parser.stylesheets == ["/static/styles.css?v=16"]
-    assert parser.scripts == ["/static/app.js?v=16"]
+    assert parser.stylesheets == ["/static/styles.css?v=17"]
+    assert parser.scripts == ["/static/app.js?v=17"]
     assert parser.boss_details_attrs is not None
     assert "open" not in parser.boss_details_attrs
 
     for versioned, plain in (
-        ("/static/styles.css?v=16", "/static/styles.css"),
-        ("/static/app.js?v=16", "/static/app.js"),
+        ("/static/styles.css?v=17", "/static/styles.css"),
+        ("/static/app.js?v=17", "/static/app.js"),
     ):
         r_ver = client.get(versioned)
         r_plain = client.get(plain)
@@ -200,8 +200,8 @@ def test_v11_cache_hygiene_security_invariants_and_js_contracts(tmp_path: Path) 
         assert r_plain.headers.get("cache-control") == "no-cache"
         assert r_ver.content == r_plain.content
 
-    css = client.get("/static/styles.css?v=16").text
-    js = client.get("/static/app.js?v=16").text
+    css = client.get("/static/styles.css?v=17").text
+    js = client.get("/static/app.js?v=17").text
 
     assert css.count("{") == css.count("}") and css.count("{") > 0
     assert re.search(r"https?://", css) is None
@@ -238,7 +238,7 @@ def test_css_full_width_report_layout_prose_measure_mobile_targets_and_wcag_aa(
 ) -> None:
     """AC-2, AC-6: Full-width agent panels, 78ch prose, mobile >= 34px targets & WCAG AA."""
     client = _make_client(tmp_path)
-    css = client.get("/static/styles.css?v=16").text
+    css = client.get("/static/styles.css?v=17").text
 
     # Both primary report and run history panels + switcher bar span all 12 columns.
     for selector in (".agent-subview-bar", ".agent-artifact-panel", ".agent-activity-panel"):
@@ -529,7 +529,7 @@ def test_runtime_document_first_switcher_per_role_isolation_persistence_and_zero
     assert node_bin is not None, "Node.js runtime is required for DOM harness tests"
 
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=16").text
+    js = client.get("/static/app.js?v=17").text
     bundle = _build_agent_view_bundle(js)
 
     script = (
@@ -841,7 +841,7 @@ def test_runtime_keyboard_navigation_live_status_covisibility_error_and_xss_safe
     assert node_bin is not None, "Node.js runtime is required for DOM harness tests"
 
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=16").text
+    js = client.get("/static/app.js?v=17").text
     bundle = _build_agent_view_bundle(js)
 
     script = (

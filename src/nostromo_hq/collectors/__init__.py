@@ -10,6 +10,7 @@ from nostromo_hq.collectors.tickets import (
     collect_tickets_overview,
     fetch_ticket_detail,
     post_ticket_dialogue,
+    update_ticket_status,
 )
 from nostromo_hq.collectors.workloads import collect_workloads
 from nostromo_hq.collectors.workspaces import collect_workspaces
@@ -27,4 +28,5 @@ __all__ = [
     "fetch_ticket_detail",
     "parse_crew_log",
     "post_ticket_dialogue",
+    "update_ticket_status",
 ]

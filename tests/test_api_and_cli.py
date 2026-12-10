@@ -222,12 +222,17 @@ def test_read_only_routes_only(tmp_path: Path) -> None:
         "/api/tickets/{ticket_id}/dialogue",
         "/api/tickets/{ticket_id}/start-crew",
     }
+    allowed_patch_paths = {
+        "/api/tickets/{ticket_id}/status",
+    }
 
     for route in app.routes:
         if isinstance(route, APIRoute):
             mutating = route.methods & disallowed
             if route.path in allowed_post_paths:
                 assert mutating <= {"POST"}, f"Unexpected methods on {route.path}: {mutating}"
+            elif route.path in allowed_patch_paths:
+                assert mutating <= {"PATCH"}, f"Unexpected methods on {route.path}: {mutating}"
             else:
                 assert not mutating, f"Mutating route found: {route.path}"
 

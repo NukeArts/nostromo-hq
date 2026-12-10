@@ -5,13 +5,14 @@ from __future__ import annotations
 import math
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 CollectorStatus = Literal["ok", "degraded", "unavailable"]
 UptimeSource = Literal["host-pulse", "/proc/uptime"]
 AgentRole = Literal["boss", "ui-designer", "dev", "qa", "ui-grader"]
 WorkloadCategory = Literal["pytest", "chromium", "podman"]
 CrewSource = Literal["ui", "autopilot", "cli"]
+TicketStatus = Literal["open", "in_progress", "in_review", "blocked", "done"]
 
 
 def _reject_bool_uptime(value: Any) -> Any:
@@ -367,6 +368,14 @@ class TicketDialogueMessageCreate(BaseModel):
         if not value.strip():
             raise ValueError("Dialogue message content must not be empty")
         return value
+
+
+class TicketStatusUpdate(BaseModel):
+    """Request payload for PATCH /api/tickets/{ticket_id}/status."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: TicketStatus
 
 
 class TicketsOverviewPayload(BaseModel):

@@ -17,6 +17,7 @@ from nostromo_hq.models import (
     TicketDetailProxy,
     TicketDialogueMessageCreate,
     TicketsOverviewPayload,
+    TicketStatusUpdate,
     TicketSummary,
 )
 
@@ -157,3 +158,49 @@ def post_ticket_dialogue(
         return TicketContextEntry.model_validate(data)
     except ValidationError as exc:
         raise TicketsServiceError(502, f"Invalid context entry payload: {exc}") from exc
+
+
+def _validate_ticket_id(ticket_id: str) -> str:
+    """Trim, validate, and URL-encode a ticket identifier for upstream proxy calls."""
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in ticket_id):
+        raise TicketsServiceError(422, "Ticket ID contains invalid path or control characters")
+    trimmed = ticket_id.strip()
+    if not trimmed:
+        raise TicketsServiceError(422, "Ticket ID must not be empty")
+    if trimmed in {".", ".."} or "/" in trimmed or "\\" in trimmed or ".." in trimmed:
+        raise TicketsServiceError(422, "Ticket ID contains invalid path or control characters")
+    return quote(trimmed, safe="")
+
+
+def update_ticket_status(
+    settings: DashboardSettings,
+    ticket_id: str,
+    payload: TicketStatusUpdate,
+) -> TicketDetailProxy:
+    """Proxy a ticket status update (e.g. reopen to open) to nostromo-tickets."""
+    base_url = settings.tickets_api_url.rstrip("/")
+    safe_id = _validate_ticket_id(ticket_id)
+    url = f"{base_url}/api/tickets/{safe_id}"
+    try:
+        data = _request_json(
+            url,
+            method="PATCH",
+            body={"status": payload.status},
+            timeout=settings.subprocess_timeout,
+        )
+    except TicketsServiceError as exc:
+        if exc.status_code in (400, 404, 422):
+            raise
+        logger.warning(
+            "Upstream status update failed for ticket %s (%s): %s",
+            safe_id,
+            exc.status_code,
+            exc.detail,
+        )
+        raise TicketsServiceError(502, exc.detail) from exc
+
+    try:
+        return TicketDetailProxy.model_validate(data)
+    except ValidationError as exc:
+        logger.warning("Invalid ticket detail payload returned for %s: %s", safe_id, exc)
+        raise TicketsServiceError(502, f"Invalid ticket detail payload: {exc}") from exc

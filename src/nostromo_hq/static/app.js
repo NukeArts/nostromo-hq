@@ -9,6 +9,9 @@
   const DEFAULT_AGENT_WORKLOADS_LIMIT = 3;
   const DEFAULT_BOSS_TICKETS_LIMIT = 8;
   const DEFAULT_BOSS_DIALOGUE_LIMIT = 5;
+  const BOSS_REOPEN_NOTICE_TTL_MS = 4500;
+  const REOPENABLE_TICKET_STATUSES = new Set(["blocked", "done"]);
+  const CANONICAL_TICKET_STATUSES = ["open", "in_progress", "in_review", "blocked", "done"];
   const MAX_EXPANDED_NOTES = 200;
   const NOTE_CLAMP_1_CHARS = 110;
   const NOTE_CLAMP_1_LINES = 1;
@@ -54,7 +57,11 @@
     bossCrewLogExpanded: Object.create(null),
     bossThreadExpanded: Object.create(null),
     bossCrewNotices: Object.create(null),
+    bossCrewNoticeTimers: Object.create(null),
+    bossReopeningTicketIds: new Set(),
+    bossReopenedSuppressedRuns: Object.create(null),
     bossTicketRequestSeq: 0,
+    bossTicketsOverviewSeq: 0,
     bossComposerMode: "write",
     bossTicketStatusFilter: "",
     selectedBossTicketId: null,
@@ -131,6 +138,7 @@
     bossTicketTitle: document.getElementById("boss-ticket-title"),
     bossTicketBranchRow: document.getElementById("boss-ticket-branch-row"),
     bossStartCrewBtn: document.getElementById("boss-start-crew-btn"),
+    bossReopenTicketBtn: document.getElementById("boss-reopen-ticket-btn"),
     bossCrewSkipUi: document.getElementById("boss-crew-skip-ui"),
     bossCrewMeta: document.getElementById("boss-crew-meta"),
     bossCrewStatusBadge: document.getElementById("boss-crew-status-badge"),
@@ -1376,14 +1384,23 @@
     return { label: "Unavailable", variant: "danger" };
   }
 
-  function setNotice(node, message, isDanger = false) {
+  function setNotice(node, message, variantOrDanger = false) {
+    if (!node) {
+      return;
+    }
     if (!message) {
       node.textContent = "";
       node.className = "alert-banner hidden";
       return;
     }
     node.textContent = message;
-    node.className = isDanger ? "alert-banner alert-danger" : "alert-banner";
+    if (variantOrDanger === true || variantOrDanger === "danger") {
+      node.className = "alert-banner alert-danger";
+    } else if (variantOrDanger === "ok") {
+      node.className = "alert-banner alert-ok";
+    } else {
+      node.className = "alert-banner";
+    }
   }
 
   function formatBytes(bytes) {
@@ -4444,12 +4461,129 @@
     return runs.find((run) => crewRunMatchesTicket(run, ticketOrId, ticketKey)) || null;
   }
 
+  function isTicketStatusReopenable(status) {
+    return REOPENABLE_TICKET_STATUSES.has(String(status || "").trim().toLowerCase());
+  }
+
+  function buildCrewRunFingerprint(run) {
+    if (!run) {
+      return "";
+    }
+    return [
+      normalizeTicketKey(run.ticket_key),
+      String(run.ticket_id ?? ""),
+      String(run.started_at || ""),
+      String(run.finished_at || ""),
+      String(run.pid ?? ""),
+      String(run.log_file || ""),
+      String(run.crew_id || ""),
+      String(run.exit_code ?? ""),
+      String(run.failure_reason || ""),
+      String(run.friction_summary || ""),
+    ].join("|");
+  }
+
+  function clearReopenedSuppressionForRunningCrews(crewPayload) {
+    const runs = crewPayload && Array.isArray(crewPayload.runs) ? crewPayload.runs : [];
+    for (const run of runs) {
+      if (!run || run.status !== "running") {
+        continue;
+      }
+      if (run.ticket_id !== null && run.ticket_id !== undefined) {
+        delete state.bossReopenedSuppressedRuns[String(run.ticket_id)];
+      }
+      const matchedTicket = findTicketInListForRun(run);
+      if (matchedTicket && matchedTicket.id !== null && matchedTicket.id !== undefined) {
+        delete state.bossReopenedSuppressedRuns[String(matchedTicket.id)];
+      }
+    }
+  }
+
+  function clearBossCrewNoticeTimer(ticketIdKey) {
+    const key = String(ticketIdKey ?? "");
+    if (!key) {
+      return;
+    }
+    const timerId = state.bossCrewNoticeTimers[key];
+    if (timerId !== undefined && timerId !== null) {
+      const clearFn =
+        typeof window.clearTimeout === "function" ? window.clearTimeout : clearTimeout;
+      clearFn(timerId);
+      delete state.bossCrewNoticeTimers[key];
+    }
+  }
+
+  function clearBossCrewNotice(ticketIdKey) {
+    const key = String(ticketIdKey ?? "");
+    if (!key) {
+      return;
+    }
+    clearBossCrewNoticeTimer(key);
+    delete state.bossCrewNotices[key];
+  }
+
+  function clearTransientReopenNotices(exceptTicketIdKey = null) {
+    const exceptKey =
+      exceptTicketIdKey !== null && exceptTicketIdKey !== undefined
+        ? String(exceptTicketIdKey)
+        : null;
+    for (const key of Object.keys(state.bossCrewNotices)) {
+      if (exceptKey !== null && key === exceptKey) {
+        continue;
+      }
+      const entry = state.bossCrewNotices[key];
+      if (entry && entry.isTransientReopenNotice) {
+        clearBossCrewNotice(key);
+      }
+    }
+  }
+
+  function setBossCrewNotice(ticketIdKey, entry, { autoDismissMs = 0 } = {}) {
+    const key = String(ticketIdKey ?? "");
+    if (!key) {
+      return;
+    }
+    clearBossCrewNoticeTimer(key);
+    if (!entry || !entry.message) {
+      delete state.bossCrewNotices[key];
+      return;
+    }
+    state.bossCrewNotices[key] = entry;
+    if (autoDismissMs > 0) {
+      const scheduleFn =
+        typeof window.setTimeout === "function" ? window.setTimeout : setTimeout;
+      state.bossCrewNoticeTimers[key] = scheduleFn(() => {
+        delete state.bossCrewNoticeTimers[key];
+        if (state.bossCrewNotices[key] === entry) {
+          delete state.bossCrewNotices[key];
+          if (
+            state.selectedBossTicketDetail &&
+            String(state.selectedBossTicketDetail.id) === key &&
+            String(state.selectedBossTicketId) === key
+          ) {
+            syncBossCrewNotice(state.selectedBossTicketDetail);
+          }
+        }
+      }, autoDismissMs);
+    }
+  }
+
   function isStalePreReopenFailure(ticket, run) {
     if (!ticket || !run || run.status !== "failed") {
       return false;
     }
     if (String(ticket.status || "").trim().toLowerCase() !== "open") {
       return false;
+    }
+    if (ticket.id !== null && ticket.id !== undefined) {
+      const suppressed = state.bossReopenedSuppressedRuns[String(ticket.id)];
+      if (
+        suppressed &&
+        suppressed.fingerprint &&
+        buildCrewRunFingerprint(run) === suppressed.fingerprint
+      ) {
+        return true;
+      }
     }
     const ticketUpdatedMs = parseIsoTimestampMs(ticket.updated_at);
     const runTerminalTs = run.finished_at || run.updated_at || run.started_at;
@@ -4507,7 +4641,7 @@
       String(ticket.status || "").trim().toLowerCase() === "open" &&
       (!rawRun || rawRun.status !== "running");
     if (isTerminal || isReopenedIdle) {
-      delete state.bossCrewNotices[key];
+      clearBossCrewNotice(key);
     }
   }
 
@@ -4529,7 +4663,7 @@
       }
       const matchedRun = findLatestCrewRunForTicket(ticketIdKey, entry.ticketKey || null);
       if (matchedRun && matchedRun.status !== "running") {
-        delete state.bossCrewNotices[ticketIdKey];
+        clearBossCrewNotice(ticketIdKey);
       }
     }
   }
@@ -5286,6 +5420,7 @@
     }
     if (!detail || detail.id === null || detail.id === undefined) {
       setNotice(els.bossCrewNotice, null);
+      els.bossCrewNotice.setAttribute("role", "status");
       return;
     }
     if (
@@ -5297,9 +5432,12 @@
     pruneStaleLaunchNoticesForTicket(detail);
     const noticeEntry = state.bossCrewNotices[String(detail.id)];
     if (noticeEntry && noticeEntry.message) {
-      setNotice(els.bossCrewNotice, noticeEntry.message, Boolean(noticeEntry.isDanger));
+      const variant = noticeEntry.variant || (noticeEntry.isDanger ? "danger" : "warn");
+      setNotice(els.bossCrewNotice, noticeEntry.message, variant);
+      els.bossCrewNotice.setAttribute("role", variant === "danger" ? "alert" : "status");
     } else {
       setNotice(els.bossCrewNotice, null);
+      els.bossCrewNotice.setAttribute("role", "status");
     }
   }
 
@@ -5373,6 +5511,47 @@
     setCustomTooltip(els.bossCrewMeta, formatCrewWorktreeTooltip(run), `Crew metadata: ${metaText}`);
   }
 
+  function renderBossReopenButton(detail, { isThisRunning = false, isReopening = false } = {}) {
+    if (!els.bossReopenTicketBtn) {
+      return;
+    }
+    if (!detail || !isTicketStatusReopenable(detail.status)) {
+      els.bossReopenTicketBtn.classList.add("hidden");
+      els.bossReopenTicketBtn.disabled = true;
+      els.bossReopenTicketBtn.textContent = "Reopen Ticket";
+      els.bossReopenTicketBtn.setAttribute("aria-busy", "false");
+      els.bossReopenTicketBtn.removeAttribute("aria-label");
+      setCustomTooltip(els.bossReopenTicketBtn, "");
+      return;
+    }
+
+    els.bossReopenTicketBtn.classList.remove("hidden");
+    if (isReopening) {
+      els.bossReopenTicketBtn.disabled = true;
+      els.bossReopenTicketBtn.textContent = "Reopening…";
+      els.bossReopenTicketBtn.setAttribute("aria-busy", "true");
+      els.bossReopenTicketBtn.removeAttribute("aria-label");
+      setCustomTooltip(els.bossReopenTicketBtn, "");
+      return;
+    }
+
+    els.bossReopenTicketBtn.textContent = "Reopen Ticket";
+    els.bossReopenTicketBtn.setAttribute("aria-busy", "false");
+    if (isThisRunning) {
+      els.bossReopenTicketBtn.disabled = true;
+      setCustomTooltip(
+        els.bossReopenTicketBtn,
+        "Cannot reopen while a crew run is active for this ticket.",
+        "Reopen Ticket — disabled while a crew run is active for this ticket"
+      );
+      return;
+    }
+
+    els.bossReopenTicketBtn.disabled = false;
+    els.bossReopenTicketBtn.removeAttribute("aria-label");
+    setCustomTooltip(els.bossReopenTicketBtn, "");
+  }
+
   function renderBossCrewControls(detail) {
     if (!els.bossStartCrewBtn || !els.bossCrewStatusBadge) {
       return;
@@ -5381,6 +5560,7 @@
       setBossStartCrewButtonVariant(false);
       els.bossStartCrewBtn.disabled = true;
       els.bossStartCrewBtn.textContent = "Start Crew";
+      renderBossReopenButton(null);
       setBadge(els.bossCrewStatusBadge, "Ready", "neutral");
       setCustomTooltip(els.bossCrewStatusBadge, "");
       renderBossCrewMeta(null);
@@ -5395,6 +5575,8 @@
 
     syncBossCrewNotice(detail);
 
+    const ticketIdKey = String(detail.id);
+    const isReopening = state.bossReopeningTicketIds.has(ticketIdKey);
     const ticketRun = getEffectiveTicketRun(detail);
     const liveRuns = getLiveCrewRuns();
     const maxSlots = getMaxConcurrentCrews();
@@ -5435,7 +5617,7 @@
       renderBossCrewMeta(null);
     } else {
       setBossStartCrewButtonVariant(false);
-      els.bossStartCrewBtn.disabled = false;
+      els.bossStartCrewBtn.disabled = isReopening;
       els.bossStartCrewBtn.textContent = "Start Crew";
       if (ticketRun && ticketRun.status === "failed") {
         setBadge(
@@ -5451,6 +5633,11 @@
       setCustomTooltip(els.bossCrewStatusBadge, "");
       renderBossCrewMeta(ticketRun);
     }
+
+    if (isReopening) {
+      els.bossStartCrewBtn.disabled = true;
+    }
+    renderBossReopenButton(detail, { isThisRunning, isReopening });
 
     renderBossCrewStepper(ticketRun);
     renderBossCrewFriction(ticketRun, detail);
@@ -6031,6 +6218,7 @@
       return;
     }
     state.latestCrew = crewPayload;
+    clearReopenedSuppressionForRunningCrews(crewPayload);
     pruneAllStaleLaunchNotices();
     renderOverviewActiveCrews(crewPayload);
     renderOverviewTabCrewPill(crewPayload);
@@ -6046,6 +6234,231 @@
     }
   }
 
+  function recomputeTicketsByStatus(tickets) {
+    const byStatus = {};
+    for (const statusKey of CANONICAL_TICKET_STATUSES) {
+      byStatus[statusKey] = 0;
+    }
+    for (const ticket of tickets) {
+      const statusKey = String((ticket && ticket.status) || "").trim().toLowerCase();
+      if (!statusKey) {
+        continue;
+      }
+      byStatus[statusKey] = (byStatus[statusKey] || 0) + 1;
+    }
+    return byStatus;
+  }
+
+  function applyUpdatedTicketToOverview(updatedDetail) {
+    if (!state.latestTickets || !Array.isArray(state.latestTickets.tickets) || !updatedDetail) {
+      return;
+    }
+    state.bossTicketsOverviewSeq += 1;
+    const targetId = String(updatedDetail.id);
+    const updatedTickets = state.latestTickets.tickets.map((ticket) => {
+      if (String(ticket.id) !== targetId) {
+        return ticket;
+      }
+      return {
+        ...ticket,
+        status: updatedDetail.status,
+        updated_at: updatedDetail.updated_at || ticket.updated_at,
+        branch: updatedDetail.branch !== undefined ? updatedDetail.branch : ticket.branch,
+        commit_hash:
+          updatedDetail.commit_hash !== undefined ? updatedDetail.commit_hash : ticket.commit_hash,
+      };
+    });
+    const byStatus = recomputeTicketsByStatus(updatedTickets);
+    state.latestTickets = {
+      ...state.latestTickets,
+      total: updatedTickets.length,
+      by_status: byStatus,
+      tickets: updatedTickets,
+    };
+    if (els.bossTicketsSummary) {
+      els.bossTicketsSummary.textContent = `${state.latestTickets.total} tickets · ${byStatus.open || 0} open · ${byStatus.in_progress || 0} in progress · ${byStatus.done || 0} done`;
+    }
+    renderBossTicketList(state.latestTickets);
+  }
+
+  async function refreshTicketsOverviewOnly() {
+    state.bossTicketsOverviewSeq += 1;
+    const overviewSeq = state.bossTicketsOverviewSeq;
+    try {
+      const response = await fetch("/api/tickets", {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        return;
+      }
+      const ticketsPayload = await response.json();
+      if (overviewSeq !== state.bossTicketsOverviewSeq) {
+        return;
+      }
+      if (!ticketsPayload || ticketsPayload.status !== "ok") {
+        return;
+      }
+      state.latestTickets = ticketsPayload;
+      if (els.bossTicketsStatusBadge) {
+        const statusInfo = collectorStatusMeta(ticketsPayload.status);
+        setBadge(els.bossTicketsStatusBadge, statusInfo.label, statusInfo.variant);
+      }
+      const byStatus = ticketsPayload.by_status || {};
+      if (els.bossTicketsSummary) {
+        els.bossTicketsSummary.textContent = `${ticketsPayload.total} tickets · ${byStatus.open || 0} open · ${byStatus.in_progress || 0} in progress · ${byStatus.done || 0} done`;
+      }
+      renderBossTicketList(ticketsPayload);
+      pruneAllStaleLaunchNotices();
+    } catch {
+      // Keep the already-applied local reopen state if background sync fails.
+    }
+  }
+
+  async function handleReopenTicketClick() {
+    if (
+      !state.selectedBossTicketDetail ||
+      String(state.selectedBossTicketDetail.id) !== String(state.selectedBossTicketId)
+    ) {
+      return;
+    }
+    const detail = state.selectedBossTicketDetail;
+    const ticketIdKey = String(detail.id);
+    const ticketKey = detail.ticket_key || `#${ticketIdKey}`;
+    if (!isTicketStatusReopenable(detail.status)) {
+      return;
+    }
+    if (state.bossReopeningTicketIds.has(ticketIdKey)) {
+      return;
+    }
+    const currentRun = getEffectiveTicketRun(detail);
+    if (currentRun && currentRun.status === "running") {
+      return;
+    }
+
+    const priorRawRun = findLatestCrewRunForTicket(detail);
+    const priorFailedFingerprint =
+      priorRawRun && priorRawRun.status === "failed"
+        ? buildCrewRunFingerprint(priorRawRun)
+        : null;
+
+    const startedWithReopenFocus = Boolean(
+      els.bossReopenTicketBtn && document.activeElement === els.bossReopenTicketBtn
+    );
+
+    state.bossReopeningTicketIds.add(ticketIdKey);
+    clearBossCrewNotice(ticketIdKey);
+    renderBossCrewControls(detail);
+
+    try {
+      const response = await fetch(
+        `/api/tickets/${encodeURIComponent(ticketIdKey)}/status`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({ status: "open" }),
+        }
+      );
+      let body = null;
+      try {
+        body = await response.json();
+      } catch {
+        body = null;
+      }
+      if (!response.ok) {
+        const errMsg =
+          body && typeof body.detail === "string"
+            ? body.detail
+            : `Failed to reopen ticket (HTTP ${response.status})`;
+        throw new Error(errMsg);
+      }
+
+      const updatedDetail =
+        body && typeof body === "object"
+          ? body
+          : { ...detail, status: "open" };
+
+      state.bossReopeningTicketIds.delete(ticketIdKey);
+
+      const latestRawRun = findLatestCrewRunForTicket(updatedDetail);
+      const latestFailedFingerprint =
+        latestRawRun && latestRawRun.status === "failed"
+          ? buildCrewRunFingerprint(latestRawRun)
+          : priorFailedFingerprint;
+      if (latestFailedFingerprint) {
+        state.bossReopenedSuppressedRuns[ticketIdKey] = {
+          fingerprint: latestFailedFingerprint,
+          reopenedUpdatedAtMs: parseIsoTimestampMs(updatedDetail.updated_at),
+        };
+      }
+
+      clearBossCrewNotice(ticketIdKey);
+      applyUpdatedTicketToOverview(updatedDetail);
+      pruneAllStaleLaunchNotices();
+
+      const stillSelected = String(state.selectedBossTicketId) === ticketIdKey;
+      if (stillSelected) {
+        const activeEl = document.activeElement;
+        const focusUnclaimedOrOnReopen =
+          !activeEl || activeEl === document.body || activeEl === els.bossReopenTicketBtn;
+        const shouldMoveFocus =
+          activeEl === els.bossReopenTicketBtn ||
+          (startedWithReopenFocus && focusUnclaimedOrOnReopen);
+        state.bossTicketRequestSeq += 1;
+        state.selectedBossTicketDetail = updatedDetail;
+        const resolvedKey = updatedDetail.ticket_key || ticketKey;
+        setBossCrewNotice(
+          ticketIdKey,
+          {
+            message: `Reopened ${resolvedKey} to Open — ready for autopilot or Start Crew.`,
+            isDanger: false,
+            variant: "ok",
+            isLaunchNotice: false,
+            isTransientReopenNotice: true,
+            ticketKey: resolvedKey,
+          },
+          { autoDismissMs: BOSS_REOPEN_NOTICE_TTL_MS }
+        );
+        renderBossTicketDetail(updatedDetail);
+        if (shouldMoveFocus) {
+          const focusTarget =
+            els.bossStartCrewBtn && !els.bossStartCrewBtn.disabled
+              ? els.bossStartCrewBtn
+              : els.bossCrewSkipUi;
+          if (focusTarget && typeof focusTarget.focus === "function") {
+            focusTarget.focus();
+          }
+        }
+      }
+
+      if (state.latestCrew) {
+        renderBossActiveCrews(state.latestCrew);
+      }
+      void refreshTicketsOverviewOnly();
+    } catch (err) {
+      state.bossReopeningTicketIds.delete(ticketIdKey);
+      const message = err instanceof Error ? err.message : "Failed to reopen ticket";
+      setBossCrewNotice(ticketIdKey, {
+        message,
+        isDanger: true,
+        variant: "danger",
+        isLaunchNotice: false,
+        isTransientReopenNotice: false,
+        ticketKey,
+      });
+      if (
+        state.selectedBossTicketDetail &&
+        String(state.selectedBossTicketDetail.id) === ticketIdKey &&
+        String(state.selectedBossTicketId) === ticketIdKey
+      ) {
+        renderBossCrewControls(state.selectedBossTicketDetail);
+      }
+    }
+  }
+
   async function handleStartCrewClick() {
     if (
       !state.selectedBossTicketDetail ||
@@ -6055,11 +6468,19 @@
     }
     const detail = state.selectedBossTicketDetail;
     const ticketIdKey = String(detail.id);
+    if (state.bossReopeningTicketIds.has(ticketIdKey)) {
+      return;
+    }
+    delete state.bossReopenedSuppressedRuns[ticketIdKey];
+    clearBossCrewNoticeTimer(ticketIdKey);
     delete state.bossCrewNotices[ticketIdKey];
     syncBossCrewNotice(detail);
     setBossStartCrewButtonVariant(false);
     els.bossStartCrewBtn.disabled = true;
     els.bossStartCrewBtn.textContent = "Starting…";
+    if (els.bossReopenTicketBtn) {
+      els.bossReopenTicketBtn.disabled = true;
+    }
 
     try {
       const response = await fetch(
@@ -6101,19 +6522,25 @@
         runs: [body, ...existingRuns],
       };
 
+      clearBossCrewNoticeTimer(ticketIdKey);
       state.bossCrewNotices[ticketIdKey] = {
         message: `Launched nostromo-crew for ${body.ticket_key} (PID ${body.pid ?? "?"}). Output refreshes automatically.`,
         isDanger: false,
+        variant: "warn",
         isLaunchNotice: true,
+        isTransientReopenNotice: false,
         ticketKey: body.ticket_key,
       };
       renderCrewRuns(nextCrew);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to start agent crew";
+      clearBossCrewNoticeTimer(ticketIdKey);
       state.bossCrewNotices[ticketIdKey] = {
         message,
         isDanger: true,
+        variant: "danger",
         isLaunchNotice: false,
+        isTransientReopenNotice: false,
       };
       if (
         state.selectedBossTicketDetail &&
@@ -6314,6 +6741,7 @@
     const resolvedKey = resolveBossTicketKey(ticketId, ticketKey);
 
     if (isTicketSwitch) {
+      clearTransientReopenNotices(ticketId);
       state.selectedBossTicketDetail = null;
       if (els.bossDialogueDetail) {
         els.bossDialogueDetail.classList.add("hidden");
@@ -6553,6 +6981,7 @@
     if (!ticketsPayload || !els.bossTicketsStatusBadge) {
       return;
     }
+    state.bossTicketsOverviewSeq += 1;
     state.latestTickets = ticketsPayload;
     const statusInfo = collectorStatusMeta(ticketsPayload.status);
     setBadge(els.bossTicketsStatusBadge, statusInfo.label, statusInfo.variant);
@@ -6764,6 +7193,8 @@
     els.refreshBtn.disabled = true;
     els.refreshBtn.classList.add("is-refreshing");
 
+    const overviewSeqBeforeFetch = state.bossTicketsOverviewSeq;
+
     try {
       const response = await fetch(`/api/dashboard${buildTelemetryQuery()}`, {
         headers: { Accept: "application/json" },
@@ -6784,11 +7215,14 @@
       renderTelemetry(data.telemetry);
       renderWorkloads(data.workloads);
       renderAgents(data.agents);
-      if (data.tickets) {
+      const ticketsFresh = overviewSeqBeforeFetch === state.bossTicketsOverviewSeq;
+      if (data.tickets && ticketsFresh) {
         state.latestTickets = data.tickets;
       }
       renderCrewRuns(data.crew);
-      renderBossTicketsOverview(data.tickets);
+      if (ticketsFresh) {
+        renderBossTicketsOverview(data.tickets);
+      }
       renderFooter(data);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to refresh dashboard data";
@@ -7037,6 +7471,11 @@
     if (els.bossStartCrewBtn) {
       els.bossStartCrewBtn.addEventListener("click", () => {
         void handleStartCrewClick();
+      });
+    }
+    if (els.bossReopenTicketBtn) {
+      els.bossReopenTicketBtn.addEventListener("click", () => {
+        void handleReopenTicketClick();
       });
     }
     if (els.bossDialogueForm) {

@@ -603,6 +603,12 @@ body {
   overflow-wrap: anywhere;
 }
 
+.alert-banner.alert-ok {
+  border-color: var(--ok-border);
+  background-color: var(--ok-bg);
+  color: var(--ok-text);
+}
+
 .alert-banner.alert-danger {
   border-color: var(--danger-border);
   background-color: var(--danger-bg);
@@ -2172,6 +2178,10 @@ details[open] > summary .disclosure-summary-cue::after {
   padding: 12px;
 }
 
+.boss-dialogue-detail > .alert-banner {
+  margin-bottom: 0;
+}
+
 .boss-dialogue-header {
   display: flex;
   flex-wrap: wrap;
@@ -2246,6 +2256,14 @@ details[open] > summary .disclosure-summary-cue::after {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+#boss-reopen-ticket-btn {
+  white-space: nowrap;
+}
+
+#boss-reopen-ticket-btn[aria-busy="true"] {
+  cursor: wait;
 }
 
 .boss-crew-status-group {
@@ -3872,7 +3890,8 @@ details[open] > summary .disclosure-summary-cue::after {
   }
 
   .toggle-control,
-  .toggle-control.boss-crew-skip-toggle {
+  .toggle-control.boss-crew-skip-toggle,
+  #boss-reopen-ticket-btn {
     min-height: 36px;
   }
 

@@ -24,6 +24,7 @@ from nostromo_hq.collectors import (
     collect_workspaces,
     fetch_ticket_detail,
     post_ticket_dialogue,
+    update_ticket_status,
 )
 from nostromo_hq.collectors.telemetry import DEFAULT_LIMIT, MAX_LIMIT
 from nostromo_hq.config import DashboardSettings
@@ -40,6 +41,7 @@ from nostromo_hq.models import (
     TicketDetailProxy,
     TicketDialogueMessageCreate,
     TicketsOverviewPayload,
+    TicketStatusUpdate,
     WorkloadsPayload,
     WorkspacesPayload,
 )
@@ -152,6 +154,19 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
     ) -> TicketContextEntry:
         try:
             return post_ticket_dialogue(resolved_settings, ticket_id, payload)
+        except TicketsServiceError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.patch(
+        "/api/tickets/{ticket_id}/status",
+        response_model=TicketDetailProxy,
+    )
+    def patch_ticket_status(
+        ticket_id: str,
+        payload: TicketStatusUpdate,
+    ) -> TicketDetailProxy:
+        try:
+            return update_ticket_status(resolved_settings, ticket_id, payload)
         except TicketsServiceError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 

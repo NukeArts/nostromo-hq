@@ -440,12 +440,12 @@ def test_api_crew_and_dashboard_expose_failure_reason(
 
 
 # ---------------------------------------------------------------------------
-# AC-4 & AC-5: Static HTML/CSS hygiene, WCAG AA contrast & ?v=16 cache parity
+# AC-4 & AC-5: Static HTML/CSS hygiene, WCAG AA contrast & ?v=17 cache parity
 # ---------------------------------------------------------------------------
 
 
 def test_frontend_static_html_css_wcag_aa_and_v15_cache_parity(tmp_path: Path) -> None:
-    """AC-4 & DES-5..DES-9: Verify ?v=16 parity, DOM structure, CSS tokens & WCAG AA >= 4.5:1."""
+    """AC-4 & DES-5..DES-9: Verify ?v=17 parity, DOM structure, CSS tokens & WCAG AA >= 4.5:1."""
     client = TestClient(
         create_app(
             DashboardSettings(
@@ -456,9 +456,9 @@ def test_frontend_static_html_css_wcag_aa_and_v15_cache_parity(tmp_path: Path) -
         )
     )
     html_resp = client.get("/")
-    css_v15 = client.get("/static/styles.css?v=16")
+    css_v15 = client.get("/static/styles.css?v=17")
     css_plain = client.get("/static/styles.css")
-    js_v15 = client.get("/static/app.js?v=16")
+    js_v15 = client.get("/static/app.js?v=17")
     js_plain = client.get("/static/app.js")
 
     for resp in (html_resp, css_v15, css_plain, js_v15, js_plain):
@@ -477,8 +477,8 @@ def test_frontend_static_html_css_wcag_aa_and_v15_cache_parity(tmp_path: Path) -
     parser = _BannerHtmlParser()
     parser.feed(html)
     assert len(parser.all_ids) == len(set(parser.all_ids))
-    assert parser.stylesheets == ["/static/styles.css?v=16"]
-    assert parser.scripts == ["/static/app.js?v=16"]
+    assert parser.stylesheets == ["/static/styles.css?v=17"]
+    assert parser.scripts == ["/static/app.js?v=17"]
     assert parser.native_titles == []
 
     # Preserve DOM placement and IDs between stepper and log box
@@ -568,7 +568,7 @@ def test_frontend_node_dom_boss_merge_conflict_banner_behavior(tmp_path: Path) -
             )
         )
     )
-    js = client.get("/static/app.js?v=16").text
+    js = client.get("/static/app.js?v=17").text
     node_bin = _find_node_binary()
     assert node_bin is not None, "Node runtime required for behavioral frontend tests"
 
