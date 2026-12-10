@@ -1883,6 +1883,53 @@ details[open] > summary .disclosure-summary-cue::after {
   min-width: 0;
 }
 
+.boss-mobile-detail-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 0 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  scroll-margin-top: 10px;
+}
+
+.boss-mobile-back-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 13px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.boss-mobile-back-btn:hover,
+.boss-mobile-back-btn:active {
+  background-color: var(--bg-hover);
+  border-color: var(--accent);
+}
+
+.boss-mobile-back-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+#boss-mobile-detail-ticket-key {
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
 .boss-ticket-list {
   display: flex;
   flex-direction: column;
@@ -2300,6 +2347,7 @@ details[open] > summary .disclosure-summary-cue::after {
   .live-interval-select,
   .btn-icon-ghost,
   .crew-slot-card,
+  .boss-mobile-back-btn,
   .toggle-control,
   .toggle-control input[type="checkbox"],
   .toggle-control input[type="checkbox"]::after {
@@ -3667,5 +3715,73 @@ details[open] > summary .disclosure-summary-cue::after {
     margin-top: 14px;
     padding: 10px 2px 0;
     gap: 6px 16px;
+  }
+}
+
+@media (max-width: 767px) {
+  .boss-active-crews {
+    padding: 8px 10px;
+  }
+
+  .boss-active-crews.is-idle {
+    padding: 7px 10px;
+  }
+
+  .boss-active-crews-header {
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+
+  .boss-active-crews-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .crew-slot-card-idle {
+    display: none;
+  }
+
+  .crew-slot-card {
+    flex: 1 1 calc(50% - 4px);
+    width: auto;
+    min-width: 148px;
+    min-height: 48px;
+    padding: 7px 10px;
+    gap: 3px;
+  }
+
+  .crew-slot-ident {
+    gap: 5px;
+  }
+
+  .crew-slot-stage {
+    font-size: 0.75rem;
+  }
+
+  .crew-slot-card .crew-slot-project,
+  .crew-slot-card .crew-slot-origin,
+  .crew-slot-card .crew-slot-title,
+  .crew-slot-card .crew-slot-env {
+    display: none;
+  }
+
+  #boss-tickets-panel[data-mobile-view="list"] .boss-ticket-dialogue-col {
+    display: none;
+  }
+
+  #boss-tickets-panel[data-mobile-view="detail"] > .panel-header,
+  #boss-tickets-panel[data-mobile-view="detail"] #boss-tickets-status-bar,
+  #boss-tickets-panel[data-mobile-view="detail"] .boss-ticket-list-col {
+    display: none;
+  }
+
+  #boss-tickets-panel[data-mobile-view="detail"] .boss-ticket-dialogue-col {
+    display: block;
+    scroll-margin-top: 10px;
+  }
+
+  #boss-tickets-panel[data-mobile-view="detail"] .boss-mobile-detail-bar {
+    display: flex;
   }
 }

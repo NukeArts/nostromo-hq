@@ -302,7 +302,12 @@
           </div>
         </section>
 
-        <section id="boss-tickets-panel" class="panel boss-tickets-panel" aria-labelledby="boss-tickets-title">
+        <section
+          id="boss-tickets-panel"
+          class="panel boss-tickets-panel"
+          aria-labelledby="boss-tickets-title"
+          data-mobile-view="list"
+        >
           <div class="panel-header">
             <div class="panel-title-wrap">
               <h2 id="boss-tickets-title" class="panel-title">Ticket Overview &amp; Author Dialogue</h2>
@@ -324,9 +329,23 @@
             </div>
 
             <div class="boss-ticket-dialogue-col">
+              <div
+                id="boss-mobile-detail-bar"
+                class="boss-mobile-detail-bar"
+                role="navigation"
+                aria-label="Ticket detail navigation"
+              >
+                <button
+                  type="button"
+                  id="boss-mobile-back-btn"
+                  class="boss-mobile-back-btn"
+                >← Back to tickets</button>
+                <span id="boss-mobile-detail-ticket-key" class="badge badge-neutral mono">—</span>
+              </div>
+
               <div id="boss-dialogue-empty" class="empty-state">
                 <span class="badge badge-neutral">Select a Ticket</span>
-                <span class="empty-state-title">Choose a ticket on the left to review its reasoning and start a Boss ↔ Author dialogue.</span>
+                <span class="empty-state-title">Select a ticket to review its reasoning and start a Boss ↔ Author dialogue.</span>
               </div>
 
               <div id="boss-dialogue-detail" class="boss-dialogue-detail hidden">

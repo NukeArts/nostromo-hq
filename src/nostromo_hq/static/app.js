@@ -58,6 +58,9 @@
     selectedBossTicketId: null,
     selectedBossTicketDetail: null,
     bossDialogueMode: "chat",
+    bossMobileView: "list",
+    bossMobileListScrollY: 0,
+    bossDetailFetchError: null,
     filters: {
       project: "",
       role: "",
@@ -97,12 +100,16 @@
     },
 
     bossActiveCrews: document.getElementById("boss-active-crews"),
+    bossTicketsPanel: document.getElementById("boss-tickets-panel"),
     bossTicketsSummary: document.getElementById("boss-tickets-summary"),
     bossTicketsStatusBadge: document.getElementById("boss-tickets-status-badge"),
     bossTicketsNotice: document.getElementById("boss-tickets-notice"),
     bossTicketsStatusBar: document.getElementById("boss-tickets-status-bar"),
     bossTicketList: document.getElementById("boss-ticket-list"),
     bossTicketListDisclosure: document.getElementById("boss-ticket-list-disclosure"),
+    bossMobileDetailBar: document.getElementById("boss-mobile-detail-bar"),
+    bossMobileBackBtn: document.getElementById("boss-mobile-back-btn"),
+    bossMobileDetailTicketKey: document.getElementById("boss-mobile-detail-ticket-key"),
     bossDialogueEmpty: document.getElementById("boss-dialogue-empty"),
     bossDialogueDetail: document.getElementById("boss-dialogue-detail"),
     bossTicketKey: document.getElementById("boss-ticket-key"),
@@ -4925,7 +4932,181 @@
     return false;
   }
 
-  async function selectBossTicketByRun(run) {
+  function isMobileBossViewport() {
+    if (typeof window.matchMedia === "function") {
+      const mq = window.matchMedia("(max-width: 767px)");
+      if (mq && typeof mq.matches === "boolean") {
+        return mq.matches;
+      }
+    }
+    return (
+      typeof window.innerWidth === "number" &&
+      window.innerWidth > 0 &&
+      window.innerWidth <= 767
+    );
+  }
+
+  function prefersReducedMotion() {
+    if (typeof window.matchMedia === "function") {
+      const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+      if (mq && typeof mq.matches === "boolean") {
+        return mq.matches;
+      }
+    }
+    return false;
+  }
+
+  function getScrollBehavior() {
+    return prefersReducedMotion() ? "auto" : "smooth";
+  }
+
+  function getWindowScrollY() {
+    if (typeof window.scrollY === "number" && Number.isFinite(window.scrollY)) {
+      return Math.max(0, window.scrollY);
+    }
+    if (typeof window.pageYOffset === "number" && Number.isFinite(window.pageYOffset)) {
+      return Math.max(0, window.pageYOffset);
+    }
+    return 0;
+  }
+
+  function resolveBossTicketKey(ticketId, fallbackKey = "") {
+    if (typeof fallbackKey === "string" && fallbackKey.trim()) {
+      return fallbackKey.trim();
+    }
+    if (
+      state.selectedBossTicketDetail &&
+      ticketId !== null &&
+      ticketId !== undefined &&
+      String(state.selectedBossTicketDetail.id) === String(ticketId) &&
+      state.selectedBossTicketDetail.ticket_key
+    ) {
+      return state.selectedBossTicketDetail.ticket_key;
+    }
+    const allTickets =
+      state.latestTickets && Array.isArray(state.latestTickets.tickets)
+        ? state.latestTickets.tickets
+        : [];
+    const found = allTickets.find((t) => String(t.id) === String(ticketId));
+    if (found && found.ticket_key) {
+      return found.ticket_key;
+    }
+    const liveRuns = getLiveCrewRuns();
+    const foundRun = liveRuns.find(
+      (r) =>
+        r &&
+        r.ticket_id !== null &&
+        r.ticket_id !== undefined &&
+        String(r.ticket_id) === String(ticketId) &&
+        r.ticket_key
+    );
+    if (foundRun) {
+      return foundRun.ticket_key;
+    }
+    if (ticketId !== null && ticketId !== undefined && String(ticketId).trim()) {
+      return `#${ticketId}`;
+    }
+    return "—";
+  }
+
+  function syncBossMobileDetailTicketKey(ticketKey) {
+    if (!els.bossMobileDetailTicketKey) {
+      return;
+    }
+    const label =
+      typeof ticketKey === "string" && ticketKey.trim()
+        ? ticketKey.trim()
+        : resolveBossTicketKey(state.selectedBossTicketId);
+    els.bossMobileDetailTicketKey.textContent = label || "—";
+  }
+
+  function clearBossDetailFetchErrorNotice() {
+    if (!state.bossDetailFetchError) {
+      return;
+    }
+    state.bossDetailFetchError = null;
+    if (els.bossTicketsNotice) {
+      const listError = state.latestTickets ? state.latestTickets.error : null;
+      const isUnavailable = Boolean(
+        state.latestTickets && state.latestTickets.status === "unavailable"
+      );
+      setNotice(els.bossTicketsNotice, listError, isUnavailable);
+    }
+  }
+
+  function scrollBossMobileDetailIntoView() {
+    if (!isMobileBossViewport()) {
+      return;
+    }
+    const scrollTarget = els.bossMobileDetailBar || els.bossTicketsPanel;
+    if (scrollTarget && typeof scrollTarget.scrollIntoView === "function") {
+      scrollTarget.scrollIntoView({
+        behavior: getScrollBehavior(),
+        block: "start",
+      });
+    }
+  }
+
+  function setBossMobileView(
+    view,
+    { scroll = false, restoreScroll = false, focusReturn = false, ticketKey = "" } = {}
+  ) {
+    const nextView = view === "detail" ? "detail" : "list";
+    const prevView = state.bossMobileView;
+
+    if (nextView === "detail" && prevView === "list") {
+      state.bossMobileListScrollY = getWindowScrollY();
+    }
+
+    state.bossMobileView = nextView;
+    if (els.bossTicketsPanel) {
+      if (els.bossTicketsPanel.dataset) {
+        els.bossTicketsPanel.dataset.mobileView = nextView;
+      }
+      if (typeof els.bossTicketsPanel.setAttribute === "function") {
+        els.bossTicketsPanel.setAttribute("data-mobile-view", nextView);
+      }
+    }
+
+    if (nextView === "detail") {
+      syncBossMobileDetailTicketKey(ticketKey);
+      if (scroll && isMobileBossViewport()) {
+        scrollBossMobileDetailIntoView();
+      }
+    } else {
+      clearBossDetailFetchErrorNotice();
+      if (restoreScroll && isMobileBossViewport() && typeof window.scrollTo === "function") {
+        window.scrollTo({
+          top: state.bossMobileListScrollY,
+          behavior: getScrollBehavior(),
+        });
+      }
+      if (focusReturn) {
+        let focusTarget = null;
+        if (els.bossTicketList && typeof els.bossTicketList.querySelector === "function") {
+          focusTarget = els.bossTicketList.querySelector(".boss-ticket-card.is-selected");
+        }
+        if (
+          !focusTarget &&
+          els.bossTicketsStatusBar &&
+          typeof els.bossTicketsStatusBar.querySelector === "function"
+        ) {
+          focusTarget = els.bossTicketsStatusBar.querySelector("button");
+        }
+        if (!focusTarget) {
+          focusTarget = els.bossTicketsStatusBar;
+        }
+        if (focusTarget && typeof focusTarget.focus === "function") {
+          focusTarget.focus({ preventScroll: true });
+        }
+      }
+    }
+  }
+
+  async function selectBossTicketByRun(
+    run,
+    { openMobileDetail = true, scrollToDetail = true } = {}
+  ) {
     if (!run) {
       return;
     }
@@ -4942,11 +5123,19 @@
       if (idx >= DEFAULT_BOSS_TICKETS_LIMIT) {
         state.bossTicketsExpanded = true;
       }
-      await selectBossTicket(matched.id);
+      await selectBossTicket(matched.id, {
+        openMobileDetail,
+        scrollToDetail,
+        ticketKey: matched.ticket_key || run.ticket_key || "",
+      });
       return;
     }
     if (run.ticket_id !== null && run.ticket_id !== undefined) {
-      await selectBossTicket(run.ticket_id);
+      await selectBossTicket(run.ticket_id, {
+        openMobileDetail,
+        scrollToDetail,
+        ticketKey: run.ticket_key || "",
+      });
       return;
     }
     if (els.bossTicketsNotice) {
@@ -5224,6 +5413,7 @@
     if (!detail) {
       els.bossDialogueDetail.classList.add("hidden");
       els.bossDialogueEmpty.classList.remove("hidden");
+      syncBossMobileDetailTicketKey("—");
       renderBossCrewControls(null);
       return;
     }
@@ -5231,6 +5421,7 @@
     els.bossDialogueEmpty.classList.add("hidden");
     els.bossDialogueDetail.classList.remove("hidden");
     setNotice(els.bossDialogueError, null);
+    syncBossMobileDetailTicketKey(detail.ticket_key);
     renderBossCrewControls(detail);
 
     els.bossTicketKey.textContent = detail.ticket_key;
@@ -5391,7 +5582,10 @@
     }
   }
 
-  async function selectBossTicket(ticketId) {
+  async function selectBossTicket(
+    ticketId,
+    { openMobileDetail = false, scrollToDetail = false, ticketKey = "" } = {}
+  ) {
     const isTicketSwitch =
       state.selectedBossTicketId === null ||
       String(state.selectedBossTicketId) !== String(ticketId);
@@ -5399,10 +5593,31 @@
     const requestSeq = state.bossTicketRequestSeq;
     state.selectedBossTicketId = ticketId;
 
+    const resolvedKey = resolveBossTicketKey(ticketId, ticketKey);
+
     if (isTicketSwitch) {
       state.selectedBossTicketDetail = null;
+      if (els.bossDialogueDetail) {
+        els.bossDialogueDetail.classList.add("hidden");
+      }
+      if (els.bossDialogueEmpty) {
+        els.bossDialogueEmpty.classList.remove("hidden");
+      }
+      renderBossCrewControls(null);
       setBossComposerMode("write");
       syncBossCrewNotice({ id: ticketId });
+    }
+    const detailHiddenBeforeFetch = Boolean(
+      els.bossDialogueDetail && els.bossDialogueDetail.classList.contains("hidden")
+    );
+    clearBossDetailFetchErrorNotice();
+    if (openMobileDetail && isMobileBossViewport()) {
+      setBossMobileView("detail", {
+        scroll: scrollToDetail,
+        ticketKey: resolvedKey,
+      });
+    } else {
+      syncBossMobileDetailTicketKey(resolvedKey);
     }
     if (state.latestTickets) {
       renderBossTicketList(state.latestTickets);
@@ -5426,10 +5641,20 @@
       ) {
         return;
       }
+      clearBossDetailFetchErrorNotice();
       state.selectedBossTicketDetail = detail;
       renderBossTicketDetail(detail);
       if (state.latestCrew) {
         renderBossActiveCrews(state.latestCrew);
+      }
+      if (
+        (isTicketSwitch || detailHiddenBeforeFetch) &&
+        openMobileDetail &&
+        scrollToDetail &&
+        isMobileBossViewport() &&
+        state.bossMobileView === "detail"
+      ) {
+        scrollBossMobileDetailIntoView();
       }
     } catch (err) {
       if (
@@ -5440,6 +5665,14 @@
       }
       const message = err instanceof Error ? err.message : "Failed to load ticket details";
       setNotice(els.bossDialogueError, message, true);
+      const detailHidden = Boolean(
+        els.bossDialogueDetail && els.bossDialogueDetail.classList.contains("hidden")
+      );
+      const inMobileDetail = isMobileBossViewport() && state.bossMobileView === "detail";
+      if (detailHidden && (inMobileDetail || !isMobileBossViewport())) {
+        state.bossDetailFetchError = message;
+        setNotice(els.bossTicketsNotice, message, true);
+      }
     }
   }
 
@@ -5567,7 +5800,11 @@
         card.appendChild(branchEl);
       }
       card.addEventListener("click", () => {
-        void selectBossTicket(ticket.id);
+        void selectBossTicket(ticket.id, {
+          openMobileDetail: true,
+          scrollToDetail: true,
+          ticketKey: ticket.ticket_key || "",
+        });
       });
       els.bossTicketList.appendChild(card);
     }
@@ -5607,6 +5844,7 @@
     setBadge(els.bossTicketsStatusBadge, statusInfo.label, statusInfo.variant);
     const byStatus = ticketsPayload.by_status || {};
     els.bossTicketsSummary.textContent = `${ticketsPayload.total} tickets · ${byStatus.open || 0} open · ${byStatus.in_progress || 0} in progress · ${byStatus.done || 0} done`;
+    state.bossDetailFetchError = null;
     setNotice(
       els.bossTicketsNotice,
       ticketsPayload.error,
@@ -5625,15 +5863,32 @@
       state.selectedBossTicketId = null;
       state.selectedBossTicketDetail = null;
       renderBossTicketDetail(null);
+      if (state.bossMobileView === "detail") {
+        setBossMobileView("list");
+      }
       return;
     }
 
-    const stillExists = allTickets.some((t) => t.id === state.selectedBossTicketId);
+    const hadSelectedTicket =
+      state.selectedBossTicketId !== null && state.selectedBossTicketId !== undefined;
+    const stillExists = allTickets.some(
+      (t) => String(t.id) === String(state.selectedBossTicketId)
+    );
     if (!stillExists) {
+      if (hadSelectedTicket && state.bossMobileView === "detail") {
+        setBossMobileView("list");
+      }
       const preferred = allTickets.find((t) => t.status === "open") || allTickets[0];
-      void selectBossTicket(preferred.id);
+      void selectBossTicket(preferred.id, {
+        openMobileDetail: false,
+        scrollToDetail: false,
+        ticketKey: preferred.ticket_key || "",
+      });
     } else if (state.activeTab === "boss" && state.selectedBossTicketId !== null) {
-      void selectBossTicket(state.selectedBossTicketId);
+      void selectBossTicket(state.selectedBossTicketId, {
+        openMobileDetail: false,
+        scrollToDetail: false,
+      });
     }
   }
 
@@ -5984,6 +6239,20 @@
       setActiveTab(resolveInitialTabFromHash(), { updateHash: false });
     });
 
+    if (els.bossTicketsPanel) {
+      if (els.bossTicketsPanel.dataset) {
+        els.bossTicketsPanel.dataset.mobileView = state.bossMobileView;
+      }
+      if (typeof els.bossTicketsPanel.setAttribute === "function") {
+        els.bossTicketsPanel.setAttribute("data-mobile-view", state.bossMobileView);
+      }
+    }
+    if (els.bossMobileBackBtn) {
+      els.bossMobileBackBtn.addEventListener("click", () => {
+        setNotice(els.bossDialogueError, null);
+        setBossMobileView("list", { restoreScroll: true, focusReturn: true });
+      });
+    }
     if (els.bossDialogueModeChat) {
       els.bossDialogueModeChat.addEventListener("click", () => {
         state.bossDialogueMode = "chat";
