@@ -8,7 +8,7 @@ Probes unstated invariants and boundary paradoxes outside the Developer's own su
    `dupIdx` expansion key isolation.
 4. CSS cascade specificity (`.hidden !important` vs `.note-activity-row`, desktop vs `<= 640px`
    mobile rules, `.data-table` scoping, `78ch` prose boundary, and 4-surface WCAG AA contrast).
-5. Static `?v=19` cache revalidation, byte parity, zero external URLs, zero unsafe sinks, and
+5. Static `?v=20` cache revalidation, byte parity, zero external URLs, zero unsafe sinks, and
    zero native `title` attributes across HTML and JS.
 """
 
@@ -628,18 +628,18 @@ def test_godel_probe4_css_cascade_hidden_override_table_scope_and_4surface_wcag_
 
 
 def test_godel_probe5_static_v18_cache_security_and_zero_native_titles(tmp_path: Path) -> None:
-    """GÖDEL Probe 5: ?v=19 parity, no-cache headers, zero unsafe sinks, zero native titles."""
+    """GÖDEL Probe 5: ?v=20 parity, no-cache headers, zero unsafe sinks, zero native titles."""
     client = _make_client(tmp_path)
     root = client.get("/")
     assert root.status_code == 200
     assert root.headers.get("cache-control") == "no-cache"
-    assert "/static/styles.css?v=19" in root.text
-    assert "/static/app.js?v=19" in root.text
+    assert "/static/styles.css?v=20" in root.text
+    assert "/static/app.js?v=20" in root.text
     assert "?v=18" not in root.text
 
     for versioned, bare, disk_name in (
-        ("/static/styles.css?v=19", "/static/styles.css", "styles.css"),
-        ("/static/app.js?v=19", "/static/app.js", "app.js"),
+        ("/static/styles.css?v=20", "/static/styles.css", "styles.css"),
+        ("/static/app.js?v=20", "/static/app.js", "app.js"),
     ):
         r_v = client.get(versioned)
         r_b = client.get(bare)

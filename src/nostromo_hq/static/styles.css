@@ -2797,6 +2797,64 @@ details[open] > summary .disclosure-summary-cue::after {
   outline-offset: 2px;
 }
 
+.crew-friction.is-fix-loop-spotlight .crew-friction-body {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.crew-friction.is-fix-loop-spotlight .crew-friction-text {
+  flex: 1 1 320px;
+  width: auto;
+  max-width: 82ch;
+}
+
+.crew-friction.is-fix-loop-spotlight #boss-crew-friction-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.crew-friction.is-fix-loop-spotlight .btn-text-toggle {
+  margin-top: 0;
+  margin-left: 0;
+}
+
+.crew-friction-jump-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.25;
+  padding: 4px 10px;
+  min-height: 26px;
+  border-radius: var(--radius-sm);
+  color: #fef08a;
+  background-color: #241b08;
+  border: 1px solid rgba(234, 179, 8, 0.55);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.crew-friction-jump-btn:hover {
+  color: #fef9c3;
+  background-color: #4a3811;
+  border-color: #fde047;
+}
+
+.crew-friction-jump-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .badge-info.is-live-running::before,
   .agent-running-live-dot,
@@ -2821,6 +2879,9 @@ details[open] > summary .disclosure-summary-cue::after {
   .agent-running-row,
   .agent-running-jump,
   .crew-friction .btn-text-toggle,
+  .crew-friction-jump-btn,
+  .boss-dialogue-msg,
+  .boss-dialogue-msg.is-spotlight-target,
   .boss-mobile-back-btn,
   .toggle-control,
   .toggle-control input[type="checkbox"],
@@ -2933,6 +2994,15 @@ details[open] > summary .disclosure-summary-cue::after {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  scroll-margin-top: 12px;
+  transition: background-color 220ms ease, border-color 220ms ease, box-shadow 220ms ease;
+}
+
+.boss-dialogue-msg.is-spotlight-target {
+  background-color: #1a1912;
+  border-color: var(--warn-border);
+  border-left: 3px solid var(--warn-text);
+  box-shadow: 0 0 0 2px rgba(253, 224, 71, 0.22);
 }
 
 .boss-dialogue-msg.is-boss {
@@ -4653,6 +4723,39 @@ details[open] > summary .disclosure-summary-cue::after {
     overflow: hidden;
     overflow-wrap: anywhere;
     font-size: 0.88rem;
+  }
+
+  .crew-friction.is-fix-loop-spotlight {
+    flex-direction: column;
+    gap: 6px;
+    padding: 9px 10px;
+  }
+
+  .crew-friction.is-fix-loop-spotlight .crew-friction-body {
+    flex: 0 1 auto;
+    flex-direction: column;
+    align-items: flex-start;
+    width: 100%;
+    gap: 6px;
+  }
+
+  .crew-friction.is-fix-loop-spotlight .crew-friction-text {
+    flex: 0 1 auto;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .crew-friction.is-fix-loop-spotlight #boss-crew-friction-actions {
+    margin-left: 0;
+    width: 100%;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .crew-friction-jump-btn {
+    min-height: 36px;
+    padding: 6px 12px;
+    font-size: 0.8rem;
   }
 }
 
