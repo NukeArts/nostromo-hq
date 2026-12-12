@@ -19,6 +19,12 @@ DEFAULT_PROC_UPTIME_PATH = Path("/proc/uptime")
 DEFAULT_TICKETS_API_URL = "http://127.0.0.1:8081"
 DEFAULT_CREW_LOG_DIR = Path.home() / ".local" / "share" / "nostromo-hq" / "crew-runs"
 DEFAULT_CREW_STATE_DIR = Path.home() / ".local" / "share" / "nostromo-hq" / "crew-state"
+DEFAULT_CREW_TIMELINE_PATH = (
+    Path.home() / ".local" / "share" / "nostromo-hq" / "crew-timeline.jsonl"
+)
+DEFAULT_TRANSCRIPTS_DIR = Path.home() / ".gemini" / "antigravity-cli" / "brain"
+DEFAULT_PROC_NET_DEV_PATH = Path("/proc/net/dev")
+DEFAULT_NET_COUNTERS_PATH = Path.home() / ".local" / "share" / "nostromo-hq" / "net-counters.jsonl"
 DEFAULT_AUTOPILOT_STATE_DIR = Path.home() / ".local" / "share" / "nostromo-autopilot"
 DEFAULT_UBER_AGENT_CHAT_FILE = (
     Path.home() / ".local" / "share" / "nostromo-hq" / "uber-agent-chat.json"
@@ -53,6 +59,11 @@ class DashboardSettings(BaseModel):
     crew_bin: str | None = None
     crew_log_dir: Path = Field(default_factory=lambda: DEFAULT_CREW_LOG_DIR)
     crew_state_dir: Path = Field(default_factory=lambda: DEFAULT_CREW_STATE_DIR)
+    crew_timeline_path: Path = Field(default_factory=lambda: DEFAULT_CREW_TIMELINE_PATH)
+    runs_jsonl_path: Path | None = None
+    transcripts_dir: Path = Field(default_factory=lambda: DEFAULT_TRANSCRIPTS_DIR)
+    proc_net_dev_path: Path = Field(default_factory=lambda: DEFAULT_PROC_NET_DEV_PATH)
+    net_counters_path: Path = Field(default_factory=lambda: DEFAULT_NET_COUNTERS_PATH)
     autopilot_state_dir: Path = Field(default_factory=lambda: DEFAULT_AUTOPILOT_STATE_DIR)
     uber_agent_chat_file: Path = Field(default_factory=lambda: DEFAULT_UBER_AGENT_CHAT_FILE)
     uber_agent_uploads_dir: Path = Field(default_factory=lambda: DEFAULT_UBER_AGENT_UPLOADS_DIR)
@@ -154,6 +165,34 @@ class DashboardSettings(BaseModel):
             else DEFAULT_CREW_STATE_DIR
         )
 
+        raw_crew_timeline = os.environ.get("NOSTROMO_HQ_CREW_TIMELINE_FILE")
+        crew_timeline_path = (
+            Path(raw_crew_timeline.strip()).expanduser()
+            if raw_crew_timeline and raw_crew_timeline.strip()
+            else DEFAULT_CREW_TIMELINE_PATH
+        )
+
+        raw_transcripts_dir = os.environ.get("NOSTROMO_HQ_TRANSCRIPTS_DIR")
+        transcripts_dir = (
+            Path(raw_transcripts_dir.strip()).expanduser()
+            if raw_transcripts_dir and raw_transcripts_dir.strip()
+            else DEFAULT_TRANSCRIPTS_DIR
+        )
+
+        raw_proc_net_dev = os.environ.get("NOSTROMO_HQ_PROC_NET_DEV_FILE")
+        proc_net_dev_path = (
+            Path(raw_proc_net_dev.strip()).expanduser()
+            if raw_proc_net_dev and raw_proc_net_dev.strip()
+            else DEFAULT_PROC_NET_DEV_PATH
+        )
+
+        raw_net_counters = os.environ.get("NOSTROMO_HQ_NET_COUNTERS_FILE")
+        net_counters_path = (
+            Path(raw_net_counters.strip()).expanduser()
+            if raw_net_counters and raw_net_counters.strip()
+            else DEFAULT_NET_COUNTERS_PATH
+        )
+
         raw_autopilot_state_dir = os.environ.get("NOSTROMO_HQ_AUTOPILOT_STATE_DIR")
         autopilot_state_dir = (
             Path(raw_autopilot_state_dir.strip()).expanduser()
@@ -207,6 +246,10 @@ class DashboardSettings(BaseModel):
             crew_bin=crew_bin,
             crew_log_dir=crew_log_dir,
             crew_state_dir=crew_state_dir,
+            crew_timeline_path=crew_timeline_path,
+            transcripts_dir=transcripts_dir,
+            proc_net_dev_path=proc_net_dev_path,
+            net_counters_path=net_counters_path,
             autopilot_state_dir=autopilot_state_dir,
             uber_agent_chat_file=uber_agent_chat_file,
             uber_agent_uploads_dir=uber_agent_uploads_dir,

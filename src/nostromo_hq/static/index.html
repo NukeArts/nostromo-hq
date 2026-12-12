@@ -357,6 +357,148 @@
         </div>
       </section>
 
+      <!-- Panel 0.5: Compact ManicTime-Style Activity Timeline -->
+      <section
+        id="overview-activity-timeline"
+        class="panel panel-timeline"
+        aria-labelledby="overview-timeline-title"
+      >
+        <div class="timeline-header">
+          <div class="timeline-header-left">
+            <h2 id="overview-timeline-title" class="panel-title timeline-title">Activity Timeline</h2>
+            <div
+              id="timeline-metrics-strip"
+              class="timeline-metrics-strip mono"
+              aria-live="polite"
+            >
+              <span id="timeline-metric-util" class="timeline-metric-item">Active — · Idle —</span>
+              <span class="timeline-metric-sep" aria-hidden="true">|</span>
+              <span id="timeline-metric-compute" class="timeline-metric-item">Cloud — · Local —</span>
+              <span class="timeline-metric-sep" aria-hidden="true">|</span>
+              <span id="timeline-metric-net" class="timeline-metric-item">Net ↓ — · ↑ —</span>
+            </div>
+          </div>
+
+          <div class="timeline-controls">
+            <div class="timeline-range-group" role="group" aria-label="Timeline range">
+              <button
+                type="button"
+                class="timeline-range-btn"
+                data-timeline-hours="2"
+                aria-pressed="false"
+                data-tooltip="Show last 2 hours"
+                data-tooltip-compact="true"
+              >2h</button>
+              <button
+                type="button"
+                class="timeline-range-btn"
+                data-timeline-hours="6"
+                aria-pressed="false"
+                data-tooltip="Show last 6 hours"
+                data-tooltip-compact="true"
+              >6h</button>
+              <button
+                type="button"
+                class="timeline-range-btn is-active"
+                data-timeline-hours="24"
+                aria-pressed="true"
+                data-tooltip="Show last 24 hours"
+                data-tooltip-compact="true"
+              >24h</button>
+              <button
+                type="button"
+                class="timeline-range-btn"
+                data-timeline-hours="168"
+                aria-pressed="false"
+                data-tooltip="Show last 7 days"
+                data-tooltip-compact="true"
+              >7d</button>
+            </div>
+
+            <div class="timeline-zoom-group" role="group" aria-label="Timeline zoom and live snap">
+              <button
+                type="button"
+                id="timeline-zoom-out"
+                class="timeline-ctrl-btn"
+                aria-label="Zoom out timeline"
+                data-tooltip="Zoom out (Ctrl+Wheel)"
+                data-tooltip-compact="true"
+              >−</button>
+              <button
+                type="button"
+                id="timeline-zoom-in"
+                class="timeline-ctrl-btn"
+                aria-label="Zoom in timeline"
+                data-tooltip="Zoom in (Ctrl+Wheel)"
+                data-tooltip-compact="true"
+              >+</button>
+              <button
+                type="button"
+                id="timeline-snap-now"
+                class="timeline-ctrl-btn timeline-now-btn"
+                aria-label="Snap timeline to now"
+                data-tooltip="Jump to live edge"
+                data-tooltip-compact="true"
+              >Now</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="timeline-notice" class="alert-banner timeline-notice hidden" role="status"></div>
+
+        <div id="timeline-viewport" class="timeline-viewport">
+          <div
+            id="timeline-scroller"
+            class="timeline-scroller"
+            role="region"
+            aria-label="Scrollable activity timeline"
+          >
+            <div id="timeline-canvas" class="timeline-canvas">
+              <div class="timeline-row timeline-row-axis">
+                <div class="timeline-rail-cell timeline-rail-corner" aria-hidden="true"></div>
+                <div id="timeline-axis-track" class="timeline-track-cell timeline-axis-track"></div>
+              </div>
+              <div id="timeline-lanes-body" class="timeline-lanes-body">
+                <div class="timeline-row timeline-row-system">
+                  <div class="timeline-rail-cell timeline-rail-label is-system">System</div>
+                  <div class="timeline-track-cell timeline-track-skeleton">
+                    <span class="timeline-skeleton-bar" aria-hidden="true"></span>
+                  </div>
+                </div>
+                <div class="timeline-row timeline-row-crew">
+                  <div class="timeline-rail-cell timeline-rail-label">Crew 1</div>
+                  <div class="timeline-track-cell timeline-track-skeleton">
+                    <span class="timeline-skeleton-bar" aria-hidden="true"></span>
+                  </div>
+                </div>
+                <div class="timeline-row timeline-row-crew">
+                  <div class="timeline-rail-cell timeline-rail-label">Crew 2</div>
+                  <div class="timeline-track-cell timeline-track-skeleton">
+                    <span class="timeline-skeleton-bar" aria-hidden="true"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div id="timeline-empty-overlay" class="timeline-empty-overlay hidden" aria-live="polite">
+            No crew activity in this window
+          </div>
+        </div>
+
+        <div class="timeline-footer">
+          <div class="timeline-legend" aria-label="Activity timeline role legend">
+            <span class="timeline-legend-item"><span class="timeline-legend-dot is-boss" aria-hidden="true"></span>Boss</span>
+            <span class="timeline-legend-item"><span class="timeline-legend-dot is-design" aria-hidden="true"></span>Design</span>
+            <span class="timeline-legend-item"><span class="timeline-legend-dot is-dev" aria-hidden="true"></span>Dev</span>
+            <span class="timeline-legend-item"><span class="timeline-legend-dot is-qa" aria-hidden="true"></span>QA</span>
+            <span class="timeline-legend-item"><span class="timeline-legend-dot is-grader" aria-hidden="true"></span>UI-Grader</span>
+            <span class="timeline-legend-item"><span class="timeline-legend-dot is-failed" aria-hidden="true"></span>Failed</span>
+            <span class="timeline-legend-item"><span class="timeline-legend-dot is-idle" aria-hidden="true"></span>Idle</span>
+          </div>
+          <span class="timeline-hint">Ctrl+Wheel zoom · Drag to pan · Click block for Boss</span>
+        </div>
+      </section>
+
       <!-- Panel 1: Host & Agent Metrics -->
       <section class="panel panel-metrics" aria-labelledby="panel-metrics-title">
         <div class="panel-header">

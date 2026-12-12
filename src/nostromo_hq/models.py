@@ -15,6 +15,7 @@ CrewSource = Literal["ui", "autopilot", "cli"]
 TicketStatus = Literal["open", "in_progress", "in_review", "blocked", "done"]
 UberAgentStatus = Literal["idle", "running", "error"]
 UberAgentRole = Literal["user", "assistant"]
+SystemSpanState = Literal["busy_full", "busy_partial", "idle"]
 
 
 def _reject_bool_uptime(value: Any) -> Any:
@@ -913,6 +914,71 @@ class PowerProfileUpdate(BaseModel):
 
     profile: PowerProfileName
     thermal_guard_c: float | None = Field(default=None, ge=50.0, le=95.0)
+
+
+class TimelineSpan(BaseModel):
+    """Single crew stage execution interval inside a timeline lane."""
+
+    crew_id: str
+    ticket_key: str | None = None
+    project: str | None = None
+    stage: str
+    role: str
+    outcome: str = "ok"
+    start: str
+    end: str
+    duration_sec: float = Field(ge=0.0)
+    is_live: bool = False
+    cloud_seconds: float | None = Field(default=None, ge=0.0)
+    local_seconds: float | None = Field(default=None, ge=0.0)
+
+
+class SystemSpan(BaseModel):
+    """Contiguous sweep-line system busy/idle interval across all crews."""
+
+    state: SystemSpanState
+    active_crews: int = Field(ge=0)
+    start: str
+    end: str
+    duration_sec: float = Field(ge=0.0)
+
+
+class TimelineLane(BaseModel):
+    """Ordered activity lane for a single crew slot."""
+
+    crew_id: str
+    spans: list[TimelineSpan] = Field(default_factory=list)
+
+
+class TimelineSummary(BaseModel):
+    """Aggregated utilization, Cloud/Local compute split, and network transfer."""
+
+    active_seconds: float = Field(default=0.0, ge=0.0)
+    idle_seconds: float = Field(default=0.0, ge=0.0)
+    utilization_pct: float = Field(default=0.0, ge=0.0, le=100.0)
+    idle_gaps_count: int = Field(default=0, ge=0)
+    cloud_seconds: float = Field(default=0.0, ge=0.0)
+    local_seconds: float = Field(default=0.0, ge=0.0)
+    cloud_pct: float = Field(default=0.0, ge=0.0, le=100.0)
+    local_pct: float = Field(default=0.0, ge=0.0, le=100.0)
+    total_input_tokens: int = Field(default=0, ge=0)
+    total_output_tokens: int = Field(default=0, ge=0)
+    total_cache_read_tokens: int = Field(default=0, ge=0)
+    net_rx_bytes: int = Field(default=0, ge=0)
+    net_tx_bytes: int = Field(default=0, ge=0)
+
+
+class TimelinePayload(BaseModel):
+    """Response model for GET /api/timeline."""
+
+    status: CollectorStatus = "ok"
+    error: str | None = None
+    window_start: str
+    window_end: str
+    now: str
+    summary: TimelineSummary
+    system_spans: list[SystemSpan] = Field(default_factory=list)
+    lanes: list[TimelineLane] = Field(default_factory=list)
 
 
 class DashboardPayload(BaseModel):

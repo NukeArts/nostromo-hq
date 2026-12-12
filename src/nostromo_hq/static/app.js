@@ -164,6 +164,21 @@
       lightboxTriggerEl: null,
       fetchInFlight: false,
     },
+    timeline: {
+      rangeHours: 24,
+      zoom: 1,
+      pinnedToLive: true,
+      savedScrollLeft: 0,
+      needsRender: false,
+      lastRenderedClientWidth: 0,
+      data: null,
+      fetchSeq: 0,
+      isDragging: false,
+      dragStartX: 0,
+      dragStartScrollLeft: 0,
+      dragMoved: false,
+      programmaticScroll: false,
+    },
     filters: {
       project: "",
       role: "",
@@ -253,6 +268,24 @@
     overviewAutopilotMeta: document.getElementById("overview-autopilot-meta"),
     overviewAutopilotSweepWrap: document.getElementById("overview-autopilot-sweep-wrap"),
     overviewAutopilotSweepBtn: document.getElementById("overview-autopilot-sweep-btn"),
+
+    overviewTimeline: document.getElementById("overview-activity-timeline"),
+    timelineMetricUtil: document.getElementById("timeline-metric-util"),
+    timelineMetricCompute: document.getElementById("timeline-metric-compute"),
+    timelineMetricNet: document.getElementById("timeline-metric-net"),
+    timelineNotice: document.getElementById("timeline-notice"),
+    timelineViewport: document.getElementById("timeline-viewport"),
+    timelineScroller: document.getElementById("timeline-scroller"),
+    timelineCanvas: document.getElementById("timeline-canvas"),
+    timelineAxisTrack: document.getElementById("timeline-axis-track"),
+    timelineLanesBody: document.getElementById("timeline-lanes-body"),
+    timelineEmptyOverlay: document.getElementById("timeline-empty-overlay"),
+    timelineZoomOut: document.getElementById("timeline-zoom-out"),
+    timelineZoomIn: document.getElementById("timeline-zoom-in"),
+    timelineSnapNow: document.getElementById("timeline-snap-now"),
+    timelineRangeButtons: Array.from(
+      document.querySelectorAll(".timeline-range-btn[data-timeline-hours]")
+    ),
 
     bossActiveCrews: document.getElementById("boss-active-crews"),
     bossActiveCrewsDot: document.getElementById("boss-active-crews-dot"),
@@ -18062,7 +18095,7 @@
 
   async function navigateToTicketKey(
     rawTicketKey,
-    { updateHash = true, scrollToDetail = true } = {}
+    { updateHash = true, scrollToDetail = true, pushHistory = true } = {}
   ) {
     const ticketKey = normalizeTicketKey(rawTicketKey);
     if (!RUN_NOTE_TICKET_RE.test(ticketKey)) {
@@ -18072,7 +18105,8 @@
     if (state.bossDialogueModalOpen) {
       closeBossDialogueModal({ restoreFocus: false, preserveNavigation: true });
     }
-    if (state.uberAgent && state.uberAgent.open) {
+    const uberWasOpen = Boolean(state.uberAgent && state.uberAgent.open);
+    if (uberWasOpen) {
       if (
         typeof isMobileUberViewport === "function" &&
         isMobileUberViewport() &&
@@ -18085,7 +18119,7 @@
     }
     setActiveTab("boss", { updateHash: false });
     if (updateHash) {
-      syncUrlHash(`#boss/${ticketKey}`);
+      syncUrlHash(`#boss/${ticketKey}`, { push: Boolean(pushHistory && !uberWasOpen) });
     }
 
     if (!state.latestTickets) {
@@ -18586,6 +18620,7 @@
       void navigateToTicketKey(pendingDeepLinkKey, {
         updateHash: true,
         scrollToDetail: true,
+        pushHistory: false,
       });
       return;
     }
@@ -18770,6 +18805,17 @@
     };
 
     if (isTabSwitch) {
+      // Preserve activity timeline scrollLeft before hiding Overview (display: none resets DOM scrollLeft to 0)
+      if (
+        prevTab === "overview" &&
+        els.timelineScroller &&
+        typeof els.timelineScroller.clientWidth === "number" &&
+        els.timelineScroller.clientWidth > 0 &&
+        typeof els.timelineScroller.scrollLeft === "number" &&
+        Number.isFinite(els.timelineScroller.scrollLeft)
+      ) {
+        state.timeline.savedScrollLeft = els.timelineScroller.scrollLeft;
+      }
       // Preserve live workload viewport scrollTop before hiding the previous tab panel
       if (state.workloadScrollTop) {
         if (
@@ -18875,6 +18921,39 @@
     }
 
     if (resolved === "overview") {
+      if (els.timelineScroller && state.timeline.data) {
+        const scrollerW =
+          typeof els.timelineScroller.clientWidth === "number"
+            ? els.timelineScroller.clientWidth
+            : 0;
+        const needsRelayout =
+          state.timeline.needsRender ||
+          (scrollerW > 0 && state.timeline.lastRenderedClientWidth !== scrollerW);
+        const restoreTarget = state.timeline.pinnedToLive
+          ? undefined
+          : state.timeline.savedScrollLeft;
+        if (needsRelayout) {
+          renderActivityTimeline(state.timeline.data, {
+            preserveScroll: true,
+            targetScrollLeft: restoreTarget,
+          });
+        } else if (scrollerW > 0) {
+          const maxScroll = getTimelineMaxScrollLeft();
+          const nextLeft = state.timeline.pinnedToLive
+            ? state.timeline.zoom > 1
+              ? maxScroll
+              : 0
+            : Math.max(0, Math.min(maxScroll, state.timeline.savedScrollLeft || 0));
+          state.timeline.programmaticScroll = true;
+          try {
+            els.timelineScroller.scrollLeft = nextLeft;
+            state.timeline.savedScrollLeft = nextLeft;
+          } finally {
+            state.timeline.programmaticScroll = false;
+          }
+          updateTimelineNowButtonState();
+        }
+      }
       if (typeof tickWorkloadExitedAges === "function") {
         tickWorkloadExitedAges();
       }
@@ -19029,6 +19108,9 @@
         typeof fetchUberAgentState === "function"
       ) {
         void fetchUberAgentState({ silent: true });
+      }
+      if (els.overviewTimeline && typeof fetchTimeline === "function") {
+        void fetchTimeline({ silent: true });
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to refresh dashboard data";
@@ -19703,7 +19785,7 @@
     window.addEventListener("hashchange", () => {
       const route = parseHashRoute();
       if (route.ticketKey) {
-        void navigateToTicketKey(route.ticketKey, { updateHash: true });
+        void navigateToTicketKey(route.ticketKey, { updateHash: true, pushHistory: false });
       } else {
         state.pendingDeepLinkTicketKey = null;
         setActiveTab(route.tab, { updateHash: false });
@@ -20072,6 +20154,9 @@
 
     bindUberAgentEvents();
     bindThemeTextSizeAndLightboxEvents();
+    if (typeof bindTimelineEvents === "function") {
+      bindTimelineEvents();
+    }
   }
 
   /* ========================================================================
@@ -20518,18 +20603,32 @@
           closeProjectOverviewModal({ restoreFocus: true, fromPopstate: true });
           return;
         }
-        if (
-          state.bossMobileView === "detail" &&
-          isMobileBossViewport() &&
-          !evState.__hqBossMobileDetail &&
-          !(state.uberAgent && state.uberAgent.open)
-        ) {
-          setBossMobileView("list", { restoreScroll: true, focusReturn: true, fromPopstate: true });
-          return;
-        }
         if (!(state.uberAgent && state.uberAgent.open)) {
           const route = parseHashRoute();
-          if (route.tab !== state.activeTab) {
+          if (
+            state.bossMobileView === "detail" &&
+            isMobileBossViewport() &&
+            !evState.__hqBossMobileDetail
+          ) {
+            if (route.tab === "boss" && !route.ticketKey) {
+              setBossMobileView("list", {
+                restoreScroll: true,
+                focusReturn: true,
+                fromPopstate: true,
+              });
+              return;
+            }
+            if (route.tab !== "boss") {
+              setBossMobileView("list", {
+                restoreScroll: false,
+                focusReturn: false,
+                fromPopstate: true,
+              });
+            }
+          }
+          if (route.ticketKey) {
+            void navigateToTicketKey(route.ticketKey, { updateHash: false, pushHistory: false });
+          } else if (route.tab !== state.activeTab) {
             setActiveTab(route.tab, { updateHash: false });
           }
         }
@@ -21845,6 +21944,7 @@
         (cursor.classList &&
           (cursor.classList.contains("md-table-wrap") ||
             cursor.classList.contains("table-scroll") ||
+            cursor.classList.contains("timeline-scroller") ||
             cursor.classList.contains("uber-attachments-preview")));
       if (
         isScrollCandidate &&
@@ -22107,6 +22207,834 @@
     updateUberContextPill();
     updateUberComposerControls();
   }
+
+  /* ========================================================================
+     Compact ManicTime-Style Overview Activity Timeline (TKT-0072)
+     ======================================================================== */
+
+  const TIMELINE_MIN_ZOOM = 1;
+  const TIMELINE_MAX_ZOOM = 24;
+  const TIMELINE_ZOOM_STEP = 1.5;
+  const TIMELINE_LABEL_MIN_WIDTH_PX = 58;
+  const TIMELINE_BAR_MIN_WIDTH_PX = 4;
+  const TIMELINE_RAIL_WIDTH_DESKTOP = 76;
+  const TIMELINE_RAIL_WIDTH_MOBILE = 64;
+  const TIMELINE_MONTH_NAMES = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+  ];
+  const TIMELINE_ROLE_LABELS = {
+    boss: "Boss",
+    "ui-designer": "Design",
+    dev: "Dev",
+    qa: "QA",
+    "ui-grader": "UI-Grader",
+  };
+
+  function getTimelineRailWidthPx() {
+    if (typeof window !== "undefined" && typeof window.innerWidth === "number" && window.innerWidth <= 720) {
+      return TIMELINE_RAIL_WIDTH_MOBILE;
+    }
+    return TIMELINE_RAIL_WIDTH_DESKTOP;
+  }
+
+  function formatTimelineDuration(seconds) {
+    if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) {
+      return "0m";
+    }
+    const whole = Math.round(seconds);
+    if (whole < 60) {
+      return `${whole}s`;
+    }
+    const totalMinutes = Math.floor(whole / 60);
+    if (totalMinutes < 60) {
+      return `${totalMinutes}m`;
+    }
+    const hours = Math.floor(totalMinutes / 60);
+    const remMins = totalMinutes % 60;
+    if (hours < 24) {
+      return remMins > 0 ? `${hours}h ${remMins}m` : `${hours}h`;
+    }
+    const days = Math.floor(hours / 24);
+    const remHours = hours % 24;
+    return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
+  }
+
+  function formatTimelineBytes(bytes) {
+    if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes < 0) {
+      return "0 B";
+    }
+    if (bytes < 1024) {
+      return `${Math.round(bytes)} B`;
+    }
+    const kib = bytes / 1024;
+    if (kib < 1024) {
+      return `${kib >= 100 ? Math.round(kib) : kib.toFixed(1)} KiB`;
+    }
+    const mib = kib / 1024;
+    if (mib < 1024) {
+      return `${mib >= 100 ? Math.round(mib) : mib.toFixed(1)} MiB`;
+    }
+    const gib = mib / 1024;
+    return `${gib >= 100 ? Math.round(gib) : gib.toFixed(2)} GiB`;
+  }
+
+  function formatTimelineTokens(count) {
+    if (typeof count !== "number" || !Number.isFinite(count) || count <= 0) {
+      return "0";
+    }
+    if (count >= 1000000) {
+      return `${(count / 1000000).toFixed(1)}M`;
+    }
+    if (count >= 1000) {
+      return `${(count / 1000).toFixed(1)}k`;
+    }
+    return String(Math.round(count));
+  }
+
+  function formatTimelineClock(ms, includeDate = false) {
+    const dt = new Date(ms);
+    if (Number.isNaN(dt.getTime())) {
+      return "—";
+    }
+    const hh = String(dt.getHours()).padStart(2, "0");
+    const mm = String(dt.getMinutes()).padStart(2, "0");
+    if (!includeDate) {
+      return `${hh}:${mm}`;
+    }
+    const mon = TIMELINE_MONTH_NAMES[dt.getMonth()] || "";
+    return `${mon} ${dt.getDate()} ${hh}:${mm}`;
+  }
+
+  function formatTimelineTickLabel(ms, stepMs, spanMs) {
+    const dt = new Date(ms);
+    if (Number.isNaN(dt.getTime())) {
+      return "";
+    }
+    const mon = TIMELINE_MONTH_NAMES[dt.getMonth()] || "";
+    const hh = String(dt.getHours()).padStart(2, "0");
+    const mm = String(dt.getMinutes()).padStart(2, "0");
+    if (spanMs > 36 * 3600 * 1000 && stepMs >= 12 * 3600 * 1000) {
+      return `${mon} ${dt.getDate()}`;
+    }
+    if (spanMs > 36 * 3600 * 1000 && dt.getHours() === 0 && dt.getMinutes() === 0) {
+      return `${mon} ${dt.getDate()}`;
+    }
+    return `${hh}:${mm}`;
+  }
+
+  function resolveTimelineRoleClass(role) {
+    const normalized = String(role || "").trim().toLowerCase();
+    if (normalized === "boss") {
+      return "tl-role-boss";
+    }
+    if (normalized === "ui-designer" || normalized === "design") {
+      return "tl-role-design";
+    }
+    if (normalized === "qa") {
+      return "tl-role-qa";
+    }
+    if (normalized === "ui-grader" || normalized === "grader") {
+      return "tl-role-grader";
+    }
+    return "tl-role-dev";
+  }
+
+  function formatTimelineRoleLabel(role) {
+    const normalized = String(role || "").trim().toLowerCase();
+    return TIMELINE_ROLE_LABELS[normalized] || (normalized ? normalized.toUpperCase() : "Dev");
+  }
+
+  function chooseTimelineTickStepMs(spanMs, trackWidthPx) {
+    const targetTicks = Math.max(3, Math.floor(trackWidthPx / 110));
+    const rawStepMs = spanMs / targetTicks;
+    const candidates = [
+      5 * 60 * 1000,
+      10 * 60 * 1000,
+      15 * 60 * 1000,
+      30 * 60 * 1000,
+      60 * 60 * 1000,
+      2 * 60 * 60 * 1000,
+      3 * 60 * 60 * 1000,
+      6 * 60 * 60 * 1000,
+      12 * 60 * 60 * 1000,
+      24 * 60 * 60 * 1000,
+      48 * 60 * 60 * 1000,
+    ];
+    for (const step of candidates) {
+      if (step >= rawStepMs) {
+        return step;
+      }
+    }
+    return candidates[candidates.length - 1];
+  }
+
+  function computeTimelineTrackWidthPx() {
+    const railW = getTimelineRailWidthPx();
+    const scrollerWidth =
+      els.timelineScroller &&
+      typeof els.timelineScroller.clientWidth === "number" &&
+      els.timelineScroller.clientWidth > 0
+        ? els.timelineScroller.clientWidth
+        : 1200;
+    const baseTrackWidth = Math.max(240, scrollerWidth - railW);
+    return Math.max(baseTrackWidth, Math.round(baseTrackWidth * state.timeline.zoom));
+  }
+
+  function getTimelineMaxScrollLeft() {
+    if (!els.timelineScroller) {
+      return 0;
+    }
+    const clientW = els.timelineScroller.clientWidth || 0;
+    const computedW = getTimelineRailWidthPx() + computeTimelineTrackWidthPx();
+    const scrollW = Math.max(els.timelineScroller.scrollWidth || 0, computedW);
+    return Math.max(0, scrollW - clientW);
+  }
+
+  function updateTimelineNowButtonState() {
+    if (!els.timelineSnapNow || !els.timelineScroller) {
+      return;
+    }
+    const maxScroll = getTimelineMaxScrollLeft();
+    const inHistory = maxScroll > 4 && !state.timeline.pinnedToLive;
+    els.timelineSnapNow.classList.toggle("is-history-mode", inHistory);
+  }
+
+  function syncTimelineRangeButtons() {
+    if (!Array.isArray(els.timelineRangeButtons)) {
+      return;
+    }
+    els.timelineRangeButtons.forEach((btn) => {
+      if (!btn || !btn.dataset) {
+        return;
+      }
+      const btnHours = Number(btn.dataset.timelineHours);
+      const isActive = btnHours === state.timeline.rangeHours;
+      btn.classList.toggle("is-active", isActive);
+      btn.setAttribute("aria-pressed", isActive ? "true" : "false");
+    });
+  }
+
+  function renderTimelineSummaryStrip(summary) {
+    if (!summary) {
+      return;
+    }
+    if (els.timelineMetricUtil) {
+      const activeText = formatTimelineDuration(summary.active_seconds);
+      const idleText = formatTimelineDuration(summary.idle_seconds);
+      els.timelineMetricUtil.textContent = `Active ${activeText} · Idle ${idleText}`;
+      const utilPct =
+        typeof summary.utilization_pct === "number" ? summary.utilization_pct.toFixed(1) : "0.0";
+      const gaps = typeof summary.idle_gaps_count === "number" ? summary.idle_gaps_count : 0;
+      const utilTip = `Utilization ${utilPct}% · ${gaps} idle gap${gaps === 1 ? "" : "s"}`;
+      els.timelineMetricUtil.setAttribute("data-tooltip-compact", "true");
+      setCustomTooltip(els.timelineMetricUtil, utilTip, utilTip);
+    }
+
+    if (els.timelineMetricCompute) {
+      const cloudSec = typeof summary.cloud_seconds === "number" ? summary.cloud_seconds : 0;
+      const localSec = typeof summary.local_seconds === "number" ? summary.local_seconds : 0;
+      if (cloudSec + localSec > 0) {
+        const cloudPct = Math.max(0, Math.min(100, Math.round(summary.cloud_pct || 0)));
+        const localPct = Math.max(0, 100 - cloudPct);
+        els.timelineMetricCompute.textContent = `Cloud ${cloudPct}% · Local ${localPct}%`;
+        const inTok = formatTimelineTokens(summary.total_input_tokens);
+        const outTok = formatTimelineTokens(summary.total_output_tokens);
+        const computeTip =
+          `Cloud AI ${formatTimelineDuration(cloudSec)} · Local ${formatTimelineDuration(localSec)}\n` +
+          `Tokens: ${inTok} in · ${outTok} out`;
+        els.timelineMetricCompute.setAttribute("data-tooltip-compact", "true");
+        setCustomTooltip(els.timelineMetricCompute, computeTip, computeTip);
+      } else {
+        els.timelineMetricCompute.textContent = "Cloud — · Local —";
+        els.timelineMetricCompute.setAttribute("data-tooltip-compact", "true");
+        setCustomTooltip(els.timelineMetricCompute, "No transcript activity in this window");
+      }
+    }
+
+    if (els.timelineMetricNet) {
+      const rxText = formatTimelineBytes(summary.net_rx_bytes);
+      const txText = formatTimelineBytes(summary.net_tx_bytes);
+      els.timelineMetricNet.textContent = `Net ↓ ${rxText} · ↑ ${txText}`;
+      const netTip = `Non-loopback network transfer in window\nRX ${rxText} · TX ${txText}`;
+      els.timelineMetricNet.setAttribute("data-tooltip-compact", "true");
+      setCustomTooltip(els.timelineMetricNet, netTip, netTip);
+    }
+  }
+
+  function renderActivityTimeline(payload, options = {}) {
+    if (!payload || !els.timelineScroller || !els.timelineAxisTrack || !els.timelineLanesBody) {
+      return;
+    }
+
+    const preserveScroll = options.preserveScroll !== false;
+    const scroller = els.timelineScroller;
+
+    renderTimelineSummaryStrip(payload.summary);
+
+    const overviewPanel = els.tabPanels && els.tabPanels.overview;
+    const overviewPanelHidden = Boolean(
+      overviewPanel &&
+        (overviewPanel.hidden ||
+          (overviewPanel.classList && overviewPanel.classList.contains("hidden")))
+    );
+    const scrollerClientWidth =
+      typeof scroller.clientWidth === "number" && Number.isFinite(scroller.clientWidth)
+        ? scroller.clientWidth
+        : 0;
+    if (scrollerClientWidth <= 0 || overviewPanelHidden) {
+      // Defer layout/scroll updates while Overview is hidden so display:none (scrollLeft=0, clientWidth=0)
+      // never wipes saved history scrollLeft or writes a 1200px fallback track width on narrow viewports.
+      state.timeline.needsRender = true;
+      return;
+    }
+
+    state.timeline.needsRender = false;
+    state.timeline.lastRenderedClientWidth = scrollerClientWidth;
+
+    const prevScrollLeft =
+      typeof scroller.scrollLeft === "number" && Number.isFinite(scroller.scrollLeft)
+        ? scroller.scrollLeft
+        : state.timeline.savedScrollLeft;
+
+    const winStartMs = Date.parse(payload.window_start);
+    const winEndMs = Date.parse(payload.window_end);
+    const nowMs = Date.parse(payload.now);
+    if (!Number.isFinite(winStartMs) || !Number.isFinite(winEndMs) || winEndMs <= winStartMs) {
+      return;
+    }
+
+    const spanMs = winEndMs - winStartMs;
+    const railW = getTimelineRailWidthPx();
+    const trackWidthPx = computeTimelineTrackWidthPx();
+    const totalCanvasWidthPx = railW + trackWidthPx;
+    const pxPerMs = trackWidthPx / spanMs;
+    const includeDateInTip = spanMs > 36 * 3600 * 1000;
+
+    if (els.timelineCanvas && els.timelineCanvas.style) {
+      els.timelineCanvas.style.width = `${totalCanvasWidthPx}px`;
+    }
+    if (els.timelineAxisTrack.style) {
+      els.timelineAxisTrack.style.width = `${trackWidthPx}px`;
+    }
+
+    // 1. Compute ticks and gridlines
+    const tickStepMs = chooseTimelineTickStepMs(spanMs, trackWidthPx);
+    const tickOffsets = [];
+    const firstTickMs = Math.ceil(winStartMs / tickStepMs) * tickStepMs;
+    for (let t = firstTickMs; t <= winEndMs; t += tickStepMs) {
+      const x = Math.round((t - winStartMs) * pxPerMs);
+      if (x >= 0 && x <= trackWidthPx - 28) {
+        tickOffsets.push({ ms: t, x, label: formatTimelineTickLabel(t, tickStepMs, spanMs) });
+      }
+    }
+
+    const nowInWindow = Number.isFinite(nowMs) && nowMs >= winStartMs && nowMs <= winEndMs;
+    const nowX = nowInWindow
+      ? Math.max(0, Math.min(trackWidthPx - 2, Math.round((nowMs - winStartMs) * pxPerMs)))
+      : null;
+
+    // Render axis row
+    const axisFrag = document.createDocumentFragment();
+    tickOffsets.forEach((tick) => {
+      const tickEl = document.createElement("span");
+      tickEl.className = "tl-axis-tick";
+      tickEl.style.left = `${tick.x}px`;
+      tickEl.textContent = tick.label;
+      axisFrag.appendChild(tickEl);
+    });
+    if (nowX !== null) {
+      const pip = document.createElement("span");
+      pip.className = "tl-now-pip";
+      pip.style.left = `${nowX}px`;
+      pip.setAttribute("aria-hidden", "true");
+      axisFrag.appendChild(pip);
+    }
+    els.timelineAxisTrack.replaceChildren(axisFrag);
+
+    // Helper to add gridlines + Now hairline to any track cell
+    const appendChromeToTrack = (trackEl) => {
+      tickOffsets.forEach((tick) => {
+        const line = document.createElement("span");
+        line.className = "tl-grid-line";
+        line.style.left = `${tick.x}px`;
+        line.setAttribute("aria-hidden", "true");
+        trackEl.appendChild(line);
+      });
+      if (nowX !== null) {
+        const nowLine = document.createElement("span");
+        nowLine.className = "tl-now-hairline";
+        nowLine.style.left = `${nowX}px`;
+        nowLine.setAttribute("aria-hidden", "true");
+        trackEl.appendChild(nowLine);
+      }
+    };
+
+    const lanes = Array.isArray(payload.lanes) ? payload.lanes : [];
+    const totalLanes = Math.max(2, lanes.length);
+    const lanesFrag = document.createDocumentFragment();
+
+    // 2. Render System lane
+    const sysRow = document.createElement("div");
+    sysRow.className = "timeline-row timeline-row-system";
+    const sysRail = document.createElement("div");
+    sysRail.className = "timeline-rail-cell timeline-rail-label is-system";
+    sysRail.textContent = "System";
+    const sysTrack = document.createElement("div");
+    sysTrack.className = "timeline-track-cell";
+    sysTrack.style.width = `${trackWidthPx}px`;
+    appendChromeToTrack(sysTrack);
+
+    const systemSpans = Array.isArray(payload.system_spans) ? payload.system_spans : [];
+    systemSpans.forEach((seg) => {
+      if (!seg) {
+        return;
+      }
+      const sMs = Date.parse(seg.start);
+      const eMs = Date.parse(seg.end);
+      if (!Number.isFinite(sMs) || !Number.isFinite(eMs) || eMs <= sMs) {
+        return;
+      }
+      const leftPx = Math.max(0, (sMs - winStartMs) * pxPerMs);
+      const rawWidthPx = (eMs - sMs) * pxPerMs;
+      const widthPx = Math.max(2, Math.min(trackWidthPx - leftPx, rawWidthPx));
+
+      const segEl = document.createElement("div");
+      const stateClass =
+        seg.state === "busy_full"
+          ? "is-busy-full"
+          : seg.state === "busy_partial"
+            ? "is-busy-partial"
+            : "is-idle";
+      segEl.className = `tl-sys-seg ${stateClass}`;
+      segEl.setAttribute("tabindex", "0");
+      segEl.setAttribute("data-system-state", seg.state || "idle");
+      segEl.setAttribute("data-tooltip-compact", "true");
+      segEl.style.left = `${leftPx.toFixed(1)}px`;
+      segEl.style.width = `${widthPx.toFixed(1)}px`;
+
+      const durText = formatTimelineDuration(seg.duration_sec);
+      const startClock = formatTimelineClock(sMs, includeDateInTip);
+      const endClock = formatTimelineClock(eMs, includeDateInTip);
+      const tipText =
+        seg.state === "idle"
+          ? `System Idle · ${durText} (${startClock} – ${endClock})`
+          : `System Active (${seg.active_crews}/${totalLanes}) · ${durText} (${startClock} – ${endClock})`;
+      setCustomTooltip(segEl, tipText, tipText);
+      sysTrack.appendChild(segEl);
+    });
+
+    sysRow.appendChild(sysRail);
+    sysRow.appendChild(sysTrack);
+    lanesFrag.appendChild(sysRow);
+
+    // 3. Render Crew lanes
+    let totalCrewSpans = 0;
+    lanes.forEach((lane) => {
+      if (!lane) {
+        return;
+      }
+      const row = document.createElement("div");
+      row.className = "timeline-row timeline-row-crew";
+      row.setAttribute("data-crew-lane", lane.crew_id || "");
+
+      const rail = document.createElement("div");
+      rail.className = "timeline-rail-cell timeline-rail-label";
+      rail.textContent = lane.crew_id || "Crew";
+
+      const track = document.createElement("div");
+      track.className = "timeline-track-cell";
+      track.style.width = `${trackWidthPx}px`;
+      appendChromeToTrack(track);
+
+      const spans = Array.isArray(lane.spans) ? lane.spans : [];
+      spans.forEach((sp) => {
+        if (!sp) {
+          return;
+        }
+        const sMs = Date.parse(sp.start);
+        const eMs = Date.parse(sp.end);
+        if (!Number.isFinite(sMs) || !Number.isFinite(eMs) || eMs <= sMs) {
+          return;
+        }
+        totalCrewSpans += 1;
+        const leftPx = Math.max(0, (sMs - winStartMs) * pxPerMs);
+        const rawWidthPx = (eMs - sMs) * pxPerMs;
+        const widthPx = Math.max(
+          TIMELINE_BAR_MIN_WIDTH_PX,
+          Math.min(trackWidthPx - leftPx, rawWidthPx)
+        );
+
+        const isFailed = String(sp.outcome || "").toLowerCase() === "failed";
+        const roleClass = resolveTimelineRoleClass(sp.role);
+        const roleLabel = formatTimelineRoleLabel(sp.role);
+        const ticketKey = typeof sp.ticket_key === "string" ? sp.ticket_key.trim() : "";
+
+        const bar = document.createElement("button");
+        bar.type = "button";
+        bar.className = `tl-bar ${roleClass}`;
+        if (isFailed) {
+          bar.classList.add("is-failed");
+        }
+        if (sp.is_live) {
+          bar.classList.add("is-live");
+        }
+        if (ticketKey) {
+          bar.classList.add("is-clickable");
+          bar.setAttribute("data-ticket-key", ticketKey);
+        }
+        bar.setAttribute("data-crew-id", sp.crew_id || lane.crew_id || "");
+        bar.setAttribute("data-stage", sp.stage || "");
+        bar.setAttribute("data-tooltip-compact", "true");
+        bar.style.left = `${leftPx.toFixed(1)}px`;
+        bar.style.width = `${widthPx.toFixed(1)}px`;
+
+        if (widthPx >= TIMELINE_LABEL_MIN_WIDTH_PX && ticketKey) {
+          const labelSpan = document.createElement("span");
+          labelSpan.className = "tl-bar-label";
+          labelSpan.textContent = ticketKey;
+          bar.appendChild(labelSpan);
+        }
+
+        const startClock = formatTimelineClock(sMs, includeDateInTip);
+        const endClock = sp.is_live ? "Now" : formatTimelineClock(eMs, includeDateInTip);
+        const durText = formatTimelineDuration(sp.duration_sec);
+        const line1 = `${sp.crew_id || lane.crew_id} · ${ticketKey || sp.stage} · ${roleLabel}${isFailed ? " (Failed)" : ""}`;
+        const line2 = `${startClock} – ${endClock} (${durText})`;
+        const tipLines = [line1, line2];
+        if (
+          typeof sp.cloud_seconds === "number" &&
+          typeof sp.local_seconds === "number" &&
+          sp.cloud_seconds + sp.local_seconds > 0
+        ) {
+          const totalC = sp.cloud_seconds + sp.local_seconds;
+          const cloudP = Math.round((sp.cloud_seconds / totalC) * 100);
+          const localP = 100 - cloudP;
+          tipLines.push(
+            `Cloud ${formatTimelineDuration(sp.cloud_seconds)} (${cloudP}%) · Local ${formatTimelineDuration(sp.local_seconds)} (${localP}%)`
+          );
+        } else if (sp.project) {
+          tipLines.push(`${sp.project} · ${sp.stage}`);
+        }
+        const tipText = tipLines.slice(0, 3).join("\n");
+        const ariaLabel = ticketKey
+          ? `${line1}, ${line2} — open in Boss tab`
+          : `${line1}, ${line2}`;
+        setCustomTooltip(bar, tipText, ariaLabel);
+
+        if (ticketKey) {
+          bar.addEventListener("click", (event) => {
+            if (state.timeline.dragMoved) {
+              if (event && typeof event.preventDefault === "function") {
+                event.preventDefault();
+              }
+              return;
+            }
+            if (typeof hideDarkTooltip === "function") {
+              hideDarkTooltip();
+            }
+            if (typeof navigateToTicketKey === "function") {
+              void navigateToTicketKey(ticketKey);
+            }
+          });
+        }
+
+        track.appendChild(bar);
+      });
+
+      row.appendChild(rail);
+      row.appendChild(track);
+      lanesFrag.appendChild(row);
+    });
+
+    els.timelineLanesBody.replaceChildren(lanesFrag);
+    scroller.classList.toggle("has-many-lanes", lanes.length > 4);
+
+    if (els.timelineEmptyOverlay) {
+      els.timelineEmptyOverlay.classList.toggle("hidden", totalCrewSpans > 0);
+    }
+
+    // 4. Preserve scroll position across polls (never snap back to live when viewing history)
+    const maxScroll = Math.max(0, totalCanvasWidthPx - (scroller.clientWidth || 0));
+    state.timeline.programmaticScroll = true;
+    try {
+      if (typeof options.targetScrollLeft === "number" && Number.isFinite(options.targetScrollLeft)) {
+        const clamped = Math.max(0, Math.min(maxScroll, options.targetScrollLeft));
+        scroller.scrollLeft = clamped;
+        state.timeline.savedScrollLeft = clamped;
+      } else if (state.timeline.pinnedToLive) {
+        const rightEdge = state.timeline.zoom > 1 ? maxScroll : 0;
+        scroller.scrollLeft = rightEdge;
+        state.timeline.savedScrollLeft = rightEdge;
+      } else if (preserveScroll) {
+        const clamped = Math.max(0, Math.min(maxScroll, prevScrollLeft));
+        scroller.scrollLeft = clamped;
+        state.timeline.savedScrollLeft = clamped;
+      }
+    } finally {
+      state.timeline.programmaticScroll = false;
+    }
+    updateTimelineNowButtonState();
+  }
+
+  function applyTimelineZoom(nextZoom, anchorViewportX = null) {
+    if (!els.timelineScroller) {
+      return;
+    }
+    const clampedZoom = Math.max(
+      TIMELINE_MIN_ZOOM,
+      Math.min(TIMELINE_MAX_ZOOM, Number(nextZoom.toFixed(3)))
+    );
+    if (Math.abs(clampedZoom - state.timeline.zoom) < 0.001) {
+      return;
+    }
+    const scroller = els.timelineScroller;
+    const railW = getTimelineRailWidthPx();
+    const clientW = scroller.clientWidth || 1200;
+    const oldTrackW = computeTimelineTrackWidthPx();
+    const oldScrollLeft = scroller.scrollLeft || 0;
+
+    // Anchor around cursor or viewport center unless pinned to live edge
+    let targetScrollLeft;
+    if (state.timeline.pinnedToLive && anchorViewportX === null) {
+      state.timeline.zoom = clampedZoom;
+      const newTrackW = computeTimelineTrackWidthPx();
+      targetScrollLeft = clampedZoom > 1 ? Math.max(0, railW + newTrackW - clientW) : 0;
+    } else {
+      const visibleTrackW = Math.max(1, clientW - railW);
+      const anchorInTrackViewport =
+        anchorViewportX !== null
+          ? Math.max(0, Math.min(visibleTrackW, anchorViewportX - railW))
+          : visibleTrackW / 2;
+      const ratio = Math.max(
+        0,
+        Math.min(1, (oldScrollLeft + anchorInTrackViewport) / Math.max(1, oldTrackW))
+      );
+      state.timeline.zoom = clampedZoom;
+      const newTrackW = computeTimelineTrackWidthPx();
+      targetScrollLeft = Math.round(ratio * newTrackW - anchorInTrackViewport);
+      const newMaxScroll = Math.max(0, railW + newTrackW - clientW);
+      if (clampedZoom <= 1.01) {
+        targetScrollLeft = 0;
+        state.timeline.pinnedToLive = true;
+      } else {
+        targetScrollLeft = Math.max(0, Math.min(newMaxScroll, targetScrollLeft));
+        state.timeline.pinnedToLive = newMaxScroll - targetScrollLeft <= 16;
+      }
+    }
+
+    if (state.timeline.data) {
+      renderActivityTimeline(state.timeline.data, { targetScrollLeft });
+    }
+  }
+
+  async function fetchTimeline(options = {}) {
+    if (!els.overviewTimeline) {
+      return;
+    }
+    const seq = ++state.timeline.fetchSeq;
+    const hours = state.timeline.rangeHours;
+    try {
+      const response = await fetch(`/api/timeline?hours=${encodeURIComponent(String(hours))}`, {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        throw new Error(`Timeline request failed with HTTP ${response.status}`);
+      }
+      const data = await response.json();
+      if (seq !== state.timeline.fetchSeq) {
+        return;
+      }
+      state.timeline.data = data;
+      setNotice(els.timelineNotice, null);
+      renderActivityTimeline(data, { preserveScroll: options.preserveScroll !== false });
+    } catch (err) {
+      if (seq !== state.timeline.fetchSeq) {
+        return;
+      }
+      const message = err instanceof Error ? err.message : "Failed to load activity timeline";
+      setNotice(els.timelineNotice, message, true);
+    }
+  }
+
+  function bindTimelineEvents() {
+    if (!els.overviewTimeline) {
+      return;
+    }
+    syncTimelineRangeButtons();
+
+    if (Array.isArray(els.timelineRangeButtons)) {
+      els.timelineRangeButtons.forEach((btn) => {
+        if (!btn) {
+          return;
+        }
+        btn.addEventListener("click", () => {
+          const nextHours = Number(btn.dataset && btn.dataset.timelineHours);
+          if (!Number.isFinite(nextHours) || nextHours < 1 || nextHours > 168) {
+            return;
+          }
+          state.timeline.rangeHours = nextHours;
+          state.timeline.pinnedToLive = true;
+          syncTimelineRangeButtons();
+          void fetchTimeline({ preserveScroll: false });
+        });
+      });
+    }
+
+    if (els.timelineZoomIn) {
+      els.timelineZoomIn.addEventListener("click", () => {
+        applyTimelineZoom(state.timeline.zoom * TIMELINE_ZOOM_STEP);
+      });
+    }
+
+    if (els.timelineZoomOut) {
+      els.timelineZoomOut.addEventListener("click", () => {
+        applyTimelineZoom(state.timeline.zoom / TIMELINE_ZOOM_STEP);
+      });
+    }
+
+    if (els.timelineSnapNow) {
+      els.timelineSnapNow.addEventListener("click", () => {
+        state.timeline.pinnedToLive = true;
+        if (els.timelineScroller) {
+          const maxScroll = getTimelineMaxScrollLeft();
+          state.timeline.programmaticScroll = true;
+          try {
+            els.timelineScroller.scrollLeft = state.timeline.zoom > 1 ? maxScroll : 0;
+            state.timeline.savedScrollLeft = els.timelineScroller.scrollLeft;
+          } finally {
+            state.timeline.programmaticScroll = false;
+          }
+        }
+        updateTimelineNowButtonState();
+        void fetchTimeline({ silent: true, preserveScroll: false });
+      });
+    }
+
+    if (els.timelineScroller) {
+      const scroller = els.timelineScroller;
+
+      const syncScrollHistoryState = () => {
+        if (!(typeof scroller.clientWidth === "number" && scroller.clientWidth > 0)) {
+          return;
+        }
+        const currentLeft = scroller.scrollLeft || 0;
+        const maxScroll = getTimelineMaxScrollLeft();
+        state.timeline.savedScrollLeft = currentLeft;
+        if (maxScroll > 4) {
+          state.timeline.pinnedToLive = maxScroll - currentLeft <= 16;
+        } else {
+          state.timeline.pinnedToLive = true;
+        }
+        updateTimelineNowButtonState();
+      };
+
+      scroller.addEventListener("scroll", () => {
+        if (state.timeline.programmaticScroll) {
+          return;
+        }
+        syncScrollHistoryState();
+      });
+
+      scroller.addEventListener(
+        "wheel",
+        (event) => {
+          if (!event) {
+            return;
+          }
+          if (event.ctrlKey || event.metaKey) {
+            if (typeof event.preventDefault === "function") {
+              event.preventDefault();
+            }
+            const factor = event.deltaY < 0 ? 1.25 : 1 / 1.25;
+            let anchorX = null;
+            if (typeof scroller.getBoundingClientRect === "function" && typeof event.clientX === "number") {
+              const rect = scroller.getBoundingClientRect();
+              anchorX = event.clientX - rect.left;
+            }
+            applyTimelineZoom(state.timeline.zoom * factor, anchorX);
+            return;
+          }
+          if (event.shiftKey && Math.abs(event.deltaY || 0) > 0) {
+            if (typeof event.preventDefault === "function") {
+              event.preventDefault();
+            }
+            const maxScroll = getTimelineMaxScrollLeft();
+            scroller.scrollLeft = Math.max(
+              0,
+              Math.min(maxScroll, (scroller.scrollLeft || 0) + event.deltaY)
+            );
+            syncScrollHistoryState();
+          }
+        },
+        { passive: false }
+      );
+
+      scroller.addEventListener("mousedown", (event) => {
+        if (!event || event.button !== 0) {
+          return;
+        }
+        state.timeline.isDragging = true;
+        state.timeline.dragMoved = false;
+        state.timeline.dragStartX = event.clientX || 0;
+        state.timeline.dragStartScrollLeft = scroller.scrollLeft || 0;
+        scroller.classList.add("is-dragging");
+      });
+
+      const handleMouseMove = (event) => {
+        if (!state.timeline.isDragging || !event) {
+          return;
+        }
+        const dx = (event.clientX || 0) - state.timeline.dragStartX;
+        if (Math.abs(dx) >= 5) {
+          state.timeline.dragMoved = true;
+        }
+        if (state.timeline.dragMoved) {
+          const maxScroll = getTimelineMaxScrollLeft();
+          scroller.scrollLeft = Math.max(
+            0,
+            Math.min(maxScroll, state.timeline.dragStartScrollLeft - dx)
+          );
+          syncScrollHistoryState();
+        }
+      };
+
+      const finishDrag = () => {
+        if (!state.timeline.isDragging) {
+          return;
+        }
+        state.timeline.isDragging = false;
+        scroller.classList.remove("is-dragging");
+        if (state.timeline.dragMoved) {
+          window.setTimeout(() => {
+            state.timeline.dragMoved = false;
+          }, 0);
+        }
+      };
+
+      if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+        window.addEventListener("mousemove", handleMouseMove);
+        window.addEventListener("mouseup", finishDrag);
+        window.addEventListener("resize", () => {
+          if (state.timeline.data) {
+            renderActivityTimeline(state.timeline.data, { preserveScroll: true });
+          }
+        });
+      }
+    }
+  }
+
 
   setActiveTab(resolveInitialTabFromHash(), { updateHash: false });
   bindEvents();

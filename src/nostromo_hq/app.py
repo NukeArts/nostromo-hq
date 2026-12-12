@@ -26,6 +26,7 @@ from nostromo_hq.collectors import (
     ProjectArchiveError,
     ProjectOverviewError,
     TicketsServiceError,
+    TimelineQueryError,
     UberAgentError,
     UberAgentManager,
     archive_project,
@@ -39,6 +40,7 @@ from nostromo_hq.collectors import (
     collect_project_overview,
     collect_telemetry,
     collect_tickets_overview,
+    collect_timeline,
     collect_workloads,
     collect_workspaces,
     fetch_ticket_detail,
@@ -56,6 +58,11 @@ from nostromo_hq.collectors import (
     update_ticket_status,
 )
 from nostromo_hq.collectors.telemetry import DEFAULT_LIMIT, MAX_LIMIT
+from nostromo_hq.collectors.timeline import (
+    DEFAULT_TIMELINE_HOURS,
+    MAX_TIMELINE_HOURS,
+    MIN_TIMELINE_HOURS,
+)
 from nostromo_hq.collectors.uber_agent import MAX_UPLOAD_BYTES, UberAgentRunner
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import (
@@ -85,6 +92,7 @@ from nostromo_hq.models import (
     TicketDialogueMessageCreate,
     TicketsOverviewPayload,
     TicketStatusUpdate,
+    TimelinePayload,
     UberAgentAttachment,
     UberAgentMessageRequest,
     UberAgentState,
@@ -538,6 +546,33 @@ def create_app(
     @app.get("/api/crew", response_model=CrewRunsPayload)
     def get_crew_runs() -> CrewRunsPayload:
         return crew_manager.list_runs()
+
+    @app.get("/api/timeline", response_model=TimelinePayload)
+    def get_timeline(
+        hours: int = Query(
+            default=DEFAULT_TIMELINE_HOURS,
+            ge=MIN_TIMELINE_HOURS,
+            le=MAX_TIMELINE_HOURS,
+            description="Sliding lookback window in hours (1-168)",
+        ),
+        start: str | None = Query(
+            default=None,
+            description="Optional ISO-8601 window start timestamp",
+        ),
+        end: str | None = Query(
+            default=None,
+            description="Optional ISO-8601 window end timestamp",
+        ),
+    ) -> TimelinePayload:
+        try:
+            return collect_timeline(
+                resolved_settings,
+                hours=hours,
+                start=start,
+                end=end,
+            )
+        except TimelineQueryError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
     @app.get("/api/autopilot", response_model=AutopilotStatus)
     def get_autopilot() -> AutopilotStatus:

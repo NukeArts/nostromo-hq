@@ -30,6 +30,11 @@ from nostromo_hq.collectors.tickets import (
     unbump_ticket,
     update_ticket_status,
 )
+from nostromo_hq.collectors.timeline import (
+    TimelineQueryError,
+    clear_timeline_caches,
+    collect_timeline,
+)
 from nostromo_hq.collectors.uber_agent import (
     UberAgentError,
     UberAgentManager,
@@ -50,10 +55,12 @@ __all__ = [
     "ProjectArchiveError",
     "ProjectOverviewError",
     "TicketsServiceError",
+    "TimelineQueryError",
     "UberAgentError",
     "UberAgentManager",
     "archive_project",
     "bump_ticket",
+    "clear_timeline_caches",
     "collect_agents",
     "collect_agent_resources",
     "collect_app_commit",
@@ -63,6 +70,7 @@ __all__ = [
     "collect_project_overview",
     "collect_telemetry",
     "collect_tickets_overview",
+    "collect_timeline",
     "collect_workloads",
     "collect_workspaces",
     "fetch_ticket_detail",
