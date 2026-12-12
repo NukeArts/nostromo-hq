@@ -10,6 +10,8 @@
   const WORKLOAD_TOOLTIP_MAX_CHARS = 160;
   const DEFAULT_BOSS_TICKETS_LIMIT = 8;
   const DEFAULT_BOSS_DIALOGUE_LIMIT = 5;
+  const BOSS_DIALOGUE_AUTO_FOLLOW_THRESHOLD_PX = 48;
+  const BOSS_DIALOGUE_JUMP_LATEST_THRESHOLD_PX = 80;
   const BOSS_REOPEN_NOTICE_TTL_MS = 4500;
   const REOPENABLE_TICKET_STATUSES = new Set(["blocked", "done"]);
   const CANONICAL_TICKET_STATUSES = ["open", "in_progress", "in_review", "blocked", "done"];
@@ -107,6 +109,13 @@
     selectedBossTicketDetail: null,
     pendingDeepLinkTicketKey: null,
     bossDialogueMode: "chat",
+    bossDialoguePendingScrollBehavior: null,
+    bossDialogueNeedsAnchorOnTabShow: false,
+    bossDialogueModalOpen: false,
+    bossDialogueModalTicketId: null,
+    bossDialogueModalTriggerEl: null,
+    bossDialogueModalHistoryPushed: false,
+    bossDialogueModalIgnoringPopstate: false,
     bossMobileView: "list",
     bossMobileListScrollY: 0,
     bossDetailFetchError: null,
@@ -266,8 +275,21 @@
     bossDialogueHeading: document.getElementById("boss-dialogue-heading"),
     bossDialogueTriageStatus: document.getElementById("boss-dialogue-triage-status"),
     bossDialogueCount: document.getElementById("boss-dialogue-count"),
+    bossDialogueExpandBtn: document.getElementById("boss-dialogue-expand-btn"),
+    bossDialogueViewport: document.getElementById("boss-dialogue-viewport"),
     bossDialogueDisclosureBar: document.getElementById("boss-dialogue-disclosure-bar"),
     bossDialogueThread: document.getElementById("boss-dialogue-thread"),
+    bossDialogueJumpLatest: document.getElementById("boss-dialogue-jump-latest"),
+    bossDialogueModalBackdrop: document.getElementById("boss-dialogue-modal-backdrop"),
+    bossDialogueModal: document.getElementById("boss-dialogue-modal"),
+    bossDialogueModalKey: document.getElementById("boss-dialogue-modal-key"),
+    bossDialogueModalTitle: document.getElementById("boss-dialogue-modal-title"),
+    bossDialogueModalModeChat: document.getElementById("boss-dialogue-modal-mode-chat"),
+    bossDialogueModalModeAll: document.getElementById("boss-dialogue-modal-mode-all"),
+    bossDialogueModalCount: document.getElementById("boss-dialogue-modal-count"),
+    bossDialogueModalClose: document.getElementById("boss-dialogue-modal-close"),
+    bossDialogueModalBody: document.getElementById("boss-dialogue-modal-body"),
+    bossDialogueModalThread: document.getElementById("boss-dialogue-modal-thread"),
     bossDialogueError: document.getElementById("boss-dialogue-error"),
     bossDialogueForm: document.getElementById("boss-dialogue-form"),
     bossDialogueRole: document.getElementById("boss-dialogue-role"),
@@ -708,7 +730,7 @@
   }
 
   const SCROLL_CONTAINER_SELECTORS =
-    ".artifact-preview, #boss-ticket-list, #boss-dialogue-thread, #boss-crew-log-tail, #boss-workflow-graph, .workflow-graph-rail, .containers-viewport, .table-scroll, .table-wrap, .workloads-list";
+    ".artifact-preview, #boss-ticket-list, #boss-dialogue-viewport, #boss-dialogue-thread, #boss-dialogue-modal-body, #boss-crew-log-tail, #boss-workflow-graph, .workflow-graph-rail, .containers-viewport, .table-scroll, .table-wrap, .workloads-list";
 
   function getWindowScrollX() {
     if (typeof window.scrollX === "number" && Number.isFinite(window.scrollX)) {
@@ -725,7 +747,12 @@
       return `idx:${index}`;
     }
     if (node.id) {
-      if (node.id === "boss-dialogue-thread" && typeof node.getAttribute === "function") {
+      if (
+        (node.id === "boss-dialogue-viewport" ||
+          node.id === "boss-dialogue-thread" ||
+          node.id === "boss-dialogue-modal-body") &&
+        typeof node.getAttribute === "function"
+      ) {
         const tid = node.getAttribute("data-rendered-ticket-id") || "";
         return `id:${node.id}:${tid}`;
       }
@@ -811,7 +838,10 @@
           return;
         }
         if (
-          node.id === "boss-crew-log-tail" &&
+          (node.id === "boss-crew-log-tail" ||
+            node.id === "boss-dialogue-viewport" ||
+            node.id === "boss-dialogue-thread" ||
+            node.id === "boss-dialogue-modal-body") &&
           node.dataset &&
           node.dataset.scrollAutoFollowed === "1"
         ) {
@@ -3181,6 +3211,7 @@
     bodyClass = "boss-dialogue-msg-body",
     noteIdPrefix = "boss-msg",
     enhanceDialogue = true,
+    allowClamp = true,
     project = "",
   }) {
     const normalized = normalizeClampText(text);
@@ -3205,8 +3236,9 @@
       highlightDialogueTechnicalTokensInElement(bodyEl, "", { project });
     }
     const needsClamp =
-      shouldClampMarkdown(normalized, maxChars, maxLines) ||
-      Boolean(legacyBrick && legacyBrick.bulletCount >= 3);
+      allowClamp &&
+      (shouldClampMarkdown(normalized, maxChars, maxLines) ||
+        Boolean(legacyBrick && legacyBrick.bulletCount >= 3));
     if (!needsClamp) {
       return wrap;
     }
@@ -4470,6 +4502,13 @@
     }
   }
 
+  function syncModalBodyLock() {
+    if (document.body && document.body.classList) {
+      const anyOpen = Boolean(state.projectModalOpen || state.bossDialogueModalOpen);
+      document.body.classList.toggle("has-open-modal", anyOpen);
+    }
+  }
+
   function openProjectOverviewModal(projectName, triggerEl = null) {
     const trimmed = String(projectName || "").trim();
     if (!trimmed || !els.projectOverviewBackdrop || !els.projectOverviewModal) {
@@ -4484,9 +4523,7 @@
 
     els.projectOverviewBackdrop.classList.remove("hidden");
     els.projectOverviewBackdrop.setAttribute("aria-hidden", "false");
-    if (document.body && document.body.classList) {
-      document.body.classList.add("has-open-modal");
-    }
+    syncModalBodyLock();
 
     if (els.projectModalClose && typeof els.projectModalClose.focus === "function") {
       els.projectModalClose.focus();
@@ -4519,9 +4556,7 @@
       els.projectOverviewBackdrop.classList.add("hidden");
       els.projectOverviewBackdrop.setAttribute("aria-hidden", "true");
     }
-    if (document.body && document.body.classList) {
-      document.body.classList.remove("has-open-modal");
-    }
+    syncModalBodyLock();
     if (typeof updateUberContextPill === "function") {
       updateUberContextPill();
     }
@@ -12438,6 +12473,7 @@
     }
     setNoteExpanded(targetKey, true);
     clearBossSpotlightHighlight();
+    state.bossDialoguePendingScrollBehavior = { type: "spotlight" };
     renderBossTicketDetail(activeDetail);
 
     if (!els.bossDialogueThread || !els.bossDialogueThread.children) {
@@ -12456,6 +12492,7 @@
     if (typeof targetLi.scrollIntoView === "function") {
       targetLi.scrollIntoView({ behavior: getScrollBehavior(), block: "start" });
     }
+    updateBossDialogueJumpLatest();
     if (typeof targetLi.querySelector === "function") {
       const targetBody = targetLi.querySelector(".boss-dialogue-msg-body");
       if (targetBody && targetBody.classList) {
@@ -13541,6 +13578,14 @@
 
     if (nextView === "detail") {
       syncBossMobileDetailTicketKey(ticketKey);
+      if (state.bossDialogueNeedsAnchorOnTabShow && els.bossDialogueViewport) {
+        const vpMetrics = getBossDialogueScrollMetrics(els.bossDialogueViewport);
+        if (vpMetrics.hasLayoutMetrics) {
+          state.bossDialogueNeedsAnchorOnTabShow = false;
+          scrollBossDialogueToBottom(els.bossDialogueViewport, { smooth: false });
+          updateBossDialogueJumpLatest();
+        }
+      }
       if (scroll && isMobileBossViewport()) {
         scrollBossMobileDetailIntoView();
       }
@@ -15080,16 +15125,452 @@
     return triageState;
   }
 
+  function getBossDialogueScrollContainer() {
+    return els.bossDialogueViewport || els.bossDialogueThread || null;
+  }
+
+  function getBossDialogueScrollMetrics(container) {
+    if (!container) {
+      return {
+        scrollTop: 0,
+        scrollLeft: 0,
+        scrollHeight: 0,
+        clientHeight: 0,
+        maxScrollTop: 0,
+        distanceFromBottom: 0,
+        hasOverflow: false,
+        hasLayoutMetrics: false,
+      };
+    }
+    const scrollTop =
+      typeof container.scrollTop === "number" && Number.isFinite(container.scrollTop)
+        ? Math.max(0, container.scrollTop)
+        : 0;
+    const scrollLeft =
+      typeof container.scrollLeft === "number" && Number.isFinite(container.scrollLeft)
+        ? Math.max(0, container.scrollLeft)
+        : 0;
+    const scrollHeight =
+      typeof container.scrollHeight === "number" && Number.isFinite(container.scrollHeight)
+        ? Math.max(0, container.scrollHeight)
+        : 0;
+    const clientHeight =
+      typeof container.clientHeight === "number" && Number.isFinite(container.clientHeight)
+        ? Math.max(0, container.clientHeight)
+        : 0;
+    const hasLayoutMetrics = scrollHeight > 0 && clientHeight > 0;
+    const maxScrollTop = hasLayoutMetrics ? Math.max(0, scrollHeight - clientHeight) : 0;
+    const hasOverflow = hasLayoutMetrics && maxScrollTop > 1;
+    const distanceFromBottom = hasLayoutMetrics ? Math.max(0, maxScrollTop - scrollTop) : 0;
+    return {
+      scrollTop,
+      scrollLeft,
+      scrollHeight,
+      clientHeight,
+      maxScrollTop,
+      distanceFromBottom,
+      hasOverflow,
+      hasLayoutMetrics,
+    };
+  }
+
+  function scrollBossDialogueToBottom(container, { smooth = false } = {}) {
+    if (!container) {
+      return;
+    }
+    const metrics = getBossDialogueScrollMetrics(container);
+    const targetTop = metrics.maxScrollTop;
+    if (smooth && typeof container.scrollTo === "function") {
+      container.scrollTo({
+        top: targetTop,
+        behavior: getScrollBehavior(),
+      });
+    } else {
+      container.scrollTop = targetTop;
+    }
+    if (container.dataset) {
+      container.dataset.scrollAutoFollowed = "1";
+    }
+  }
+
+  function updateBossDialogueJumpLatest() {
+    const btn = els.bossDialogueJumpLatest;
+    if (!btn) {
+      return;
+    }
+    const viewport = els.bossDialogueViewport;
+    if (
+      !viewport ||
+      !state.selectedBossTicketDetail ||
+      (els.bossDialogueDetail && els.bossDialogueDetail.classList.contains("hidden"))
+    ) {
+      btn.classList.add("hidden");
+      return;
+    }
+    const metrics = getBossDialogueScrollMetrics(viewport);
+    const shouldShow =
+      metrics.hasOverflow &&
+      metrics.distanceFromBottom > BOSS_DIALOGUE_JUMP_LATEST_THRESHOLD_PX;
+    btn.classList.toggle("hidden", !shouldShow);
+  }
+
+  function buildBossDialogueEntryNode(
+    detail,
+    entry,
+    origIdx,
+    { clamp = true, noteIdPrefix = "boss-msg" } = {}
+  ) {
+    const entryKey = `ticket-msg|${detail.id}|${entry.id ?? origIdx}|${entry.created_at || ""}`;
+    const roleClass =
+      entry.role === "boss" ? "is-boss" : entry.role === "user" ? "is-user" : "";
+    const li = el("li", `boss-dialogue-msg ${roleClass}`.trim());
+    li.setAttribute("data-context-entry-key", entryKey);
+
+    const hdr = el("div", "boss-dialogue-msg-header");
+    const leftMeta = el("div", "boss-dialogue-meta-group");
+    const roleVariant =
+      entry.role === "boss" ? "info" : entry.role === "user" ? "ok" : "neutral";
+    const roleLabel = formatActorRoleLabel(entry.role);
+    leftMeta.appendChild(el("span", `badge badge-${roleVariant}`, roleLabel));
+
+    const kindLabel = formatTimelineKindLabel(entry.kind);
+    const detailMetaParts = [kindLabel, entry.artifact_path].filter(Boolean);
+    if (detailMetaParts.length > 0) {
+      leftMeta.appendChild(el("span", "panel-meta mono", detailMetaParts.join(" · ")));
+    }
+    hdr.appendChild(leftMeta);
+    hdr.appendChild(el("span", "panel-meta mono", formatTimestamp(entry.created_at)));
+
+    const isStatusChange =
+      String(entry.kind || "").trim().toLowerCase() === "status_change";
+    const displayContent = isStatusChange
+      ? formatStatusChangeContent(entry.content)
+      : entry.content;
+
+    li.appendChild(hdr);
+    li.appendChild(
+      createClampableMarkdown({
+        text: displayContent,
+        fallback: "—",
+        clampClass: "md-clamped-msg",
+        maxLines: MSG_CLAMP_4_LINES,
+        maxChars: MSG_CLAMP_4_CHARS,
+        key: entryKey,
+        bodyClass: "boss-dialogue-msg-body",
+        noteIdPrefix,
+        allowClamp: clamp,
+        project: detail.project || "",
+      })
+    );
+    return li;
+  }
+
+  function renderBossDialogueModal(detail, { resetScroll = false } = {}) {
+    if (!state.bossDialogueModalOpen || !els.bossDialogueModalThread) {
+      return;
+    }
+    if (!detail) {
+      closeBossDialogueModal({ restoreFocus: false, preserveNavigation: true });
+      return;
+    }
+
+    state.bossDialogueModalTicketId = String(detail.id);
+    const allEntries = Array.isArray(detail.context) ? detail.context : [];
+    const dialogueEntries = allEntries.filter(
+      (entry) => entry.kind === "comment" && (entry.role === "boss" || entry.role === "user")
+    );
+    const visibleEntries =
+      state.bossDialogueMode === "chat" ? dialogueEntries : allEntries;
+
+    if (els.bossDialogueModalKey) {
+      els.bossDialogueModalKey.textContent = detail.ticket_key || "—";
+    }
+    if (els.bossDialogueModalTitle) {
+      els.bossDialogueModalTitle.textContent = detail.title || "—";
+    }
+    if (els.bossDialogueModalModeChat) {
+      const isChat = state.bossDialogueMode === "chat";
+      els.bossDialogueModalModeChat.classList.toggle("is-active", isChat);
+      els.bossDialogueModalModeChat.setAttribute("aria-pressed", String(isChat));
+    }
+    if (els.bossDialogueModalModeAll) {
+      const isAll = state.bossDialogueMode === "all";
+      els.bossDialogueModalModeAll.classList.toggle("is-active", isAll);
+      els.bossDialogueModalModeAll.setAttribute("aria-pressed", String(isAll));
+    }
+    if (els.bossDialogueModalCount) {
+      els.bossDialogueModalCount.textContent =
+        state.bossDialogueMode === "chat"
+          ? `${dialogueEntries.length} dialogue (${allEntries.length} total)`
+          : `${allEntries.length} timeline entries`;
+    }
+
+    const modalThreadEl = els.bossDialogueModalThread;
+    const modalBodyEl = els.bossDialogueModalBody;
+    const nextFingerprint = buildBossDialogueThreadFingerprint(
+      detail,
+      state.bossDialogueMode,
+      true,
+      visibleEntries.length,
+      visibleEntries,
+      0
+    );
+    const prevFingerprint =
+      typeof modalThreadEl.getAttribute === "function"
+        ? modalThreadEl.getAttribute("data-render-fingerprint")
+        : null;
+    const hasModalChildren = Boolean(
+      (modalThreadEl.children && modalThreadEl.children.length > 0) ||
+        (modalThreadEl.childNodes && modalThreadEl.childNodes.length > 0)
+    );
+    if (prevFingerprint === nextFingerprint && hasModalChildren) {
+      if (resetScroll && modalBodyEl) {
+        modalBodyEl.scrollTop = 0;
+        modalBodyEl.scrollLeft = 0;
+      }
+      return;
+    }
+
+    const prevModalTicketId =
+      typeof modalThreadEl.getAttribute === "function"
+        ? modalThreadEl.getAttribute("data-rendered-ticket-id") || ""
+        : "";
+    const sameModalTicket = prevModalTicketId === String(detail.id);
+    const prevMetrics = getBossDialogueScrollMetrics(modalBodyEl);
+
+    const swapChildren =
+      typeof replaceNodeChildren === "function"
+        ? replaceNodeChildren
+        : (target, ...nodes) => {
+            if (!target) return;
+            if (typeof target.replaceChildren === "function") {
+              target.replaceChildren(...nodes);
+            } else {
+              clearNode(target);
+              for (const child of nodes) {
+                if (child !== null && child !== undefined) target.appendChild(child);
+              }
+            }
+          };
+
+    if (visibleEntries.length === 0) {
+      const emptyLi = el("li", "workload-idle-strip");
+      emptyLi.textContent =
+        state.bossDialogueMode === "chat"
+          ? "No Boss ↔ Author dialogue yet — ask the author about the reasoning below."
+          : "No timeline entries recorded yet.";
+      swapChildren(modalThreadEl, emptyLi);
+    } else {
+      const frag =
+        typeof document.createDocumentFragment === "function"
+          ? document.createDocumentFragment()
+          : null;
+      const nodes = [];
+      for (let i = 0; i < visibleEntries.length; i += 1) {
+        const li = buildBossDialogueEntryNode(detail, visibleEntries[i], i, {
+          clamp: false,
+          noteIdPrefix: "boss-modal-msg",
+        });
+        if (frag) {
+          frag.appendChild(li);
+        } else {
+          nodes.push(li);
+        }
+      }
+      if (frag) {
+        swapChildren(modalThreadEl, frag);
+      } else {
+        swapChildren(modalThreadEl, ...nodes);
+      }
+    }
+
+    if (typeof modalThreadEl.setAttribute === "function") {
+      modalThreadEl.setAttribute("data-render-fingerprint", nextFingerprint);
+      modalThreadEl.setAttribute("data-rendered-ticket-id", String(detail.id));
+    }
+    if (modalBodyEl && typeof modalBodyEl.setAttribute === "function") {
+      modalBodyEl.setAttribute("data-rendered-ticket-id", String(detail.id));
+    }
+
+    if (modalBodyEl) {
+      if (resetScroll || !sameModalTicket) {
+        modalBodyEl.scrollTop = 0;
+        modalBodyEl.scrollLeft = 0;
+      } else if (
+        prevMetrics.hasLayoutMetrics &&
+        prevMetrics.hasOverflow &&
+        prevMetrics.distanceFromBottom <= BOSS_DIALOGUE_AUTO_FOLLOW_THRESHOLD_PX
+      ) {
+        scrollBossDialogueToBottom(modalBodyEl, { smooth: false });
+      } else {
+        modalBodyEl.scrollTop = prevMetrics.scrollTop;
+        modalBodyEl.scrollLeft = prevMetrics.scrollLeft;
+      }
+    }
+  }
+
+  function openBossDialogueModal(triggerEl = null) {
+    if (
+      !state.selectedBossTicketDetail ||
+      !els.bossDialogueModalBackdrop ||
+      !els.bossDialogueModal
+    ) {
+      return;
+    }
+    hideDarkTooltip();
+    state.bossDialogueModalOpen = true;
+    state.bossDialogueModalTicketId = String(state.selectedBossTicketDetail.id);
+    state.bossDialogueModalTriggerEl =
+      triggerEl || els.bossDialogueExpandBtn || document.activeElement || null;
+
+    if (
+      !state.bossDialogueModalHistoryPushed &&
+      typeof window !== "undefined" &&
+      window.history &&
+      typeof window.history.pushState === "function"
+    ) {
+      try {
+        const prevState =
+          window.history.state && typeof window.history.state === "object"
+            ? window.history.state
+            : {};
+        window.history.pushState({ ...prevState, __bossDialogueModal: true }, "");
+        state.bossDialogueModalHistoryPushed = true;
+      } catch (_histErr) {
+        state.bossDialogueModalHistoryPushed = false;
+      }
+    }
+
+    els.bossDialogueModalBackdrop.classList.remove("hidden");
+    els.bossDialogueModalBackdrop.setAttribute("aria-hidden", "false");
+    syncModalBodyLock();
+
+    renderBossDialogueModal(state.selectedBossTicketDetail, { resetScroll: true });
+
+    if (els.bossDialogueModalClose && typeof els.bossDialogueModalClose.focus === "function") {
+      els.bossDialogueModalClose.focus();
+    } else if (typeof els.bossDialogueModal.focus === "function") {
+      els.bossDialogueModal.focus();
+    }
+  }
+
+  function closeBossDialogueModal({
+    restoreFocus = true,
+    fromPopstate = false,
+    preserveNavigation = false,
+  } = {}) {
+    if (!state.bossDialogueModalOpen) {
+      return;
+    }
+    const prevTrigger = state.bossDialogueModalTriggerEl || els.bossDialogueExpandBtn;
+
+    state.bossDialogueModalOpen = false;
+    state.bossDialogueModalTicketId = null;
+    state.bossDialogueModalTriggerEl = null;
+
+    hideDarkTooltip();
+    if (els.bossDialogueModalBackdrop) {
+      els.bossDialogueModalBackdrop.classList.add("hidden");
+      els.bossDialogueModalBackdrop.setAttribute("aria-hidden", "true");
+    }
+    if (
+      els.bossDialogueModalThread &&
+      typeof els.bossDialogueModalThread.removeAttribute === "function"
+    ) {
+      els.bossDialogueModalThread.removeAttribute("data-render-fingerprint");
+      els.bossDialogueModalThread.removeAttribute("data-rendered-ticket-id");
+    }
+    if (
+      els.bossDialogueModalBody &&
+      typeof els.bossDialogueModalBody.removeAttribute === "function"
+    ) {
+      els.bossDialogueModalBody.removeAttribute("data-rendered-ticket-id");
+    }
+    syncModalBodyLock();
+
+    if (state.bossDialogueModalHistoryPushed) {
+      state.bossDialogueModalHistoryPushed = false;
+      if (!fromPopstate && typeof window !== "undefined" && window.history) {
+        if (!preserveNavigation && typeof window.history.back === "function") {
+          state.bossDialogueModalIgnoringPopstate = true;
+          try {
+            window.history.back();
+          } catch (_backErr) {
+            state.bossDialogueModalIgnoringPopstate = false;
+          }
+        } else if (
+          typeof window.history.replaceState === "function" &&
+          window.history.state &&
+          typeof window.history.state === "object" &&
+          window.history.state.__bossDialogueModal
+        ) {
+          const cleaned = { ...window.history.state };
+          delete cleaned.__bossDialogueModal;
+          try {
+            window.history.replaceState(
+              Object.keys(cleaned).length > 0 ? cleaned : null,
+              ""
+            );
+          } catch (_replaceErr) {
+            // ignore history replace errors
+          }
+        }
+      }
+    }
+
+    if (restoreFocus) {
+      const targetFocus =
+        (prevTrigger &&
+          prevTrigger.isConnected !== false &&
+          typeof prevTrigger.focus === "function" &&
+          prevTrigger) ||
+        (els.bossDialogueExpandBtn &&
+          els.bossDialogueExpandBtn.isConnected !== false &&
+          typeof els.bossDialogueExpandBtn.focus === "function" &&
+          els.bossDialogueExpandBtn) ||
+        null;
+      if (targetFocus) {
+        targetFocus.focus();
+      }
+    }
+  }
+
+  function setBossDialogueMode(nextMode, { fromModal = false } = {}) {
+    const resolvedMode = nextMode === "all" ? "all" : "chat";
+    const changed = state.bossDialogueMode !== resolvedMode;
+    state.bossDialogueMode = resolvedMode;
+    if (changed) {
+      state.bossDialoguePendingScrollBehavior = { type: "anchor-bottom" };
+    }
+    if (state.selectedBossTicketDetail) {
+      renderBossTicketDetail(state.selectedBossTicketDetail);
+      if (fromModal && state.bossDialogueModalOpen) {
+        renderBossDialogueModal(state.selectedBossTicketDetail, { resetScroll: changed });
+      }
+    }
+  }
+
   function renderBossTicketDetail(detail) {
     if (!els.bossDialogueDetail || !els.bossDialogueEmpty) {
       return;
     }
     if (!detail) {
+      state.bossDialoguePendingScrollBehavior = null;
+      state.bossDialogueNeedsAnchorOnTabShow = false;
       clearBossSpotlightHighlight();
+      if (state.bossDialogueModalOpen) {
+        closeBossDialogueModal({ restoreFocus: false, preserveNavigation: true });
+      }
       els.bossDialogueDetail.classList.add("hidden");
       els.bossDialogueEmpty.classList.remove("hidden");
+      if (els.bossDialogueJumpLatest) {
+        els.bossDialogueJumpLatest.classList.add("hidden");
+      }
       if (els.bossTicketDescription && typeof els.bossTicketDescription.removeAttribute === "function") {
         els.bossTicketDescription.removeAttribute("data-render-fingerprint");
+      }
+      if (els.bossDialogueViewport && typeof els.bossDialogueViewport.removeAttribute === "function") {
+        els.bossDialogueViewport.removeAttribute("data-rendered-ticket-id");
       }
       if (els.bossDialogueThread && typeof els.bossDialogueThread.removeAttribute === "function") {
         els.bossDialogueThread.removeAttribute("data-render-fingerprint");
@@ -15204,6 +15685,9 @@
           };
 
     const threadEl = els.bossDialogueThread;
+    const scrollContainer = getBossDialogueScrollContainer();
+    const pendingScroll = state.bossDialoguePendingScrollBehavior;
+    state.bossDialoguePendingScrollBehavior = null;
     const threadExpanded = Boolean(state.bossThreadExpanded[detail.id]);
     const startIdx =
       !threadExpanded && visibleEntries.length > DEFAULT_BOSS_DIALOGUE_LIMIT
@@ -15246,6 +15730,13 @@
       if (typeof clearBossSpotlightHighlight === "function") {
         clearBossSpotlightHighlight();
       }
+      if (pendingScroll && pendingScroll.type === "anchor-bottom" && scrollContainer) {
+        scrollBossDialogueToBottom(scrollContainer, { smooth: false });
+      }
+      updateBossDialogueJumpLatest();
+      if (state.bossDialogueModalOpen) {
+        renderBossDialogueModal(detail);
+      }
       return;
     }
 
@@ -15254,14 +15745,7 @@
         ? threadEl.getAttribute("data-rendered-ticket-id") || ""
         : "";
     const sameRenderedTicket = prevThreadTicketId === String(detail.id);
-    const prevThreadScrollTop =
-      threadEl && typeof threadEl.scrollTop === "number" && Number.isFinite(threadEl.scrollTop)
-        ? threadEl.scrollTop
-        : 0;
-    const prevThreadScrollLeft =
-      threadEl && typeof threadEl.scrollLeft === "number" && Number.isFinite(threadEl.scrollLeft)
-        ? threadEl.scrollLeft
-        : 0;
+    const prevMetrics = getBossDialogueScrollMetrics(scrollContainer);
 
     if (visibleEntries.length === 0) {
       if (els.bossDialogueDisclosureBar) {
@@ -15278,44 +15762,58 @@
         threadEl.setAttribute("data-render-fingerprint", nextThreadFingerprint);
         threadEl.setAttribute("data-rendered-ticket-id", String(detail.id));
       }
-      if (!sameRenderedTicket && threadEl) {
-        threadEl.scrollTop = 0;
-        threadEl.scrollLeft = 0;
+      if (els.bossDialogueViewport && typeof els.bossDialogueViewport.setAttribute === "function") {
+        els.bossDialogueViewport.setAttribute("data-rendered-ticket-id", String(detail.id));
+      }
+      if (!sameRenderedTicket && scrollContainer) {
+        scrollContainer.scrollTop = 0;
+        scrollContainer.scrollLeft = 0;
+      }
+      if (els.bossDialogueJumpLatest) {
+        els.bossDialogueJumpLatest.classList.add("hidden");
+      }
+      if (state.bossDialogueModalOpen) {
+        renderBossDialogueModal(detail);
       }
       return;
     }
 
     if (els.bossDialogueDisclosureBar) {
       if (visibleEntries.length > DEFAULT_BOSS_DIALOGUE_LIMIT) {
-        const discMeta = el(
-          "span",
-          "panel-meta mono",
-          threadExpanded
-            ? `Showing all ${visibleEntries.length} entries`
-            : `Showing latest ${shownEntries.length} of ${visibleEntries.length} entries`
-        );
+        const hiddenCount = visibleEntries.length - DEFAULT_BOSS_DIALOGUE_LIMIT;
         const threadToggleBtn = el(
           "button",
-          "btn-secondary btn-disclosure",
+          "btn-secondary btn-disclosure boss-dialogue-disclosure-btn",
           threadExpanded
             ? `Show latest ${DEFAULT_BOSS_DIALOGUE_LIMIT}`
-            : `Show all ${visibleEntries.length} entries`
+            : `Earlier messages (${hiddenCount})`
         );
         threadToggleBtn.type = "button";
         threadToggleBtn.setAttribute("aria-expanded", String(threadExpanded));
         threadToggleBtn.addEventListener("click", () => {
-          state.bossThreadExpanded[detail.id] = !state.bossThreadExpanded[detail.id];
+          const expanding = !state.bossThreadExpanded[detail.id];
+          const activeContainer = getBossDialogueScrollContainer();
+          if (expanding && activeContainer) {
+            const beforeMetrics = getBossDialogueScrollMetrics(activeContainer);
+            state.bossDialoguePendingScrollBehavior = {
+              type: "preserve-prepend-anchor",
+              prevScrollHeight: beforeMetrics.scrollHeight,
+              prevScrollTop: beforeMetrics.scrollTop,
+            };
+          } else {
+            state.bossDialoguePendingScrollBehavior = { type: "anchor-bottom" };
+          }
+          state.bossThreadExpanded[detail.id] = expanding;
           if (state.selectedBossTicketDetail) {
             renderBossTicketDetail(state.selectedBossTicketDetail);
           }
         });
         if (typeof document.createDocumentFragment === "function") {
           const discFrag = document.createDocumentFragment();
-          discFrag.appendChild(discMeta);
           discFrag.appendChild(threadToggleBtn);
           swapChildren(els.bossDialogueDisclosureBar, discFrag);
         } else {
-          swapChildren(els.bossDialogueDisclosureBar, discMeta, threadToggleBtn);
+          swapChildren(els.bossDialogueDisclosureBar, threadToggleBtn);
         }
         els.bossDialogueDisclosureBar.classList.remove("hidden");
       } else {
@@ -15389,18 +15887,48 @@
       threadEl.setAttribute("data-render-fingerprint", nextThreadFingerprint);
       threadEl.setAttribute("data-rendered-ticket-id", String(detail.id));
     }
-    if (threadEl) {
-      if (sameRenderedTicket) {
-        if (prevThreadScrollTop > 0) {
-          threadEl.scrollTop = prevThreadScrollTop;
+    if (els.bossDialogueViewport && typeof els.bossDialogueViewport.setAttribute === "function") {
+      els.bossDialogueViewport.setAttribute("data-rendered-ticket-id", String(detail.id));
+    }
+
+    if (scrollContainer) {
+      if (pendingScroll && pendingScroll.type === "spotlight") {
+        // Spotlight jump will scroll the target entry into view without bottom override.
+      } else if (pendingScroll && pendingScroll.type === "preserve-prepend-anchor") {
+        const nextMetrics = getBossDialogueScrollMetrics(scrollContainer);
+        const heightDelta = Math.max(0, nextMetrics.scrollHeight - pendingScroll.prevScrollHeight);
+        scrollContainer.scrollTop = Math.max(0, pendingScroll.prevScrollTop + heightDelta);
+        scrollContainer.scrollLeft = prevMetrics.scrollLeft;
+        if (scrollContainer.dataset) {
+          scrollContainer.dataset.scrollAutoFollowed = "1";
         }
-        if (prevThreadScrollLeft > 0) {
-          threadEl.scrollLeft = prevThreadScrollLeft;
+      } else if ((pendingScroll && pendingScroll.type === "anchor-bottom") || !sameRenderedTicket) {
+        const nextMetrics = getBossDialogueScrollMetrics(scrollContainer);
+        scrollBossDialogueToBottom(scrollContainer, { smooth: false });
+        scrollContainer.scrollLeft = 0;
+        if (
+          scrollContainer === els.bossDialogueViewport &&
+          (state.activeTab !== "boss" || !nextMetrics.hasLayoutMetrics)
+        ) {
+          state.bossDialogueNeedsAnchorOnTabShow = true;
+        } else {
+          state.bossDialogueNeedsAnchorOnTabShow = false;
         }
       } else {
-        threadEl.scrollTop = 0;
-        threadEl.scrollLeft = 0;
+        const wasPinnedToBottom =
+          prevMetrics.hasLayoutMetrics &&
+          prevMetrics.distanceFromBottom <= BOSS_DIALOGUE_AUTO_FOLLOW_THRESHOLD_PX;
+        if (wasPinnedToBottom) {
+          scrollBossDialogueToBottom(scrollContainer, { smooth: false });
+        } else {
+          scrollContainer.scrollTop = prevMetrics.scrollTop;
+          scrollContainer.scrollLeft = prevMetrics.scrollLeft;
+        }
       }
+    }
+    updateBossDialogueJumpLatest();
+    if (state.bossDialogueModalOpen) {
+      renderBossDialogueModal(detail);
     }
   }
 
@@ -15457,7 +15985,11 @@
 
     if (isTicketSwitch) {
       state.bossRerunDoneConfirmTicketId = null;
+      state.bossDialoguePendingScrollBehavior = { type: "anchor-bottom" };
       clearBossSpotlightHighlight();
+      if (state.bossDialogueModalOpen) {
+        closeBossDialogueModal({ restoreFocus: false, preserveNavigation: true });
+      }
       clearTransientReopenNotices(ticketId);
       state.selectedBossTicketDetail = null;
       if (els.bossDialogueDetail) {
@@ -15466,11 +15998,21 @@
       if (els.bossDialogueEmpty) {
         els.bossDialogueEmpty.classList.remove("hidden");
       }
+      if (els.bossDialogueJumpLatest) {
+        els.bossDialogueJumpLatest.classList.add("hidden");
+      }
       if (els.bossTicketDescription) {
         els.bossTicketDescription.scrollTop = 0;
         els.bossTicketDescription.scrollLeft = 0;
         if (typeof els.bossTicketDescription.removeAttribute === "function") {
           els.bossTicketDescription.removeAttribute("data-render-fingerprint");
+        }
+      }
+      if (els.bossDialogueViewport) {
+        els.bossDialogueViewport.scrollTop = 0;
+        els.bossDialogueViewport.scrollLeft = 0;
+        if (typeof els.bossDialogueViewport.removeAttribute === "function") {
+          els.bossDialogueViewport.removeAttribute("data-rendered-ticket-id");
         }
       }
       if (els.bossDialogueThread) {
@@ -15700,6 +16242,9 @@
       return;
     }
     hideDarkTooltip();
+    if (state.bossDialogueModalOpen) {
+      closeBossDialogueModal({ restoreFocus: false, preserveNavigation: true });
+    }
     if (state.uberAgent && state.uberAgent.open) {
       if (
         typeof isMobileUberViewport === "function" &&
@@ -16191,6 +16736,7 @@
         updated_at: entry.created_at,
         context: [...(state.selectedBossTicketDetail.context || []), entry],
       };
+      state.bossDialoguePendingScrollBehavior = { type: "anchor-bottom" };
       renderBossTicketDetail(state.selectedBossTicketDetail);
     } catch (err) {
       if (String(state.selectedBossTicketId) !== targetTicketId) {
@@ -16340,6 +16886,9 @@
     }
 
     if (isTabSwitch) {
+      if (resolved !== "boss" && state.bossDialogueModalOpen) {
+        closeBossDialogueModal({ restoreFocus: false, preserveNavigation: true });
+      }
       resetPreviewsInRoot(els.tabPanels ? els.tabPanels[resolved] : null);
       if (els.agentContainers && els.agentContainers[resolved] && els.agentContainers[resolved] !== (els.tabPanels && els.tabPanels[resolved])) {
         resetPreviewsInRoot(els.agentContainers[resolved]);
@@ -16351,6 +16900,14 @@
     }
 
     if (resolved === "boss") {
+      if (state.bossDialogueNeedsAnchorOnTabShow && els.bossDialogueViewport) {
+        const vpMetrics = getBossDialogueScrollMetrics(els.bossDialogueViewport);
+        if (vpMetrics.hasLayoutMetrics) {
+          state.bossDialogueNeedsAnchorOnTabShow = false;
+          scrollBossDialogueToBottom(els.bossDialogueViewport, { smooth: false });
+        }
+      }
+      updateBossDialogueJumpLatest();
       const graphEl = els.bossWorkflowGraph || document.getElementById("boss-workflow-graph");
       scheduleWorkflowBounceAlignment(graphEl);
     }
@@ -16692,6 +17249,10 @@
         closeUberAgentDrawer({ restoreFocus: true });
         return;
       }
+      if (state && state.bossDialogueModalOpen) {
+        closeBossDialogueModal({ restoreFocus: true });
+        return;
+      }
       if (state && state.projectModalOpen) {
         closeProjectOverviewModal({ restoreFocus: true });
         return;
@@ -16706,7 +17267,7 @@
       }
       return;
     }
-    if (state && state.projectModalOpen) {
+    if (state && (state.projectModalOpen || state.bossDialogueModalOpen)) {
       return;
     }
     if (
@@ -16787,18 +17348,68 @@
     }
     if (els.bossDialogueModeChat) {
       els.bossDialogueModeChat.addEventListener("click", () => {
-        state.bossDialogueMode = "chat";
-        if (state.selectedBossTicketDetail) {
-          renderBossTicketDetail(state.selectedBossTicketDetail);
-        }
+        setBossDialogueMode("chat");
       });
     }
     if (els.bossDialogueModeAll) {
       els.bossDialogueModeAll.addEventListener("click", () => {
-        state.bossDialogueMode = "all";
-        if (state.selectedBossTicketDetail) {
-          renderBossTicketDetail(state.selectedBossTicketDetail);
+        setBossDialogueMode("all");
+      });
+    }
+    if (els.bossDialogueViewport) {
+      els.bossDialogueViewport.addEventListener("scroll", () => {
+        updateBossDialogueJumpLatest();
+      });
+    }
+    if (els.bossDialogueJumpLatest) {
+      els.bossDialogueJumpLatest.addEventListener("click", () => {
+        const container = getBossDialogueScrollContainer();
+        scrollBossDialogueToBottom(container, { smooth: true });
+        els.bossDialogueJumpLatest.classList.add("hidden");
+      });
+    }
+    if (els.bossDialogueExpandBtn) {
+      els.bossDialogueExpandBtn.addEventListener("click", () => {
+        openBossDialogueModal(els.bossDialogueExpandBtn);
+      });
+    }
+    if (els.bossDialogueModalBackdrop) {
+      els.bossDialogueModalBackdrop.addEventListener("click", (event) => {
+        if (event && event.target === els.bossDialogueModalBackdrop) {
+          closeBossDialogueModal({ restoreFocus: true });
         }
+      });
+    }
+    if (els.bossDialogueModalClose) {
+      els.bossDialogueModalClose.addEventListener("click", () => {
+        closeBossDialogueModal({ restoreFocus: true });
+      });
+    }
+    if (els.bossDialogueModalModeChat) {
+      els.bossDialogueModalModeChat.addEventListener("click", () => {
+        setBossDialogueMode("chat", { fromModal: true });
+      });
+    }
+    if (els.bossDialogueModalModeAll) {
+      els.bossDialogueModalModeAll.addEventListener("click", () => {
+        setBossDialogueMode("all", { fromModal: true });
+      });
+    }
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("popstate", (event) => {
+        if (state.bossDialogueModalIgnoringPopstate) {
+          state.bossDialogueModalIgnoringPopstate = false;
+          return;
+        }
+        if (
+          state.bossDialogueModalOpen &&
+          !(event && event.state && event.state.__bossDialogueModal)
+        ) {
+          closeBossDialogueModal({ restoreFocus: true, fromPopstate: true });
+        }
+      });
+      window.addEventListener("resize", () => {
+        updateBossDialogueJumpLatest();
       });
     }
     if (els.bossAskReasoningBtn) {

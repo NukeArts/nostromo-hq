@@ -680,20 +680,44 @@
                 <div class="boss-dialogue-thread-wrap">
                   <div class="agent-subsection-header boss-dialogue-thread-header">
                     <h4 id="boss-dialogue-heading" class="agent-subsection-title">Boss ↔ Ticket Author Dialogue</h4>
-                    <div class="boss-dialogue-thread-meta">
-                      <span
-                        id="boss-dialogue-triage-status"
-                        class="boss-triage-pill hidden"
-                        role="status"
-                        aria-live="polite"
-                        data-triage-state="none"
-                        tabindex="0"
-                      ></span>
-                      <span id="boss-dialogue-count" class="panel-meta mono">0 messages</span>
+                    <div class="boss-dialogue-thread-header-actions">
+                      <div class="boss-dialogue-thread-meta">
+                        <span
+                          id="boss-dialogue-triage-status"
+                          class="boss-triage-pill hidden"
+                          role="status"
+                          aria-live="polite"
+                          data-triage-state="none"
+                          tabindex="0"
+                        ></span>
+                        <span id="boss-dialogue-count" class="panel-meta mono">0 messages</span>
+                      </div>
+                      <button
+                        type="button"
+                        id="boss-dialogue-expand-btn"
+                        class="btn-ghost boss-dialogue-expand-btn"
+                        aria-label="Expand full dialogue reading view"
+                        data-tooltip="Open spacious reading view"
+                      >Expand</button>
                     </div>
                   </div>
-                  <div id="boss-dialogue-disclosure-bar" class="table-disclosure-bar hidden"></div>
-                  <ol id="boss-dialogue-thread" class="boss-dialogue-thread"></ol>
+                  <div class="boss-dialogue-chat-shell">
+                    <div
+                      id="boss-dialogue-viewport"
+                      class="boss-dialogue-viewport"
+                      role="region"
+                      aria-label="Ticket dialogue messages"
+                    >
+                      <div id="boss-dialogue-disclosure-bar" class="table-disclosure-bar boss-dialogue-disclosure-bar hidden"></div>
+                      <ol id="boss-dialogue-thread" class="boss-dialogue-thread"></ol>
+                    </div>
+                    <button
+                      type="button"
+                      id="boss-dialogue-jump-latest"
+                      class="boss-dialogue-jump-latest hidden"
+                      aria-label="Jump to latest message"
+                    >↓ Jump to latest</button>
+                  </div>
                 </div>
 
                 <div id="boss-dialogue-error" class="alert-banner alert-danger hidden" role="alert"></div>
@@ -896,6 +920,61 @@
           </div>
           <div id="project-modal-downloads-body" class="project-modal-downloads-body"></div>
         </section>
+      </div>
+    </div>
+  </div>
+
+  <div
+    id="boss-dialogue-modal-backdrop"
+    class="boss-dialogue-modal-backdrop hidden"
+    aria-hidden="true"
+  >
+    <div
+      id="boss-dialogue-modal"
+      class="boss-dialogue-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="boss-dialogue-modal-title"
+      tabindex="-1"
+    >
+      <div class="boss-dialogue-modal-header">
+        <div class="boss-dialogue-modal-title-group">
+          <span id="boss-dialogue-modal-key" class="badge badge-info mono">—</span>
+          <h2 id="boss-dialogue-modal-title" class="boss-dialogue-modal-title">—</h2>
+        </div>
+        <div class="boss-dialogue-modal-header-controls">
+          <div class="boss-dialogue-mode-group" role="group" aria-label="Expanded dialogue timeline filter">
+            <button
+              type="button"
+              id="boss-dialogue-modal-mode-chat"
+              class="artifact-project-btn is-active"
+              aria-pressed="true"
+            >Author Dialogue</button>
+            <button
+              type="button"
+              id="boss-dialogue-modal-mode-all"
+              class="artifact-project-btn"
+              aria-pressed="false"
+            >Full Timeline</button>
+          </div>
+          <span id="boss-dialogue-modal-count" class="panel-meta mono">0 messages</span>
+          <button
+            type="button"
+            id="boss-dialogue-modal-close"
+            class="btn-icon-ghost boss-dialogue-modal-close-btn"
+            aria-label="Close expanded dialogue view"
+            data-tooltip="Close (Esc)"
+          >×</button>
+        </div>
+      </div>
+
+      <div
+        id="boss-dialogue-modal-body"
+        class="boss-dialogue-modal-body"
+        role="region"
+        aria-label="Expanded ticket dialogue"
+      >
+        <ol id="boss-dialogue-modal-thread" class="boss-dialogue-modal-thread"></ol>
       </div>
     </div>
   </div>
