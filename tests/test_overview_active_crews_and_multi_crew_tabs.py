@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import shutil
 import subprocess
@@ -392,7 +393,7 @@ def test_api_agents_and_dashboard_expose_multi_crew_active_crews(
 
 
 # ---------------------------------------------------------------------------
-# AC-1, AC-3, AC-6: HTML, CSS Fixed-Height Contracts, WCAG AA & ?v=27 Hygiene
+# AC-1, AC-3, AC-6: HTML, CSS Fixed-Height Contracts, WCAG AA & Content-Hash Hygiene
 # ---------------------------------------------------------------------------
 
 
@@ -420,18 +421,20 @@ class _OverviewHtmlParser(HTMLParser):
 
 
 def test_html_css_v16_cache_fixed_height_wcag_aa_and_hygiene(tmp_path: Path) -> None:
-    """AC-1, AC-3, AC-6: Verify HTML structure, ?v=27 parity, fixed heights, WCAG AA & security."""
+    """AC-1, AC-3, AC-6: Verify HTML structure, hash parity, fixed heights, WCAG AA & security."""
     client = _make_client(tmp_path)
     html_resp = client.get("/")
     assert html_resp.status_code == 200
+    assert html_resp.headers.get("cache-control") == "no-cache"
     html = html_resp.text
 
     parser = _OverviewHtmlParser()
     parser.feed(html)
 
-    assert parser.stylesheets == ["/static/styles.css?v=27"]
-    assert parser.scripts == ["/static/app.js?v=27"]
-    assert "?v=15" not in html
+    assert len(parser.stylesheets) == 1
+    assert len(parser.scripts) == 1
+    assert re.fullmatch(r"/static/styles\.css\?v=[0-9a-f]{8}", parser.stylesheets[0])
+    assert re.fullmatch(r"/static/app\.js\?v=[0-9a-f]{8}", parser.scripts[0])
     assert parser.native_titles == []
 
     # Overview tab live pill starts hidden with aria-hidden="true"
@@ -447,20 +450,22 @@ def test_html_css_v16_cache_fixed_height_wcag_aa_and_hygiene(tmp_path: Path) -> 
     idx_metrics = parser.ids_in_order.index("panel-metrics-title")
     assert idx_panel < idx_crews < idx_grid < idx_metrics
 
-    # Exact byte parity and Cache-Control: no-cache for ?v=27
+    # Exact byte parity and Cache-Control: no-cache for content-hashed assets
     for versioned, plain in (
-        ("/static/styles.css?v=27", "/static/styles.css"),
-        ("/static/app.js?v=27", "/static/app.js"),
+        (parser.stylesheets[0], "/static/styles.css"),
+        (parser.scripts[0], "/static/app.js"),
     ):
         r_ver = client.get(versioned)
         r_plain = client.get(plain)
         assert r_ver.status_code == 200
         assert r_plain.status_code == 200
         assert r_ver.headers.get("cache-control") == "no-cache"
+        assert r_plain.headers.get("cache-control") == "no-cache"
+        assert versioned == f"{plain}?v={hashlib.sha256(r_plain.content).hexdigest()[:8]}"
         assert r_ver.content == r_plain.content
 
-    css = client.get("/static/styles.css?v=27").text
-    js = client.get("/static/app.js?v=27").text
+    css = client.get("/static/styles.css").text
+    js = client.get("/static/app.js").text
 
     # Balanced CSS braces & exact fixed-height locks for 0px layout shift
     assert css.count("{") == css.count("}")

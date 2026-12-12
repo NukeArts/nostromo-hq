@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -180,14 +181,15 @@ def test_html_unified_live_pill_ghost_refresh_dark_switch_and_accent_budget(
     assert resp.headers.get("cache-control") == "no-cache"
     html = resp.text
 
-    assert "?v=6" not in html
     parser = _HeaderAndControlsParser()
     parser.feed(html)
 
-    # Unique IDs & v7 cache-busting parity
+    # Unique IDs & content-hash cache-busting parity
     assert len(parser.all_ids) == len(set(parser.all_ids))
-    assert parser.stylesheets == ["/static/styles.css?v=27"]
-    assert parser.scripts == ["/static/app.js?v=27"]
+    assert len(parser.stylesheets) == 1
+    assert len(parser.scripts) == 1
+    assert re.fullmatch(r"/static/styles\.css\?v=[0-9a-f]{8}", parser.stylesheets[0])
+    assert re.fullmatch(r"/static/app\.js\?v=[0-9a-f]{8}", parser.scripts[0])
 
     # Legacy 3-widget cluster completely removed
     assert "auto-refresh-toggle" not in parser.elements_by_id
@@ -268,9 +270,14 @@ def test_css_dark_switches_zero_raw_checkboxes_contrast_reduced_motion_and_mobil
     """AC-3, AC-4, AC-5, AC-7, AC-8: CSS dark-mode switch/checkbox rules, contrast & parity."""
     client = _make_client(tmp_path)
 
+    index_html = client.get("/").text
+    css_match = re.search(r"/static/styles\.css\?v=[0-9a-f]{8}", index_html)
+    js_match = re.search(r"/static/app\.js\?v=[0-9a-f]{8}", index_html)
+    assert css_match is not None and js_match is not None
+
     for versioned_url, bare_url in (
-        ("/static/styles.css?v=27", "/static/styles.css"),
-        ("/static/app.js?v=27", "/static/app.js"),
+        (css_match.group(0), "/static/styles.css"),
+        (js_match.group(0), "/static/app.js"),
     ):
         v_resp = client.get(versioned_url)
         b_resp = client.get(bare_url)
@@ -279,10 +286,11 @@ def test_css_dark_switches_zero_raw_checkboxes_contrast_reduced_motion_and_mobil
         assert v_resp.headers.get("cache-control") == "no-cache"
         assert b_resp.headers.get("cache-control") == "no-cache"
         assert v_resp.content == b_resp.content
+        assert versioned_url == f"{bare_url}?v={hashlib.sha256(b_resp.content).hexdigest()[:8]}"
         assert "http://" not in v_resp.text
         assert "https://" not in v_resp.text
 
-    css = client.get("/static/styles.css?v=27").text
+    css = client.get("/static/styles.css").text
     assert css.count("{") == css.count("}")
 
     # Global dark color-scheme for native popups & scrollbars
@@ -365,7 +373,7 @@ def test_behavioral_live_pill_state_machine_timer_hygiene_spin_and_r_shortcut(
 ) -> None:
     """AC-2, AC-3, AC-6: V8 behavioral proof of polling state machine, spin recovery & R guards."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
 
     # Ensure zero stale auto-refresh-toggle references remain in app.js
     assert "auto-refresh-toggle" not in js

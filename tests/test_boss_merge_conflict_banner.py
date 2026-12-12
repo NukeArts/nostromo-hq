@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -444,12 +445,12 @@ def test_api_crew_and_dashboard_expose_failure_reason(
 
 
 # ---------------------------------------------------------------------------
-# AC-4 & AC-5: Static HTML/CSS hygiene, WCAG AA contrast & ?v=27 cache parity
+# AC-4 & AC-5: Static HTML/CSS hygiene, WCAG AA contrast & content-hash cache parity
 # ---------------------------------------------------------------------------
 
 
 def test_frontend_static_html_css_wcag_aa_and_v15_cache_parity(tmp_path: Path) -> None:
-    """AC-4 & DES-5..DES-9: Verify ?v=27 parity, DOM structure, CSS tokens & WCAG AA >= 4.5:1."""
+    """AC-4 & DES-5..DES-9: Verify hash parity, DOM structure, CSS tokens & WCAG AA >= 4.5:1."""
     client = TestClient(
         create_app(
             DashboardSettings(
@@ -460,14 +461,31 @@ def test_frontend_static_html_css_wcag_aa_and_v15_cache_parity(tmp_path: Path) -
         )
     )
     html_resp = client.get("/")
-    css_v15 = client.get("/static/styles.css?v=27")
+    parser = _BannerHtmlParser()
+    parser.feed(html_resp.text)
+    assert len(parser.all_ids) == len(set(parser.all_ids))
+    assert len(parser.stylesheets) == 1
+    assert len(parser.scripts) == 1
+    assert re.fullmatch(r"/static/styles\.css\?v=[0-9a-f]{8}", parser.stylesheets[0])
+    assert re.fullmatch(r"/static/app\.js\?v=[0-9a-f]{8}", parser.scripts[0])
+    assert parser.native_titles == []
+
+    css_v15 = client.get(parser.stylesheets[0])
     css_plain = client.get("/static/styles.css")
-    js_v15 = client.get("/static/app.js?v=27")
+    js_v15 = client.get(parser.scripts[0])
     js_plain = client.get("/static/app.js")
 
     for resp in (html_resp, css_v15, css_plain, js_v15, js_plain):
         assert resp.status_code == 200
         assert resp.headers.get("cache-control") == "no-cache"
+
+    assert (
+        parser.stylesheets[0]
+        == f"/static/styles.css?v={hashlib.sha256(css_plain.content).hexdigest()[:8]}"
+    )
+    assert (
+        parser.scripts[0] == f"/static/app.js?v={hashlib.sha256(js_plain.content).hexdigest()[:8]}"
+    )
 
     assert css_v15.content == css_plain.content
     assert js_v15.content == js_plain.content
@@ -475,15 +493,6 @@ def test_frontend_static_html_css_wcag_aa_and_v15_cache_parity(tmp_path: Path) -
     html = html_resp.text
     css = css_v15.text
     js = js_v15.text
-
-    assert "?v=14" not in html
-
-    parser = _BannerHtmlParser()
-    parser.feed(html)
-    assert len(parser.all_ids) == len(set(parser.all_ids))
-    assert parser.stylesheets == ["/static/styles.css?v=27"]
-    assert parser.scripts == ["/static/app.js?v=27"]
-    assert parser.native_titles == []
 
     # Preserve DOM placement and IDs between stepper and log box
     assert html.index('id="boss-crew-stepper"') < html.index('id="boss-crew-friction"')
@@ -572,7 +581,7 @@ def test_frontend_node_dom_boss_merge_conflict_banner_behavior(tmp_path: Path) -
             )
         )
     )
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     node_bin = _find_node_binary()
     assert node_bin is not None, "Node runtime required for behavioral frontend tests"
 

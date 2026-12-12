@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -354,35 +355,35 @@ function createHarnessContext(roles) {
 def test_v14_cache_hygiene_css_tokens_wcag_aa_contrast_and_zero_native_titles(
     tmp_path: Path,
 ) -> None:
-    """AC-5 & DES-6/DES-8: ?v=27 cache parity, CSS tokens, WCAG AA >= 4.5:1 & JS syntax."""
+    """AC-5 & DES-6/DES-8: content-hash cache parity, CSS tokens, WCAG AA >= 4.5:1 & JS syntax."""
     client = _make_client(tmp_path)
     root_resp = client.get("/")
     assert root_resp.status_code == 200
     assert root_resp.headers.get("cache-control") == "no-cache"
     html = root_resp.text
 
-    for stale in range(1, 15):
-        assert re.search(rf"\?v={stale}(?!\d)", html) is None, f"Stale ?v={stale} in index.html"
-
     parser = _HtmlAuditParser()
     parser.feed(html)
-    assert parser.stylesheets == ["/static/styles.css?v=27"]
-    assert parser.scripts == ["/static/app.js?v=27"]
+    assert len(parser.stylesheets) == 1
+    assert len(parser.scripts) == 1
+    assert re.fullmatch(r"/static/styles\.css\?v=[0-9a-f]{8}", parser.stylesheets[0])
+    assert re.fullmatch(r"/static/app\.js\?v=[0-9a-f]{8}", parser.scripts[0])
     assert parser.title_attrs == [], f"Native title attributes found: {parser.title_attrs}"
 
     for versioned, plain in (
-        ("/static/styles.css?v=27", "/static/styles.css"),
-        ("/static/app.js?v=27", "/static/app.js"),
+        (parser.stylesheets[0], "/static/styles.css"),
+        (parser.scripts[0], "/static/app.js"),
     ):
         r_ver = client.get(versioned)
         r_plain = client.get(plain)
         assert r_ver.status_code == 200 and r_plain.status_code == 200
         assert r_ver.headers.get("cache-control") == "no-cache"
         assert r_plain.headers.get("cache-control") == "no-cache"
+        assert versioned == f"{plain}?v={hashlib.sha256(r_plain.content).hexdigest()[:8]}"
         assert r_ver.content == r_plain.content
 
-    css = client.get("/static/styles.css?v=27").text
-    js = client.get("/static/app.js?v=27").text
+    css = client.get("/static/styles.css").text
+    js = client.get("/static/app.js").text
 
     assert css.count("{") == css.count("}") and css.count("{") > 0
     assert re.search(r"https?://", css) is None
@@ -446,7 +447,7 @@ def test_cycle2_pass_after_cycle1_fail_status_parity_across_all_agent_tabs(
     assert node_bin is not None, "Node.js runtime is required"
 
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     bundle = _build_real_agent_bundle(js)
 
     script = (
@@ -618,7 +619,7 @@ def test_boundary_run_counts_0_1_5_6_and_55_capped(tmp_path: Path) -> None:
     assert node_bin is not None, "Node.js runtime is required"
 
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     bundle = _build_real_agent_bundle(js)
 
     script = (
@@ -821,7 +822,7 @@ def test_latest_activity_clamping_sync_keyboard_polling_and_expand_isolation(
     assert node_bin is not None, "Node.js runtime is required"
 
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     bundle = _build_real_agent_bundle(js)
 
     script = (
@@ -999,7 +1000,7 @@ def test_active_running_partial_synthetic_and_xss_payload_resilience(tmp_path: P
     assert node_bin is not None, "Node.js runtime is required"
 
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     bundle = _build_real_agent_bundle(js)
 
     script = (

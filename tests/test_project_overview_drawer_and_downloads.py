@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import re
@@ -903,7 +904,7 @@ const hq = windowMock.__hq;
 def test_workspace_cards_board_chips_ticket_counts_and_event_isolation(tmp_path: Path) -> None:
     """AC-2, DES-1..3, DES-6: Board chips, ticket counts, Boss filter chip, event isolation."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
 
     body = r"""
 const pngs = Array.from({ length: 52 }, (_, i) => `screenshots/desktop-${i}.png`);
@@ -1088,7 +1089,7 @@ return {
 def test_project_overview_modal_states_polling_and_keyboard(tmp_path: Path) -> None:
     """AC-3, AC-4, DES-4..7: Modal states, polling stability, Esc/backdrop/focus, R suppression."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
 
     body = r"""
 let refreshClicks = 0;
@@ -1320,12 +1321,12 @@ return {
 
 
 # ---------------------------------------------------------------------------
-# AC-4: Static Asset Versioning (?v=27), CSS Structure & WCAG AA Contrast
+# AC-4: Static Asset Content-Hash Versioning, CSS Structure & WCAG AA Contrast
 # ---------------------------------------------------------------------------
 
 
 def test_static_assets_v27_modal_css_and_wcag_contrast(tmp_path: Path) -> None:
-    """AC-4 & DES-4/7/8: ?v=27 parity, no-cache, zero title/innerHTML, CSS & WCAG AA >= 4.5:1."""
+    """AC-4 & DES-4/7/8: hash parity, no-cache, zero title/innerHTML, CSS & WCAG AA >= 4.5:1."""
     client = _make_client(tmp_path)
 
     index_resp = client.get("/")
@@ -1334,8 +1335,10 @@ def test_static_assets_v27_modal_css_and_wcag_contrast(tmp_path: Path) -> None:
 
     parser = _AssetHtmlParser()
     parser.feed(index_resp.text)
-    assert parser.stylesheets == ["/static/styles.css?v=27"]
-    assert parser.scripts == ["/static/app.js?v=27"]
+    assert len(parser.stylesheets) == 1
+    assert len(parser.scripts) == 1
+    assert re.fullmatch(r"/static/styles\.css\?v=[0-9a-f]{8}", parser.stylesheets[0])
+    assert re.fullmatch(r"/static/app\.js\?v=[0-9a-f]{8}", parser.scripts[0])
     assert parser.title_attr_tags == []
     for required_id in (
         "project-overview-backdrop",
@@ -1354,20 +1357,23 @@ def test_static_assets_v27_modal_css_and_wcag_contrast(tmp_path: Path) -> None:
         assert required_id in parser.ids
 
     for versioned, unversioned in (
-        ("/static/styles.css?v=27", "/static/styles.css"),
-        ("/static/app.js?v=27", "/static/app.js"),
+        (parser.stylesheets[0], "/static/styles.css"),
+        (parser.scripts[0], "/static/app.js"),
     ):
         r_ver = client.get(versioned)
         r_raw = client.get(unversioned)
         assert r_ver.status_code == 200
+        assert r_raw.status_code == 200
         assert r_ver.headers.get("cache-control") == "no-cache"
+        assert r_raw.headers.get("cache-control") == "no-cache"
         assert r_ver.content == r_raw.content
+        assert versioned == f"{unversioned}?v={hashlib.sha256(r_raw.content).hexdigest()[:8]}"
 
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     assert ".innerHTML" not in js
     assert 'setAttribute("title"' not in js
 
-    css = client.get("/static/styles.css?v=27").text
+    css = client.get("/static/styles.css").text
     assert css.count("{") == css.count("}")
 
     modal_block = _extract_css_rule_block(css, ".project-modal")

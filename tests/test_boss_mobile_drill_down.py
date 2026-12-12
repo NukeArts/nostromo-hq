@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -144,39 +145,40 @@ class _MobileBossHtmlParser(HTMLParser):
 def test_html_css_contracts_accessibility_contrast_and_v13_cache_parity(
     tmp_path: Path,
 ) -> None:
-    """AC-1, AC-2, AC-3, AC-5 & DES-1..DES-8: HTML structure, CSS cascade, contrast, and ?v=27."""
+    """AC-1..AC-3, AC-5 & DES-1..DES-8: HTML structure, CSS cascade, contrast, and hash parity."""
     client = _make_client(tmp_path)
     html_resp = client.get("/")
-    css_resp = client.get("/static/styles.css?v=27")
-    js_resp = client.get("/static/app.js?v=27")
-
-    for resp in (html_resp, css_resp, js_resp):
-        assert resp.status_code == 200
-        assert resp.headers.get("cache-control") == "no-cache"
-
+    assert html_resp.status_code == 200
+    assert html_resp.headers.get("cache-control") == "no-cache"
     html = html_resp.text
-    css = css_resp.text
-    js = js_resp.text
 
-    # AC-5: Cache-busting ?v=27 with zero stale prior asset pins and byte parity
-    assert f"?v={12}" not in html
+    # AC-5: Content-hash cache-busting with byte parity
     parser = _MobileBossHtmlParser()
     parser.feed(html)
     assert len(parser.all_ids) == len(set(parser.all_ids))
-    assert parser.stylesheets == ["/static/styles.css?v=27"]
-    assert parser.scripts == ["/static/app.js?v=27"]
+    assert len(parser.stylesheets) == 1
+    assert len(parser.scripts) == 1
+    assert re.fullmatch(r"/static/styles\.css\?v=[0-9a-f]{8}", parser.stylesheets[0])
+    assert re.fullmatch(r"/static/app\.js\?v=[0-9a-f]{8}", parser.scripts[0])
     assert parser.primary_buttons == ["boss-start-crew-btn", "boss-dialogue-submit-btn"]
     assert parser.boss_elements_with_title == []
 
+    css_resp = client.get(parser.stylesheets[0])
+    js_resp = client.get(parser.scripts[0])
+    css = css_resp.text
+    js = js_resp.text
+
     for versioned_url, bare_url in (
-        ("/static/styles.css?v=27", "/static/styles.css"),
-        ("/static/app.js?v=27", "/static/app.js"),
+        (parser.stylesheets[0], "/static/styles.css"),
+        (parser.scripts[0], "/static/app.js"),
     ):
         v_resp = client.get(versioned_url)
         b_resp = client.get(bare_url)
         assert v_resp.status_code == 200
         assert b_resp.status_code == 200
         assert v_resp.headers.get("cache-control") == "no-cache"
+        assert b_resp.headers.get("cache-control") == "no-cache"
+        assert versioned_url == f"{bare_url}?v={hashlib.sha256(b_resp.content).hexdigest()[:8]}"
         assert b_resp.headers.get("cache-control") == "no-cache"
         assert v_resp.content == b_resp.content
         assert "http://" not in v_resp.text
@@ -287,7 +289,7 @@ def test_mobile_drill_down_state_machine_polling_errors_and_reduced_motion(
 ) -> None:
     """AC-1..AC-4 & Probes 1..5: Mobile 390x844 full drill-down behavioral suite in Node VM."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
 
     harness_js = r"""
 const fs = require("fs");
@@ -881,7 +883,7 @@ function walk(el) {
 def test_desktop_and_tablet_non_regression_and_breakpoint_boundary(tmp_path: Path) -> None:
     """AC-1, AC-4 & Probe 6: Desktop (1440px) & Tablet (768px) never trigger mobile drill-down."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
 
     harness_js = r"""
 const fs = require("fs");

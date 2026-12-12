@@ -9,11 +9,12 @@ Covers:
 - AC-3: Calm triage status pill rendering in `#boss-dialogue-thread` header, zero stale state
   across early returns and null detail, dark custom tooltip synchronization.
 - AC-4 & DES-1..DES-8: WCAG AA contrast >= 4.5:1, zero native `title`, zero unsafe HTML sinks,
-  responsive mobile CSS rules, and `?v=27` asset cache-busting parity.
+  responsive mobile CSS rules, and content-hash asset cache-busting parity.
 """
 
 from __future__ import annotations
 
+import hashlib
 import re
 import shutil
 import subprocess
@@ -205,7 +206,7 @@ class _BossDialogueHTMLInspector(HTMLParser):
 def test_static_html_boss_dialogue_role_order_triage_pill_and_asset_parity(
     tmp_path: Path,
 ) -> None:
-    """Verify Speak As default order, triage pill markup, security, and ?v=27 parity."""
+    """Verify Speak As default order, triage pill markup, security, and content-hash parity."""
     client = _make_client(tmp_path)
 
     index_resp = client.get("/")
@@ -247,24 +248,28 @@ def test_static_html_boss_dialogue_role_order_triage_pill_and_asset_parity(
     # AC-4.1: Zero native title attributes in HTML
     assert parser.native_title_tags == []
 
-    # AC-4.2: Static asset version bumped to ?v=27 with byte parity & no-cache
-    assert parser.stylesheets == ["/static/styles.css?v=27"]
-    assert parser.scripts == ["/static/app.js?v=27"]
-    assert "?v=20" not in html
+    # AC-4.2: Static asset version uses content-hash ?v=<sha256[:8]> with byte parity & no-cache
+    assert len(parser.stylesheets) == 1
+    assert len(parser.scripts) == 1
+    assert re.fullmatch(r"/static/styles\.css\?v=[0-9a-f]{8}", parser.stylesheets[0])
+    assert re.fullmatch(r"/static/app\.js\?v=[0-9a-f]{8}", parser.scripts[0])
 
     for versioned, unversioned in (
-        ("/static/styles.css?v=27", "/static/styles.css"),
-        ("/static/app.js?v=27", "/static/app.js"),
+        (parser.stylesheets[0], "/static/styles.css"),
+        (parser.scripts[0], "/static/app.js"),
     ):
         v_resp = client.get(versioned)
         u_resp = client.get(unversioned)
         assert v_resp.status_code == 200
         assert u_resp.status_code == 200
+        assert v_resp.headers.get("cache-control") == "no-cache"
+        assert u_resp.headers.get("cache-control") == "no-cache"
         assert v_resp.content == u_resp.content
+        assert versioned == f"{unversioned}?v={hashlib.sha256(u_resp.content).hexdigest()[:8]}"
         assert "no-cache" in v_resp.headers.get("cache-control", "").lower()
 
     # AC-4.1: Zero unsafe HTML sinks or native `.title =` assignments in app.js
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     for forbidden in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"):
         assert forbidden not in js, f"Unsafe HTML sink {forbidden!r} found in app.js"
     assert re.search(r"\.title\s*=", js) is None, "Native .title assignment found in app.js"
@@ -275,7 +280,7 @@ def test_static_html_boss_dialogue_role_order_triage_pill_and_asset_parity(
 def test_css_triage_pill_tokens_wcag_contrast_and_mobile_wrapping(tmp_path: Path) -> None:
     """AC-4 & DES-2..DES-7: Verify WCAG AA >= 4.5:1, calm static cues, and mobile layout."""
     client = _make_client(tmp_path)
-    css = client.get("/static/styles.css?v=27").text
+    css = client.get("/static/styles.css").text
 
     assert css.count("{") == css.count("}"), "Unbalanced braces in styles.css"
 
@@ -702,7 +707,7 @@ def _run_node_scenario(tmp_path: Path, scenario_js: str) -> None:
     node_bin = _find_node_binary()
     assert node_bin is not None, "Node.js binary is required for DOM behavioral tests"
     client = _make_client(tmp_path)
-    app_js = client.get("/static/app.js?v=27").text
+    app_js = client.get("/static/app.js").text
     app_js_path = tmp_path / "app.js"
     app_js_path.write_text(app_js, encoding="utf-8")
 

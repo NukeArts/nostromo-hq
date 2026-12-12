@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -154,35 +155,35 @@ def _extract_cpu_helpers(js: str) -> str:
 
 
 def test_static_v12_parity_cache_hygiene_and_safe_dom_invariants(tmp_path: Path) -> None:
-    """AC-4, AC-5: index.html uses ?v=27 with zero stale pins, no-cache headers & zero innerHTML."""
+    """AC-4, AC-5: index.html uses content-hash assets, no-cache headers & zero innerHTML."""
     client = _make_client(tmp_path)
     root_resp = client.get("/")
     assert root_resp.status_code == 200
     assert root_resp.headers.get("cache-control") == "no-cache"
     html = root_resp.text
 
-    for stale in range(1, 14):
-        assert re.search(rf"\?v={stale}(?!\d)", html) is None, f"Stale ?v={stale} in index.html"
-
     parser = _AssetParser()
     parser.feed(html)
-    assert parser.stylesheets == ["/static/styles.css?v=27"]
-    assert parser.scripts == ["/static/app.js?v=27"]
+    assert len(parser.stylesheets) == 1
+    assert len(parser.scripts) == 1
+    assert re.fullmatch(r"/static/styles\.css\?v=[0-9a-f]{8}", parser.stylesheets[0])
+    assert re.fullmatch(r"/static/app\.js\?v=[0-9a-f]{8}", parser.scripts[0])
 
     for versioned, plain in (
-        ("/static/styles.css?v=27", "/static/styles.css"),
-        ("/static/app.js?v=27", "/static/app.js"),
+        (parser.stylesheets[0], "/static/styles.css"),
+        (parser.scripts[0], "/static/app.js"),
     ):
         r_ver = client.get(versioned)
         r_plain = client.get(plain)
         assert r_ver.status_code == 200
         assert r_plain.status_code == 200
         assert r_ver.headers.get("cache-control") == "no-cache"
+        assert versioned == f"{plain}?v={hashlib.sha256(r_plain.content).hexdigest()[:8]}"
         assert r_plain.headers.get("cache-control") == "no-cache"
         assert r_ver.content == r_plain.content
 
-    css = client.get("/static/styles.css?v=27").text
-    js = client.get("/static/app.js?v=27").text
+    css = client.get("/static/styles.css").text
+    js = client.get("/static/app.js").text
 
     assert css.count("{") == css.count("}") and css.count("{") > 0
     assert re.search(r"https?://", css) is None
@@ -205,7 +206,7 @@ def test_static_v12_parity_cache_hygiene_and_safe_dom_invariants(tmp_path: Path)
 def test_cpu_sparkline_css_tokens_fixed_dimensions_and_wcag_aa_contrast(tmp_path: Path) -> None:
     """AC-5 & DES-4..DES-7: Fixed frame height, semantic stroke tokens, and WCAG AA contrast."""
     client = _make_client(tmp_path)
-    css = client.get("/static/styles.css?v=27").text
+    css = client.get("/static/styles.css").text
 
     root_block = _extract_css_rule_block(css, ":root")
     tokens = dict(re.findall(r"(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;", root_block))
@@ -253,7 +254,7 @@ def test_cpu_sparkline_css_tokens_fixed_dimensions_and_wcag_aa_contrast(tmp_path
 def test_cpu_utilization_clamping_thresholds_and_ring_buffer_logic(tmp_path: Path) -> None:
     """AC-1, AC-2, AC-3: Clamping, CPU vs sibling thresholds, core label, and 24-point buffer."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     helpers = _extract_cpu_helpers(js)
 
     script = f"""
@@ -394,7 +395,7 @@ console.log(JSON.stringify({{
 def test_sparkline_geometry_handles_degenerate_and_spike_series(tmp_path: Path) -> None:
     """AC-4: All-zero, flat, single-point, empty, and spike series produce valid SVG paths."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     helpers = _extract_cpu_helpers(js)
 
     script = f"""
@@ -444,7 +445,7 @@ def test_render_metrics_dom_structure_svg_ns_tooltips_and_sibling_non_regression
 ) -> None:
     """AC-1..AC-5: Full renderMetrics DOM parity, SVG NS, zero native title, and recovery."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     helpers = _extract_cpu_helpers(js)
 
     script = f"""

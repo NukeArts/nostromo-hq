@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -112,24 +113,23 @@ def _contrast_ratio_rgb(fg: tuple[float, float, float], bg: tuple[float, float, 
 
 
 def test_static_v10_parity_cache_hygiene_and_security_invariants(tmp_path: Path) -> None:
-    """AC-6: index.html references ?v=27 with zero stale pins, no-cache headers & byte parity."""
+    """AC-6: index.html references content-hash ?v=<sha256[:8]>, no-cache headers & byte parity."""
     client = _make_client(tmp_path)
     root_resp = client.get("/")
     assert root_resp.status_code == 200
     assert root_resp.headers.get("cache-control") == "no-cache"
     html = root_resp.text
 
-    for stale in range(1, 10):
-        assert re.search(rf"\?v={stale}(?!\d)", html) is None, f"Stale ?v={stale} in index.html"
-
     parser = _AssetParser()
     parser.feed(html)
-    assert parser.stylesheets == ["/static/styles.css?v=27"]
-    assert parser.scripts == ["/static/app.js?v=27"]
+    assert len(parser.stylesheets) == 1
+    assert len(parser.scripts) == 1
+    assert re.fullmatch(r"/static/styles\.css\?v=[0-9a-f]{8}", parser.stylesheets[0])
+    assert re.fullmatch(r"/static/app\.js\?v=[0-9a-f]{8}", parser.scripts[0])
 
     for versioned, plain in (
-        ("/static/styles.css?v=27", "/static/styles.css"),
-        ("/static/app.js?v=27", "/static/app.js"),
+        (parser.stylesheets[0], "/static/styles.css"),
+        (parser.scripts[0], "/static/app.js"),
     ):
         r_ver = client.get(versioned)
         r_plain = client.get(plain)
@@ -137,10 +137,12 @@ def test_static_v10_parity_cache_hygiene_and_security_invariants(tmp_path: Path)
         assert r_plain.status_code == 200
         assert r_ver.headers.get("cache-control") == "no-cache"
         assert r_plain.headers.get("cache-control") == "no-cache"
+        assert versioned == f"{plain}?v={hashlib.sha256(r_plain.content).hexdigest()[:8]}"
+        assert r_plain.headers.get("cache-control") == "no-cache"
         assert r_ver.content == r_plain.content
 
-    css = client.get("/static/styles.css?v=27").text
-    js = client.get("/static/app.js?v=27").text
+    css = client.get("/static/styles.css").text
+    js = client.get("/static/app.js").text
 
     assert css.count("{") == css.count("}") and css.count("{") > 0
     assert re.search(r"https?://", css) is None
@@ -166,7 +168,7 @@ def test_styles_css_table_typography_hierarchy_inline_tokens_and_wcag_aa(
 ) -> None:
     """AC-1, AC-2, AC-5: Elevated NOTES, quiet TIMESTAMP/PROJECT, inline tokens & WCAG AA."""
     client = _make_client(tmp_path)
-    css = client.get("/static/styles.css?v=27").text
+    css = client.get("/static/styles.css").text
 
     # AC-1: NOTES summary text is Tier-1 primary at 0.88rem and line-height 1.55 with 78ch cap.
     cell_notes_block = _extract_css_rule_block(css, ".cell-notes")
@@ -296,7 +298,7 @@ def test_styles_css_table_typography_hierarchy_inline_tokens_and_wcag_aa(
 def test_run_note_tokenizer_runtime_classification_traps_xss_and_redos(tmp_path: Path) -> None:
     """AC-3: Verify DOM tokenization, partial ratio safety, false-positive guards, XSS & ReDoS."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
 
     # Structural check on DOM-only primitives.
     for fn_name in ("classifyRunNoteToken", "appendRunNoteTokens", "renderRunNoteTokens"):
@@ -498,7 +500,7 @@ def test_create_clampable_note_short_clamped_expanded_fallback_and_persistence(
 ) -> None:
     """AC-3, AC-4: Short, clamped, expanded & fallback notes plus refresh persistence & tables."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
 
     # Confirm interactive table features remain wired in renderTelemetry & renderAgentView.
     tel_fn = _extract_js_function(js, "renderTelemetry")

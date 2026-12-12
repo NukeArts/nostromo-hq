@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -57,7 +59,7 @@ def _run_app_js_harness(tmp_path: Path, test_body_js: str) -> dict[str, Any]:
 
     app = create_app(DashboardSettings(workspace_dir=tmp_path))
     client = TestClient(app)
-    js_source = client.get("/static/app.js?v=27").text
+    js_source = client.get("/static/app.js").text
 
     marker = "  void refreshDashboard();\n})();"
     assert marker in js_source
@@ -663,12 +665,12 @@ console.log(
 
 
 # ---------------------------------------------------------------------------
-# GÖDEL Probe 5: Read-only route surface, zero docker invocation & ?v=27 parity
+# GÖDEL Probe 5: Read-only route surface, zero docker invocation & cache hygiene
 # ---------------------------------------------------------------------------
 
 
 def test_qa_containers_read_only_routes_and_v26_repo_consistency(tmp_path: Path) -> None:
-    """GÖDEL-5: No mutating container routes, no docker calls in collector, zero stale v25 refs."""
+    """GÖDEL-5: No mutating container routes, no docker calls, clean unversioned index."""
     app = create_app(DashboardSettings(workspace_dir=tmp_path))
     container_routes = [
         r for r in app.routes if isinstance(r, APIRoute) and "container" in r.path.lower()
@@ -687,21 +689,9 @@ def test_qa_containers_read_only_routes_and_v26_repo_consistency(tmp_path: Path)
     assert '"docker"' not in collector_src and "'docker'" not in collector_src
     assert "shell=False" in collector_src
 
-    # Zero stale prior-version asset query strings across src/ and tests/.
-    stale_hits: list[str] = []
-    stale_token = "?v=" + "25"
-    this_file = Path(__file__).resolve()
-    for root_dir in (REPO_ROOT / "src", REPO_ROOT / "tests"):
-        for path in root_dir.rglob("*"):
-            if (
-                not path.is_file()
-                or path.suffix not in {".py", ".html", ".css", ".js"}
-                or path.resolve() == this_file
-            ):
-                continue
-            if stale_token in path.read_text(encoding="utf-8", errors="ignore"):
-                stale_hits.append(str(path.relative_to(REPO_ROOT)))
-    assert stale_hits == [], f"Found stale asset query string in: {stale_hits}"
+    # Source index.html on disk keeps unversioned asset paths (zero hardcoded ?v= tokens).
+    index_on_disk = REPO_ROOT / "src" / "nostromo_hq" / "static" / "index.html"
+    assert "?v=" not in index_on_disk.read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------
@@ -988,28 +978,44 @@ console.log(
 
 
 def test_qa_containers_mobile_css_polish_and_static_cache_control(tmp_path: Path) -> None:
-    """GÖDEL-8: Mobile CSS removes dangling middots, static ?v=27 uses no-cache, safe sinks."""
+    """GÖDEL-8: Mobile CSS removes dangling middots, static assets use content-hash + no-cache."""
     app = create_app(DashboardSettings(workspace_dir=tmp_path))
     client = TestClient(app)
 
-    for url in ("/", "/static/styles.css?v=27", "/static/app.js?v=27"):
-        resp = client.get(url)
-        assert resp.status_code == 200, f"Unexpected status for {url}"
-        assert resp.headers.get("cache-control") == "no-cache", f"Missing no-cache on {url}"
+    root_resp = client.get("/")
+    assert root_resp.status_code == 200
+    assert root_resp.headers.get("cache-control") == "no-cache"
+    html = root_resp.text
 
-    html = client.get("/").text
+    css_match = re.search(r"/static/styles\.css\?v=([0-9a-f]{8})", html)
+    js_match = re.search(r"/static/app\.js\?v=([0-9a-f]{8})", html)
+    assert css_match is not None and js_match is not None
+
+    for versioned_url, bare_url, expected_hash in (
+        (css_match.group(0), "/static/styles.css", css_match.group(1)),
+        (js_match.group(0), "/static/app.js", js_match.group(1)),
+    ):
+        v_resp = client.get(versioned_url)
+        b_resp = client.get(bare_url)
+        assert v_resp.status_code == 200, f"Unexpected status for {versioned_url}"
+        assert b_resp.status_code == 200, f"Unexpected status for {bare_url}"
+        assert v_resp.headers.get("cache-control") == "no-cache"
+        assert b_resp.headers.get("cache-control") == "no-cache"
+        assert v_resp.content == b_resp.content
+        assert expected_hash == hashlib.sha256(b_resp.content).hexdigest()[:8]
+
     workloads_pos = html.index("panel-workloads")
     containers_pos = html.index('id="panel-containers"')
     telemetry_pos = html.index("panel-telemetry")
     assert workloads_pos < containers_pos < telemetry_pos
 
-    css = client.get("/static/styles.css?v=27").text
+    css = client.get("/static/styles.css").text
     assert ".container-meta-group .container-ports::before" not in css
     assert ".container-meta-group .container-status::before" not in css
     assert "height: 204px;" in css
     assert "gap: 3px 12px;" in css
 
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     start_idx = js.index("function truncateContainerTooltip(")
     end_idx = js.index("function agentStatusBadgeMeta(")
     containers_js = js[start_idx:end_idx]

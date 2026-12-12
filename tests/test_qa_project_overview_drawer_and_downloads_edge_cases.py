@@ -732,7 +732,7 @@ def test_qa_modal_async_race_unsafe_urls_keyboard_and_boss_filter_edge_cases(
 ) -> None:
     """GÖDEL 4: Stale fetch drop, unsafe URL rejection, child keydown isolation, crew jump."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
 
     body = r"""
 const flush = async () => {
@@ -964,7 +964,7 @@ def test_qa_cycle2_card_bubbling_isolation_and_nested_dotfile_boundaries(
 ) -> None:
     """GÖDEL 5: Card whitespace bubbles cleanly while all nested child controls stay isolated."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
 
     body = r"""
 fetchMockImpl = async (url) => ({
@@ -1140,7 +1140,7 @@ def test_qa_cycle2_modal_error_lifecycle_races_and_post_poll_focus_restore(
 ) -> None:
     """GÖDEL 6: Non-JSON 502 error cleanup, Retry race drop, reopen recovery, post-poll focus."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
 
     body = r"""
 const flush = async () => {

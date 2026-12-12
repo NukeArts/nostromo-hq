@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -129,20 +130,21 @@ class _BossHtmlParser(HTMLParser):
 def test_html_boss_heading_id_primary_cta_preservation_and_v8_cache_parity(
     tmp_path: Path,
 ) -> None:
-    """AC-3, AC-4, AC-6: Verify #boss-dialogue-heading, btn-primary CTA, and ?v=27 parity."""
+    """AC-3, AC-4, AC-6: Verify #boss-dialogue-heading, btn-primary CTA, and content-hash parity."""
     client = _make_client(tmp_path)
     resp = client.get("/")
     assert resp.status_code == 200
     assert resp.headers.get("cache-control") == "no-cache"
     html = resp.text
 
-    assert "?v=7" not in html
     parser = _BossHtmlParser()
     parser.feed(html)
 
     assert len(parser.all_ids) == len(set(parser.all_ids))
-    assert parser.stylesheets == ["/static/styles.css?v=27"]
-    assert parser.scripts == ["/static/app.js?v=27"]
+    assert len(parser.stylesheets) == 1
+    assert len(parser.scripts) == 1
+    assert re.fullmatch(r"/static/styles\.css\?v=[0-9a-f]{8}", parser.stylesheets[0])
+    assert re.fullmatch(r"/static/app\.js\?v=[0-9a-f]{8}", parser.scripts[0])
 
     # AC-3: Deterministic #boss-dialogue-heading markup
     heading_tag, heading_attrs = parser.elements_by_id["boss-dialogue-heading"]
@@ -157,16 +159,18 @@ def test_html_boss_heading_id_primary_cta_preservation_and_v8_cache_parity(
     assert parser.start_crew_text.strip() == "Start Crew"
     assert parser.primary_buttons == ["boss-start-crew-btn", "boss-dialogue-submit-btn"]
 
-    # AC-6: Byte parity and Cache-Control: no-cache for ?v=27 assets
+    # AC-6: Byte parity and Cache-Control: no-cache for content-hashed assets
     for versioned_url, bare_url in (
-        ("/static/styles.css?v=27", "/static/styles.css"),
-        ("/static/app.js?v=27", "/static/app.js"),
+        (parser.stylesheets[0], "/static/styles.css"),
+        (parser.scripts[0], "/static/app.js"),
     ):
         v_resp = client.get(versioned_url)
         b_resp = client.get(bare_url)
         assert v_resp.status_code == 200
         assert b_resp.status_code == 200
         assert v_resp.headers.get("cache-control") == "no-cache"
+        assert b_resp.headers.get("cache-control") == "no-cache"
+        assert versioned_url == f"{bare_url}?v={hashlib.sha256(b_resp.content).hexdigest()[:8]}"
         assert b_resp.headers.get("cache-control") == "no-cache"
         assert v_resp.content == b_resp.content
         assert "http://" not in v_resp.text
@@ -178,7 +182,7 @@ def test_css_quiet_disabled_secondary_cta_contract_and_wcag_aa_contrast(
 ) -> None:
     """AC-4, AC-5: Verify .btn-secondary:disabled quiet styling, hover guard, and contrast."""
     client = _make_client(tmp_path)
-    css = client.get("/static/styles.css?v=27").text
+    css = client.get("/static/styles.css").text
 
     assert css.count("{") == css.count("}")
 
@@ -212,7 +216,7 @@ def test_behavioral_status_change_humanizer_heading_sync_and_completed_cta_state
 ) -> None:
     """AC-1..AC-4: Node VM execution of app.js proving formatting, immutability, heading & CTA."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
 
     # Confirm zero innerHTML sinks in app.js
     assert ".innerHTML" not in js

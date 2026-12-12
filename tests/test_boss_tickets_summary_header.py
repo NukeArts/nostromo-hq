@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -136,7 +137,7 @@ def _assert_summary_invariants(summary_text: str) -> tuple[int, list[tuple[int, 
 
 
 def test_static_assets_cache_busting_parity_and_no_native_title(tmp_path: Path) -> None:
-    """Verify dynamic ?v=<N> cache-busting, Cache-Control: no-cache, parity, and tooltip hygiene."""
+    """Verify content-hash cache-busting, Cache-Control: no-cache, parity, and tooltip hygiene."""
     client = _make_client(tmp_path)
 
     root_resp = client.get("/")
@@ -144,10 +145,12 @@ def test_static_assets_cache_busting_parity_and_no_native_title(tmp_path: Path) 
     assert "no-cache" in root_resp.headers.get("cache-control", "").lower()
 
     html = root_resp.text
-    css_match = re.search(r"/static/styles\.css\?v=(\d+)", html)
-    js_match = re.search(r"/static/app\.js\?v=(\d+)", html)
-    assert css_match is not None, "index.html must serve cache-busted /static/styles.css?v=<N>"
-    assert js_match is not None, "index.html must serve cache-busted /static/app.js?v=<N>"
+    css_match = re.search(r"/static/styles\.css\?v=([0-9a-f]{8})", html)
+    js_match = re.search(r"/static/app\.js\?v=([0-9a-f]{8})", html)
+    assert css_match is not None, (
+        "index.html must serve cache-busted /static/styles.css?v=<sha256[:8]>"
+    )
+    assert js_match is not None, "index.html must serve cache-busted /static/app.js?v=<sha256[:8]>"
 
     for asset_path, version in [
         ("/static/styles.css", css_match.group(1)),
@@ -160,6 +163,7 @@ def test_static_assets_cache_busting_parity_and_no_native_title(tmp_path: Path) 
         assert "no-cache" in versioned.headers.get("cache-control", "").lower()
         assert "no-cache" in unversioned.headers.get("cache-control", "").lower()
         assert versioned.content == unversioned.content
+        assert version == hashlib.sha256(unversioned.content).hexdigest()[:8]
 
     scanner = _TitleAttrScanner()
     scanner.feed(html)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -541,7 +542,7 @@ def test_api_containers_is_strictly_read_only(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# AC-2, AC-3, DES-1..DES-8: HTML placement, CSS tokens, WCAG AA, ?v=27 parity
+# AC-2, AC-3, DES-1..DES-8: HTML placement, CSS tokens, WCAG AA, content-hash parity
 # ---------------------------------------------------------------------------
 
 
@@ -556,17 +557,28 @@ def test_overview_html_css_contrast_and_v26_asset_parity(tmp_path: Path) -> None
     parser = _OverviewHtmlParser()
     parser.feed(index_resp.text)
 
-    # Asset cache-bust parity (?v=27)
-    assert parser.stylesheets == ["/static/styles.css?v=27"]
-    assert parser.scripts == ["/static/app.js?v=27"]
-    css_v26 = client.get("/static/styles.css?v=27")
-    js_v26 = client.get("/static/app.js?v=27")
+    # Asset cache-bust parity (content-hash ?v=<sha256[:8]>)
+    assert len(parser.stylesheets) == 1
+    assert len(parser.scripts) == 1
+    assert re.fullmatch(r"/static/styles\.css\?v=[0-9a-f]{8}", parser.stylesheets[0])
+    assert re.fullmatch(r"/static/app\.js\?v=[0-9a-f]{8}", parser.scripts[0])
+    css_v26 = client.get(parser.stylesheets[0])
+    js_v26 = client.get(parser.scripts[0])
+    css_raw = client.get("/static/styles.css")
+    js_raw = client.get("/static/app.js")
     assert css_v26.status_code == 200
     assert js_v26.status_code == 200
     assert css_v26.headers.get("cache-control") == "no-cache"
     assert js_v26.headers.get("cache-control") == "no-cache"
-    assert css_v26.content == client.get("/static/styles.css").content
-    assert js_v26.content == client.get("/static/app.js").content
+    assert css_raw.headers.get("cache-control") == "no-cache"
+    assert js_raw.headers.get("cache-control") == "no-cache"
+    assert css_v26.content == css_raw.content
+    assert js_v26.content == js_raw.content
+    assert (
+        parser.stylesheets[0]
+        == f"/static/styles.css?v={hashlib.sha256(css_raw.content).hexdigest()[:8]}"
+    )
+    assert parser.scripts[0] == f"/static/app.js?v={hashlib.sha256(js_raw.content).hexdigest()[:8]}"
 
     # DES-1: #panel-containers placed between .panel-workloads and .panel-telemetry
     workloads_idx = next(
@@ -630,7 +642,7 @@ def test_js_containers_rendering_states_xss_and_scroll_preservation(tmp_path: Pa
 
     app = create_app(DashboardSettings(workspace_dir=tmp_path))
     client = TestClient(app)
-    js_source = client.get("/static/app.js?v=27").text
+    js_source = client.get("/static/app.js").text
 
     # Expose internal helpers at the end of the IIFE for deterministic runtime verification.
     marker = "  void refreshDashboard();\n})();"

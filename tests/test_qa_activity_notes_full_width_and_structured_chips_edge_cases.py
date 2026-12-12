@@ -8,12 +8,13 @@ Probes unstated invariants and boundary paradoxes outside the Developer's own su
    `dupIdx` expansion key isolation.
 4. CSS cascade specificity (`.hidden !important` vs `.note-activity-row`, desktop vs `<= 640px`
    mobile rules, `.data-table` scoping, `78ch` prose boundary, and 4-surface WCAG AA contrast).
-5. Static `?v=27` cache revalidation, byte parity, zero external URLs, zero unsafe sinks, and
+5. Static content-hash cache revalidation, byte parity, zero external URLs, zero unsafe sinks, and
    zero native `title` attributes across HTML and JS.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -628,24 +629,26 @@ def test_godel_probe4_css_cascade_hidden_override_table_scope_and_4surface_wcag_
 
 
 def test_godel_probe5_static_v18_cache_security_and_zero_native_titles(tmp_path: Path) -> None:
-    """GÖDEL Probe 5: ?v=27 parity, no-cache headers, zero unsafe sinks, zero native titles."""
+    """GÖDEL Probe 5: hash parity, no-cache headers, zero unsafe sinks, zero native titles."""
     client = _make_client(tmp_path)
     root = client.get("/")
     assert root.status_code == 200
     assert root.headers.get("cache-control") == "no-cache"
-    assert "/static/styles.css?v=27" in root.text
-    assert "/static/app.js?v=27" in root.text
-    assert "?v=18" not in root.text
+    css_match = re.search(r"/static/styles\.css\?v=([0-9a-f]{8})", root.text)
+    js_match = re.search(r"/static/app\.js\?v=([0-9a-f]{8})", root.text)
+    assert css_match is not None
+    assert js_match is not None
 
     for versioned, bare, disk_name in (
-        ("/static/styles.css?v=27", "/static/styles.css", "styles.css"),
-        ("/static/app.js?v=27", "/static/app.js", "app.js"),
+        (css_match.group(0), "/static/styles.css", "styles.css"),
+        (js_match.group(0), "/static/app.js", "app.js"),
     ):
         r_v = client.get(versioned)
         r_b = client.get(bare)
         assert r_v.status_code == 200 and r_b.status_code == 200
         assert r_v.headers.get("cache-control") == "no-cache"
         assert r_b.headers.get("cache-control") == "no-cache"
+        assert versioned == f"{bare}?v={hashlib.sha256(r_b.content).hexdigest()[:8]}"
         assert r_v.content == r_b.content == (STATIC_DIR / disk_name).read_bytes()
 
     html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")

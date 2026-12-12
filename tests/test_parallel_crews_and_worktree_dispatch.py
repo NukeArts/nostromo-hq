@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -711,7 +712,7 @@ class _Tkt16HtmlParser(HTMLParser):
 def test_frontend_html_css_contracts_dark_tooltip_wcag_aa_and_v11_cache(
     tmp_path: Path,
 ) -> None:
-    """AC-6 & DES-1..DES-7: Verify HTML structure, CSS balance, WCAG AA contrast & ?v=27 parity."""
+    """AC-6 & DES-1..DES-7: Verify HTML structure, CSS balance, WCAG AA contrast & hash parity."""
     client = TestClient(
         create_app(
             DashboardSettings(
@@ -722,22 +723,36 @@ def test_frontend_html_css_contracts_dark_tooltip_wcag_aa_and_v11_cache(
         )
     )
     html_resp = client.get("/")
-    css_resp = client.get("/static/styles.css?v=27")
-    js_resp = client.get("/static/app.js?v=27")
-
-    for resp in (html_resp, css_resp, js_resp):
-        assert resp.status_code == 200
-        assert resp.headers.get("cache-control") == "no-cache"
-
     html = html_resp.text
-    css = css_resp.text
-    js = js_resp.text
-
     parser = _Tkt16HtmlParser()
     parser.feed(html)
     assert len(parser.all_ids) == len(set(parser.all_ids))
-    assert parser.stylesheets == ["/static/styles.css?v=27"]
-    assert parser.scripts == ["/static/app.js?v=27"]
+    assert len(parser.stylesheets) == 1
+    assert len(parser.scripts) == 1
+    assert re.fullmatch(r"/static/styles\.css\?v=[0-9a-f]{8}", parser.stylesheets[0])
+    assert re.fullmatch(r"/static/app\.js\?v=[0-9a-f]{8}", parser.scripts[0])
+
+    css_resp = client.get(parser.stylesheets[0])
+    js_resp = client.get(parser.scripts[0])
+    css_plain = client.get("/static/styles.css")
+    js_plain = client.get("/static/app.js")
+
+    for resp in (html_resp, css_resp, css_plain, js_resp, js_plain):
+        assert resp.status_code == 200
+        assert resp.headers.get("cache-control") == "no-cache"
+
+    assert css_resp.content == css_plain.content
+    assert js_resp.content == js_plain.content
+    assert (
+        parser.stylesheets[0]
+        == f"/static/styles.css?v={hashlib.sha256(css_plain.content).hexdigest()[:8]}"
+    )
+    assert (
+        parser.scripts[0] == f"/static/app.js?v={hashlib.sha256(js_plain.content).hexdigest()[:8]}"
+    )
+    css = css_resp.text
+    js = js_resp.text
+
     assert parser.primary_buttons == ["boss-start-crew-btn", "boss-dialogue-submit-btn"]
 
     # Active Crews strip sits above #boss-tickets-panel; #boss-crew-meta inline in crew bar
@@ -783,7 +798,7 @@ def test_frontend_behavioral_active_crews_badges_tooltips_notices_and_reopen_cle
             )
         )
     )
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     node_bin = _find_node_binary()
     assert node_bin is not None, "Node runtime required for behavioral frontend tests"
 

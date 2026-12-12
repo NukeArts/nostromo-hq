@@ -12,11 +12,12 @@ the Developer's own test suite:
    tickets hitting the 0-dialogue early return, empty-list recovery, and posting a
    dialogue comment on a Done ticket.
 4. CSS cascade override audit across media queries, non-disabled .btn-secondary
-   preservation, zero backend scope leakage, and ?v=27 cache-busting hygiene.
+   preservation, zero backend scope leakage, and content-hash cache-busting hygiene.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -342,7 +343,7 @@ def test_godel_probe1_status_change_regex_boundaries_prototype_keys_idempotency_
 ) -> None:
     """GÖDEL Probe 1: Idempotency, prototype keys, backticks, `$` metas, 7 non-SC kinds, ReDoS."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     node_bin = _find_node_binary()
     assert node_bin is not None, "Node runtime required for GÖDEL Probe 1"
 
@@ -617,7 +618,7 @@ def test_godel_probe2_start_crew_cta_async_races_out_of_order_fetches_and_status
 ) -> None:
     """GÖDEL Probe 2: Async races on #boss-start-crew-btn, out-of-order fetches & status cases."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     node_bin = _find_node_binary()
     assert node_bin is not None, "Node runtime required for GÖDEL Probe 2"
 
@@ -850,7 +851,7 @@ def test_godel_probe3_boss_heading_sync_inflight_mode_click_empty_dialogue_and_r
 ) -> None:
     """GÖDEL Probe 3: Heading & aria-pressed sync across in-flight switch, 0-dialogue & submit."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     node_bin = _find_node_binary()
     assert node_bin is not None, "Node runtime required for GÖDEL Probe 3"
 
@@ -1064,17 +1065,28 @@ class _ButtonInventoryParser(HTMLParser):
 def test_godel_probe4_css_cascade_override_audit_scope_isolation_and_cache_hygiene(
     tmp_path: Path,
 ) -> None:
-    """GÖDEL Probe 4: CSS cascade order, static button inventory, backend isolation & ?v=27."""
+    """GÖDEL Probe 4: CSS cascade order, static button inventory, isolation & hash parity."""
     client = _make_client(tmp_path)
     html_resp = client.get("/")
-    css_resp = client.get("/static/styles.css?v=27")
-    js_resp = client.get("/static/app.js?v=27")
+    css_match = re.search(r"/static/styles\.css\?v=([0-9a-f]{8})", html_resp.text)
+    js_match = re.search(r"/static/app\.js\?v=([0-9a-f]{8})", html_resp.text)
+    assert css_match is not None
+    assert js_match is not None
+
+    css_resp = client.get(css_match.group(0))
+    js_resp = client.get(js_match.group(0))
+    css_raw = client.get("/static/styles.css")
+    js_raw = client.get("/static/app.js")
 
     assert html_resp.status_code == 200
     assert css_resp.status_code == 200
     assert js_resp.status_code == 200
-    for r in (html_resp, css_resp, js_resp):
+    for r in (html_resp, css_resp, css_raw, js_resp, js_raw):
         assert r.headers.get("cache-control") == "no-cache"
+    assert css_resp.content == css_raw.content
+    assert js_resp.content == js_raw.content
+    assert css_match.group(1) == hashlib.sha256(css_raw.content).hexdigest()[:8]
+    assert js_match.group(1) == hashlib.sha256(js_raw.content).hexdigest()[:8]
 
     css = css_resp.text
     assert css.count("{") == css.count("}")
@@ -1119,8 +1131,6 @@ def test_godel_probe4_css_cascade_override_audit_scope_isolation_and_cache_hygie
     assert _contrast_ratio("#aec0d6", "#121a24") >= 4.5  # .btn-secondary:disabled
     assert _contrast_ratio("#eef3f9", "#182231") >= 4.5  # .btn-secondary enabled
 
-    # 4. Zero stale ?v=7 references in src/ static files
+    # 4. Source index.html on disk keeps unversioned static asset paths (zero ?v= tokens)
     static_dir = Path(__file__).resolve().parent.parent / "src" / "nostromo_hq" / "static"
-    for asset in static_dir.iterdir():
-        if asset.is_file():
-            assert "?v=7" not in asset.read_text(encoding="utf-8")
+    assert "?v=" not in (static_dir / "index.html").read_text(encoding="utf-8")

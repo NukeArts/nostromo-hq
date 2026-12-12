@@ -13,11 +13,12 @@ Probes unstated invariants, boundary paradoxes, and blind spots outside the Deve
    focused #filter-crew, and Agent-tab Run History identical-timestamp parallel-crew note expand
    isolation across live re-renders.
 6. Dynamic CSS token extraction from styles.css for WCAG AA contrast (>= 4.5:1), unboxed ellipsis
-   rules, desktop single-row & mobile 2x2 filter-bar layout CSS, and ?v=27 cache-bust parity.
+   rules, desktop single-row & mobile 2x2 filter-bar layout CSS, and content-hash cache-bust parity.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -1083,7 +1084,7 @@ def test_godel_probes4_and_5_frontend_adversarial_payloads_polling_and_agent_not
 
 
 # ---------------------------------------------------------------------------
-# GÖDEL Probe 6: Dynamic CSS Token WCAG AA Audit, Responsive Layout & ?v=27 Parity
+# GÖDEL Probe 6: Dynamic CSS Token WCAG AA Audit, Responsive Layout & Content-Hash Parity
 # ---------------------------------------------------------------------------
 
 
@@ -1172,10 +1173,11 @@ def test_godel_probe6_dynamic_css_token_contrast_layout_and_asset_parity(tmp_pat
     assert "min-height: 36px;" in mobile_css
     assert "grid-column: 1 / -1;" in mobile_css
 
-    # Static asset hygiene & ?v=27 parity
+    # Static asset hygiene & content-hash parity
     assert css.count("{") == css.count("}")
-    assert 'href="/static/styles.css?v=27"' in html
-    assert 'src="/static/app.js?v=27"' in html
+    assert 'href="/static/styles.css"' in html
+    assert 'src="/static/app.js"' in html
+    assert "?v=" not in html
     assert 'for="filter-crew"' in html
     assert 'id="filter-crew"' in html
     assert re.search(r"\btitle\s*=", html) is None
@@ -1183,12 +1185,20 @@ def test_godel_probe6_dynamic_css_token_contrast_layout_and_asset_parity(tmp_pat
     assert "outerHTML" not in js
     assert "insertAdjacentHTML" not in js
 
-    for src_file in SRC_ROOT.rglob("*"):
-        if src_file.is_file() and src_file.suffix in {".py", ".html", ".css", ".js"}:
-            assert "?v=15" not in src_file.read_text(encoding="utf-8")
-
     client = TestClient(create_app(_make_settings_from_lines(tmp_path, [])))
-    for endpoint in ("/", "/static/styles.css?v=27", "/static/app.js?v=27"):
+    root_resp = client.get("/")
+    assert root_resp.status_code == 200
+    assert root_resp.headers.get("cache-control") == "no-cache"
+    css_hash = hashlib.sha256((STATIC_DIR / "styles.css").read_bytes()).hexdigest()[:8]
+    js_hash = hashlib.sha256((STATIC_DIR / "app.js").read_bytes()).hexdigest()[:8]
+    assert f'href="/static/styles.css?v={css_hash}"' in root_resp.text
+    assert f'src="/static/app.js?v={js_hash}"' in root_resp.text
+    for endpoint in (
+        f"/static/styles.css?v={css_hash}",
+        "/static/styles.css",
+        f"/static/app.js?v={js_hash}",
+        "/static/app.js",
+    ):
         r = client.get(endpoint)
         assert r.status_code == 200
         assert r.headers.get("cache-control") == "no-cache"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -885,23 +886,36 @@ def test_overview_slot_pinning_collision_and_out_of_range_crew_ids() -> None:
 
 
 # ---------------------------------------------------------------------------
-# GÖDEL Probe 6: Static ?v=27 cache-control parity
+# GÖDEL Probe 6: Static content-hash cache-control parity
 # ---------------------------------------------------------------------------
 
 
 def test_static_v16_cache_control_headers_and_zero_legacy_v15_refs(tmp_path: Path) -> None:
-    """GÖDEL Probe 6: /, styles.css?v=27, and app.js?v=27 serve 200 with Cache-Control: no-cache."""
+    """GÖDEL Probe 6: /, hashed CSS, and hashed JS serve 200 with Cache-Control: no-cache."""
     client = TestClient(create_app(_make_settings(tmp_path)))
-    for path in ("/", "/static/styles.css?v=27", "/static/app.js?v=27"):
-        resp = client.get(path)
-        assert resp.status_code == 200, f"Expected 200 for {path}, got {resp.status_code}"
-        cc = resp.headers.get("cache-control", "").lower()
-        assert "no-cache" in cc or "no-store" in cc, f"Missing no-cache on {path}: {cc!r}"
+    root_resp = client.get("/")
+    assert root_resp.status_code == 200
+    assert "no-cache" in root_resp.headers.get("cache-control", "").lower()
+    html = root_resp.text
 
-    html = client.get("/").text
-    assert "/static/styles.css?v=27" in html
-    assert "/static/app.js?v=27" in html
-    assert "?v=15" not in html
+    css_match = re.search(r"/static/styles\.css\?v=([0-9a-f]{8})", html)
+    js_match = re.search(r"/static/app\.js\?v=([0-9a-f]{8})", html)
+    assert css_match is not None
+    assert js_match is not None
+
+    for versioned, bare, expected_hash in (
+        (css_match.group(0), "/static/styles.css", css_match.group(1)),
+        (js_match.group(0), "/static/app.js", js_match.group(1)),
+    ):
+        v_resp = client.get(versioned)
+        b_resp = client.get(bare)
+        assert v_resp.status_code == 200, f"Expected 200 for {versioned}, got {v_resp.status_code}"
+        assert b_resp.status_code == 200, f"Expected 200 for {bare}, got {b_resp.status_code}"
+        for path, resp in ((versioned, v_resp), (bare, b_resp)):
+            cc = resp.headers.get("cache-control", "").lower()
+            assert "no-cache" in cc or "no-store" in cc, f"Missing no-cache on {path}: {cc!r}"
+        assert v_resp.content == b_resp.content
+        assert expected_hash == hashlib.sha256(b_resp.content).hexdigest()[:8]
 
 
 # ---------------------------------------------------------------------------

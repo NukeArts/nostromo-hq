@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import shutil
 import subprocess
@@ -39,16 +40,24 @@ def test_qa_static_scoping_and_cache_revalidation_parity(tmp_path: Path) -> None
         )
     )
     html_resp = client.get("/")
-    css_resp = client.get("/static/styles.css?v=27")
-    js_resp = client.get("/static/app.js?v=27")
+    css_match = re.search(r"/static/styles\.css\?v=([0-9a-f]{8})", html_resp.text)
+    js_match = re.search(r"/static/app\.js\?v=([0-9a-f]{8})", html_resp.text)
+    assert css_match is not None
+    assert js_match is not None
 
-    for resp in (html_resp, css_resp, js_resp):
+    css_resp = client.get(css_match.group(0))
+    css_raw = client.get("/static/styles.css")
+    js_resp = client.get(js_match.group(0))
+    js_raw = client.get("/static/app.js")
+
+    for resp in (html_resp, css_resp, css_raw, js_resp, js_raw):
         assert resp.status_code == 200
         assert resp.headers.get("cache-control") == "no-cache"
 
-    assert "/static/styles.css?v=27" in html_resp.text
-    assert "/static/app.js?v=27" in html_resp.text
-    assert "?v=19" not in html_resp.text
+    assert css_resp.content == css_raw.content
+    assert js_resp.content == js_raw.content
+    assert css_match.group(1) == hashlib.sha256(css_raw.content).hexdigest()[:8]
+    assert js_match.group(1) == hashlib.sha256(js_raw.content).hexdigest()[:8]
 
     css = css_resp.text
     # Ensure spotlight desktop row-wrap layout never leaks onto generic .crew-friction / .is-danger
@@ -75,7 +84,7 @@ def test_qa_godel_adversarial_probes_node_dom(tmp_path: Path) -> None:
             )
         )
     )
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     node_bin = _find_node_binary()
     assert node_bin is not None, "Node runtime required for QA behavioral tests"
 

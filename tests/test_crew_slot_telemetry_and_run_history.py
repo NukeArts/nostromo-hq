@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -495,12 +496,12 @@ def test_api_endpoints_serialize_crew_and_isolate_dashboard_agents(
 
 
 # ---------------------------------------------------------------------------
-# AC-4: Static HTML, CSS, Cache-Busting (?v=27), Security & WCAG AA Contrast
+# AC-4: Static HTML, CSS, Content-Hash Cache-Busting, Security & WCAG AA Contrast
 # ---------------------------------------------------------------------------
 
 
 def test_static_html_css_v16_parity_contrast_and_hygiene(tmp_path: Path) -> None:
-    """AC-4 & DES-1..DES-8: Verify ?v=27 parity, filter-bar order, CSS tokens, and WCAG AA."""
+    """AC-4 & DES-1..DES-8: Verify hash parity, filter-bar order, CSS tokens, and WCAG AA."""
     settings = _make_settings(tmp_path)
     client = TestClient(create_app(settings))
 
@@ -511,8 +512,10 @@ def test_static_html_css_v16_parity_contrast_and_hygiene(tmp_path: Path) -> None
 
     parser = _FilterBarAuditParser()
     parser.feed(html)
-    assert parser.stylesheets == ["/static/styles.css?v=27"]
-    assert parser.scripts == ["/static/app.js?v=27"]
+    assert len(parser.stylesheets) == 1
+    assert len(parser.scripts) == 1
+    assert re.fullmatch(r"/static/styles\.css\?v=[0-9a-f]{8}", parser.stylesheets[0])
+    assert re.fullmatch(r"/static/app\.js\?v=[0-9a-f]{8}", parser.scripts[0])
     assert parser.title_attrs == []
     assert parser.filter_bar_control_ids == [
         "filter-project",
@@ -523,22 +526,23 @@ def test_static_html_css_v16_parity_contrast_and_hygiene(tmp_path: Path) -> None
     ]
     assert parser.select_default_options["filter-crew"] == [("", "All crews")]
 
-    # Zero stale ?v=15 pins across src/
-    src_root = Path(__file__).resolve().parent.parent / "src"
-    for src_file in src_root.rglob("*"):
-        if src_file.is_file() and src_file.suffix in {".html", ".css", ".js", ".py"}:
-            assert "?v=15" not in src_file.read_text(encoding="utf-8"), (
-                f"Stale ?v=15 found in {src_file}"
-            )
-
-    css_resp = client.get("/static/styles.css?v=27")
-    js_resp = client.get("/static/app.js?v=27")
+    css_resp = client.get(parser.stylesheets[0])
+    js_resp = client.get(parser.scripts[0])
+    css_raw = client.get("/static/styles.css")
+    js_raw = client.get("/static/app.js")
     assert css_resp.status_code == 200
     assert js_resp.status_code == 200
     assert css_resp.headers.get("cache-control") == "no-cache"
     assert js_resp.headers.get("cache-control") == "no-cache"
-    assert css_resp.content == client.get("/static/styles.css").content
-    assert js_resp.content == client.get("/static/app.js").content
+    assert css_raw.headers.get("cache-control") == "no-cache"
+    assert js_raw.headers.get("cache-control") == "no-cache"
+    assert css_resp.content == css_raw.content
+    assert js_resp.content == js_raw.content
+    assert (
+        parser.stylesheets[0]
+        == f"/static/styles.css?v={hashlib.sha256(css_raw.content).hexdigest()[:8]}"
+    )
+    assert parser.scripts[0] == f"/static/app.js?v={hashlib.sha256(js_raw.content).hexdigest()[:8]}"
 
     css = css_resp.text
     js = js_resp.text

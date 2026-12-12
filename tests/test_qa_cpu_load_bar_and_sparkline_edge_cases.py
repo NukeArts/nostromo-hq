@@ -12,11 +12,12 @@ outside the Developer's own tests:
    idle micro-jitter floor damping across 12 degenerate/extreme series.
 5. Full-file Node syntax check, CSS border-box 32px == 28px+2px+2px exact fit,
    mobile single-column collapse, sibling card non-regression (including unavailable cgroup),
-   and zero stale ?v=1..11 references.
+   and automatic content-hash static cache busting.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
@@ -144,7 +145,7 @@ def _extract_cpu_and_tooltip_runtime(js: str) -> str:
 def test_godel_probe1_strict_svg_dom_and_live_polling_tooltip_teardown(tmp_path: Path) -> None:
     """GÖDEL Probe 1: Real SVGAnimatedString read-only className + clearNode tooltip cleanup."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     runtime = _extract_cpu_and_tooltip_runtime(js)
 
     script = f"""
@@ -405,7 +406,7 @@ def test_godel_probe2_ieee754_threshold_parity_and_extreme_coercion_boundaries(
 ) -> None:
     """GÖDEL Probe 2: 1..128 core IEEE 754 exact thresholds, -0, huge spikes, bad resolvers."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     runtime = _extract_cpu_and_tooltip_runtime(js)
 
     script = f"""
@@ -517,7 +518,7 @@ def test_godel_probe3_ring_buffer_immutability_exact_fifo_and_partial_outages(
 ) -> None:
     """GÖDEL Probe 3: Pure transitions, corrupt history scrub, exact 23->24->25->26 FIFO."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     runtime = _extract_cpu_and_tooltip_runtime(js)
 
     script = f"""
@@ -597,7 +598,7 @@ console.log(JSON.stringify({{
 def test_godel_probe4_strict_svg_path_grammar_and_micro_jitter_damping(tmp_path: Path) -> None:
     """GÖDEL Probe 4: Strict SVG path grammar, monotonic X, viewBox bounds, micro-jitter floor."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     runtime = _extract_cpu_and_tooltip_runtime(js)
 
     script = f"""
@@ -666,11 +667,11 @@ console.log(JSON.stringify(cases));
 def test_godel_probe5_full_js_syntax_css_box_model_and_zero_stale_versions(
     tmp_path: Path,
 ) -> None:
-    """GÖDEL Probe 5: Full app.js syntax, 32px==28px+border+padding fit, mobile & ?v=27 parity."""
+    """GÖDEL Probe 5: Full app.js syntax, 32px==28px+border+padding fit, mobile & hash parity."""
     client = _make_client(tmp_path)
     html = client.get("/").text
-    css = client.get("/static/styles.css?v=27").text
-    js = client.get("/static/app.js?v=27").text
+    css = client.get("/static/styles.css").text
+    js = client.get("/static/app.js").text
 
     # 1. Full app.js syntax check via Node (covers entire IIFE, not just extracted helpers)
     node_bin = _find_node_binary()
@@ -706,11 +707,12 @@ def test_godel_probe5_full_js_syntax_css_box_model_and_zero_stale_versions(
     assert ".metrics-grid" in mobile_match.group(1)
     assert "grid-template-columns: minmax(0, 1fr);" in mobile_match.group(1)
 
-    # 4. Zero stale ?v=11 references anywhere in served HTML or repo src/
-    assert "?v=27" in html
-    assert "?v=11" not in html
-    src_root = Path(__file__).resolve().parents[1] / "src"
-    for src_file in src_root.rglob("*"):
-        if src_file.is_file():
-            content = src_file.read_text(encoding="utf-8", errors="ignore")
-            assert "?v=11" not in content, f"Stale ?v=11 found in {src_file}"
+    # 4. Served HTML injects 8-char SHA-256 content hashes and source index.html stays clean
+    css_hash = hashlib.sha256(css.encode("utf-8")).hexdigest()[:8]
+    js_hash = hashlib.sha256(js.encode("utf-8")).hexdigest()[:8]
+    assert f"/static/styles.css?v={css_hash}" in html
+    assert f"/static/app.js?v={js_hash}" in html
+    index_on_disk = (
+        Path(__file__).resolve().parents[1] / "src" / "nostromo_hq" / "static" / "index.html"
+    )
+    assert "?v=" not in index_on_disk.read_text(encoding="utf-8")

@@ -395,7 +395,7 @@ def test_godel_probe4_frontend_state_transitions_tooltip_clear_raw_scroll_xss_an
 
     client = _make_client(tmp_path, monkeypatch)
     app_js_file = tmp_path / "app_runtime.js"
-    app_js_file.write_text(client.get("/static/app.js?v=27").text, encoding="utf-8")
+    app_js_file.write_text(client.get("/static/app.js").text, encoding="utf-8")
 
     def _base_snap() -> dict[str, object]:
         return {
@@ -1046,27 +1046,19 @@ def test_godel_probe5_global_src_hygiene_unique_ids_and_css_cascade_integrity(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Verify zero stale ?v=13 across all src/, globally unique HTML IDs, no unsafe DOM sinks,
+    """Verify clean unversioned index.html on disk, globally unique HTML IDs, no unsafe DOM sinks,
     and no later @media block clobbering the <=640px mobile 6-tab bar rules.
     """
     repo_root = Path(__file__).resolve().parents[1]
-    src_dir = repo_root / "src"
+    index_on_disk = repo_root / "src" / "nostromo_hq" / "static" / "index.html"
 
-    # 1. Zero stale ?v=13 anywhere under src/
-    stale_hits: list[str] = []
-    for path in src_dir.rglob("*"):
-        if (
-            path.is_file()
-            and path.suffix in {".py", ".html", ".js", ".css"}
-            and "?v=13" in path.read_text(encoding="utf-8")
-        ):
-            stale_hits.append(str(path.relative_to(repo_root)))
-    assert stale_hits == [], f"Stale ?v=13 references found in src/: {stale_hits}"
+    # 1. Source index.html on disk keeps unversioned static asset paths (zero hardcoded ?v=)
+    assert "?v=" not in index_on_disk.read_text(encoding="utf-8")
 
     client = _make_client(tmp_path, monkeypatch)
     html = client.get("/").text
-    css = client.get("/static/styles.css?v=27").text
-    js = client.get("/static/app.js?v=27").text
+    css = client.get("/static/styles.css").text
+    js = client.get("/static/app.js").text
 
     # 2. Globally unique HTML IDs after adding UI-Designer tab/badge/panel
     class _IdAudit(HTMLParser):

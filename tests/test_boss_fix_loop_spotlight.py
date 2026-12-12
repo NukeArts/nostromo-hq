@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import shutil
 import subprocess
@@ -70,12 +71,12 @@ class _SpotlightHtmlParser(HTMLParser):
 
 
 # ---------------------------------------------------------------------------
-# AC-4 & DES-1..DES-8: Static HTML, CSS, WCAG AA Contrast, Security & ?v=27 Parity
+# AC-4 & DES-1..DES-8: Static HTML, CSS, WCAG AA Contrast, Security & Content-Hash Parity
 # ---------------------------------------------------------------------------
 
 
 def test_static_html_css_wcag_aa_and_v20_parity(tmp_path: Path) -> None:
-    """Verify HTML consolidation, spotlight CSS, WCAG AA >= 4.5:1, XSS hygiene & ?v=27 parity."""
+    """Verify HTML consolidation, spotlight CSS, WCAG AA >= 4.5:1, XSS hygiene & hash parity."""
     client = TestClient(
         create_app(
             DashboardSettings(
@@ -86,14 +87,31 @@ def test_static_html_css_wcag_aa_and_v20_parity(tmp_path: Path) -> None:
         )
     )
     html_resp = client.get("/")
-    css_v20 = client.get("/static/styles.css?v=27")
+    parser = _SpotlightHtmlParser()
+    parser.feed(html_resp.text)
+    assert len(parser.all_ids) == len(set(parser.all_ids))
+    assert len(parser.stylesheets) == 1
+    assert len(parser.scripts) == 1
+    assert re.fullmatch(r"/static/styles\.css\?v=[0-9a-f]{8}", parser.stylesheets[0])
+    assert re.fullmatch(r"/static/app\.js\?v=[0-9a-f]{8}", parser.scripts[0])
+    assert parser.native_titles == []
+
+    css_v20 = client.get(parser.stylesheets[0])
     css_plain = client.get("/static/styles.css")
-    js_v20 = client.get("/static/app.js?v=27")
+    js_v20 = client.get(parser.scripts[0])
     js_plain = client.get("/static/app.js")
 
     for resp in (html_resp, css_v20, css_plain, js_v20, js_plain):
         assert resp.status_code == 200
         assert resp.headers.get("cache-control") == "no-cache"
+
+    assert (
+        parser.stylesheets[0]
+        == f"/static/styles.css?v={hashlib.sha256(css_plain.content).hexdigest()[:8]}"
+    )
+    assert (
+        parser.scripts[0] == f"/static/app.js?v={hashlib.sha256(js_plain.content).hexdigest()[:8]}"
+    )
 
     assert css_v20.content == css_plain.content
     assert js_v20.content == js_plain.content
@@ -101,15 +119,6 @@ def test_static_html_css_wcag_aa_and_v20_parity(tmp_path: Path) -> None:
     html = html_resp.text
     css = css_v20.text
     js = js_v20.text
-
-    assert "?v=19" not in html
-
-    parser = _SpotlightHtmlParser()
-    parser.feed(html)
-    assert len(parser.all_ids) == len(set(parser.all_ids))
-    assert parser.stylesheets == ["/static/styles.css?v=27"]
-    assert parser.scripts == ["/static/app.js?v=27"]
-    assert parser.native_titles == []
 
     # Consolidated inside existing #boss-crew-friction directly below #boss-crew-stepper
     assert html.index('id="boss-crew-stepper"') < html.index('id="boss-crew-friction"')
@@ -196,7 +205,7 @@ def test_frontend_node_dom_fix_loop_spotlight_and_one_click_jump(tmp_path: Path)
             )
         )
     )
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     node_bin = _find_node_binary()
     assert node_bin is not None, "Node runtime required for behavioral frontend tests"
 

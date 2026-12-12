@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -174,7 +175,7 @@ def test_godel_probe1_css_specificity_cascade_for_table_metadata_cells(tmp_path:
     and `.cell-project` (0, 1, 0) in every browser regardless of source order.
     """
     client = _make_client(tmp_path)
-    css = client.get("/static/styles.css?v=27").text
+    css = client.get("/static/styles.css").text
 
     ts_chain = [
         ("table", {"data-table"}),
@@ -220,7 +221,7 @@ def test_godel_probe2_failing_test_count_phrases_never_styled_green(tmp_path: Pa
     prefix in green (.note-token-tests) instead of warning/amber (.note-token-tests-partial).
     """
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     node_bin = _find_node_binary()
 
     md_idx_slice = js[
@@ -319,7 +320,7 @@ console.log(JSON.stringify(out));
 def test_godel_probe3_live_runs_jsonl_corpus_replay_and_expanded_parity(tmp_path: Path) -> None:
     """GÖDEL Probe 3: Replay ~/.agent-telemetry/runs.jsonl in collapsed & expanded views."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     node_bin = _find_node_binary()
 
     md_idx_slice = js[
@@ -458,7 +459,7 @@ def test_godel_probe4_adversarial_xss_unicode_prototype_and_boundary_matrix(
 ) -> None:
     """GÖDEL Probe 4: XSS, Unicode/emoji, prototype keywords, date/decimal traps & ranges."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     node_bin = _find_node_binary()
 
     md_idx_slice = js[
@@ -599,7 +600,7 @@ console.log(JSON.stringify({
 def test_godel_probe5_redos_torture_and_extended_invariants(tmp_path: Path) -> None:
     """GÖDEL Probe 5: Linear-time ReDoS torture across collapsed & expanded tokenizers + hygiene."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     node_bin = _find_node_binary()
 
     md_idx_slice = js[
@@ -732,7 +733,7 @@ def test_godel_probe6_full_table_cascade_and_mobile_badge_link_touch_target(
 ) -> None:
     """GÖDEL Probe 6 (Cycle 2): Full table-cell cascade & mobile .badge-link >= 34px resolution."""
     client = _make_client(tmp_path)
-    css = client.get("/static/styles.css?v=27").text
+    css = client.get("/static/styles.css").text
 
     desktop_rules = _iter_top_level_css_rules(css)
     mobile_css = _extract_media_block(css, "@media (max-width: 640px)")
@@ -841,7 +842,7 @@ def test_godel_probe7_clampable_note_lifecycle_state_persistence_and_duplicate_k
 ) -> None:
     """GÖDEL Probe 7 (Cycle 2): Full createClampableNote expand/poll/collapse & duplicate keys."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     node_bin = _find_node_binary()
 
     md_idx_slice = js[
@@ -1081,8 +1082,13 @@ def test_godel_probe8_cycle2_nonpass_variants_mixed_notes_and_static_security_hy
     """GÖDEL Probe 8 (Cycle 2): Mixed pass/fail/skip/error tokens + security & cache hygiene."""
     client = _make_client(tmp_path)
     index_res = client.get("/")
-    css_res = client.get("/static/styles.css?v=27")
-    js_res = client.get("/static/app.js?v=27")
+    css_match = re.search(r"/static/styles\.css\?v=([0-9a-f]{8})", index_res.text)
+    js_match = re.search(r"/static/app\.js\?v=([0-9a-f]{8})", index_res.text)
+    assert css_match is not None
+    assert js_match is not None
+
+    css_res = client.get(css_match.group(0))
+    js_res = client.get(js_match.group(0))
 
     assert index_res.status_code == 200
     assert css_res.status_code == 200
@@ -1094,8 +1100,8 @@ def test_godel_probe8_cycle2_nonpass_variants_mixed_notes_and_static_security_hy
     static_dir = Path(__file__).resolve().parent.parent / "src" / "nostromo_hq" / "static"
     assert css_res.content == (static_dir / "styles.css").read_bytes()
     assert js_res.content == (static_dir / "app.js").read_bytes()
-    assert "?v=27" in index_res.text
-    assert "?v=9" not in index_res.text
+    assert css_match.group(1) == hashlib.sha256(css_res.content).hexdigest()[:8]
+    assert js_match.group(1) == hashlib.sha256(js_res.content).hexdigest()[:8]
 
     # Zero forbidden DOM/eval sinks in app.js, zero external URLs in index.html/styles.css.
     js = js_res.text

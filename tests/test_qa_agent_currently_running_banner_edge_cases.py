@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import shutil
 import subprocess
@@ -447,7 +448,7 @@ def _run_node_harness(tmp_path: Path, test_body_js: str) -> str:
     assert node_bin is not None, "Node.js binary is required for DOM runtime tests"
 
     client = TestClient(create_app(_make_settings(tmp_path)))
-    app_js = client.get("/static/app.js?v=27").text
+    app_js = client.get("/static/app.js").text
     app_js_file = tmp_path / "app_v19.js"
     app_js_file.write_text(app_js, encoding="utf-8")
 
@@ -1205,33 +1206,34 @@ def test_godel_runtime_jump_to_boss_ticket_id_fallback_desktop_mobile_and_boss_s
 
 
 # ---------------------------------------------------------------------------
-# GÖDEL Probe 7: Exhaustive CSS Contrast, Touch Targets, Reduced Motion & ?v=27 Hygiene
+# GÖDEL Probe 7: Exhaustive CSS Contrast, Touch Targets, Reduced Motion & Cache Hygiene
 # ---------------------------------------------------------------------------
 
 
 def test_godel_static_css_v19_contrast_reduced_motion_and_touch_target_contracts(
     tmp_path: Path,
 ) -> None:
-    """Verify full contrast matrix (hover/focus), touch heights, reduced motion & ?v=27."""
+    """Verify full contrast matrix (hover/focus), touch heights, reduced motion & hash parity."""
     client = TestClient(create_app(_make_settings(tmp_path)))
-    css_v19 = client.get("/static/styles.css?v=27")
-    css_raw = client.get("/static/styles.css")
-    js_v19 = client.get("/static/app.js?v=27")
-    js_raw = client.get("/static/app.js")
     root = client.get("/")
+    css_match = re.search(r"/static/styles\.css\?v=([0-9a-f]{8})", root.text)
+    js_match = re.search(r"/static/app\.js\?v=([0-9a-f]{8})", root.text)
+    assert css_match is not None
+    assert js_match is not None
 
-    for resp in (root, css_v19, js_v19):
+    css_v19 = client.get(css_match.group(0))
+    css_raw = client.get("/static/styles.css")
+    js_v19 = client.get(js_match.group(0))
+    js_raw = client.get("/static/app.js")
+
+    for resp in (root, css_v19, css_raw, js_v19, js_raw):
         assert resp.status_code == 200
         assert resp.headers.get("cache-control") == "no-cache"
 
     assert css_v19.content == css_raw.content
     assert js_v19.content == js_raw.content
-    assert "/static/styles.css?v=27" in root.text
-    assert "/static/app.js?v=27" in root.text
-
-    for src_file in SRC_DIR.rglob("*"):
-        if src_file.is_file() and src_file.suffix in {".py", ".html", ".js", ".css"}:
-            assert "?v=18" not in src_file.read_text(encoding="utf-8")
+    assert css_match.group(1) == hashlib.sha256(css_raw.content).hexdigest()[:8]
+    assert js_match.group(1) == hashlib.sha256(js_raw.content).hexdigest()[:8]
 
     css = css_v19.text
     tokens = dict(re.findall(r"(--[a-z0-9-]+):\s*(#[0-9a-fA-F]{6})\s*;", css))

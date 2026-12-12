@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -121,22 +122,23 @@ class _AssetParser(HTMLParser):
 
 
 def test_ac6_cache_hygiene_v9_asset_parity_and_no_stale_v8(tmp_path: Path) -> None:
-    """AC-6: index.html uses ?v=27, zero stale ?v=8, no-cache headers, and exact byte parity."""
+    """AC-6: index.html uses content-hash assets, no-cache headers, and exact byte parity."""
     client = _make_client(tmp_path)
 
     root_resp = client.get("/")
     assert root_resp.status_code == 200
     assert root_resp.headers.get("cache-control") == "no-cache"
-    assert "?v=8" not in root_resp.text
 
     parser = _AssetParser()
     parser.feed(root_resp.text)
-    assert parser.stylesheets == ["/static/styles.css?v=27"]
-    assert parser.scripts == ["/static/app.js?v=27"]
+    assert len(parser.stylesheets) == 1
+    assert len(parser.scripts) == 1
+    assert re.fullmatch(r"/static/styles\.css\?v=[0-9a-f]{8}", parser.stylesheets[0])
+    assert re.fullmatch(r"/static/app\.js\?v=[0-9a-f]{8}", parser.scripts[0])
 
     for versioned, bare in (
-        ("/static/styles.css?v=27", "/static/styles.css"),
-        ("/static/app.js?v=27", "/static/app.js"),
+        (parser.stylesheets[0], "/static/styles.css"),
+        (parser.scripts[0], "/static/app.js"),
     ):
         v_resp = client.get(versioned)
         b_resp = client.get(bare)
@@ -144,13 +146,15 @@ def test_ac6_cache_hygiene_v9_asset_parity_and_no_stale_v8(tmp_path: Path) -> No
         assert b_resp.status_code == 200
         assert v_resp.headers.get("cache-control") == "no-cache"
         assert b_resp.headers.get("cache-control") == "no-cache"
+        assert versioned == f"{bare}?v={hashlib.sha256(b_resp.content).hexdigest()[:8]}"
+        assert b_resp.headers.get("cache-control") == "no-cache"
         assert v_resp.content == b_resp.content
 
 
 def test_ac1_screenshots_disclosure_static_contract(tmp_path: Path) -> None:
     """AC-1: renderAgentView uses collapsible <details> with per-role/project state persistence."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
 
     assert "artifactScreenshotsExpanded: Object.create(null)," in js
 
@@ -178,7 +182,7 @@ def test_ac1_screenshots_disclosure_runtime_state_machine_and_xss(tmp_path: Path
         return
 
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     render_agent_view_src = _extract_js_function(js, "renderAgentView")
 
     harness = r"""
@@ -468,7 +472,7 @@ console.log(JSON.stringify({
 def test_ac2_ac3_ac4_markdown_links_runtime_matrix_and_xss_rejection(tmp_path: Path) -> None:
     """AC-2, AC-3, AC-4: Runtime verification of http(s), file://, formatting & XSS rejections."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
 
     # Static zero-sink security check (no literal javascript:, no setAttribute href, no innerHTML).
     for forbidden in (
@@ -783,7 +787,7 @@ def test_ac4_markdown_links_linear_time_anti_dos_probe(tmp_path: Path) -> None:
         return
 
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
     md_region = js[js.index("const MAX_MD_BLOCK_DEPTH") : js.index("function buildMarkdownTable")]
 
     harness = r"""
@@ -852,7 +856,7 @@ console.log(JSON.stringify(timings));
 def test_ac5_css_rules_focus_visible_mobile_and_wcag_aa_contrast(tmp_path: Path) -> None:
     """AC-5: Verify Screenshots/link CSS rules, mobile targets, balanced braces & WCAG AA."""
     client = _make_client(tmp_path)
-    css = client.get("/static/styles.css?v=27").text
+    css = client.get("/static/styles.css").text
 
     assert css.count("{") == css.count("}")
     assert "http://" not in css and "https://" not in css

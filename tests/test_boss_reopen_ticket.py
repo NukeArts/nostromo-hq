@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import shutil
 import subprocess
@@ -406,7 +407,7 @@ def test_patch_ticket_status_api_endpoint_contract(
 
 
 # ---------------------------------------------------------------------------
-# AC-2 & AC-4: Static HTML, CSS, WCAG AA Contrast, Security & ?v=27 Parity
+# AC-2 & AC-4: Static HTML, CSS, WCAG AA Contrast, Security & Content-Hash Parity
 # ---------------------------------------------------------------------------
 
 
@@ -468,7 +469,7 @@ class _ReopenHtmlParser(HTMLParser):
 
 
 def test_static_html_css_reopen_button_contract_contrast_and_v17_parity(tmp_path: Path) -> None:
-    """AC-2, AC-4, DES-1..DES-8: HTML markup, accent budget, WCAG AA tokens, security & ?v=27."""
+    """AC-2, AC-4, DES-1..DES-8: HTML markup, accent budget, WCAG AA tokens, security & hashes."""
     client = _make_client(tmp_path)
     index_resp = client.get("/")
     assert index_resp.status_code == 200
@@ -479,20 +480,14 @@ def test_static_html_css_reopen_button_contract_contrast_and_v17_parity(tmp_path
     parser.feed(html)
 
     assert len(parser.all_ids) == len(set(parser.all_ids)), "Duplicate element IDs in index.html"
-    assert parser.stylesheets == ["/static/styles.css?v=27"]
-    assert parser.scripts == ["/static/app.js?v=27"]
+    assert len(parser.stylesheets) == 1
+    assert len(parser.scripts) == 1
+    assert re.fullmatch(r"/static/styles\.css\?v=[0-9a-f]{8}", parser.stylesheets[0])
+    assert re.fullmatch(r"/static/app\.js\?v=[0-9a-f]{8}", parser.scripts[0])
     assert parser.native_title_elements == [], (
         f"Native title attrs found: {parser.native_title_elements}"
     )
     assert parser.primary_buttons == ["boss-start-crew-btn", "boss-dialogue-submit-btn"]
-
-    # Zero stale ?v=16 references across src/
-    src_root = Path(__file__).resolve().parent.parent / "src"
-    for src_file in src_root.rglob("*"):
-        if src_file.is_file():
-            assert "?v=16" not in src_file.read_text(encoding="utf-8", errors="ignore"), (
-                f"Stale ?v=16 found in {src_file}"
-            )
 
     # #boss-reopen-ticket-btn placement and quiet btn-secondary attributes
     reopen_tag, reopen_attrs = parser.elements_by_id["boss-reopen-ticket-btn"]
@@ -511,15 +506,24 @@ def test_static_html_css_reopen_button_contract_contrast_and_v17_parity(tmp_path
         "boss-crew-skip-toggle",
     ]
 
-    # Cache-Control: no-cache and byte parity for ?v=27 static assets
-    css_resp = client.get("/static/styles.css?v=27")
-    js_resp = client.get("/static/app.js?v=27")
+    # Cache-Control: no-cache and byte parity for content-hashed static assets
+    css_resp = client.get(parser.stylesheets[0])
+    js_resp = client.get(parser.scripts[0])
+    css_raw = client.get("/static/styles.css")
+    js_raw = client.get("/static/app.js")
     assert css_resp.status_code == 200
     assert js_resp.status_code == 200
     assert css_resp.headers.get("cache-control") == "no-cache"
     assert js_resp.headers.get("cache-control") == "no-cache"
-    assert css_resp.text == client.get("/static/styles.css").text
-    assert js_resp.text == client.get("/static/app.js").text
+    assert css_raw.headers.get("cache-control") == "no-cache"
+    assert js_raw.headers.get("cache-control") == "no-cache"
+    assert css_resp.text == css_raw.text
+    assert js_resp.text == js_raw.text
+    assert (
+        parser.stylesheets[0]
+        == f"/static/styles.css?v={hashlib.sha256(css_raw.content).hexdigest()[:8]}"
+    )
+    assert parser.scripts[0] == f"/static/app.js?v={hashlib.sha256(js_raw.content).hexdigest()[:8]}"
 
     # Security: zero innerHTML/outerHTML/insertAdjacentHTML and zero native title assignments in JS
     js = js_resp.text
@@ -586,7 +590,7 @@ def test_node_dom_reopen_ticket_visibility_races_cleanup_and_error_recovery(
 
     client = _make_client(tmp_path)
     app_js_path = tmp_path / "app.js"
-    app_js_path.write_text(client.get("/static/app.js?v=27").text, encoding="utf-8")
+    app_js_path.write_text(client.get("/static/app.js").text, encoding="utf-8")
 
     harness = r"""
 const fs = require("fs");

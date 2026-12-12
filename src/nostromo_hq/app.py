@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import re
+import threading
 from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from nostromo_hq.collectors import (
@@ -62,6 +65,65 @@ logger = logging.getLogger(__name__)
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
+_ASSET_HASH_LENGTH = 8
+_ASSET_HASH_LOCK = threading.Lock()
+_ASSET_HASH_CACHE: dict[Path, tuple[int, int, str]] = {}
+_STATIC_ASSET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("styles.css", re.compile(r"/static/styles\.css(?:\?v=[^\"'\s>]+)?")),
+    ("app.js", re.compile(r"/static/app\.js(?:\?v=[^\"'\s>]+)?")),
+)
+
+
+def _hash_file_bytes(path: Path) -> str:
+    """Compute a deterministic 8-char lowercase SHA-256 digest for a static asset."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:_ASSET_HASH_LENGTH]
+
+
+def _get_static_asset_hash(asset_path: Path) -> str | None:
+    """Return cached 8-char SHA-256 hash for asset_path, keyed by (path, mtime_ns, size)."""
+    cache_key = asset_path.resolve()
+    with _ASSET_HASH_LOCK:
+        try:
+            stat_result = asset_path.stat()
+        except OSError:
+            _ASSET_HASH_CACHE.pop(cache_key, None)
+            return None
+
+        mtime_ns = stat_result.st_mtime_ns
+        size = stat_result.st_size
+        cached = _ASSET_HASH_CACHE.get(cache_key)
+        if cached is not None and cached[0] == mtime_ns and cached[1] == size:
+            return cached[2]
+
+        try:
+            digest = _hash_file_bytes(asset_path)
+        except OSError:
+            _ASSET_HASH_CACHE.pop(cache_key, None)
+            return None
+
+        _ASSET_HASH_CACHE[cache_key] = (mtime_ns, size, digest)
+        return digest
+
+
+def _render_index_html(static_dir: Path) -> str:
+    """Load index.html and inject content-hash ?v=<sha256[:8]> query strings for CSS/JS."""
+    index_path = static_dir / "index.html"
+    try:
+        html = index_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Dashboard index.html not found.",
+        ) from exc
+
+    for asset_name, pattern in _STATIC_ASSET_PATTERNS:
+        asset_hash = _get_static_asset_hash(static_dir / asset_name)
+        replacement = (
+            f"/static/{asset_name}?v={asset_hash}" if asset_hash else f"/static/{asset_name}"
+        )
+        html = pattern.sub(replacement, html)
+    return html
+
 
 def _now_iso() -> str:
     """Return current local timezone-aware ISO-8601 timestamp."""
@@ -99,8 +161,8 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
         logger.warning("Static asset directory not found: %s", STATIC_DIR)
 
     @app.get("/", include_in_schema=False)
-    def serve_index() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html", media_type="text/html")
+    def serve_index() -> HTMLResponse:
+        return HTMLResponse(content=_render_index_html(STATIC_DIR))
 
     @app.get("/favicon.ico", include_in_schema=False)
     def serve_favicon() -> Response:

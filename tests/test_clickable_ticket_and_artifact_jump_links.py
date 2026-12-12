@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -750,7 +751,7 @@ def _run_node_harness(tmp_path: Path, js_path: Path, body_script: str) -> dict:
 
 
 def test_static_v24_cache_busting_security_hygiene_and_wcag_aa_contrast(tmp_path: Path) -> None:
-    """AC-4, AC-5, DES-1..DES-3, DES-8: ?v=27 parity, zero innerHTML/title, CSS & WCAG AA."""
+    """AC-4, AC-5, DES-1..DES-3, DES-8: content-hash parity, zero innerHTML/title, CSS & WCAG AA."""
     client = _make_client(tmp_path)
     root = client.get("/")
     assert root.status_code == 200
@@ -758,23 +759,27 @@ def test_static_v24_cache_busting_security_hygiene_and_wcag_aa_contrast(tmp_path
 
     parser = _HtmlAuditParser()
     parser.feed(root.text)
-    assert parser.stylesheets == ["/static/styles.css?v=27"]
-    assert parser.scripts == ["/static/app.js?v=27"]
+    assert len(parser.stylesheets) == 1
+    assert len(parser.scripts) == 1
+    assert re.fullmatch(r"/static/styles\.css\?v=[0-9a-f]{8}", parser.stylesheets[0])
+    assert re.fullmatch(r"/static/app\.js\?v=[0-9a-f]{8}", parser.scripts[0])
     assert parser.title_attrs == []
-    assert "?v=23" not in root.text
 
     for versioned, bare in (
-        ("/static/styles.css?v=27", "/static/styles.css"),
-        ("/static/app.js?v=27", "/static/app.js"),
+        (parser.stylesheets[0], "/static/styles.css"),
+        (parser.scripts[0], "/static/app.js"),
     ):
         r_v = client.get(versioned)
         r_b = client.get(bare)
         assert r_v.status_code == 200
+        assert r_b.status_code == 200
         assert r_v.headers.get("cache-control") == "no-cache"
+        assert r_b.headers.get("cache-control") == "no-cache"
         assert r_v.text == r_b.text
+        assert versioned == f"{bare}?v={hashlib.sha256(r_b.content).hexdigest()[:8]}"
 
-    css = client.get("/static/styles.css?v=27").text
-    js = client.get("/static/app.js?v=27").text
+    css = client.get("/static/styles.css").text
+    js = client.get("/static/app.js").text
 
     # Zero unsafe innerHTML sinks & zero native title="..." assignments
     assert "innerHTML" not in js

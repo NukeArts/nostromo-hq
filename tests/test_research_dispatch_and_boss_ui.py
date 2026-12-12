@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -600,7 +601,7 @@ def test_state_files_proc_fallback_and_agents_research_visibility(
 
 
 # ---------------------------------------------------------------------------
-# AC-4: Static HTML, CSS, Security, WCAG AA Contrast & ?v=27 Cache Parity
+# AC-4: Static HTML, CSS, Security, WCAG AA Contrast & Content-Hash Cache Parity
 # ---------------------------------------------------------------------------
 
 
@@ -625,7 +626,7 @@ class _AssetParser(HTMLParser):
 
 
 def test_static_assets_v22_security_css_and_wcag_aa(tmp_path: Path) -> None:
-    """AC-4 & DES-4..DES-8: ?v=27 parity, #boss-crew-skip-toggle, 2-step CSS, zero XSS/titles."""
+    """AC-4 & DES-4..DES-8: hash parity, #boss-crew-skip-toggle, 2-step CSS, zero XSS/titles."""
     settings = _make_settings(tmp_path)
     client = TestClient(create_app(settings=settings))
 
@@ -633,29 +634,33 @@ def test_static_assets_v22_security_css_and_wcag_aa(tmp_path: Path) -> None:
     assert index_resp.status_code == 200
     assert "no-cache" in index_resp.headers.get("cache-control", "").lower()
     html = index_resp.text
-    assert "?v=21" not in html
 
     parser = _AssetParser()
     parser.feed(html)
-    assert parser.stylesheets == ["/static/styles.css?v=27"]
-    assert parser.scripts == ["/static/app.js?v=27"]
+    assert len(parser.stylesheets) == 1
+    assert len(parser.scripts) == 1
+    assert re.fullmatch(r"/static/styles\.css\?v=[0-9a-f]{8}", parser.stylesheets[0])
+    assert re.fullmatch(r"/static/app\.js\?v=[0-9a-f]{8}", parser.scripts[0])
     assert "boss-crew-skip-toggle" in parser.ids
     assert "boss-crew-skip-ui" in parser.ids
     assert parser.native_titles == []
 
     for versioned, raw in (
-        ("/static/styles.css?v=27", "/static/styles.css"),
-        ("/static/app.js?v=27", "/static/app.js"),
+        (parser.stylesheets[0], "/static/styles.css"),
+        (parser.scripts[0], "/static/app.js"),
     ):
         v_resp = client.get(versioned)
         r_resp = client.get(raw)
         assert v_resp.status_code == 200
         assert r_resp.status_code == 200
+        assert v_resp.headers.get("cache-control") == "no-cache"
+        assert r_resp.headers.get("cache-control") == "no-cache"
         assert v_resp.content == r_resp.content
+        assert versioned == f"{raw}?v={hashlib.sha256(r_resp.content).hexdigest()[:8]}"
         assert "no-cache" in v_resp.headers.get("cache-control", "").lower()
 
-    css = client.get("/static/styles.css?v=27").text
-    js = client.get("/static/app.js?v=27").text
+    css = client.get("/static/styles.css").text
+    js = client.get("/static/app.js").text
 
     # Zero unsafe DOM sinks or native title assignments
     for forbidden in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"):
@@ -700,7 +705,7 @@ def test_node_vm_research_dispatch_cta_cards_badges_stepper_and_reopen(tmp_path:
     settings = _make_settings(tmp_path)
     client = TestClient(create_app(settings=settings))
     app_js_path = tmp_path / "app.js"
-    app_js_path.write_text(client.get("/static/app.js?v=27").text, encoding="utf-8")
+    app_js_path.write_text(client.get("/static/app.js").text, encoding="utf-8")
 
     harness = r"""
 const fs = require("fs");

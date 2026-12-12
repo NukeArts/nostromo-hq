@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -300,7 +301,7 @@ def test_godel_probe1_stale_dashboard_poll_does_not_clobber_newer_autopilot_muta
     settings = _make_settings(tmp_path)
     client = TestClient(create_app(settings))
     app_js_path = tmp_path / "app.js"
-    app_js_path.write_text(client.get("/static/app.js?v=27").text, encoding="utf-8")
+    app_js_path.write_text(client.get("/static/app.js").text, encoding="utf-8")
 
     harness = (
         _DOM_HARNESS_PREAMBLE
@@ -739,7 +740,7 @@ def test_godel_probe5_notice_coexistence_non_json_errors_and_202_triggered_timer
     settings = _make_settings(tmp_path)
     client = TestClient(create_app(settings))
     app_js_path = tmp_path / "app.js"
-    app_js_path.write_text(client.get("/static/app.js?v=27").text, encoding="utf-8")
+    app_js_path.write_text(client.get("/static/app.js").text, encoding="utf-8")
 
     harness = (
         _DOM_HARNESS_PREAMBLE
@@ -944,7 +945,7 @@ def test_godel_probe6_mid_mutation_dashboard_poll_does_not_clobber_autopilot_sta
     settings = _make_settings(tmp_path)
     client = TestClient(create_app(settings))
     app_js_path = tmp_path / "app.js"
-    app_js_path.write_text(client.get("/static/app.js?v=27").text, encoding="utf-8")
+    app_js_path.write_text(client.get("/static/app.js").text, encoding="utf-8")
 
     harness = (
         _DOM_HARNESS_PREAMBLE
@@ -1251,7 +1252,7 @@ def test_godel_probe8_env_whitespace_tilde_and_409_drift_recovery(
     settings = _make_settings(tmp_path)
     client = TestClient(create_app(settings))
     app_js_path = tmp_path / "app.js"
-    app_js_path.write_text(client.get("/static/app.js?v=27").text, encoding="utf-8")
+    app_js_path.write_text(client.get("/static/app.js").text, encoding="utf-8")
 
     harness = (
         _DOM_HARNESS_PREAMBLE
@@ -1526,7 +1527,7 @@ def test_godel_probe10_failed_post_mid_mutation_poll_and_triggered_timer_cancell
     settings = _make_settings(tmp_path)
     client = TestClient(create_app(settings))
     app_js_path = tmp_path / "app.js"
-    app_js_path.write_text(client.get("/static/app.js?v=27").text, encoding="utf-8")
+    app_js_path.write_text(client.get("/static/app.js").text, encoding="utf-8")
 
     harness = (
         _DOM_HARNESS_PREAMBLE
@@ -1830,22 +1831,32 @@ def test_godel_probe11_e2e_contract_parity_no_cache_and_zero_host_state_leak(
 
     client = TestClient(create_app(settings))
 
-    # 1. Cache-Control: no-cache + ?v=27 asset parity over real HTTP routes
+    # 1. Cache-Control: no-cache + content-hash asset parity over real HTTP routes
     r_index = client.get("/")
     assert r_index.status_code == 200
     assert r_index.headers.get("cache-control") == "no-cache"
     html = r_index.text
-    assert "/static/styles.css?v=27" in html
-    assert "/static/app.js?v=27" in html
+    css_match = re.search(r"/static/styles\.css\?v=([0-9a-f]{8})", html)
+    js_match = re.search(r"/static/app\.js\?v=([0-9a-f]{8})", html)
+    assert css_match is not None
+    assert js_match is not None
 
-    r_css = client.get("/static/styles.css?v=27")
+    r_css = client.get(css_match.group(0))
+    r_css_raw = client.get("/static/styles.css")
     assert r_css.status_code == 200
     assert r_css.headers.get("cache-control") == "no-cache"
+    assert r_css_raw.headers.get("cache-control") == "no-cache"
+    assert r_css.content == r_css_raw.content
+    assert css_match.group(1) == hashlib.sha256(r_css_raw.content).hexdigest()[:8]
     assert r_css.text.count("{") == r_css.text.count("}")
 
-    r_js = client.get("/static/app.js?v=27")
+    r_js = client.get(js_match.group(0))
+    r_js_raw = client.get("/static/app.js")
     assert r_js.status_code == 200
     assert r_js.headers.get("cache-control") == "no-cache"
+    assert r_js_raw.headers.get("cache-control") == "no-cache"
+    assert r_js.content == r_js_raw.content
+    assert js_match.group(1) == hashlib.sha256(r_js_raw.content).hexdigest()[:8]
     js_text = r_js.text
 
     # 2. Every Autopilot element ID referenced via getElementById in app.js exists in index.html

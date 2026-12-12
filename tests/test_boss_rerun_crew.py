@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -676,7 +677,7 @@ class _RerunHtmlAuditor(HTMLParser):
 
 
 def test_static_html_css_wcag_accent_budget_and_v25_hygiene(tmp_path: Path) -> None:
-    """AC-4 & DES-6/DES-9: Verify ?v=27 parity, accent budget, DOM slots, CSS rules, and WCAG AA."""
+    """AC-4 & DES-6/DES-9: Verify hash parity, accent budget, DOM slots, CSS rules, and WCAG AA."""
     client = _make_client(tmp_path)
 
     index_resp = client.get("/")
@@ -690,8 +691,10 @@ def test_static_html_css_wcag_accent_budget_and_v25_hygiene(tmp_path: Path) -> N
     assert len(parser.all_ids) == len(set(parser.all_ids)), "Duplicate DOM IDs found"
     assert parser.native_titles == [], f"Native title attributes forbidden: {parser.native_titles}"
     assert parser.primary_buttons == ["boss-start-crew-btn", "boss-dialogue-submit-btn"]
-    assert parser.stylesheets == ["/static/styles.css?v=27"]
-    assert parser.scripts == ["/static/app.js?v=27"]
+    assert len(parser.stylesheets) == 1
+    assert len(parser.scripts) == 1
+    assert re.fullmatch(r"/static/styles\.css\?v=[0-9a-f]{8}", parser.stylesheets[0])
+    assert re.fullmatch(r"/static/app\.js\?v=[0-9a-f]{8}", parser.scripts[0])
     assert parser.crew_controls_children == [
         "boss-start-crew-btn",
         "boss-reopen-ticket-btn",
@@ -720,20 +723,22 @@ def test_static_html_css_wcag_accent_budget_and_v25_hygiene(tmp_path: Path) -> N
         assert attrs.get("type") == "button"
         assert "btn-primary" not in (attrs.get("class") or "").split()
 
-    # Exact byte parity and Cache-Control: no-cache for ?v=27
+    # Exact byte parity and Cache-Control: no-cache for content-hashed assets
     for ver_path, raw_path in (
-        ("/static/styles.css?v=27", "/static/styles.css"),
-        ("/static/app.js?v=27", "/static/app.js"),
+        (parser.stylesheets[0], "/static/styles.css"),
+        (parser.scripts[0], "/static/app.js"),
     ):
         r_ver = client.get(ver_path)
         r_raw = client.get(raw_path)
         assert r_ver.status_code == 200
         assert r_raw.status_code == 200
         assert r_ver.headers.get("cache-control") == "no-cache"
+        assert r_raw.headers.get("cache-control") == "no-cache"
+        assert ver_path == f"{raw_path}?v={hashlib.sha256(r_raw.content).hexdigest()[:8]}"
         assert r_ver.content == r_raw.content
 
-    css = client.get("/static/styles.css?v=27").text
-    js = client.get("/static/app.js?v=27").text
+    css = client.get("/static/styles.css").text
+    js = client.get("/static/app.js").text
 
     assert css.count("{") == css.count("}")
     for selector in (
@@ -802,7 +807,7 @@ def test_node_dom_rerun_crew_inline_friction_done_confirm_and_async_races(
 
     client = _make_client(tmp_path)
     app_js_path = tmp_path / "app.js"
-    app_js_path.write_text(client.get("/static/app.js?v=27").text, encoding="utf-8")
+    app_js_path.write_text(client.get("/static/app.js").text, encoding="utf-8")
 
     harness = r"""
 const fs = require("fs");

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -562,7 +563,7 @@ def test_ac5_graceful_degradation_without_systemctl(
 
 
 # ---------------------------------------------------------------------------
-# AC-6, AC-7 & DES-1..DES-8: Static HTML, CSS, WCAG AA, Security & ?v=27 Parity
+# AC-6, AC-7 & DES-1..DES-8: Static HTML, CSS, WCAG AA, Security & Content-Hash Parity
 # ---------------------------------------------------------------------------
 
 
@@ -618,34 +619,39 @@ class _AutopilotHtmlAuditParser(HTMLParser):
 def test_ac7_static_html_css_wcag_aa_accent_budget_and_v22_parity(
     tmp_path: Path,
 ) -> None:
-    """AC-7 & DES-1..DES-8: ?v=27 parity, WCAG AA >= 4.5:1, 1-CTA budget, zero title/innerHTML."""
+    """AC-7 & DES-1..DES-8: hash parity, WCAG AA >= 4.5:1, 1-CTA budget, zero title/innerHTML."""
     settings = _make_settings(tmp_path)
     client = TestClient(create_app(settings))
 
     root_resp = client.get("/")
-    css_resp = client.get("/static/styles.css?v=27")
+    parser = _AutopilotHtmlAuditParser()
+    parser.feed(root_resp.text)
+    assert len(parser.stylesheets) == 1
+    assert len(parser.scripts) == 1
+    assert re.fullmatch(r"/static/styles\.css\?v=[0-9a-f]{8}", parser.stylesheets[0])
+    assert re.fullmatch(r"/static/app\.js\?v=[0-9a-f]{8}", parser.scripts[0])
+
+    css_resp = client.get(parser.stylesheets[0])
     css_raw = client.get("/static/styles.css")
-    js_resp = client.get("/static/app.js?v=27")
+    js_resp = client.get(parser.scripts[0])
     js_raw = client.get("/static/app.js")
 
-    for resp in (root_resp, css_resp, js_resp):
+    for resp in (root_resp, css_resp, css_raw, js_resp, js_raw):
         assert resp.status_code == 200
         assert resp.headers.get("cache-control") == "no-cache"
+
+    assert (
+        parser.stylesheets[0]
+        == f"/static/styles.css?v={hashlib.sha256(css_raw.content).hexdigest()[:8]}"
+    )
+    assert parser.scripts[0] == f"/static/app.js?v={hashlib.sha256(js_raw.content).hexdigest()[:8]}"
 
     assert css_resp.content == css_raw.content
     assert js_resp.content == js_raw.content
 
-    html = root_resp.text
     css = css_resp.text
     js = js_resp.text
 
-    # No stale ?v=21 in index.html
-    assert "?v=21" not in html
-
-    parser = _AutopilotHtmlAuditParser()
-    parser.feed(html)
-    assert parser.stylesheets == ["/static/styles.css?v=27"]
-    assert parser.scripts == ["/static/app.js?v=27"]
     assert len(parser.all_ids) == len(set(parser.all_ids)), "Duplicate HTML IDs found"
     assert parser.title_attrs == [], f"Native title attributes forbidden: {parser.title_attrs}"
 
@@ -740,7 +746,7 @@ def test_ac6_node_dom_autopilot_sync_state_matrix_guards_and_focus_retention(
     settings = _make_settings(tmp_path)
     client = TestClient(create_app(settings))
     app_js_path = tmp_path / "app.js"
-    app_js_path.write_text(client.get("/static/app.js?v=27").text, encoding="utf-8")
+    app_js_path.write_text(client.get("/static/app.js").text, encoding="utf-8")
 
     harness = r"""
 const fs = require("fs");

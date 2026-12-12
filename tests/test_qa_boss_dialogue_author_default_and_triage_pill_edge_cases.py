@@ -12,6 +12,7 @@ Probes unstated invariants and boundary paradoxes beyond the Developer test suit
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -351,7 +352,7 @@ def _run_node_scenario(tmp_path: Path, scenario_js: str) -> None:
     node_bin = _find_node_binary()
     assert node_bin is not None, "Node.js binary is required for QA adversarial DOM tests"
     client = _make_client(tmp_path)
-    app_js = client.get("/static/app.js?v=27").text
+    app_js = client.get("/static/app.js").text
     app_js_path = tmp_path / "app.js"
     app_js_path.write_text(app_js, encoding="utf-8")
 
@@ -858,7 +859,7 @@ def test_godel_dirty_payloads_case_variants_and_8_step_interleaving(
     node_bin = _find_node_binary()
     assert node_bin is not None, "Node.js binary is required"
     client = _make_client(tmp_path)
-    app_js = client.get("/static/app.js?v=27").text
+    app_js = client.get("/static/app.js").text
 
     # Extract deriveBossDialogueTriageState and its constants to test on adversarial inputs
     fn_match = re.search(
@@ -1031,13 +1032,16 @@ def test_godel_backend_dialogue_proxy_accepts_user_and_boss_and_static_hygiene(
     )
     assert bad_resp.status_code == 422
 
-    # Verify static assets have zero stale ?v=20 and zero alarm animation keyframes on triage pill
+    # Verify static assets use content-hash URLs and zero alarm animation keyframes on triage pill
     html = client.get("/").text
-    css = client.get("/static/styles.css?v=27").text
-    js = client.get("/static/app.js?v=27").text
-    assert "?v=20" not in html
-    assert "?v=20" not in css
-    assert "?v=20" not in js
+    css_resp = client.get("/static/styles.css")
+    js_resp = client.get("/static/app.js")
+    css = css_resp.text
+    js = js_resp.text
+    css_hash = hashlib.sha256(css_resp.content).hexdigest()[:8]
+    js_hash = hashlib.sha256(js_resp.content).hexdigest()[:8]
+    assert f"/static/styles.css?v={css_hash}" in html
+    assert f"/static/app.js?v={js_hash}" in html
     assert re.search(r"\.boss-triage-pill[^{]*\{[^}]*animation", css, re.DOTALL) is None
     assert "No Boss ↔ Author dialogue yet" in js
     assert 'id="boss-dialogue-triage-status"' in html

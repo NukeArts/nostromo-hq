@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -373,16 +374,13 @@ vm.runInContext(instrumented, sandbox);
 
 
 def test_static_html_zero_native_titles_portal_and_v13_cache_hygiene(tmp_path: Path) -> None:
-    """AC-1, AC-2, AC-4, AC-7: Zero HTML title attrs, single portal & ?v=27 cache parity."""
+    """AC-1, AC-2, AC-4, AC-7: Zero HTML title attrs, single portal & content-hash cache parity."""
     client = _make_client(tmp_path)
 
     root = client.get("/")
     assert root.status_code == 200
     assert root.headers.get("cache-control") == "no-cache"
     html = root.text
-
-    for stale in range(1, 14):
-        assert re.search(rf"\?v={stale}(?!\d)", html) is None, f"Stale ?v={stale} in index.html"
 
     parser = _TooltipHtmlAuditParser()
     parser.feed(html)
@@ -395,18 +393,22 @@ def test_static_html_zero_native_titles_portal_and_v13_cache_hygiene(tmp_path: P
         f"Native HTML title attributes found: {parser.title_attr_elements}"
     )
 
-    # Asset version parity (?v=27) + no-cache headers
-    assert parser.stylesheets == ["/static/styles.css?v=27"]
-    assert parser.scripts == ["/static/app.js?v=27"]
+    # Asset version parity (content-hash ?v=<sha256[:8]>) + no-cache headers
+    assert len(parser.stylesheets) == 1
+    assert len(parser.scripts) == 1
+    assert re.fullmatch(r"/static/styles\.css\?v=[0-9a-f]{8}", parser.stylesheets[0])
+    assert re.fullmatch(r"/static/app\.js\?v=[0-9a-f]{8}", parser.scripts[0])
     for versioned, bare in (
-        ("/static/styles.css?v=27", "/static/styles.css"),
-        ("/static/app.js?v=27", "/static/app.js"),
+        (parser.stylesheets[0], "/static/styles.css"),
+        (parser.scripts[0], "/static/app.js"),
     ):
         v_resp = client.get(versioned)
         b_resp = client.get(bare)
         assert v_resp.status_code == 200
         assert b_resp.status_code == 200
         assert v_resp.headers.get("cache-control") == "no-cache"
+        assert b_resp.headers.get("cache-control") == "no-cache"
+        assert versioned == f"{bare}?v={hashlib.sha256(b_resp.content).hexdigest()[:8]}"
         assert b_resp.headers.get("cache-control") == "no-cache"
         assert v_resp.content == b_resp.content
 
@@ -440,7 +442,7 @@ def test_static_html_zero_native_titles_portal_and_v13_cache_hygiene(tmp_path: P
 def test_css_dark_tooltip_tokens_wcag_aa_contrast_motion_and_balance(tmp_path: Path) -> None:
     """AC-2, AC-5, AC-6: Dark tokens, WCAG AA/AAA contrast, reduced motion & zero CLS."""
     client = _make_client(tmp_path)
-    css = client.get("/static/styles.css?v=27").text
+    css = client.get("/static/styles.css").text
 
     assert css.count("{") == css.count("}")
 
@@ -496,9 +498,9 @@ def test_css_dark_tooltip_tokens_wcag_aa_contrast_motion_and_balance(tmp_path: P
 
 
 def test_app_js_zero_native_title_writes_and_unsafe_html_sinks(tmp_path: Path) -> None:
-    """AC-1, AC-2, AC-7, AC-8: Syntax check, zero .title writes, zero HTML sinks & zero ?v=12."""
+    """AC-1, AC-2, AC-7, AC-8: Syntax check, zero .title writes, zero HTML sinks & clean index."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
 
     # Node syntax check on app.js
     node_bin = _find_node_binary()
@@ -536,15 +538,9 @@ def test_app_js_zero_native_title_writes_and_unsafe_html_sinks(tmp_path: Path) -
     ):
         assert f"function {helper}(" in js, f"Missing preserved helper {helper}"
 
-    # Zero stale ?v=12 references in src/ or tests/
-    repo_root = Path(__file__).resolve().parents[1]
-    for folder in ("src", "tests"):
-        for path in (repo_root / folder).rglob("*"):
-            if path.is_file() and path.suffix in {".py", ".html", ".js", ".css"}:
-                content = path.read_text(encoding="utf-8", errors="ignore")
-                if path.name == "test_dark_tooltips.py":
-                    continue
-                assert "?v=12" not in content, f"Stale ?v=12 found in {path}"
+    # Source index.html on disk keeps unversioned static asset paths (zero hardcoded ?v= pins)
+    index_on_disk = Path(__file__).resolve().parents[1] / "src/nostromo_hq/static/index.html"
+    assert "?v=" not in index_on_disk.read_text(encoding="utf-8")
 
 
 def test_runtime_all_migrated_sites_zero_native_titles_and_accessibility_contracts(
@@ -552,7 +548,7 @@ def test_runtime_all_migrated_sites_zero_native_titles_and_accessibility_contrac
 ) -> None:
     """AC-1, AC-4: All 14 migrated sites render via data-tooltip with 0 [title] nodes in DOM."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
 
     body_js = r"""
 const hq = sandbox.__hq;
@@ -807,7 +803,7 @@ def test_runtime_aria_describedby_live_sync_focus_visible_dismissal_xss_and_clam
 ) -> None:
     """AC-2..AC-5: aria-describedby, live sync, :focus-visible, dismissals, XSS & bounds."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
 
     body_js = r"""
 const hq = sandbox.__hq;
@@ -1064,7 +1060,7 @@ def test_runtime_pre_measurement_reset_shrink_to_fit_and_whitespace_guard(
 ) -> None:
     """AC-4, AC-5 (DEF-1 / UI-001): Reset left/top before measuring & ignore blank tooltips."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=27").text
+    js = client.get("/static/app.js").text
 
     body_js = r"""
 const hq = sandbox.__hq;

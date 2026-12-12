@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -511,12 +512,12 @@ def test_telemetry_truncation_and_filter_invariance_via_api(tmp_path: Path) -> N
 
 
 # ---------------------------------------------------------------------------
-# AC-6 & DES-1..DES-8: HTML Structure, CSS Scoping, WCAG AA Contrast, ?v=27
+# AC-6 & DES-1..DES-8: HTML Structure, CSS Scoping, WCAG AA Contrast, Content-Hash
 # ---------------------------------------------------------------------------
 
 
 class _TelemetryKpiAuditParser(HTMLParser):
-    """Audit #telemetry-kpis markup, labels, badges, native titles, and ?v=27 assets."""
+    """Audit #telemetry-kpis markup, labels, badges, native titles, and content-hashed assets."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -578,22 +579,33 @@ def test_static_html_css_wcag_and_v18_parity(tmp_path: Path) -> None:
     client = TestClient(app)
 
     index_resp = client.get("/")
-    css_resp = client.get("/static/styles.css?v=27")
-    js_resp = client.get("/static/app.js?v=27")
-    css_plain = client.get("/static/styles.css")
-    js_plain = client.get("/static/app.js")
-
-    for resp in (index_resp, css_resp, js_resp):
-        assert resp.status_code == 200
-        assert "no-cache" in resp.headers.get("cache-control", "")
-    assert css_resp.content == css_plain.content
-    assert js_resp.content == js_plain.content
-
     parser = _TelemetryKpiAuditParser()
     parser.feed(index_resp.text)
 
-    assert parser.stylesheets == ["/static/styles.css?v=27"]
-    assert parser.scripts == ["/static/app.js?v=27"]
+    assert len(parser.stylesheets) == 1
+    assert len(parser.scripts) == 1
+    assert re.fullmatch(r"/static/styles\.css\?v=[0-9a-f]{8}", parser.stylesheets[0])
+    assert re.fullmatch(r"/static/app\.js\?v=[0-9a-f]{8}", parser.scripts[0])
+
+    css_resp = client.get(parser.stylesheets[0])
+    js_resp = client.get(parser.scripts[0])
+    css_plain = client.get("/static/styles.css")
+    js_plain = client.get("/static/app.js")
+
+    for resp in (index_resp, css_resp, css_plain, js_resp, js_plain):
+        assert resp.status_code == 200
+        assert "no-cache" in resp.headers.get("cache-control", "")
+
+    assert (
+        parser.stylesheets[0]
+        == f"/static/styles.css?v={hashlib.sha256(css_plain.content).hexdigest()[:8]}"
+    )
+    assert (
+        parser.scripts[0] == f"/static/app.js?v={hashlib.sha256(js_plain.content).hexdigest()[:8]}"
+    )
+    assert css_resp.content == css_plain.content
+    assert js_resp.content == js_plain.content
+
     assert parser.title_attrs == []
     assert parser.card_ids == [
         "kpi-card-shipped",
