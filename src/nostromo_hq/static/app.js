@@ -89,6 +89,7 @@
     bossCrewLaunchSeq: 0,
     bossDismissedFrictionRuns: Object.create(null),
     bossRerunDoneConfirmTicketId: null,
+    bossWorkflowActiveDetail: undefined,
     bossTicketRequestSeq: 0,
     bossTicketsOverviewSeq: 0,
     bossComposerMode: "write",
@@ -239,6 +240,7 @@
     bossCrewStatusBadge: document.getElementById("boss-crew-status-badge"),
     bossCrewStepper: document.getElementById("boss-crew-stepper"),
     bossCrewStepperList: document.getElementById("boss-crew-stepper-list"),
+    bossWorkflowGraph: document.getElementById("boss-workflow-graph"),
     bossCrewFriction: document.getElementById("boss-crew-friction"),
     bossCrewFrictionLabel: document.getElementById("boss-crew-friction-label"),
     bossCrewFrictionText: document.getElementById("boss-crew-friction-text"),
@@ -616,7 +618,13 @@
     document.addEventListener("pointerdown", hideDarkTooltip, true);
     if (typeof window.addEventListener === "function") {
       window.addEventListener("scroll", hideDarkTooltip, true);
-      window.addEventListener("resize", hideDarkTooltip);
+      window.addEventListener("resize", () => {
+        hideDarkTooltip();
+        if (state.activeTab === "boss" && typeof scheduleWorkflowBounceAlignment === "function") {
+          const graphEl = els.bossWorkflowGraph || document.getElementById("boss-workflow-graph");
+          scheduleWorkflowBounceAlignment(graphEl);
+        }
+      });
     }
   }
 
@@ -690,7 +698,7 @@
   }
 
   const SCROLL_CONTAINER_SELECTORS =
-    ".artifact-preview, #boss-ticket-list, #boss-dialogue-thread, #boss-crew-log-tail, .containers-viewport, .table-scroll, .table-wrap, .workloads-list";
+    ".artifact-preview, #boss-ticket-list, #boss-dialogue-thread, #boss-crew-log-tail, #boss-workflow-graph, .workflow-graph-rail, .containers-viewport, .table-scroll, .table-wrap, .workloads-list";
 
   function getWindowScrollX() {
     if (typeof window.scrollX === "number" && Number.isFinite(window.scrollX)) {
@@ -715,7 +723,18 @@
         const tid = node.getAttribute("data-log-ticket-id") || "";
         return `id:${node.id}:${tid}`;
       }
+      if (node.id === "boss-workflow-graph" && typeof node.getAttribute === "function") {
+        const tid = node.getAttribute("data-rendered-ticket-id") || "";
+        return `id:${node.id}:${tid}`;
+      }
       return `id:${node.id}`;
+    }
+    if (node.classList && node.classList.contains("workflow-graph-rail")) {
+      const tid =
+        typeof node.getAttribute === "function"
+          ? node.getAttribute("data-rendered-ticket-id") || ""
+          : "";
+      return `workflow-rail:${tid}`;
     }
     const cls = typeof node.className === "string" ? node.className : "";
     let scopeId = "";
@@ -8843,14 +8862,40 @@
     }
   }
 
-  function isStalePreReopenFailure(ticket, run) {
-    if (!ticket || !run || run.status !== "failed") {
+  const WORKFLOW_REOPEN_BOUNDARY_RE =
+    /\bfrom\s+`?(?:done|blocked)`?\s+to\s+`?(?:open|in[_ ]progress)`?\b|\b`?(?:done|blocked)`?\s*(?:->|→)\s*`?(?:open|in[_ ]progress)`?\b/i;
+
+  function findWorkflowReopenBoundary(detail) {
+    if (!detail || !Array.isArray(detail.context) || detail.context.length === 0) {
+      return { index: -1, entry: null, timestampMs: Number.NaN };
+    }
+    for (let idx = detail.context.length - 1; idx >= 0; idx -= 1) {
+      const entry = detail.context[idx];
+      if (!entry || typeof entry !== "object") {
+        continue;
+      }
+      const kind = String(entry.kind || "").trim().toLowerCase();
+      if (kind !== "status_change") {
+        continue;
+      }
+      const content = typeof entry.content === "string" ? entry.content : "";
+      if (WORKFLOW_REOPEN_BOUNDARY_RE.test(content)) {
+        return {
+          index: idx,
+          entry,
+          timestampMs: parseIsoTimestampMs(entry.created_at),
+        };
+      }
+    }
+    return { index: -1, entry: null, timestampMs: Number.NaN };
+  }
+
+  function isStalePreReopenRun(ticket, run, reopenBoundary = null) {
+    if (!ticket || !run || run.status === "running") {
       return false;
     }
-    if (String(ticket.status || "").trim().toLowerCase() !== "open") {
-      return false;
-    }
-    if (ticket.id !== null && ticket.id !== undefined) {
+    const statusLower = String(ticket.status || "").trim().toLowerCase();
+    if (statusLower === "open" && ticket.id !== null && ticket.id !== undefined) {
       const suppressed = state.bossReopenedSuppressedRuns[String(ticket.id)];
       if (
         suppressed &&
@@ -8860,13 +8905,43 @@
         return true;
       }
     }
-    const ticketUpdatedMs = parseIsoTimestampMs(ticket.updated_at);
     const runTerminalTs = run.finished_at || run.updated_at || run.started_at;
     const runTerminalMs = parseIsoTimestampMs(runTerminalTs);
-    if (!Number.isFinite(ticketUpdatedMs) || !Number.isFinite(runTerminalMs)) {
+    const ticketUpdatedMs = parseIsoTimestampMs(ticket.updated_at);
+    const boundary = reopenBoundary || findWorkflowReopenBoundary(ticket);
+    if (boundary.index >= 0) {
+      if (!Number.isFinite(runTerminalMs)) {
+        return true;
+      }
+      if (Number.isFinite(boundary.timestampMs)) {
+        if (runTerminalMs <= boundary.timestampMs) {
+          return true;
+        }
+      } else if (
+        (Number.isFinite(ticketUpdatedMs) && runTerminalMs <= ticketUpdatedMs) ||
+        statusLower === "open"
+      ) {
+        return true;
+      }
+    }
+    if (statusLower === "open") {
+      if (Number.isFinite(ticketUpdatedMs) && Number.isFinite(runTerminalMs)) {
+        if (ticketUpdatedMs > runTerminalMs) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function isStalePreReopenFailure(ticket, run) {
+    if (!ticket || !run || run.status !== "failed") {
       return false;
     }
-    return ticketUpdatedMs > runTerminalMs;
+    if (String(ticket.status || "").trim().toLowerCase() !== "open") {
+      return false;
+    }
+    return isStalePreReopenRun(ticket, run);
   }
 
   function getEffectiveTicketRun(ticket) {
@@ -8874,7 +8949,7 @@
     if (!rawRun) {
       return null;
     }
-    if (isStalePreReopenFailure(ticket, rawRun)) {
+    if (isStalePreReopenRun(ticket, rawRun)) {
       return null;
     }
     return rawRun;
@@ -9453,7 +9528,1236 @@
     skipped: "–",
   };
 
-  function renderBossCrewStepper(ticketRun) {
+  const WORKFLOW_MAX_EXPLICIT_CYCLE = 20;
+  const WORKFLOW_TOOLTIP_MAX_CHARS = 160;
+  const WORKFLOW_TERMINAL_STATUS_CHANGE_RE =
+    /\bto\s+`?(?:done|blocked)`?\b|(?:->|→)\s*`?(?:done|blocked)`?\b/i;
+
+  function createWorkflowSvgEl(tag, attrs = {}) {
+    const node =
+      typeof document.createElementNS === "function"
+        ? document.createElementNS(SVG_NS, tag)
+        : document.createElement(tag);
+    for (const [key, val] of Object.entries(attrs)) {
+      if (val !== null && val !== undefined && typeof node.setAttribute === "function") {
+        node.setAttribute(key, String(val));
+      }
+    }
+    return node;
+  }
+
+  function isDesignArtifactEntry(entry) {
+    if (!entry || typeof entry !== "object") {
+      return false;
+    }
+    const kind = String(entry.kind || "").trim().toLowerCase();
+    if (kind !== "artifact") {
+      return false;
+    }
+    const artifactPath = String(entry.artifact_path || "").trim().toLowerCase();
+    if (artifactPath && /(?:^|[\\/])design\.md$/.test(artifactPath)) {
+      return true;
+    }
+    const role = String(entry.role || "").trim().toLowerCase();
+    if (role === "ui-designer") {
+      return true;
+    }
+    const content = typeof entry.content === "string" ? entry.content : "";
+    const firstNonEmpty = content
+      .replace(/\r\n?/g, "\n")
+      .split("\n")
+      .map((line) => line.trim())
+      .find(Boolean);
+    return Boolean(firstNonEmpty && /^#\s*design\b/i.test(firstNonEmpty));
+  }
+
+  function getScopedWorkflowContextEntries(detail, reopenBoundary = null) {
+    if (!detail || !Array.isArray(detail.context) || detail.context.length === 0) {
+      return [];
+    }
+    const boundary = reopenBoundary || findWorkflowReopenBoundary(detail);
+    const scoped = [];
+    for (let idx = boundary.index + 1; idx < detail.context.length; idx += 1) {
+      const entry = detail.context[idx];
+      if (entry && typeof entry === "object") {
+        scoped.push({ entry, contextIndex: idx });
+      }
+    }
+    return scoped;
+  }
+
+  function parseWorkflowCycleHint(content) {
+    const parsed = parseReportCycleNumber(content);
+    if (Number.isInteger(parsed) && parsed >= 1 && parsed <= WORKFLOW_MAX_EXPLICIT_CYCLE) {
+      return parsed;
+    }
+    return null;
+  }
+
+  function sanitizeWorkflowTooltipSegment(raw, maxLen = 72) {
+    const cleaned = String(raw || "")
+      .replace(/[\u0000-\u001f\u007f]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!cleaned) {
+      return "";
+    }
+    if (cleaned.length <= maxLen) {
+      return cleaned;
+    }
+    return `${cleaned.slice(0, Math.max(1, maxLen - 1)).trimEnd()}…`;
+  }
+
+  function formatWorkflowTimestampSafe(rawTs) {
+    const cleanTs = sanitizeWorkflowTooltipSegment(rawTs, 48);
+    if (!cleanTs) {
+      return "";
+    }
+    const parsed = new Date(cleanTs);
+    if (Number.isNaN(parsed.getTime())) {
+      return sanitizeWorkflowTooltipSegment(cleanTs, 36);
+    }
+    return sanitizeWorkflowTooltipSegment(formatTimestamp(cleanTs), 40);
+  }
+
+  function formatWorkflowNodeTooltip(node) {
+    if (!node) {
+      return "";
+    }
+    const line1 = sanitizeWorkflowTooltipSegment(`${node.fullLabel} — ${node.statusText}`, 68);
+    const lines = [line1];
+    const tsText = formatWorkflowTimestampSafe(node.timestamp);
+    if (tsText) {
+      lines.push(tsText);
+    }
+    if (node.entryMeta) {
+      lines.push("Click to inspect in Full Timeline");
+    } else if (node.detailNote) {
+      const note = sanitizeWorkflowTooltipSegment(node.detailNote, 56);
+      if (note) {
+        lines.push(note);
+      }
+    }
+    let joined = lines.slice(0, 3).join("\n");
+    if (joined.length > WORKFLOW_TOOLTIP_MAX_CHARS) {
+      joined = `${joined.slice(0, WORKFLOW_TOOLTIP_MAX_CHARS - 1).trimEnd()}…`;
+    }
+    return joined;
+  }
+
+  function deriveBossWorkflowGraph(detail, ticketRun = null) {
+    if (!detail && !ticketRun) {
+      return null;
+    }
+    const reopenBoundary = findWorkflowReopenBoundary(detail);
+    const effectiveRun = isStalePreReopenRun(detail, ticketRun, reopenBoundary) ? null : ticketRun;
+    if ((detail && isResearchProject(detail.project)) || (effectiveRun && isResearchRun(effectiveRun))) {
+      return null;
+    }
+
+    const detailStatus = String((detail && detail.status) || "").trim().toLowerCase();
+    const scopedEntries = getScopedWorkflowContextEntries(detail, reopenBoundary);
+    const history =
+      effectiveRun && Array.isArray(effectiveRun.stage_history)
+        ? effectiveRun.stage_history.filter((item) => item && typeof item === "object")
+        : [];
+    const isLive = Boolean(effectiveRun && effectiveRun.status === "running");
+    const inferredLive = effectiveRun
+      ? inferRolesAndCycleFromStage(effectiveRun)
+      : { roles: [], stage: "", cycle: null };
+    const activeRoles = isLive ? inferredLive.roles : [];
+    const currentStageUpper = inferredLive.stage || "";
+
+    let specEntryMeta = null;
+    let designEntryMeta = null;
+    let latestGitEventMeta = null;
+    let latestTerminalStatusMeta = null;
+    const cycleMap = new Map();
+
+    const ensureCycleBucket = (cycleNum) => {
+      if (!cycleMap.has(cycleNum)) {
+        cycleMap.set(cycleNum, {
+          cycle: cycleNum,
+          devEntryMeta: null,
+          qaEntryMeta: null,
+          uiEntryMeta: null,
+          devStage: null,
+          qaStage: null,
+          uiStage: null,
+        });
+      }
+      return cycleMap.get(cycleNum);
+    };
+
+    let inferredCycle = 0;
+    for (const item of scopedEntries) {
+      const entry = item.entry;
+      const kind = String(entry.kind || "").trim().toLowerCase();
+      const content = typeof entry.content === "string" ? entry.content : "";
+
+      if (kind === "spec") {
+        specEntryMeta = item;
+        continue;
+      }
+      if (isDesignArtifactEntry(entry)) {
+        designEntryMeta = item;
+        continue;
+      }
+      if (kind === "handoff") {
+        const explicit = parseWorkflowCycleHint(content);
+        let targetCycle = explicit;
+        if (targetCycle === null) {
+          targetCycle = inferredCycle > 0 ? inferredCycle : 1;
+          while (cycleMap.has(targetCycle) && cycleMap.get(targetCycle).devEntryMeta) {
+            targetCycle += 1;
+          }
+          if (cycleMap.has(targetCycle)) {
+            const existing = cycleMap.get(targetCycle);
+            if (existing.qaEntryMeta || existing.uiEntryMeta) {
+              targetCycle += 1;
+            }
+          }
+        }
+        inferredCycle = Math.max(inferredCycle, targetCycle);
+        ensureCycleBucket(targetCycle).devEntryMeta = item;
+        continue;
+      }
+      if (kind === "qa_report") {
+        const explicit = parseWorkflowCycleHint(content);
+        let targetCycle = explicit;
+        if (targetCycle === null) {
+          targetCycle = inferredCycle > 0 ? inferredCycle : 1;
+          while (cycleMap.has(targetCycle) && cycleMap.get(targetCycle).qaEntryMeta) {
+            targetCycle += 1;
+          }
+        }
+        inferredCycle = Math.max(inferredCycle, targetCycle);
+        ensureCycleBucket(targetCycle).qaEntryMeta = item;
+        continue;
+      }
+      if (kind === "ui_grade") {
+        const explicit = parseWorkflowCycleHint(content);
+        let targetCycle = explicit;
+        if (targetCycle === null) {
+          targetCycle = inferredCycle > 0 ? inferredCycle : 1;
+          while (cycleMap.has(targetCycle) && cycleMap.get(targetCycle).uiEntryMeta) {
+            targetCycle += 1;
+          }
+        }
+        inferredCycle = Math.max(inferredCycle, targetCycle);
+        ensureCycleBucket(targetCycle).uiEntryMeta = item;
+        continue;
+      }
+      if (kind === "git_event") {
+        latestGitEventMeta = item;
+        continue;
+      }
+      if (kind === "status_change" && WORKFLOW_TERMINAL_STATUS_CHANGE_RE.test(content)) {
+        latestTerminalStatusMeta = item;
+      }
+    }
+
+    const hasWorkflowContextActivity = Boolean(
+      specEntryMeta || designEntryMeta || cycleMap.size > 0 || latestGitEventMeta
+    );
+    if (!hasWorkflowContextActivity && !effectiveRun) {
+      return null;
+    }
+
+    let bossStage = null;
+    let designStage = null;
+    let shipStage = null;
+    for (const step of history) {
+      const stepKey = String(step.step || "").trim().toLowerCase();
+      const roleKey = String(step.role || "").trim().toLowerCase();
+      const stageUpper = String(step.stage || "").trim().toUpperCase();
+      if (stepKey === "boss" || stageUpper === "BOSS-PLAN") {
+        bossStage = step;
+      } else if (stepKey === "design" || roleKey === "ui-designer" || stageUpper === "UI-DESIGNER") {
+        designStage = step;
+      } else if (stepKey === "ship" || stageUpper === "BOSS-SHIP") {
+        shipStage = step;
+      } else if (stepKey === "dev" || roleKey === "dev") {
+        const cNum =
+          Number.isInteger(step.cycle) && step.cycle >= 1 && step.cycle <= WORKFLOW_MAX_EXPLICIT_CYCLE
+            ? step.cycle
+            : 1;
+        ensureCycleBucket(cNum).devStage = step;
+      } else if (stepKey === "verify" || roleKey === "qa" || roleKey === "ui-grader") {
+        const cNum =
+          Number.isInteger(step.cycle) && step.cycle >= 1 && step.cycle <= WORKFLOW_MAX_EXPLICIT_CYCLE
+            ? step.cycle
+            : 1;
+        const bucket = ensureCycleBucket(cNum);
+        if (roleKey === "ui-grader" || stageUpper.startsWith("UI-GRADER")) {
+          bucket.uiStage = step;
+        } else {
+          bucket.qaStage = step;
+        }
+      }
+    }
+
+    const liveCycleNum =
+      isLive &&
+      Number.isInteger(inferredLive.cycle) &&
+      inferredLive.cycle >= 1 &&
+      inferredLive.cycle <= WORKFLOW_MAX_EXPLICIT_CYCLE
+        ? inferredLive.cycle
+        : null;
+    if (
+      liveCycleNum !== null &&
+      (activeRoles.includes("dev") || activeRoles.includes("qa") || activeRoles.includes("ui-grader"))
+    ) {
+      ensureCycleBucket(liveCycleNum);
+    }
+
+    if (cycleMap.size === 0) {
+      ensureCycleBucket(1);
+    }
+
+    const isNonSkippedStage = (stageObj) =>
+      Boolean(stageObj && String(stageObj.status || "").trim().toLowerCase() !== "skipped");
+
+    const cycleNumbers = Array.from(cycleMap.keys()).sort((a, b) => a - b);
+    const hasDesign = Boolean(
+      designEntryMeta ||
+        isNonSkippedStage(designStage) ||
+        (isLive && (activeRoles.includes("ui-designer") || currentStageUpper === "UI-DESIGNER"))
+    );
+
+    const hasAnyUiEvidence =
+      (isLive && activeRoles.includes("ui-grader")) ||
+      cycleNumbers.some((cNum) => {
+        const b = cycleMap.get(cNum);
+        return Boolean(b.uiEntryMeta || isNonSkippedStage(b.uiStage));
+      });
+    const skipUi = hasAnyUiEvidence
+      ? false
+      : Boolean(
+          (effectiveRun && effectiveRun.skip_ui === true) ||
+            (!effectiveRun && (detailStatus === "done" || detailStatus === "blocked"))
+        );
+
+    const hasAnyCycleProgress = cycleNumbers.some((cNum) => {
+      const b = cycleMap.get(cNum);
+      return Boolean(
+        b.devEntryMeta ||
+          b.qaEntryMeta ||
+          b.uiEntryMeta ||
+          b.devStage ||
+          b.qaStage ||
+          isNonSkippedStage(b.uiStage)
+      );
+    });
+    const isShipActive = Boolean(
+      isLive &&
+        (currentStageUpper === "BOSS-SHIP" ||
+          (shipStage && shipStage.status === "running") ||
+          (activeRoles.includes("boss") && hasAnyCycleProgress && currentStageUpper !== "BOSS-PLAN"))
+    );
+    const isBlocked = detailStatus === "blocked";
+    const isDone = Boolean(
+      !isBlocked &&
+        detailStatus !== "open" &&
+        (detailStatus === "done" ||
+          (effectiveRun && effectiveRun.status === "succeeded") ||
+          (shipStage && (shipStage.status === "passed" || shipStage.status === "completed")))
+    );
+    const isRunFailed = Boolean(
+      (effectiveRun && effectiveRun.status === "failed") || (shipStage && shipStage.status === "failed")
+    );
+    const isMergeConflict = Boolean(
+      currentStageUpper === "MERGE-CONFLICT" ||
+        (effectiveRun &&
+          typeof effectiveRun.failure_reason === "string" &&
+          /\bmerge\s+conflict\b/i.test(effectiveRun.failure_reason))
+    );
+
+    const makeNode = ({
+      id,
+      kind,
+      label,
+      fullLabel,
+      state,
+      statusText,
+      cycle = null,
+      verdict = null,
+      entryMeta = null,
+      timestamp = null,
+      detailNote = "",
+    }) => {
+      const node = {
+        id,
+        kind,
+        label,
+        fullLabel,
+        state,
+        statusText,
+        cycle,
+        verdict,
+        entryMeta,
+        timestamp,
+        detailNote,
+        tooltip: "",
+        ariaLabel: "",
+      };
+      node.tooltip = formatWorkflowNodeTooltip(node);
+      const clickSuffix = entryMeta ? " — click to inspect in Full Timeline" : "";
+      node.ariaLabel = `${fullLabel}: ${statusText}${clickSuffix}`;
+      return node;
+    };
+
+    // 1. Boss Spec node
+    const specActive = Boolean(
+      isLive &&
+        !isShipActive &&
+        (currentStageUpper === "BOSS-PLAN" ||
+          (bossStage && bossStage.status === "running") ||
+          (activeRoles.includes("boss") && !hasAnyCycleProgress))
+    );
+    let specState = "pending";
+    let specStatusText = "Pending";
+    let specNote = "";
+    if (specActive) {
+      specState = "active";
+      specStatusText = "Live";
+      specNote = "Planning ticket specification";
+    } else if (bossStage && bossStage.status === "failed") {
+      specState = "failed";
+      specStatusText = "Fail";
+      specNote =
+        bossStage.exit_code !== null && bossStage.exit_code !== undefined
+          ? `Exit ${bossStage.exit_code}`
+          : "Boss plan failed";
+    } else if (
+      specEntryMeta ||
+      (bossStage && (bossStage.status === "passed" || bossStage.status === "completed")) ||
+      hasDesign ||
+      hasAnyCycleProgress ||
+      isDone ||
+      isShipActive
+    ) {
+      specState = "passed";
+      specStatusText = "Done";
+    }
+    const specNode = makeNode({
+      id: "spec",
+      kind: "spec",
+      label: "Spec",
+      fullLabel: "Boss Spec",
+      state: specState,
+      statusText: specStatusText,
+      entryMeta: specEntryMeta,
+      timestamp:
+        (specEntryMeta && specEntryMeta.entry.created_at) ||
+        (bossStage && (bossStage.finished_at || bossStage.started_at)) ||
+        null,
+      detailNote: specNote,
+    });
+
+    const initialNodes = [specNode];
+
+    // 2. Optional UI Design node
+    if (hasDesign) {
+      const designActive = Boolean(
+        isLive &&
+          (currentStageUpper === "UI-DESIGNER" ||
+            activeRoles.includes("ui-designer") ||
+            (designStage && designStage.status === "running"))
+      );
+      let designState = "pending";
+      let designStatusText = "Pending";
+      let designNote = "";
+      if (designActive) {
+        designState = "active";
+        designStatusText = "Live";
+        designNote = "Authoring DESIGN.md";
+      } else if (designStage && designStage.status === "failed") {
+        designState = "failed";
+        designStatusText = "Fail";
+        designNote =
+          designStage.exit_code !== null && designStage.exit_code !== undefined
+            ? `Exit ${designStage.exit_code}`
+            : "UI Designer failed";
+      } else if (designStage && designStage.status === "skipped" && !designEntryMeta) {
+        designState = "skipped";
+        designStatusText = "Skip";
+        designNote = "UI Design skipped";
+      } else if (
+        designEntryMeta ||
+        (designStage && (designStage.status === "passed" || designStage.status === "completed")) ||
+        hasAnyCycleProgress ||
+        isDone ||
+        isShipActive
+      ) {
+        designState = "passed";
+        designStatusText = "Done";
+      }
+      initialNodes.push(
+        makeNode({
+          id: "design",
+          kind: "design",
+          label: "Design",
+          fullLabel: "UI Design",
+          state: designState,
+          statusText: designStatusText,
+          entryMeta: designEntryMeta,
+          timestamp:
+            (designEntryMeta && designEntryMeta.entry.created_at) ||
+            (designStage && (designStage.finished_at || designStage.started_at)) ||
+            null,
+          detailNote: designNote,
+        })
+      );
+    }
+
+    // 3. Cycles 1..N (Dev -> QA [+ UI])
+    const cycles = [];
+    for (let idx = 0; idx < cycleNumbers.length; idx += 1) {
+      const cNum = cycleNumbers[idx];
+      const bucket = cycleMap.get(cNum);
+      const hasLaterCycle = idx < cycleNumbers.length - 1;
+      const hasMeaningfulCycleUiStage = isNonSkippedStage(bucket.uiStage);
+      const hasVerifyActivity = Boolean(
+        bucket.qaEntryMeta ||
+          bucket.uiEntryMeta ||
+          bucket.qaStage ||
+          hasMeaningfulCycleUiStage ||
+          (isLive &&
+            liveCycleNum === cNum &&
+            (activeRoles.includes("qa") || activeRoles.includes("ui-grader")))
+      );
+
+      // Dev node
+      const devActive = Boolean(
+        isLive &&
+          ((bucket.devStage && bucket.devStage.status === "running") ||
+            (liveCycleNum === cNum && activeRoles.includes("dev")))
+      );
+      let devState = "pending";
+      let devStatusText = "Pending";
+      let devNote = "";
+      if (devActive) {
+        devState = "active";
+        devStatusText = "Live";
+        devNote = `Implementing Cycle ${cNum}`;
+      } else if (bucket.devStage && bucket.devStage.status === "failed") {
+        devState = "failed";
+        devStatusText = "Fail";
+        devNote =
+          bucket.devStage.exit_code !== null && bucket.devStage.exit_code !== undefined
+            ? `Exit ${bucket.devStage.exit_code}`
+            : `Dev Cycle ${cNum} failed`;
+      } else if (
+        bucket.devEntryMeta ||
+        (bucket.devStage && (bucket.devStage.status === "passed" || bucket.devStage.status === "completed")) ||
+        hasVerifyActivity ||
+        hasLaterCycle ||
+        isDone ||
+        isShipActive
+      ) {
+        devState = "passed";
+        devStatusText = "Done";
+      }
+
+      const devNode = makeNode({
+        id: `dev-c${cNum}`,
+        kind: "dev",
+        label: "Dev",
+        fullLabel: `Dev · Cycle ${cNum}`,
+        state: devState,
+        statusText: devStatusText,
+        cycle: cNum,
+        entryMeta: bucket.devEntryMeta,
+        timestamp:
+          (bucket.devEntryMeta && bucket.devEntryMeta.entry.created_at) ||
+          (bucket.devStage && (bucket.devStage.finished_at || bucket.devStage.started_at)) ||
+          null,
+        detailNote: devNote,
+      });
+
+      const buildVerifierNode = (gateKind, shortLabel, fullRoleLabel, entryMeta, stageObj, roleName) => {
+        const content = entryMeta && typeof entryMeta.entry.content === "string" ? entryMeta.entry.content : "";
+        const parsedVerdict = parseReportVerdict(content);
+        const stageVerdict =
+          stageObj && (stageObj.verdict === "pass" || stageObj.verdict === "fail")
+            ? stageObj.verdict
+            : null;
+        const resolvedVerdict = parsedVerdict || stageVerdict;
+        const gateActive = Boolean(
+          isLive &&
+            ((stageObj && stageObj.status === "running") ||
+              (liveCycleNum === cNum && activeRoles.includes(roleName)))
+        );
+
+        let vState = "pending";
+        let vStatusText = "Pending";
+        let vNote = "";
+        if (gateActive) {
+          vState = "active";
+          vStatusText = "Live";
+          vNote = `Verifying Cycle ${cNum}`;
+        } else if (resolvedVerdict === "fail" || (stageObj && stageObj.status === "failed")) {
+          vState = "failed";
+          vStatusText = "Fail";
+          if (stageObj && stageObj.exit_code !== null && stageObj.exit_code !== undefined && stageObj.exit_code !== 0) {
+            vNote = `Exit ${stageObj.exit_code}`;
+          }
+        } else if (resolvedVerdict === "pass" || (stageObj && stageObj.status === "passed")) {
+          vState = "passed";
+          vStatusText = "Pass";
+        } else if (stageObj && stageObj.status === "skipped" && !entryMeta) {
+          vState = "skipped";
+          vStatusText = "Skip";
+        } else if (entryMeta) {
+          if (isDone || isShipActive) {
+            vState = "passed";
+            vStatusText = "Done";
+          } else {
+            vState = "pending";
+            vStatusText = "Logged";
+            vNote = "Verdict not parsed";
+          }
+        } else if (stageObj && stageObj.status === "completed") {
+          if (isDone || isShipActive) {
+            vState = "passed";
+            vStatusText = "Pass";
+          } else if (hasLaterCycle) {
+            vState = "failed";
+            vStatusText = "Fail";
+          } else {
+            vState = "passed";
+            vStatusText = "Done";
+          }
+        }
+
+        return makeNode({
+          id: `${gateKind}-c${cNum}`,
+          kind: gateKind,
+          label: shortLabel,
+          fullLabel: `${fullRoleLabel} · Cycle ${cNum}`,
+          state: vState,
+          statusText: vStatusText,
+          cycle: cNum,
+          verdict: resolvedVerdict,
+          entryMeta,
+          timestamp:
+            (entryMeta && entryMeta.entry.created_at) ||
+            (stageObj && (stageObj.finished_at || stageObj.started_at)) ||
+            null,
+          detailNote: vNote,
+        });
+      };
+
+      const qaNode = buildVerifierNode("qa", "QA", "QA", bucket.qaEntryMeta, bucket.qaStage, "qa");
+      const verifiers = [qaNode];
+      const omitPastContextOnlyUi = Boolean(
+        !effectiveRun &&
+          !hasAnyUiEvidence &&
+          hasLaterCycle &&
+          !bucket.uiEntryMeta &&
+          !hasMeaningfulCycleUiStage
+      );
+      const includeUiInCycle = Boolean(
+        (!skipUi && !omitPastContextOnlyUi) ||
+          bucket.uiEntryMeta ||
+          hasMeaningfulCycleUiStage ||
+          (isLive && liveCycleNum === cNum && activeRoles.includes("ui-grader"))
+      );
+      if (includeUiInCycle) {
+        verifiers.push(
+          buildVerifierNode("ui", "UI", "UI Grader", bucket.uiEntryMeta, bucket.uiStage, "ui-grader")
+        );
+      }
+
+      const cycleFailed =
+        devNode.state === "failed" || verifiers.some((vNode) => vNode.state === "failed");
+      const cycleActive =
+        devNode.state === "active" || verifiers.some((vNode) => vNode.state === "active");
+
+      cycles.push({
+        cycle: cNum,
+        dev: devNode,
+        verifiers,
+        failed: cycleFailed,
+        active: cycleActive,
+      });
+    }
+
+    // 4. Explicit bounce edges between consecutive cycles
+    const bounces = [];
+    for (let idx = 0; idx < cycles.length - 1; idx += 1) {
+      const curr = cycles[idx];
+      const next = cycles[idx + 1];
+      const failedVerifiers = curr.verifiers.filter((vNode) => vNode.state === "failed");
+      const reasons = failedVerifiers.map((vNode) => vNode.label);
+      const fromNode = failedVerifiers[0] || curr.verifiers[0] || curr.dev;
+      const shortLabel =
+        reasons.length >= 2
+          ? "QA+UI ✕"
+          : reasons.length === 1
+            ? `${reasons[0]} ✕`
+            : "Fix";
+      const reasonText = reasons.length > 0 ? reasons.join(" + ") : "Fix loop";
+      bounces.push({
+        id: `bounce-c${curr.cycle}-c${next.cycle}`,
+        fromCycle: curr.cycle,
+        toCycle: next.cycle,
+        fromNodeId: fromNode.id,
+        toNodeId: next.dev.id,
+        reasons: reasons.length > 0 ? reasons : ["Fix"],
+        shortLabel,
+        label: `Bounce C${curr.cycle} → C${next.cycle} (${reasonText})`,
+      });
+    }
+
+    // 5. Terminal node (Ship / Done / Blocked / Aborted)
+    const terminalEntryMeta = isDone
+      ? latestGitEventMeta || latestTerminalStatusMeta || null
+      : isBlocked || isRunFailed
+        ? latestTerminalStatusMeta || latestGitEventMeta || null
+        : null;
+    const shipExitCode =
+      shipStage && shipStage.exit_code !== null && shipStage.exit_code !== undefined
+        ? shipStage.exit_code
+        : effectiveRun && effectiveRun.exit_code !== null && effectiveRun.exit_code !== undefined
+          ? effectiveRun.exit_code
+          : null;
+    let termLabel = "Ship";
+    let termFullLabel = "Boss Ship";
+    let termState = "pending";
+    let termStatusText = "Pending";
+    let termNote = "";
+
+    if (isShipActive) {
+      termLabel = "Ship";
+      termFullLabel = "Boss Ship";
+      termState = "active";
+      termStatusText = "Live";
+      termNote = "Merging and shipping ticket";
+    } else if (isDone) {
+      termLabel = "Ship";
+      termFullLabel = "Ship / Done";
+      termState = "passed";
+      termStatusText = "Done";
+    } else if (isBlocked) {
+      termLabel = "Blocked";
+      termFullLabel = isMergeConflict ? "Blocked · Merge Conflict" : "Blocked";
+      termState = "failed";
+      termStatusText = isMergeConflict ? "Conflict" : "Halted";
+      if (effectiveRun && effectiveRun.failure_reason) {
+        termNote = sanitizeWorkflowTooltipSegment(effectiveRun.failure_reason, 56);
+      }
+    } else if (isRunFailed) {
+      termLabel = "Aborted";
+      termFullLabel = "Run Aborted";
+      termState = "failed";
+      termStatusText = shipExitCode !== null ? `Exit ${shipExitCode}` : "Fail";
+      if (effectiveRun && (effectiveRun.failure_reason || effectiveRun.friction_summary)) {
+        termNote = sanitizeWorkflowTooltipSegment(
+          effectiveRun.failure_reason || effectiveRun.friction_summary,
+          56
+        );
+      }
+    }
+
+    const terminalNode = makeNode({
+      id: "ship",
+      kind: "ship",
+      label: termLabel,
+      fullLabel: termFullLabel,
+      state: termState,
+      statusText: termStatusText,
+      entryMeta: terminalEntryMeta,
+      timestamp:
+        (terminalEntryMeta && terminalEntryMeta.entry.created_at) ||
+        (shipStage && (shipStage.finished_at || shipStage.started_at)) ||
+        (effectiveRun && effectiveRun.finished_at) ||
+        (detail && detail.updated_at && (isDone || isBlocked) ? detail.updated_at : null),
+      detailNote: termNote,
+    });
+
+    const allNodes = [
+      ...initialNodes,
+      ...cycles.flatMap((c) => [c.dev, ...c.verifiers]),
+      terminalNode,
+    ];
+    const hasClickableNodes = allNodes.some((node) => Boolean(node.entryMeta));
+    const cycleCount = cycles.length;
+    const bounceCount = bounces.length;
+    const cycleSummaryPart = cycleCount === 1 ? "1 cycle" : `${cycleCount} cycles`;
+    let bounceSummaryPart = "";
+    if (bounceCount > 0) {
+      bounceSummaryPart = bounceCount === 1 ? "1 bounce" : `${bounceCount} bounces`;
+    } else if (isLive) {
+      bounceSummaryPart = "Live";
+    } else if (terminalNode.state === "passed") {
+      bounceSummaryPart = "Clean pass";
+    } else if (terminalNode.state === "failed") {
+      bounceSummaryPart = terminalNode.label;
+    } else {
+      bounceSummaryPart = "In progress";
+    }
+
+    return {
+      ticketId:
+        (detail && detail.id !== null && detail.id !== undefined ? detail.id : null) ??
+        (effectiveRun && effectiveRun.ticket_id !== null && effectiveRun.ticket_id !== undefined
+          ? effectiveRun.ticket_id
+          : null),
+      ticketKey: (detail && detail.ticket_key) || (effectiveRun && effectiveRun.ticket_key) || "",
+      isLive,
+      skipUi,
+      hasDesign,
+      initialNodes,
+      cycles,
+      bounces,
+      terminal: terminalNode,
+      summary: {
+        cycleCount,
+        bounceCount,
+        text: `${cycleSummaryPart} · ${bounceSummaryPart}`,
+        hasClickableNodes,
+      },
+    };
+  }
+
+  function buildWorkflowGraphFingerprint(graph) {
+    if (!graph) {
+      return "empty";
+    }
+    const parts = [
+      `t:${graph.ticketId ?? ""}:${graph.ticketKey || ""}`,
+      `s:${graph.summary.text}`,
+      `d:${graph.hasDesign ? 1 : 0}:u:${graph.skipUi ? 1 : 0}`,
+    ];
+    const pushNode = (node) => {
+      const entryId =
+        node.entryMeta && node.entryMeta.entry
+          ? `${node.entryMeta.entry.id ?? ""}@${node.entryMeta.contextIndex}`
+          : "";
+      parts.push(
+        `n:${node.id}|${node.label}|${node.state}|${node.statusText}|${entryId}|${node.tooltip}`
+      );
+    };
+    for (const node of graph.initialNodes) {
+      pushNode(node);
+    }
+    for (const cyc of graph.cycles) {
+      parts.push(`c:${cyc.cycle}:${cyc.failed ? 1 : 0}:${cyc.active ? 1 : 0}`);
+      pushNode(cyc.dev);
+      for (const vNode of cyc.verifiers) {
+        pushNode(vNode);
+      }
+    }
+    pushNode(graph.terminal);
+    for (const bounce of graph.bounces) {
+      parts.push(
+        `b:${bounce.id}|${bounce.fromNodeId}|${bounce.toNodeId}|${bounce.shortLabel}|${bounce.label}`
+      );
+    }
+    return parts.join(";;");
+  }
+
+  function ensureBossWorkflowGraphEl() {
+    if (els.bossWorkflowGraph) {
+      return els.bossWorkflowGraph;
+    }
+    const existing = document.getElementById("boss-workflow-graph");
+    if (existing) {
+      els.bossWorkflowGraph = existing;
+      return existing;
+    }
+    if (!els.bossCrewStepper) {
+      return null;
+    }
+    const created = el("div", "workflow-graph hidden");
+    created.id = "boss-workflow-graph";
+    created.setAttribute("role", "group");
+    created.setAttribute("aria-label", "Crew workflow and cycle bounce graph");
+    els.bossCrewStepper.appendChild(created);
+    els.bossWorkflowGraph = created;
+    return created;
+  }
+
+  function createWorkflowForwardArrowSvg() {
+    const svg = createWorkflowSvgEl("svg", {
+      class: "wf-arrow-svg",
+      width: "14",
+      height: "14",
+      viewBox: "0 0 14 14",
+      "aria-hidden": "true",
+      focusable: "false",
+    });
+    svg.appendChild(
+      createWorkflowSvgEl("path", {
+        class: "wf-edge-line",
+        d: "M 0 7 L 10 7",
+      })
+    );
+    svg.appendChild(
+      createWorkflowSvgEl("polygon", {
+        class: "wf-edge-head",
+        points: "9,3.5 14,7 9,10.5",
+      })
+    );
+    return svg;
+  }
+
+  function createWorkflowForkSvg() {
+    const svg = createWorkflowSvgEl("svg", {
+      class: "wf-fork-svg",
+      width: "18",
+      height: "52",
+      viewBox: "0 0 18 52",
+      "aria-hidden": "true",
+      focusable: "false",
+    });
+    svg.appendChild(
+      createWorkflowSvgEl("path", {
+        class: "wf-edge-line",
+        d: "M 0 26 L 6 26 M 6 9 L 6 43 M 6 9 L 13 9 M 6 43 L 13 43",
+      })
+    );
+    svg.appendChild(
+      createWorkflowSvgEl("polygon", {
+        class: "wf-edge-head",
+        points: "12,6 17.5,9 12,12",
+      })
+    );
+    svg.appendChild(
+      createWorkflowSvgEl("polygon", {
+        class: "wf-edge-head",
+        points: "12,40 17.5,43 12,46",
+      })
+    );
+    return svg;
+  }
+
+  function buildWorkflowBounceGeometry(x1, x2) {
+    const startX = Number.isFinite(x1) ? x1 : 120;
+    const endX = Number.isFinite(x2) ? x2 : 200;
+    const span = endX - startX;
+    const dir = span >= 0 ? 1 : -1;
+    const r = Math.min(6, Math.abs(span) / 3);
+    const yMid = 11;
+    const d = `M ${startX.toFixed(1)} 0 L ${startX.toFixed(1)} ${(yMid - r).toFixed(1)} Q ${startX.toFixed(1)} ${yMid} ${(startX + dir * r).toFixed(1)} ${yMid} L ${(endX - dir * r).toFixed(1)} ${yMid} Q ${endX.toFixed(1)} ${yMid} ${endX.toFixed(1)} ${(yMid - r).toFixed(1)} L ${endX.toFixed(1)} 3.5`;
+    const headPoints = `${(endX - 3.5).toFixed(1)},5.5 ${endX.toFixed(1)},0.5 ${(endX + 3.5).toFixed(1)},5.5`;
+    const labelX = ((startX + endX) / 2).toFixed(1);
+    return { d, headPoints, labelX };
+  }
+
+  function alignWorkflowBounceSvg(graphEl) {
+    if (!graphEl || typeof graphEl.querySelector !== "function") {
+      return false;
+    }
+    const canvas = graphEl.querySelector(".workflow-graph-canvas");
+    const bounceSvg = graphEl.querySelector(".workflow-bounce-svg");
+    if (!canvas || !bounceSvg || typeof canvas.getBoundingClientRect !== "function") {
+      return false;
+    }
+    const canvasRect = canvas.getBoundingClientRect();
+    if (!canvasRect || !Number.isFinite(canvasRect.width) || canvasRect.width <= 0) {
+      if (typeof graphEl.setAttribute === "function") {
+        graphEl.setAttribute("data-bounce-aligned", "0");
+      }
+      return false;
+    }
+    const totalW = Math.max(1, Math.round(canvasRect.width));
+    bounceSvg.setAttribute("viewBox", `0 0 ${totalW} 24`);
+
+    const groups =
+      typeof bounceSvg.querySelectorAll === "function"
+        ? Array.from(bounceSvg.querySelectorAll(".workflow-bounce-group"))
+        : [];
+    let allGroupsAligned = true;
+    for (const grp of groups) {
+      const fromId = grp.getAttribute("data-from-node");
+      const toId = grp.getAttribute("data-to-node");
+      if (!fromId || !toId) {
+        continue;
+      }
+      const fromNode = canvas.querySelector(`[data-node-id="${fromId}"]`);
+      const toNode = canvas.querySelector(`[data-node-id="${toId}"]`);
+      if (
+        !fromNode ||
+        !toNode ||
+        typeof fromNode.getBoundingClientRect !== "function" ||
+        typeof toNode.getBoundingClientRect !== "function"
+      ) {
+        allGroupsAligned = false;
+        continue;
+      }
+      const fromRect = fromNode.getBoundingClientRect();
+      const toRect = toNode.getBoundingClientRect();
+      if (!fromRect || !toRect || fromRect.width <= 0 || toRect.width <= 0) {
+        allGroupsAligned = false;
+        continue;
+      }
+      const x1 = fromRect.left - canvasRect.left + fromRect.width / 2;
+      const x2 = toRect.left - canvasRect.left + toRect.width / 2;
+      const geom = buildWorkflowBounceGeometry(x1, x2);
+      const pathEl = grp.querySelector(".workflow-bounce-path");
+      const headEl = grp.querySelector(".workflow-bounce-head");
+      const labelEl = grp.querySelector(".workflow-bounce-label");
+      if (pathEl) {
+        pathEl.setAttribute("d", geom.d);
+      }
+      if (headEl) {
+        headEl.setAttribute("points", geom.headPoints);
+      }
+      if (labelEl) {
+        labelEl.setAttribute("x", geom.labelX);
+      }
+    }
+    if (typeof graphEl.setAttribute === "function") {
+      graphEl.setAttribute("data-bounce-aligned", allGroupsAligned ? "1" : "0");
+    }
+    return allGroupsAligned;
+  }
+
+  function scheduleWorkflowBounceAlignment(graphEl) {
+    if (
+      !graphEl ||
+      (graphEl.classList && graphEl.classList.contains("hidden")) ||
+      typeof graphEl.querySelector !== "function" ||
+      !graphEl.querySelector(".workflow-bounce-svg")
+    ) {
+      return;
+    }
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => {
+        alignWorkflowBounceSvg(graphEl);
+      });
+    } else {
+      alignWorkflowBounceSvg(graphEl);
+    }
+  }
+
+  function renderBossWorkflowGraph(graph, detail) {
+    const graphEl = ensureBossWorkflowGraphEl();
+    if (!graphEl) {
+      return;
+    }
+    const swapChildren =
+      typeof replaceNodeChildren === "function"
+        ? replaceNodeChildren
+        : (target, ...nodes) => {
+            if (!target) return;
+            if (typeof target.replaceChildren === "function") {
+              target.replaceChildren(...nodes);
+            } else {
+              clearNode(target);
+              for (const child of nodes) {
+                if (child !== null && child !== undefined) target.appendChild(child);
+              }
+            }
+          };
+
+    const ticketIdKey =
+      graph.ticketId !== null && graph.ticketId !== undefined
+        ? String(graph.ticketId)
+        : graph.ticketKey || "";
+    const nextFingerprint = buildWorkflowGraphFingerprint(graph);
+    const prevFingerprint =
+      typeof graphEl.getAttribute === "function"
+        ? graphEl.getAttribute("data-render-fingerprint") || ""
+        : "";
+    const prevTicketId =
+      typeof graphEl.getAttribute === "function"
+        ? graphEl.getAttribute("data-rendered-ticket-id") || ""
+        : "";
+    const isSameTicket = prevTicketId === ticketIdKey;
+
+    graphEl.classList.remove("hidden");
+
+    if (isSameTicket && prevFingerprint === nextFingerprint) {
+      if (
+        graph.bounces.length > 0 &&
+        typeof graphEl.getAttribute === "function" &&
+        graphEl.getAttribute("data-bounce-aligned") !== "1"
+      ) {
+        scheduleWorkflowBounceAlignment(graphEl);
+      }
+      return;
+    }
+
+    const existingRail =
+      typeof graphEl.querySelector === "function"
+        ? graphEl.querySelector(".workflow-graph-rail")
+        : null;
+    const prevRailScrollLeft =
+      isSameTicket &&
+      existingRail &&
+      typeof existingRail.scrollLeft === "number" &&
+      Number.isFinite(existingRail.scrollLeft)
+        ? existingRail.scrollLeft
+        : 0;
+
+    // Header row
+    const header = el("div", "workflow-graph-header");
+    const headerLeft = el("div", "workflow-graph-header-left");
+    headerLeft.appendChild(el("span", "workflow-graph-title", "Workflow"));
+    const sep = el("span", "workflow-graph-sep", "·");
+    sep.setAttribute("aria-hidden", "true");
+    headerLeft.appendChild(sep);
+    headerLeft.appendChild(el("span", "workflow-graph-meta mono", graph.summary.text));
+    header.appendChild(headerLeft);
+    if (graph.summary.hasClickableNodes) {
+      header.appendChild(el("span", "workflow-graph-hint", "Click node to inspect"));
+    }
+
+    // Scrollable rail & canvas
+    const rail = el("div", "workflow-graph-rail");
+    rail.setAttribute("data-rendered-ticket-id", ticketIdKey);
+    const canvas = el("div", "workflow-graph-canvas");
+    const track = el("div", "workflow-graph-track");
+
+    const renderNode = (node) => {
+      const isClickable = Boolean(node.entryMeta);
+      const tagName = isClickable ? "button" : "div";
+      const cls = `wf-node crew-step-node is-${node.state}${isClickable ? " is-clickable" : ""}`;
+      const nodeEl = el(tagName, cls);
+      if (isClickable) {
+        nodeEl.type = "button";
+        nodeEl.addEventListener("click", () => {
+          jumpToBossTimelineEntry(detail, node.entryMeta);
+        });
+      } else {
+        nodeEl.tabIndex = 0;
+      }
+      nodeEl.setAttribute("data-node-id", node.id);
+      nodeEl.setAttribute("data-node-kind", node.kind);
+      nodeEl.setAttribute("data-state", node.state);
+      if (node.cycle !== null && node.cycle !== undefined) {
+        nodeEl.setAttribute("data-cycle", String(node.cycle));
+      }
+      if (node.state === "active") {
+        nodeEl.setAttribute("aria-current", "step");
+      }
+      setCustomTooltip(nodeEl, node.tooltip, node.ariaLabel);
+
+      const head = el("span", "wf-node-head");
+      const glyph = el("span", "wf-node-glyph", STEPPER_STATE_GLYPHS[node.state] || "○");
+      glyph.setAttribute("aria-hidden", "true");
+      head.appendChild(glyph);
+      head.appendChild(el("span", "wf-node-label", node.label));
+      nodeEl.appendChild(head);
+      nodeEl.appendChild(el("span", "wf-node-status mono", node.statusText));
+      return nodeEl;
+    };
+
+    // Initial nodes (Spec [+ Design])
+    for (const initNode of graph.initialNodes) {
+      track.appendChild(renderNode(initNode));
+      track.appendChild(createWorkflowForwardArrowSvg());
+    }
+
+    // Cycle frames (C1..CN)
+    const estimatedNodeCenters = Object.create(null);
+    let cursorX = graph.initialNodes.length * (68 + 14);
+    for (let idx = 0; idx < graph.cycles.length; idx += 1) {
+      const cyc = graph.cycles[idx];
+      const frameCls = `workflow-cycle-frame${cyc.failed ? " is-failed" : cyc.active ? " is-active" : ""}`;
+      const frame = el("div", frameCls);
+      frame.setAttribute("data-cycle", String(cyc.cycle));
+
+      const tag = el("span", "workflow-cycle-tag mono", `C${cyc.cycle}`);
+      tag.setAttribute("aria-hidden", "true");
+      frame.appendChild(tag);
+
+      frame.appendChild(renderNode(cyc.dev));
+      estimatedNodeCenters[cyc.dev.id] = cursorX + 6 + 32;
+
+      if (cyc.verifiers.length >= 2) {
+        frame.appendChild(createWorkflowForkSvg());
+      } else {
+        frame.appendChild(createWorkflowForwardArrowSvg());
+      }
+
+      const stack = el("div", "workflow-verifiers-stack");
+      for (const vNode of cyc.verifiers) {
+        stack.appendChild(renderNode(vNode));
+        estimatedNodeCenters[vNode.id] = cursorX + 6 + 64 + 18 + 32;
+      }
+      frame.appendChild(stack);
+      track.appendChild(frame);
+
+      cursorX += 156;
+      track.appendChild(createWorkflowForwardArrowSvg());
+      cursorX += 14;
+    }
+
+    // Terminal node
+    track.appendChild(renderNode(graph.terminal));
+    const estimatedTotalW = Math.max(320, cursorX + 70);
+    canvas.appendChild(track);
+
+    // Dedicated bounce-back SVG channel (rendered only when bounces exist)
+    if (graph.bounces.length > 0) {
+      const lane = el("div", "workflow-bounce-lane");
+      const bounceSvg = createWorkflowSvgEl("svg", {
+        class: "workflow-bounce-svg",
+        height: "24",
+        viewBox: `0 0 ${estimatedTotalW} 24`,
+        "aria-hidden": "true",
+        focusable: "false",
+      });
+      for (const bounce of graph.bounces) {
+        const x1 = estimatedNodeCenters[bounce.fromNodeId] || 180;
+        const x2 = estimatedNodeCenters[bounce.toNodeId] || x1 + 80;
+        const geom = buildWorkflowBounceGeometry(x1, x2);
+        const grp = createWorkflowSvgEl("g", {
+          class: "workflow-bounce-group",
+          "data-bounce-id": bounce.id,
+          "data-from-cycle": String(bounce.fromCycle),
+          "data-to-cycle": String(bounce.toCycle),
+          "data-from-node": bounce.fromNodeId,
+          "data-to-node": bounce.toNodeId,
+        });
+        grp.appendChild(
+          createWorkflowSvgEl("path", {
+            class: "workflow-bounce-path",
+            d: geom.d,
+          })
+        );
+        grp.appendChild(
+          createWorkflowSvgEl("polygon", {
+            class: "workflow-bounce-head",
+            points: geom.headPoints,
+          })
+        );
+        const labelEl = createWorkflowSvgEl("text", {
+          class: "workflow-bounce-label",
+          x: geom.labelX,
+          y: "22",
+        });
+        labelEl.textContent = bounce.shortLabel;
+        grp.appendChild(labelEl);
+        bounceSvg.appendChild(grp);
+      }
+      lane.appendChild(bounceSvg);
+      canvas.appendChild(lane);
+    }
+
+    rail.appendChild(canvas);
+    swapChildren(graphEl, header, rail);
+    graphEl.setAttribute("data-render-fingerprint", nextFingerprint);
+    graphEl.setAttribute("data-rendered-ticket-id", ticketIdKey);
+    graphEl.setAttribute("data-bounce-aligned", graph.bounces.length > 0 ? "0" : "1");
+
+    if (isSameTicket && prevRailScrollLeft > 0) {
+      rail.scrollLeft = prevRailScrollLeft;
+    } else if (!isSameTicket) {
+      rail.scrollLeft = 0;
+    }
+
+    if (graph.bounces.length > 0) {
+      scheduleWorkflowBounceAlignment(graphEl);
+    }
+  }
+
+  function renderBossCrewStepper(ticketRun, detailOverride) {
     if (!els.bossCrewStepper || !els.bossCrewStepperList) {
       return;
     }
@@ -9471,57 +10775,126 @@
               }
             }
           };
+
+    const resolvedDetail =
+      detailOverride !== undefined
+        ? detailOverride
+        : state.bossWorkflowActiveDetail !== undefined
+          ? state.bossWorkflowActiveDetail
+          : state.selectedBossTicketDetail;
+
+    const clearWorkflowGraph = () => {
+      const graphEl = els.bossWorkflowGraph || document.getElementById("boss-workflow-graph");
+      if (graphEl) {
+        swapChildren(graphEl);
+        graphEl.classList.add("hidden");
+        if (typeof graphEl.removeAttribute === "function") {
+          graphEl.removeAttribute("data-render-fingerprint");
+          graphEl.removeAttribute("data-rendered-ticket-id");
+          graphEl.removeAttribute("data-bounce-aligned");
+        }
+      }
+    };
+
+    const researchMode = Boolean(
+      (ticketRun && isResearchRun(ticketRun)) ||
+        (resolvedDetail && isResearchProject(resolvedDetail.project))
+    );
+
+    const populateLegacyStepperList = (run, isResearch, isHiddenCompat) => {
+      if (!run) {
+        swapChildren(els.bossCrewStepperList);
+        els.bossCrewStepperList.classList.remove("is-research");
+        return;
+      }
+      els.bossCrewStepperList.classList.toggle("is-research", isResearch);
+      const steps = computeCrewPipelineSteps(run);
+      const stepFrag =
+        typeof document.createDocumentFragment === "function"
+          ? document.createDocumentFragment()
+          : null;
+      const stepNodes = [];
+      for (const step of steps) {
+        const li = el("li", `crew-step is-${step.state}`);
+        li.setAttribute("data-step", step.key);
+        li.setAttribute("data-state", step.state);
+        li.setAttribute("aria-label", `${step.title}: ${step.state} (${step.sub})`);
+        if (!isHiddenCompat && step.state === "active") {
+          li.setAttribute("aria-current", "step");
+        }
+        if (!isHiddenCompat) {
+          const tooltip = formatStageTooltip(step.entries);
+          if (tooltip) {
+            setCustomTooltip(li, tooltip, `${step.title}: ${step.state} (${step.sub})`);
+            li.tabIndex = 0;
+          } else {
+            setCustomTooltip(li, "");
+          }
+        }
+
+        const head = el("div", "crew-step-head");
+        const glyph = el("span", "crew-step-glyph", STEPPER_STATE_GLYPHS[step.state] || "○");
+        glyph.setAttribute("aria-hidden", "true");
+        head.appendChild(glyph);
+        head.appendChild(el("span", "crew-step-title", step.title));
+        li.appendChild(head);
+        li.appendChild(el("span", "crew-step-sub mono", step.sub));
+
+        if (stepFrag) {
+          stepFrag.appendChild(li);
+        } else {
+          stepNodes.push(li);
+        }
+      }
+      if (stepFrag) {
+        swapChildren(els.bossCrewStepperList, stepFrag);
+      } else {
+        swapChildren(els.bossCrewStepperList, ...stepNodes);
+      }
+    };
+
+    if (!researchMode) {
+      const graph = deriveBossWorkflowGraph(resolvedDetail, ticketRun);
+      if (!graph) {
+        swapChildren(els.bossCrewStepperList);
+        els.bossCrewStepperList.classList.remove("is-research");
+        els.bossCrewStepperList.classList.remove("hidden");
+        if (typeof els.bossCrewStepperList.removeAttribute === "function") {
+          els.bossCrewStepperList.removeAttribute("aria-hidden");
+        }
+        clearWorkflowGraph();
+        els.bossCrewStepper.classList.remove("is-workflow-graph");
+        els.bossCrewStepper.classList.add("hidden");
+        return;
+      }
+      populateLegacyStepperList(ticketRun, false, true);
+      els.bossCrewStepperList.classList.add("hidden");
+      els.bossCrewStepperList.setAttribute("aria-hidden", "true");
+      els.bossCrewStepper.classList.remove("hidden");
+      els.bossCrewStepper.classList.add("is-workflow-graph");
+      renderBossWorkflowGraph(graph, resolvedDetail);
+      return;
+    }
+
+    clearWorkflowGraph();
+    els.bossCrewStepper.classList.remove("is-workflow-graph");
     if (!ticketRun) {
       swapChildren(els.bossCrewStepperList);
       els.bossCrewStepper.classList.add("hidden");
       els.bossCrewStepperList.classList.remove("is-research");
+      els.bossCrewStepperList.classList.remove("hidden");
+      if (typeof els.bossCrewStepperList.removeAttribute === "function") {
+        els.bossCrewStepperList.removeAttribute("aria-hidden");
+      }
       return;
     }
 
-    const researchMode = isResearchRun(ticketRun);
     els.bossCrewStepper.classList.remove("hidden");
-    els.bossCrewStepperList.classList.toggle("is-research", researchMode);
-    const steps = computeCrewPipelineSteps(ticketRun);
-    const stepFrag =
-      typeof document.createDocumentFragment === "function"
-        ? document.createDocumentFragment()
-        : null;
-    const stepNodes = [];
-    for (const step of steps) {
-      const li = el("li", `crew-step is-${step.state}`);
-      li.setAttribute("data-step", step.key);
-      li.setAttribute("data-state", step.state);
-      li.setAttribute("aria-label", `${step.title}: ${step.state} (${step.sub})`);
-      if (step.state === "active") {
-        li.setAttribute("aria-current", "step");
-      }
-      const tooltip = formatStageTooltip(step.entries);
-      if (tooltip) {
-        setCustomTooltip(li, tooltip, `${step.title}: ${step.state} (${step.sub})`);
-        li.tabIndex = 0;
-      } else {
-        setCustomTooltip(li, "");
-      }
-
-      const head = el("div", "crew-step-head");
-      const glyph = el("span", "crew-step-glyph", STEPPER_STATE_GLYPHS[step.state] || "○");
-      glyph.setAttribute("aria-hidden", "true");
-      head.appendChild(glyph);
-      head.appendChild(el("span", "crew-step-title", step.title));
-      li.appendChild(head);
-      li.appendChild(el("span", "crew-step-sub mono", step.sub));
-
-      if (stepFrag) {
-        stepFrag.appendChild(li);
-      } else {
-        stepNodes.push(li);
-      }
+    els.bossCrewStepperList.classList.remove("hidden");
+    if (typeof els.bossCrewStepperList.removeAttribute === "function") {
+      els.bossCrewStepperList.removeAttribute("aria-hidden");
     }
-    if (stepFrag) {
-      swapChildren(els.bossCrewStepperList, stepFrag);
-    } else {
-      swapChildren(els.bossCrewStepperList, ...stepNodes);
-    }
+    populateLegacyStepperList(ticketRun, true, false);
   }
 
   const BOSS_FRICTION_CLAMP_CHARS = 150;
@@ -10988,6 +12361,7 @@
       setCustomTooltip(els.bossCrewStatusBadge, "");
       renderBossCrewMeta(null);
       syncBossCrewNotice(null);
+      state.bossWorkflowActiveDetail = null;
       renderBossCrewStepper(null);
       renderBossCrewFriction(null, null);
       if (els.bossCrewLogBox) {
@@ -11036,6 +12410,7 @@
         isAllSlotsBusy: false,
         allBusyTip: "",
       });
+      state.bossWorkflowActiveDetail = null;
       renderBossCrewStepper(null);
       renderBossCrewFriction(null, detail);
       if (els.bossCrewLogBox) {
@@ -11123,6 +12498,7 @@
       allBusyTip,
     });
 
+    state.bossWorkflowActiveDetail = detail;
     renderBossCrewStepper(ticketRun);
     renderBossCrewFriction(ticketRun, detail);
 
@@ -12575,8 +13951,8 @@
     }
 
     const priorRawRun = findLatestCrewRunForTicket(detail);
-    const priorFailedFingerprint =
-      priorRawRun && priorRawRun.status === "failed"
+    const priorTerminalFingerprint =
+      priorRawRun && priorRawRun.status !== "running"
         ? buildCrewRunFingerprint(priorRawRun)
         : null;
 
@@ -12626,13 +14002,13 @@
       state.bossReopeningTicketIds.delete(ticketIdKey);
 
       const latestRawRun = findLatestCrewRunForTicket(updatedDetail);
-      const latestFailedFingerprint =
-        latestRawRun && latestRawRun.status === "failed"
+      const latestTerminalFingerprint =
+        latestRawRun && latestRawRun.status !== "running"
           ? buildCrewRunFingerprint(latestRawRun)
-          : priorFailedFingerprint;
-      if (latestFailedFingerprint) {
+          : priorTerminalFingerprint;
+      if (latestTerminalFingerprint) {
         state.bossReopenedSuppressedRuns[ticketIdKey] = {
-          fingerprint: latestFailedFingerprint,
+          fingerprint: latestTerminalFingerprint,
           reopenedUpdatedAtMs: parseIsoTimestampMs(updatedDetail.updated_at),
         };
       }
@@ -12929,6 +14305,11 @@
       if (els.bossDialogueThread && typeof els.bossDialogueThread.removeAttribute === "function") {
         els.bossDialogueThread.removeAttribute("data-render-fingerprint");
         els.bossDialogueThread.removeAttribute("data-rendered-ticket-id");
+      }
+      if (els.bossWorkflowGraph && typeof els.bossWorkflowGraph.removeAttribute === "function") {
+        els.bossWorkflowGraph.removeAttribute("data-render-fingerprint");
+        els.bossWorkflowGraph.removeAttribute("data-rendered-ticket-id");
+        els.bossWorkflowGraph.removeAttribute("data-bounce-aligned");
       }
       syncBossMobileDetailTicketKey("—");
       renderBossCrewControls(null);
@@ -13309,6 +14690,20 @@
         if (typeof els.bossDialogueThread.removeAttribute === "function") {
           els.bossDialogueThread.removeAttribute("data-render-fingerprint");
           els.bossDialogueThread.removeAttribute("data-rendered-ticket-id");
+        }
+      }
+      if (els.bossWorkflowGraph) {
+        const prevRail =
+          typeof els.bossWorkflowGraph.querySelector === "function"
+            ? els.bossWorkflowGraph.querySelector(".workflow-graph-rail")
+            : null;
+        if (prevRail) {
+          prevRail.scrollLeft = 0;
+        }
+        if (typeof els.bossWorkflowGraph.removeAttribute === "function") {
+          els.bossWorkflowGraph.removeAttribute("data-render-fingerprint");
+          els.bossWorkflowGraph.removeAttribute("data-rendered-ticket-id");
+          els.bossWorkflowGraph.removeAttribute("data-bounce-aligned");
         }
       }
       renderBossCrewControls(null);
@@ -14134,6 +15529,11 @@
         els.bossDialogueThread.scrollTop = 0;
         els.bossDialogueThread.scrollLeft = 0;
       }
+    }
+
+    if (resolved === "boss") {
+      const graphEl = els.bossWorkflowGraph || document.getElementById("boss-workflow-graph");
+      scheduleWorkflowBounceAlignment(graphEl);
     }
 
     if (typeof updateUberContextPill === "function") {
