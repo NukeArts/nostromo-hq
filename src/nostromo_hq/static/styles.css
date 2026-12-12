@@ -171,6 +171,37 @@ html[data-theme="light"] .dark-tooltip {
   box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
 }
 
+html[data-theme="light"] .note-token-artifact,
+html[data-theme="light"] .note-token-artifact.note-token-link,
+html[data-theme="light"] .crew-friction.is-danger .note-token-artifact,
+html[data-theme="light"] .crew-friction.is-warn .note-token-artifact {
+  color: #5b21b6;
+  background-color: #f3e8ff;
+  border-color: #c4b5fd;
+  text-decoration-color: rgba(91, 33, 182, 0.45);
+}
+
+html[data-theme="light"] .note-token-artifact.note-token-link:hover,
+html[data-theme="light"] .note-token-artifact.note-token-link:focus-visible {
+  color: #4c1d95;
+  background-color: #e9d5ff;
+  border-color: #8b5cf6;
+  text-decoration-color: currentColor;
+}
+
+html[data-theme="light"] .note-token-artifact.note-token-link:active {
+  color: #ffffff;
+  background-color: #6d28d9;
+  border-color: #5b21b6;
+}
+
+html[data-theme="light"] .note-token-ticket.note-token-link:hover,
+html[data-theme="light"] .note-token-ticket.note-token-link:focus-visible {
+  color: #0c4a6e;
+  background-color: #dbeafe;
+  border-color: var(--accent);
+}
+
 .mono {
   font-family: var(--font-mono);
 }
