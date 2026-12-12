@@ -58,7 +58,9 @@ from nostromo_hq.collectors.workspaces import (
     ProjectOverviewError,
     collect_project_overview,
     collect_workspaces,
+    get_project_git_diff,
     resolve_project_download,
+    run_project_git_action,
 )
 
 __all__ = [
@@ -95,6 +97,7 @@ __all__ = [
     "list_archived_projects",
     "load_power_profile",
     "get_project_design",
+    "get_project_git_diff",
     "parse_crew_log",
     "parse_upload_request_bytes",
     "permanently_delete_archived_project",
@@ -104,6 +107,7 @@ __all__ = [
     "restore_project",
     "save_power_profile",
     "run_design_chat",
+    "run_project_git_action",
     "save_project_brand",
     "save_project_design_ref",
     "set_autopilot_enabled",

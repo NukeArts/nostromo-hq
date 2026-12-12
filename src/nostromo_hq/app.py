@@ -49,6 +49,7 @@ from nostromo_hq.collectors import (
     delete_project_design_ref,
     fetch_ticket_detail,
     get_project_design,
+    get_project_git_diff,
     list_archived_projects,
     load_power_profile,
     parse_upload_request_bytes,
@@ -58,6 +59,7 @@ from nostromo_hq.collectors import (
     resolve_project_download,
     restore_project,
     run_design_chat,
+    run_project_git_action,
     save_power_profile,
     save_project_brand,
     save_project_design_ref,
@@ -99,6 +101,8 @@ from nostromo_hq.models import (
     PowerProfileUpdate,
     ProjectArchiveActionResponse,
     ProjectDesignConfig,
+    ProjectGitActionResponse,
+    ProjectGitDiffResponse,
     ProjectOverview,
     ProjectPermanentDeleteRequest,
     ProjectRestoreRequest,
@@ -856,6 +860,50 @@ def create_app(
             crew=crew,
             tickets=tickets,
         )
+
+    @app.get(
+        "/api/projects/{project_name}/git/diff",
+        response_model=ProjectGitDiffResponse,
+    )
+    def api_project_git_diff(project_name: str) -> ProjectGitDiffResponse:
+        try:
+            return get_project_git_diff(resolved_settings, project_name)
+        except ProjectOverviewError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.post(
+        "/api/projects/{project_name}/git/stash",
+        response_model=ProjectGitActionResponse,
+    )
+    def api_project_git_stash(project_name: str) -> ProjectGitActionResponse:
+        active = {
+            run.project
+            for run in crew_manager.list_runs().runs
+            if run.status == "running" and run.project
+        }
+        try:
+            return run_project_git_action(
+                resolved_settings, project_name, "stash", active_projects=active
+            )
+        except ProjectOverviewError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.post(
+        "/api/projects/{project_name}/git/discard",
+        response_model=ProjectGitActionResponse,
+    )
+    def api_project_git_discard(project_name: str) -> ProjectGitActionResponse:
+        active = {
+            run.project
+            for run in crew_manager.list_runs().runs
+            if run.status == "running" and run.project
+        }
+        try:
+            return run_project_git_action(
+                resolved_settings, project_name, "discard", active_projects=active
+            )
+        except ProjectOverviewError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
     @app.get("/api/dashboard", response_model=DashboardPayload)
     def get_dashboard(

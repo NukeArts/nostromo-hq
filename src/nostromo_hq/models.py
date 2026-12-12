@@ -442,6 +442,26 @@ class ProjectArchiveActionResponse(BaseModel):
     message: str
 
 
+class ProjectGitDiffResponse(BaseModel):
+    """Response model for GET /api/projects/{project_name}/git/diff."""
+
+    project: str
+    branch: str | None = None
+    dirty_count: int = 0
+    diff_text: str = ""
+    truncated: bool = False
+
+
+class ProjectGitActionResponse(BaseModel):
+    """Response model for POST /api/projects/{project_name}/git/stash|discard."""
+
+    project: str
+    action: Literal["stash", "discard"]
+    ok: bool = True
+    message: str
+    dirty_count: int = 0
+
+
 class ProjectRestoreRequest(BaseModel):
     """Optional request body for POST /api/projects/{project_name}/restore."""
 

@@ -158,3 +158,68 @@ def test_metrics_report_interactive_time_series_charts() -> None:
     ):
         assert title in js
     assert "/api/metrics/history?window=" in js
+
+
+def test_workspace_dirty_git_diff_stash_and_discard_api(tmp_path: Path) -> None:
+    """Verify GET /git/diff, POST /git/stash, POST /git/discard, and active-crew 409 guard."""
+    from fastapi.testclient import TestClient
+
+    from nostromo_hq.app import create_app
+    from nostromo_hq.collectors.workspaces import ProjectOverviewError, run_project_git_action
+    from nostromo_hq.config import DashboardSettings
+
+    repo = tmp_path / "demo-proj"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(
+        ["git", "config", "user.email", "test@example.com"],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "config", "user.name", "Test"],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+    (repo / "hello.txt").write_text("v1\n", encoding="utf-8")
+    subprocess.run(["git", "add", "hello.txt"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=repo, check=True, capture_output=True)
+
+    # Make tracked + untracked dirty files
+    (repo / "hello.txt").write_text("v2\n", encoding="utf-8")
+    (repo / "scratch.tmp").write_text("temp\n", encoding="utf-8")
+
+    settings = DashboardSettings(
+        workspace_dir=tmp_path,
+        telemetry_file=tmp_path / "runs.jsonl",
+        crew_state_dir=tmp_path / "crew-state",
+    )
+
+    # Active-crew guard blocks mutation with 409
+    with pytest.raises(ProjectOverviewError) as exc_info:
+        run_project_git_action(settings, "demo-proj", "stash", active_projects={"demo-proj"})
+    assert exc_info.value.status_code == 409
+
+    client = TestClient(create_app(settings))
+    diff_resp = client.get("/api/projects/demo-proj/git/diff")
+    assert diff_resp.status_code == 200
+    diff_data = diff_resp.json()
+    assert diff_data["dirty_count"] == 2
+    assert "+v2" in diff_data["diff_text"]
+
+    stash_resp = client.post("/api/projects/demo-proj/git/stash")
+    assert stash_resp.status_code == 200
+    assert stash_resp.json()["dirty_count"] == 0
+    assert (repo / "hello.txt").read_text(encoding="utf-8") == "v1\n"
+    assert not (repo / "scratch.tmp").exists()
+
+    # Dirty again and test discard
+    (repo / "hello.txt").write_text("v3\n", encoding="utf-8")
+    (repo / "untracked.txt").write_text("junk\n", encoding="utf-8")
+    discard_resp = client.post("/api/projects/demo-proj/git/discard")
+    assert discard_resp.status_code == 200
+    assert discard_resp.json()["dirty_count"] == 0
+    assert (repo / "hello.txt").read_text(encoding="utf-8") == "v1\n"
+    assert not (repo / "untracked.txt").exists()

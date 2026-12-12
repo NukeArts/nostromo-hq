@@ -242,6 +242,8 @@ def test_read_only_routes_only(tmp_path: Path) -> None:
         "/api/uber-agent/reset",
         "/api/projects/{project_name}/design/refs",
         "/api/projects/{project_name}/design/chat",
+        "/api/projects/{project_name}/git/stash",
+        "/api/projects/{project_name}/git/discard",
     }
     allowed_patch_paths = {
         "/api/tickets/{ticket_id}/status",

@@ -14,6 +14,7 @@ import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 from urllib.parse import quote
 
 from nostromo_hq.config import DashboardSettings
@@ -23,6 +24,8 @@ from nostromo_hq.models import (
     LastCommit,
     ProjectActiveCrew,
     ProjectDownloadItem,
+    ProjectGitActionResponse,
+    ProjectGitDiffResponse,
     ProjectGitSummary,
     ProjectLastCommit,
     ProjectOverview,
@@ -1074,4 +1077,110 @@ def resolve_project_download(
         media_type=media_type,
         content=None,
         file_path=resolved_file,
+    )
+
+
+_MAX_GIT_DIFF_CHARS = 40_000
+
+
+def get_project_git_diff(
+    settings: DashboardSettings,
+    project_name: str,
+) -> ProjectGitDiffResponse:
+    """Return bounded git status + unified diff for a workspace project."""
+    project_dir = _resolve_project_dir(settings.workspace_dir, project_name)
+    if not (project_dir / ".git").exists():
+        raise ProjectOverviewError(400, f"Project '{project_name}' is not a Git repository.")
+
+    timeout = settings.subprocess_timeout
+    branch_res = _run_git(project_dir, ["rev-parse", "--abbrev-ref", "HEAD"], timeout)
+    branch = branch_res.stdout.strip() if branch_res and branch_res.returncode == 0 else None
+
+    status_res = _run_git(project_dir, ["status", "--porcelain"], timeout)
+    status_lines = (
+        [ln for ln in status_res.stdout.splitlines() if ln.strip()]
+        if status_res and status_res.returncode == 0
+        else []
+    )
+    dirty_count = len(status_lines)
+
+    parts: list[str] = []
+    if status_lines:
+        parts.append("## git status --short\n" + "\n".join(status_lines))
+
+    diff_res = _run_git(project_dir, ["diff", "HEAD"], timeout)
+    if diff_res and diff_res.returncode == 0 and diff_res.stdout.strip():
+        parts.append(diff_res.stdout.rstrip())
+    else:
+        unstaged = _run_git(project_dir, ["diff"], timeout)
+        if unstaged and unstaged.returncode == 0 and unstaged.stdout.strip():
+            parts.append(unstaged.stdout.rstrip())
+
+    combined = "\n\n".join(parts) if parts else "Working tree is clean."
+    truncated = len(combined) > _MAX_GIT_DIFF_CHARS
+    if truncated:
+        combined = combined[:_MAX_GIT_DIFF_CHARS].rstrip() + "\n\n… (diff truncated at 40 KB)"
+
+    return ProjectGitDiffResponse(
+        project=project_dir.name,
+        branch=branch,
+        dirty_count=dirty_count,
+        diff_text=combined,
+        truncated=truncated,
+    )
+
+
+def run_project_git_action(
+    settings: DashboardSettings,
+    project_name: str,
+    action: Literal["stash", "discard"],
+    *,
+    active_projects: set[str] | None = None,
+) -> ProjectGitActionResponse:
+    """Safely stash (lossless) or discard dirty uncommitted files in a workspace repo."""
+    project_dir = _resolve_project_dir(settings.workspace_dir, project_name)
+    if not (project_dir / ".git").exists():
+        raise ProjectOverviewError(400, f"Project '{project_name}' is not a Git repository.")
+
+    if active_projects and project_dir.name in active_projects:
+        raise ProjectOverviewError(
+            409,
+            f"Cannot {action} '{project_dir.name}' while an agent crew is actively running on it.",
+        )
+
+    if action == "stash":
+        res = _run_git(
+            project_dir,
+            ["stash", "push", "--include-untracked", "-m", "nostromo-hq UI stash"],
+            timeout=15.0,
+        )
+        if res is None or res.returncode != 0:
+            err_msg = (res.stderr.strip() if res and res.stderr else "") or "git stash failed."
+            raise ProjectOverviewError(500, err_msg)
+        msg = res.stdout.strip() or "Stashed uncommitted changes (reversible via git stash pop)."
+    elif action == "discard":
+        co = _run_git(project_dir, ["checkout", "--", "."], timeout=15.0)
+        if co is None or co.returncode != 0:
+            err_msg = (co.stderr.strip() if co and co.stderr else "") or "git checkout failed."
+            raise ProjectOverviewError(500, err_msg)
+        cl = _run_git(project_dir, ["clean", "-fd"], timeout=15.0)
+        if cl is None or cl.returncode != 0:
+            err_msg = (cl.stderr.strip() if cl and cl.stderr else "") or "git clean failed."
+            raise ProjectOverviewError(500, err_msg)
+        msg = "Discarded uncommitted changes and cleaned untracked files."
+    else:
+        raise ProjectOverviewError(400, f"Unsupported git action: {action}")
+
+    status_res = _run_git(project_dir, ["status", "--porcelain"], settings.subprocess_timeout)
+    remaining = (
+        len([ln for ln in status_res.stdout.splitlines() if ln.strip()])
+        if status_res and status_res.returncode == 0
+        else 0
+    )
+    return ProjectGitActionResponse(
+        project=project_dir.name,
+        action=action,
+        ok=True,
+        message=msg,
+        dirty_count=remaining,
     )
