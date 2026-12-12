@@ -4284,10 +4284,11 @@
       els.projectModalCrewStrip.classList.add("hidden");
     }
     if (els.projectModalDesignChip) {
+      const knownProject = findWorkspaceProjectRecord(projectName);
       applyDesignModeChip(
         els.projectModalDesignChip,
-        overview.design_mode || "pragmatic",
-        overview.design_default_theme || "dark"
+        (knownProject && knownProject.design_mode) || "pragmatic",
+        (knownProject && knownProject.design_default_theme) || "dark"
       );
     }
 
@@ -4341,10 +4342,11 @@
       els.projectModalCrewStrip.classList.add("hidden");
     }
     if (els.projectModalDesignChip) {
+      const knownProject = findWorkspaceProjectRecord(projectName);
       applyDesignModeChip(
         els.projectModalDesignChip,
-        overview.design_mode || "pragmatic",
-        overview.design_default_theme || "dark"
+        (knownProject && knownProject.design_mode) || "pragmatic",
+        (knownProject && knownProject.design_default_theme) || "dark"
       );
     }
 
@@ -19700,6 +19702,75 @@
     }
   }
 
+  function normalizeDesignExampleUrl(rawValue) {
+    const trimmed = String(rawValue || "").trim();
+    if (!trimmed || trimmed.length > 512 || /\s/.test(trimmed)) {
+      return null;
+    }
+    let candidate = trimmed;
+    if (
+      !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) &&
+      /^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+(:[0-9]{1,5})?(\/.*)?$/.test(trimmed)
+    ) {
+      candidate = `${"https:"}//${trimmed}`;
+    }
+    return isValidDesignExampleUrl(candidate) ? candidate : null;
+  }
+
+  function syncDesignStudioBrandFrontmatterTheme(markdownText, theme) {
+    const text = String(markdownText || "");
+    if (!text.trim()) {
+      return text;
+    }
+    const safeTheme = theme === "light" ? "light" : "dark";
+    const match = text.match(/^---\s*\r?\n([\s\S]*?)\r?\n---\s*(?:\r?\n|$)/);
+    if (!match) {
+      return text;
+    }
+    const rawLines = match[1].split(/\r?\n/);
+    const body = text.slice(match[0].length);
+    let updatedTheme = false;
+    const nextLines = rawLines.map((line) => {
+      if (/^\s*(?:default_theme|theme)\s*:/i.test(line)) {
+        updatedTheme = true;
+        return `default_theme: ${safeTheme}`;
+      }
+      return line;
+    });
+    if (!updatedTheme) {
+      nextLines.push(`default_theme: ${safeTheme}`);
+    }
+    return `---\n${nextLines.join("\n")}\n---\n${body}`;
+  }
+
+  function splitBrandFrontmatterForPreview(markdownText) {
+    const text = String(markdownText || "");
+    const match = text.match(/^---\s*\r?\n([\s\S]*?)\r?\n---\s*(?:\r?\n|$)/);
+    if (!match) {
+      return { metaEntries: [], body: text };
+    }
+    const metaEntries = [];
+    for (const rawLine of match[1].split(/\r?\n/)) {
+      const trimmed = rawLine.trim();
+      if (!trimmed || trimmed.startsWith("#")) {
+        continue;
+      }
+      const colonIdx = trimmed.indexOf(":");
+      if (colonIdx <= 0) {
+        continue;
+      }
+      const key = trimmed.slice(0, colonIdx).trim();
+      const val = trimmed.slice(colonIdx + 1).trim().replace(/^["']|["']$/g, "");
+      if (key && val) {
+        metaEntries.push({ key, val });
+      }
+    }
+    return {
+      metaEntries,
+      body: text.slice(match[0].length).replace(/^\s+/, ""),
+    };
+  }
+
   function buildSeedProposalFromStep1() {
     const ds = state.designStudio;
     const preset = getDesignPresetById(ds.mood);
@@ -20084,12 +20155,21 @@
       els.dsBrandModeEdit.setAttribute("aria-pressed", String(isEdit));
     }
     if (els.dsBrandPreviewBox) {
-      els.dsBrandPreviewBox.classList.add("md-prose");
       els.dsBrandPreviewBox.classList.toggle("hidden", isEdit);
       if (!isEdit) {
         clearNode(els.dsBrandPreviewBox);
+        const { metaEntries, body } = splitBrandFrontmatterForPreview(mdText);
+        if (metaEntries.length > 0) {
+          const strip = el("div", "ds-frontmatter-strip");
+          strip.setAttribute("aria-label", "Brand frontmatter metadata");
+          for (const entry of metaEntries) {
+            strip.appendChild(el("span", "ds-chip mono", `${entry.key}: ${entry.val}`));
+          }
+          els.dsBrandPreviewBox.appendChild(strip);
+        }
+        els.dsBrandPreviewBox.classList.add("md-prose");
         els.dsBrandPreviewBox.appendChild(
-          renderMarkdownToFragment(mdText, "No BRAND.md draft yet.")
+          renderMarkdownToFragment(body, "No BRAND.md draft yet.")
         );
       }
     }
@@ -20435,9 +20515,14 @@
     if (!ds.project || !fileList || fileList.length === 0) {
       return;
     }
+    const reqSeq = ds.requestSeq;
+    const targetProject = ds.project;
     setDesignStudioAlert("");
     ds.uploading = true;
     for (const file of Array.from(fileList)) {
+      if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+        return;
+      }
       if (!file) {
         continue;
       }
@@ -20464,12 +20549,15 @@
         const formData = new FormData();
         formData.append("file", file, file.name || "ref.png");
         const response = await fetch(
-          `/api/projects/${encodeURIComponent(ds.project)}/design/refs`,
+          `/api/projects/${encodeURIComponent(targetProject)}/design/refs`,
           {
             method: "POST",
             body: formData,
           }
         );
+        if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+          return;
+        }
         if (!response.ok) {
           let detail = `Upload failed (HTTP ${response.status})`;
           try {
@@ -20483,17 +20571,26 @@
           throw new Error(detail);
         }
         const savedRef = await response.json();
+        if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+          return;
+        }
         ds.refs.push(savedRef);
         ds.dirty = true;
         if (ds.messages.length === 0 && !ds.brandEditedManually) {
           ensureDesignProposalSeeded(true);
         }
       } catch (err) {
+        if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+          return;
+        }
         setDesignStudioAlert(
           err instanceof Error ? err.message : "Failed to upload reference screenshot.",
           "danger"
         );
       }
+    }
+    if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+      return;
     }
     ds.uploading = false;
     renderDesignStudioInspiration();
@@ -20505,15 +20602,20 @@
     if (!ds.project || !filename) {
       return;
     }
+    const reqSeq = ds.requestSeq;
+    const targetProject = ds.project;
     setDesignStudioAlert("");
     try {
       const response = await fetch(
-        `/api/projects/${encodeURIComponent(ds.project)}/design/refs/${encodeURIComponent(filename)}`,
+        `/api/projects/${encodeURIComponent(targetProject)}/design/refs/${encodeURIComponent(filename)}`,
         {
           method: "DELETE",
           headers: { Accept: "application/json" },
         }
       );
+      if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+        return;
+      }
       if (!response.ok) {
         let detail = `Delete failed (HTTP ${response.status})`;
         try {
@@ -20527,6 +20629,9 @@
         throw new Error(detail);
       }
       const data = await response.json();
+      if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+        return;
+      }
       ds.refs = Array.isArray(data.refs)
         ? data.refs
         : ds.refs.filter((r) => r && r.filename !== filename);
@@ -20534,6 +20639,9 @@
       renderDesignStudioInspiration();
       renderDesignStudioHeader();
     } catch (err) {
+      if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+        return;
+      }
       setDesignStudioAlert(
         err instanceof Error ? err.message : "Failed to remove reference screenshot.",
         "danger"
@@ -20547,6 +20655,8 @@
     if (!ds.project || !trimmed || ds.chatting) {
       return;
     }
+    const reqSeq = ds.requestSeq;
+    const targetProject = ds.project;
     setDesignStudioAlert("");
     ds.messages.push({ role: "user", content: trimmed });
     ds.chatting = true;
@@ -20560,7 +20670,7 @@
     try {
       const preset = getDesignPresetById(ds.mood);
       const response = await fetch(
-        `/api/projects/${encodeURIComponent(ds.project)}/design/chat`,
+        `/api/projects/${encodeURIComponent(targetProject)}/design/chat`,
         {
           method: "POST",
           headers: {
@@ -20578,6 +20688,9 @@
           }),
         }
       );
+      if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+        return;
+      }
       if (!response.ok) {
         let detail = `Designer consultation failed (HTTP ${response.status})`;
         try {
@@ -20591,6 +20704,9 @@
         throw new Error(detail);
       }
       const data = await response.json();
+      if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+        return;
+      }
       ds.chatting = false;
       if (typeof data.reply === "string" && data.reply.trim()) {
         ds.messages.push({ role: "assistant", content: data.reply.trim() });
@@ -20613,6 +20729,9 @@
       }
       renderDesignStudioChatAndBrief();
     } catch (err) {
+      if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+        return;
+      }
       ds.chatting = false;
       setDesignStudioAlert(
         err instanceof Error ? err.message : "UI Designer consultation failed. Try again.",
@@ -20627,6 +20746,8 @@
     if (!ds.project || ds.saving) {
       return;
     }
+    const reqSeq = ds.requestSeq;
+    const targetProject = ds.project;
     setDesignStudioAlert("");
 
     const isCustom = ds.modeChoice === "custom";
@@ -20657,7 +20778,7 @@
 
     try {
       const response = await fetch(
-        `/api/projects/${encodeURIComponent(ds.project)}/design/brand`,
+        `/api/projects/${encodeURIComponent(targetProject)}/design/brand`,
         {
           method: "PUT",
           headers: {
@@ -20685,10 +20806,16 @@
         throw new Error(detail);
       }
       const data = await response.json();
-      ds.saving = false;
-      ds.dirty = false;
       if (data && data.design) {
         applySavedDesignToDashboardState(data.design);
+      }
+      if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+        return;
+      }
+      ds.saving = false;
+      ds.dirty = false;
+      if (isCustom && data && data.design && typeof data.design.brand_markdown === "string") {
+        ds.brandMarkdown = data.design.brand_markdown;
       }
       if (data && data.ticket_error) {
         setDesignStudioAlert(
@@ -20703,15 +20830,18 @@
       } else {
         setDesignStudioAlert(
           isCustom
-            ? `Saved ${ds.project}/.design/BRAND.md.`
+            ? `Saved ${targetProject}/.design/BRAND.md.`
             : defaultTheme === "light"
-              ? `Saved Pragmatic · Light default for ${ds.project}.`
-              : `Restored Pragmatic · Dark default for ${ds.project}.`,
+              ? `Saved Pragmatic · Light default for ${targetProject}.`
+              : `Restored Pragmatic · Dark default for ${targetProject}.`,
           "ok"
         );
       }
       renderDesignStudioModal();
     } catch (err) {
+      if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+        return;
+      }
       ds.saving = false;
       setDesignStudioAlert(
         err instanceof Error ? err.message : "Failed to save design configuration.",
@@ -20803,6 +20933,20 @@
         state.designStudio.dirty = true;
         if (state.designStudio.messages.length === 0 && !state.designStudio.brandEditedManually) {
           ensureDesignProposalSeeded(true);
+        } else {
+          if (state.designStudio.brandMarkdown) {
+            state.designStudio.brandMarkdown = syncDesignStudioBrandFrontmatterTheme(
+              state.designStudio.brandMarkdown,
+              "light"
+            );
+          }
+          if (state.designStudio.proposal) {
+            state.designStudio.proposal.default_theme = "light";
+            state.designStudio.proposal.brand_markdown = syncDesignStudioBrandFrontmatterTheme(
+              state.designStudio.proposal.brand_markdown,
+              "light"
+            );
+          }
         }
         renderDesignStudioModal();
       });
@@ -20814,6 +20958,20 @@
         state.designStudio.dirty = true;
         if (state.designStudio.messages.length === 0 && !state.designStudio.brandEditedManually) {
           ensureDesignProposalSeeded(true);
+        } else {
+          if (state.designStudio.brandMarkdown) {
+            state.designStudio.brandMarkdown = syncDesignStudioBrandFrontmatterTheme(
+              state.designStudio.brandMarkdown,
+              "dark"
+            );
+          }
+          if (state.designStudio.proposal) {
+            state.designStudio.proposal.default_theme = "dark";
+            state.designStudio.proposal.brand_markdown = syncDesignStudioBrandFrontmatterTheme(
+              state.designStudio.proposal.brand_markdown,
+              "dark"
+            );
+          }
         }
         renderDesignStudioModal();
       });
@@ -20828,16 +20986,17 @@
         if (!raw) {
           return;
         }
-        if (!isValidDesignExampleUrl(raw)) {
-          setDesignStudioAlert("Enter a valid HTTP(S) inspiration URL.", "danger");
+        const normalizedUrl = normalizeDesignExampleUrl(raw);
+        if (!normalizedUrl) {
+          setDesignStudioAlert("Enter a valid HTTP(S) inspiration URL (e.g. linear.app).", "danger");
           return;
         }
         if (state.designStudio.exampleUrls.length >= 12) {
           setDesignStudioAlert("Up to 12 example URLs are allowed.", "warn");
           return;
         }
-        if (!state.designStudio.exampleUrls.includes(raw)) {
-          state.designStudio.exampleUrls.push(raw);
+        if (!state.designStudio.exampleUrls.includes(normalizedUrl)) {
+          state.designStudio.exampleUrls.push(normalizedUrl);
           state.designStudio.dirty = true;
           if (state.designStudio.messages.length === 0 && !state.designStudio.brandEditedManually) {
             ensureDesignProposalSeeded(true);

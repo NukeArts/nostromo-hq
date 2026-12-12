@@ -16,7 +16,7 @@ from email.parser import BytesParser
 from email.policy import default as default_email_policy
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, unquote, urlparse
 
 from nostromo_hq.collectors.tickets import TicketsServiceError, create_ticket
 from nostromo_hq.collectors.uber_agent import (
@@ -302,6 +302,49 @@ def build_pragmatic_light_brand_markdown() -> str:
     )
 
 
+def _normalize_custom_brand_markdown(markdown: str, default_theme: DesignTheme) -> str:
+    """Ensure Custom BRAND.md frontmatter explicitly persists mode=custom and default_theme."""
+    text = markdown.strip()
+    match = _FRONTMATTER_RE.match(text)
+    if match:
+        raw_lines = match.group(1).splitlines()
+        body = text[match.end() :].lstrip("\r\n")
+        updated_lines: list[str] = []
+        has_mode = False
+        has_default_theme = False
+        for line in raw_lines:
+            kv = _KV_LINE_RE.match(line)
+            if kv:
+                key = kv.group(1).strip().lower().replace(" ", "_").replace("-", "_")
+                if key == "mode":
+                    if not has_mode:
+                        updated_lines.append("mode: custom")
+                        has_mode = True
+                    continue
+                if key in {"default_theme", "theme"}:
+                    if not has_default_theme:
+                        updated_lines.append(f"default_theme: {default_theme}")
+                        has_default_theme = True
+                    continue
+            updated_lines.append(line)
+        if not has_mode:
+            updated_lines.insert(0, "mode: custom")
+        if not has_default_theme:
+            insert_idx = 1 if updated_lines and updated_lines[0] == "mode: custom" else 0
+            updated_lines.insert(insert_idx, f"default_theme: {default_theme}")
+        frontmatter = "---\n" + "\n".join(updated_lines) + "\n---"
+        return f"{frontmatter}\n\n{body}\n" if body else f"{frontmatter}\n"
+
+    return (
+        "---\n"
+        "mode: custom\n"
+        f"default_theme: {default_theme}\n"
+        "user_theme_switch: true\n"
+        "---\n\n"
+        f"{text}\n"
+    )
+
+
 def summarize_project_design(project_dir: Path) -> tuple[DesignMode, DesignTheme]:
     """Passive, non-raising design mode summary for WorkspaceProject and ProjectOverview."""
     try:
@@ -452,6 +495,23 @@ def get_project_design(settings: DashboardSettings, project_name: str) -> Projec
     )
 
 
+def _validate_raw_upload_filename(filename: str | None) -> None:
+    """Reject path-traversal or control characters in raw/URL-encoded upload filenames."""
+    if not filename:
+        return
+    for candidate in (filename, unquote(filename)):
+        if (
+            "/" in candidate
+            or "\\" in candidate
+            or "\x00" in candidate
+            or any(ord(ch) < 32 or ord(ch) == 127 for ch in candidate)
+        ):
+            raise DesignStudioError(400, "Invalid uploaded filename.")
+        base = candidate.strip()
+        if base in {".", ".."} or ".." in base:
+            raise DesignStudioError(400, "Invalid uploaded filename.")
+
+
 def _extract_upload_payload_and_mime(
     body: bytes,
     content_type: str | None,
@@ -490,6 +550,7 @@ def _extract_upload_payload_and_mime(
             return fallback
         raise DesignStudioError(400, "Missing uploaded reference image.")
 
+    _validate_raw_upload_filename(filename_header)
     try:
         data, original_name = parse_upload_request_bytes(
             body,
@@ -522,11 +583,8 @@ def _validate_declared_mime_and_extension(
             )
 
     if original_name:
-        if "/" in original_name or "\\" in original_name or "\x00" in original_name:
-            raise DesignStudioError(400, "Invalid uploaded filename.")
+        _validate_raw_upload_filename(original_name)
         base = original_name.strip()
-        if base in {".", ".."} or ".." in base:
-            raise DesignStudioError(400, "Invalid uploaded filename.")
         suffix = Path(base).suffix.lower()
         if suffix:
             if suffix not in _EXT_TO_CANONICAL_MEDIA:
@@ -706,6 +764,8 @@ def save_project_brand(
         brand_path = design_dir / "BRAND.md"
         if brand_path.is_symlink():
             raise DesignStudioError(400, "Symlinked .design/BRAND.md is not allowed.")
+        if brand_path.exists() and not brand_path.is_file():
+            raise DesignStudioError(400, "Invalid .design/BRAND.md path.")
         content = build_pragmatic_light_brand_markdown()
         try:
             _atomic_write_bytes(brand_path, content.encode("utf-8"))
@@ -724,8 +784,11 @@ def save_project_brand(
         brand_path = design_dir / "BRAND.md"
         if brand_path.is_symlink():
             raise DesignStudioError(400, "Symlinked .design/BRAND.md is not allowed.")
+        if brand_path.exists() and not brand_path.is_file():
+            raise DesignStudioError(400, "Invalid .design/BRAND.md path.")
+        normalized_markdown = _normalize_custom_brand_markdown(markdown, payload.default_theme)
         try:
-            _atomic_write_bytes(brand_path, (markdown + "\n").encode("utf-8"))
+            _atomic_write_bytes(brand_path, normalized_markdown.encode("utf-8"))
         except OSError as exc:
             raise DesignStudioError(500, f"Failed to save .design/BRAND.md: {exc}") from exc
 
@@ -789,7 +852,11 @@ def _validate_example_urls(urls: list[str]) -> list[str]:
         if len(cleaned) > 512 or any(ord(ch) <= 32 or ord(ch) == 127 for ch in cleaned):
             raise DesignStudioError(400, f"Invalid example URL: {cleaned[:80]}")
         parsed = urlparse(cleaned)
-        if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+        if (
+            parsed.scheme.lower() not in {"http", "https"}
+            or not parsed.netloc
+            or not parsed.hostname
+        ):
             raise DesignStudioError(
                 400,
                 f"Example URLs must use http:// or https:// with a valid host: {cleaned[:80]}",
@@ -944,8 +1011,10 @@ def _build_design_chat_prompt(
     return "\n".join(lines)
 
 
-def _extract_json_dict(raw_output: str) -> dict[str, Any] | None:
-    """Extract a JSON object from raw agy stdout, unwrapping agy --output-format json envelopes."""
+def _extract_json_dict(raw_output: str, *, _depth: int = 0) -> dict[str, Any] | None:
+    """Extract a valid design proposal JSON object from raw agy stdout, unwrapping envelopes."""
+    if _depth > 4:
+        return None
     text = raw_output.strip()
     if not text:
         return None
@@ -957,31 +1026,43 @@ def _extract_json_dict(raw_output: str) -> dict[str, Any] | None:
             return None
         return parsed if isinstance(parsed, dict) else None
 
-    top = _try_parse(text)
-    if top is not None:
-        if "proposal" in top or "reply" in top:
-            return top
+    def _unwrap_or_validate(obj: dict[str, Any], depth: int) -> dict[str, Any] | None:
+        if depth > 4:
+            return None
+        has_proposal = isinstance(obj.get("proposal"), dict)
+        has_reply = isinstance(obj.get("reply"), str) and bool(obj["reply"].strip())
+        if has_proposal or has_reply:
+            return obj
         # Unwrap agy --output-format json wrapper if present.
         for key in ("result", "response", "text", "content", "output"):
-            inner = top.get(key)
-            if isinstance(inner, dict) and ("proposal" in inner or "reply" in inner):
-                return inner
-            if isinstance(inner, str) and inner.strip():
-                nested = _extract_json_dict(inner)
+            inner = obj.get(key)
+            if isinstance(inner, dict):
+                nested = _unwrap_or_validate(inner, depth + 1)
+                if nested is not None:
+                    return nested
+            elif isinstance(inner, str) and inner.strip():
+                nested = _extract_json_dict(inner, _depth=depth + 1)
                 if nested is not None:
                     return nested
         return None
 
-    fence_match = _JSON_FENCE_RE.search(text)
-    if fence_match:
+    top = _try_parse(text)
+    if top is not None:
+        return _unwrap_or_validate(top, _depth)
+
+    for fence_match in _JSON_FENCE_RE.finditer(text):
         parsed_fence = _try_parse(fence_match.group(1))
         if parsed_fence is not None:
-            return parsed_fence
+            valid = _unwrap_or_validate(parsed_fence, _depth + 1)
+            if valid is not None:
+                return valid
 
     start = text.find("{")
     end = text.rfind("}")
     if start != -1 and end > start:
-        return _try_parse(text[start : end + 1])
+        parsed_slice = _try_parse(text[start : end + 1])
+        if parsed_slice is not None:
+            return _unwrap_or_validate(parsed_slice, _depth + 1)
     return None
 
 

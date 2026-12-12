@@ -9023,15 +9023,20 @@ body.has-open-modal {
 .ds-pragmatic-info-card {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 10px;
+  justify-content: flex-start;
+  gap: 12px;
+}
+
+.ds-pragmatic-info-card .ds-switch-row {
+  margin-top: auto;
 }
 
 .ds-mini-ui {
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  justify-content: flex-start;
+  gap: 12px;
   padding: 12px;
   border-radius: 8px;
   border: 1px solid var(--border-subtle);
@@ -9107,7 +9112,7 @@ body.has-open-modal {
 .ds-mini-body {
   flex: 1 1 auto;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
 }
 
 .ds-mini-panel {
@@ -9339,7 +9344,7 @@ body.has-open-modal {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 8px;
   padding: 11px;
   text-align: left;
@@ -9800,6 +9805,15 @@ body.has-open-modal {
   line-height: 1.55;
 }
 
+.ds-frontmatter-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
 .ds-brand-textarea {
   resize: none;
   font-size: 0.8rem;
@@ -9877,10 +9891,15 @@ body.has-open-modal {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .ds-segment-btn {
+  .ds-segment-track.ds-segment-compact {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ds-segment-btn,
+  .ds-segment-compact .ds-segment-btn {
     min-height: 36px;
     padding: 4px 6px;
-    font-size: 0.72rem;
+    font-size: 0.74rem;
     white-space: normal;
     text-align: center;
   }
@@ -9952,8 +9971,23 @@ body.has-open-modal {
     display: none;
   }
 
-  .ds-btn {
+  .ds-btn,
+  .workspace-design-btn,
+  .ds-subview-select,
+  .ds-subview-open-btn,
+  .project-modal-design-btn {
     min-height: 36px;
+  }
+
+  .workspace-design-btn {
+    padding: 6px 12px;
+  }
+
+  .ds-starter-chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 6px 10px;
   }
 
   .ds-subview-launcher {

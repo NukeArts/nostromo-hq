@@ -648,6 +648,18 @@ def test_ac5_ac6_html_css_viewport_bounds_radii_and_wcag_contrast(tmp_path: Path
     assert "border-radius: 10px;" in css
     assert "border-radius: 7px;" in css
 
+    # Verify Step 2 placeholder stays offline-safe and mobile touch/grid rules are enforced
+    assert 'placeholder="Paste inspiration site URL (e.g. linear.app)"' in idx.text
+    mobile_css = css.split("@media (max-width: 768px)", 1)[-1]
+    assert ".ds-segment-track.ds-segment-compact" in mobile_css
+    assert "grid-template-columns: repeat(2, minmax(0, 1fr));" in mobile_css
+    assert ".ds-segment-compact .ds-segment-btn" in mobile_css
+    assert ".ds-starter-chip" in mobile_css
+    assert ".workspace-design-btn" in mobile_css
+    assert ".ds-subview-select" in mobile_css
+    assert ".ds-subview-open-btn" in mobile_css
+    assert "min-height: 36px;" in mobile_css
+
     # Verify WCAG AA >= 4.5:1 on both Dark & Light dashboard token pairs used by Design Studio
     assert _contrast_ratio("#eef3f9", "#121a24") >= 4.5  # Dark primary text on panel
     assert _contrast_ratio("#aec0d6", "#182231") >= 4.5  # Dark secondary text on card
@@ -1132,3 +1144,305 @@ const flush = () => new Promise((resolve) => setImmediate(resolve));
     assert result["ok"] is True
     assert result["innerHtmlAssignments"] == 0
     assert result["fetchCount"] >= 3
+
+
+def test_cycle2_url_normalization_frontmatter_preview_and_stale_save_isolation(
+    tmp_path: Path,
+) -> None:
+    """Verify bare-domain URL normalization, Step 4 frontmatter preview, and stale save guard."""
+    node_bin = _find_node_binary()
+    client = _make_client(tmp_path)
+    js = client.get("/static/app.js").text
+
+    script = r"""
+const fs = require("fs");
+const vm = require("vm");
+const js = fs.readFileSync(0, "utf8");
+
+class ClassList {
+  constructor(node) { this._node = node; this._set = new Set(); }
+  _syncFrom(val) { this._set = new Set(String(val || "").split(/\s+/).filter(Boolean)); }
+  add(...names) {
+    names.forEach(n => n && this._set.add(n));
+    this._node._className = [...this._set].join(" ");
+  }
+  remove(...names) {
+    names.forEach(n => n && this._set.delete(n));
+    this._node._className = [...this._set].join(" ");
+  }
+  toggle(name, force) {
+    const on = force === undefined ? !this._set.has(name) : Boolean(force);
+    if (on) this._set.add(name); else this._set.delete(name);
+    this._node._className = [...this._set].join(" ");
+    return on;
+  }
+  contains(name) { return this._set.has(name); }
+}
+
+const byId = new Map();
+class Elem {
+  constructor(tag, id = "") {
+    this.nodeType = 1;
+    this.tagName = String(tag).toUpperCase();
+    this._id = id;
+    this._className = "";
+    this.classList = new ClassList(this);
+    this.children = [];
+    this.childNodes = this.children;
+    this.parentNode = null;
+    this.attributes = new Map();
+    this.listeners = new Map();
+    this.style = {};
+    this.dataset = {};
+    this.value = "";
+    this.checked = false;
+    this.disabled = false;
+    this.hidden = false;
+    this.isConnected = true;
+    this._text = "";
+    if (id) byId.set(id, this);
+  }
+  get id() { return this._id; }
+  set id(v) { this._id = String(v || ""); if (this._id) byId.set(this._id, this); }
+  get className() { return this._className; }
+  set className(v) {
+    this._className = String(v || "");
+    this.classList._syncFrom(this._className);
+  }
+  get textContent() {
+    if (this.children.length === 0) return this._text;
+    return this._text + this.children.map(c => c.textContent || "").join("");
+  }
+  set textContent(v) { this._text = String(v ?? ""); this.children.length = 0; }
+  appendChild(child) {
+    if (!child) return child;
+    if (child.nodeType === 11) {
+      for (const c of [...child.children]) this.appendChild(c);
+      return child;
+    }
+    child.parentNode = this;
+    this.children.push(child);
+    return child;
+  }
+  replaceChildren(...nodes) {
+    this.children.length = 0;
+    this._text = "";
+    for (const n of nodes) this.appendChild(n);
+  }
+  setAttribute(k, v) {
+    this.attributes.set(k, String(v));
+    if (k === "id") this.id = String(v);
+    if (k === "class") this.className = String(v);
+  }
+  getAttribute(k) { return this.attributes.has(k) ? this.attributes.get(k) : null; }
+  removeAttribute(k) { this.attributes.delete(k); }
+  addEventListener(type, fn) {
+    if (!this.listeners.has(type)) this.listeners.set(type, []);
+    this.listeners.get(type).push(fn);
+  }
+  dispatch(type, evt = {}) {
+    const e = { target: this, preventDefault() {}, stopPropagation() {}, ...evt };
+    for (const fn of this.listeners.get(type) || []) fn(e);
+  }
+  click() { this.dispatch("click"); }
+  focus() { documentMock.activeElement = this; }
+  querySelectorAll(sel) {
+    const out = [];
+    const cls = sel.startsWith(".") ? sel.slice(1) : null;
+    const walk = (node) => {
+      for (const c of node.children || []) {
+        if (cls && c.classList && c.classList.contains(cls)) out.push(c);
+        walk(c);
+      }
+    };
+    walk(this);
+    return out;
+  }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+}
+
+for (const id of [
+  "workspaces-body", "workspaces-status-badge", "workspaces-summary", "workspaces-notice",
+  "design-studio-backdrop", "design-studio-modal", "ds-project-name-chip", "ds-unsaved-badge",
+  "ds-modal-close", "ds-mode-pragmatic-dark", "ds-mode-pragmatic-light", "ds-mode-custom",
+  "ds-step-bar", "ds-alert-banner", "ds-alert-text", "ds-alert-dismiss",
+  "ds-stage-pragmatic", "ds-stage-step-1", "ds-stage-step-2", "ds-stage-step-3", "ds-stage-step-4",
+  "ds-custom-theme-light", "ds-custom-theme-dark",
+  "ds-url-form", "ds-url-input", "ds-url-list", "ds-ref-grid",
+  "ds-brand-preview-box", "ds-brand-edit-textarea", "ds-brand-mode-preview", "ds-brand-mode-edit",
+  "ds-step4-summary-meta", "ds-custom-restyle-sub", "ds-custom-restyle-switch",
+  "ds-footer-back-btn", "ds-footer-hint", "ds-footer-cancel-btn", "ds-footer-primary-btn",
+  "nostromo-tooltip",
+]) new Elem("div", id);
+byId.get("ds-mode-custom").setAttribute("data-ds-mode", "custom");
+byId.get("design-studio-backdrop").className = "ds-backdrop hidden";
+
+let resolveAlphaSave = null;
+const fetchMock = async (url, opts = {}) => {
+  const u = String(url);
+  if (u === "/api/projects/alpha/design") {
+    return {
+      ok: true, status: 200,
+      json: async () => ({
+        project: "alpha", mode: "custom", default_theme: "dark",
+        user_theme_switch: true, has_brand_file: true,
+        brand_markdown: "---\nmode: custom\ndefault_theme: dark\n---\n\n# Alpha Brand\n",
+        refs: [],
+      }),
+    };
+  }
+  if (u === "/api/projects/beta/design") {
+    return {
+      ok: true, status: 200,
+      json: async () => ({
+        project: "beta", mode: "custom", default_theme: "light",
+        user_theme_switch: true, has_brand_file: true,
+        brand_markdown: "---\nmode: custom\ndefault_theme: light\n---\n\n# Beta Brand\n",
+        refs: [],
+      }),
+    };
+  }
+  if (u === "/api/projects/alpha/design/brand" && opts.method === "PUT") {
+    return await new Promise((resolve) => { resolveAlphaSave = resolve; });
+  }
+  return { ok: true, status: 200, json: async () => ({}) };
+};
+
+const documentMock = {
+  body: new Elem("body"),
+  documentElement: new Elem("html"),
+  activeElement: null,
+  getElementById: (id) => { if (!byId.has(id)) new Elem("div", id); return byId.get(id); },
+  querySelectorAll: () => [],
+  querySelector: () => null,
+  createElement: (tag) => new Elem(tag),
+  createTextNode: (txt) => ({ nodeType: 3, textContent: String(txt ?? "") }),
+  createDocumentFragment: () => { const f = new Elem("fragment"); f.nodeType = 11; return f; },
+  addEventListener() {},
+};
+const windowMock = {
+  innerWidth: 1440, innerHeight: 900, location: { hash: "" },
+  history: { state: {}, pushState() {}, replaceState() {}, back() {} },
+  addEventListener() {},
+  matchMedia: () => ({ matches: false }),
+  setInterval: () => 1, clearInterval: () => {},
+  setTimeout: (fn) => { fn(); return 1; }, clearTimeout: () => {},
+  scrollTo: () => {},
+};
+
+const instrumented = js.replace(
+  /void refreshDashboard\(\);\s*\}\)\(\);/,
+  `window.__hq = {
+    state, renderWorkspaces, openDesignStudioModal, closeDesignStudioModal,
+    saveDesignStudioBrand, normalizeDesignExampleUrl, renderDesignStudioStep4,
+  }; })();`
+);
+vm.runInNewContext(instrumented, {
+  window: windowMock, document: documentMock, fetch: fetchMock,
+  URL, URLSearchParams, console,
+  setTimeout: windowMock.setTimeout, clearTimeout: windowMock.clearTimeout,
+  setInterval: windowMock.setInterval, clearInterval: windowMock.clearInterval,
+});
+
+const hq = windowMock.__hq;
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+(async () => {
+  // 1. Bare domain URL normalization + strict rejection
+  if (hq.normalizeDesignExampleUrl("linear.app") !== "https://linear.app") {
+    throw new Error("Expected linear.app -> https://linear.app");
+  }
+  if (hq.normalizeDesignExampleUrl("stripe.com/pricing") !== "https://stripe.com/pricing") {
+    throw new Error("Expected stripe.com/pricing -> https://stripe.com/pricing");
+  }
+  for (const bad of ["javascript:alert(1)", "http://:8080/x", "not-a-host", "https://u:p@a.com"]) {
+    if (hq.normalizeDesignExampleUrl(bad) !== null) {
+      throw new Error(`Expected null for invalid URL: ${bad}`);
+    }
+  }
+
+  hq.renderWorkspaces({
+    status: "ok", total_projects: 2, dirty_projects: 0,
+    projects: [
+      {
+        name: "alpha", is_git_repo: true, branch: "main", dirty: false,
+        dirty_files_count: 0, agent_board_files: [],
+        design_mode: "custom", design_default_theme: "dark",
+      },
+      {
+        name: "beta", is_git_repo: true, branch: "main", dirty: false,
+        dirty_files_count: 0, agent_board_files: [],
+        design_mode: "custom", design_default_theme: "light",
+      },
+    ],
+  });
+
+  // 2. Frontmatter preview renders clean chip strip & Step 1 light toggle syncs frontmatter
+  hq.openDesignStudioModal("alpha");
+  await flush();
+  byId.get("ds-custom-theme-light").click();
+  if (!hq.state.designStudio.brandMarkdown.includes("default_theme: light")) {
+    throw new Error("Expected Step 1 light toggle to sync BRAND.md frontmatter default_theme");
+  }
+  hq.state.designStudio.step = 4;
+  hq.renderDesignStudioStep4();
+  const previewBox = byId.get("ds-brand-preview-box");
+  const fmStrip = previewBox.querySelector(".ds-frontmatter-strip");
+  if (!fmStrip || !fmStrip.textContent.includes("default_theme: light")) {
+    throw new Error("Expected clean .ds-frontmatter-strip in Step 4 Rendered Preview");
+  }
+
+  // 3. Stale save on alpha updates alpha's dashboard badge but does NOT clobber beta's open modal
+  const pendingSave = hq.saveDesignStudioBrand();
+  await flush();
+  if (!resolveAlphaSave) throw new Error("Alpha save did not start");
+
+  hq.closeDesignStudioModal({ restoreFocus: false });
+  hq.openDesignStudioModal("beta");
+  await flush();
+
+  resolveAlphaSave({
+    ok: true, status: 200,
+    json: async () => ({
+      design: {
+        project: "alpha", mode: "custom", default_theme: "light",
+        user_theme_switch: true, has_brand_file: true,
+        brand_markdown: "---\nmode: custom\ndefault_theme: light\n---\n\n# Alpha Saved\n",
+        refs: [],
+      },
+      created_ticket: null, ticket_error: null,
+    }),
+  });
+  await pendingSave;
+  await flush();
+
+  if (hq.state.designStudio.project !== "beta") {
+    throw new Error("Active wizard project should remain beta");
+  }
+  if (hq.state.designStudio.brandMarkdown.includes("Alpha Saved")) {
+    throw new Error("Stale alpha save overwrote beta's brandMarkdown");
+  }
+  if (hq.state.designStudio.alertText.includes("alpha")) {
+    throw new Error("Stale alpha save injected alert banner into beta's modal");
+  }
+  const alphaRec = hq.state.latestWorkspaces.projects.find((p) => p.name === "alpha");
+  if (!alphaRec || alphaRec.design_default_theme !== "light") {
+    throw new Error("Completed background save for alpha should still update dashboard badge");
+  }
+
+  process.stdout.write(JSON.stringify({ ok: true }));
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
+"""
+    proc = subprocess.run(
+        [node_bin, "-e", script],
+        input=js,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=15,
+    )
+    assert proc.returncode == 0, f"Node test failed:\nSTDOUT: {proc.stdout}\nSTDERR: {proc.stderr}"
+    assert json.loads(proc.stdout)["ok"] is True
