@@ -19709,7 +19709,7 @@
     }
     let candidate = trimmed;
     if (
-      !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) &&
+      !/^[a-zA-Z][a-zA-Z0-9+.-]*:(?:\/\/|[^0-9])/.test(trimmed) &&
       /^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+(:[0-9]{1,5})?(\/.*)?$/.test(trimmed)
     ) {
       candidate = `${"https:"}//${trimmed}`;

@@ -851,12 +851,13 @@ def _validate_example_urls(urls: list[str]) -> list[str]:
             continue
         if len(cleaned) > 512 or any(ord(ch) <= 32 or ord(ch) == 127 for ch in cleaned):
             raise DesignStudioError(400, f"Invalid example URL: {cleaned[:80]}")
-        parsed = urlparse(cleaned)
-        if (
-            parsed.scheme.lower() not in {"http", "https"}
-            or not parsed.netloc
-            or not parsed.hostname
-        ):
+        try:
+            parsed = urlparse(cleaned)
+            hostname = parsed.hostname
+            _ = parsed.port
+        except ValueError as exc:
+            raise DesignStudioError(400, f"Invalid example URL: {cleaned[:80]}") from exc
+        if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc or not hostname:
             raise DesignStudioError(
                 400,
                 f"Example URLs must use http:// or https:// with a valid host: {cleaned[:80]}",

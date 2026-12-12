@@ -1348,14 +1348,31 @@ const hq = windowMock.__hq;
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
 (async () => {
-  // 1. Bare domain URL normalization + strict rejection
+  // 1. Bare domain URL normalization (including host:port) + strict rejection
   if (hq.normalizeDesignExampleUrl("linear.app") !== "https://linear.app") {
     throw new Error("Expected linear.app -> https://linear.app");
   }
   if (hq.normalizeDesignExampleUrl("stripe.com/pricing") !== "https://stripe.com/pricing") {
     throw new Error("Expected stripe.com/pricing -> https://stripe.com/pricing");
   }
-  for (const bad of ["javascript:alert(1)", "http://:8080/x", "not-a-host", "https://u:p@a.com"]) {
+  if (hq.normalizeDesignExampleUrl("linear.app:8080") !== "https://linear.app:8080") {
+    throw new Error("Expected linear.app:8080 -> https://linear.app:8080");
+  }
+  if (
+    hq.normalizeDesignExampleUrl("sub.domain.io:8443/pricing") !==
+    "https://sub.domain.io:8443/pricing"
+  ) {
+    throw new Error("Expected sub.domain.io:8443/pricing -> https://sub.domain.io:8443/pricing");
+  }
+  for (const bad of [
+    "javascript:alert(1)",
+    "http://:8080/x",
+    "not-a-host",
+    "https://u:p@a.com",
+    "linear.app:99999",
+    "tel:123.456",
+    "a.b:123abc",
+  ]) {
     if (hq.normalizeDesignExampleUrl(bad) !== null) {
       throw new Error(`Expected null for invalid URL: ${bad}`);
     }
@@ -1446,3 +1463,42 @@ const flush = () => new Promise((resolve) => setImmediate(resolve));
     )
     assert proc.returncode == 0, f"Node test failed:\nSTDOUT: {proc.stdout}\nSTDERR: {proc.stderr}"
     assert json.loads(proc.stdout)["ok"] is True
+
+
+def test_cycle3_chat_url_validation_rejects_malformed_ipv6_and_invalid_ports(
+    tmp_path: Path,
+) -> None:
+    """Chat example URL validation must return 400 on malformed IPv6/ports and accept valid ones."""
+    ws = tmp_path / "workspace"
+    (ws / "studio").mkdir(parents=True)
+
+    def _runner(_argv: list[str], _cwd: Path, _timeout: float) -> str:
+        return json.dumps({"reply": "ok", "proposal": {"default_theme": "dark"}})
+
+    client = _make_client(tmp_path, workspace_dir=ws, design_chat_runner=_runner)
+
+    for bad_url in (
+        "http://[::1",
+        "http://]invalid",
+        "http://example.com:99999",
+        "http://example.com:abc",
+        "http://example.com:-1",
+        "http://example.com:80:90",
+    ):
+        resp = client.post(
+            "/api/projects/studio/design/chat",
+            json={
+                "example_urls": [bad_url],
+                "messages": [{"role": "user", "content": "Draft"}],
+            },
+        )
+        assert resp.status_code == 400, f"Expected 400 for {bad_url!r}, got {resp.status_code}"
+
+    ok_resp = client.post(
+        "/api/projects/studio/design/chat",
+        json={
+            "example_urls": ["https://linear.app:8443/pricing", "http://[::1]:8080"],
+            "messages": [{"role": "user", "content": "Draft"}],
+        },
+    )
+    assert ok_resp.status_code == 200

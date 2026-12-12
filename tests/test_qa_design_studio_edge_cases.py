@@ -871,3 +871,586 @@ def test_godel_security_boundaries_exact_5mib_symlink_workspace_and_polyglots(
         ).status_code
         == 400
     )
+
+
+# ---------------------------------------------------------------------------
+# Cycle 2 GÖDEL Probe 9: Malformed IPv6 / Bracket & Out-of-Range Port URLs
+# ---------------------------------------------------------------------------
+
+
+def test_godel_c2_chat_rejects_malformed_ipv6_and_invalid_port_urls_with_400(
+    tmp_path: Path,
+) -> None:
+    """Malformed IPv6/bracket URLs and invalid ports must return 400, never HTTP 500 or 200."""
+    ws = tmp_path / "workspace"
+    (ws / "studio").mkdir(parents=True)
+
+    def _runner(_argv: list[str], _cwd: Path, _timeout: float) -> str:
+        return json.dumps({"reply": "ok", "proposal": {"default_theme": "dark"}})
+
+    app = create_app(
+        DashboardSettings(
+            workspace_dir=ws,
+            telemetry_file=tmp_path / "runs.jsonl",
+            crew_state_dir=tmp_path / "crew-state",
+            autopilot_state_dir=tmp_path / "autopilot-state",
+        ),
+        design_chat_runner=_runner,
+        design_chat_timeout_seconds=5.0,
+    )
+    client = TestClient(app, raise_server_exceptions=False)
+
+    for bad_url in (
+        "http://[::1",
+        "http://]invalid",
+        "http://example.com:99999",
+        "http://example.com:abc",
+    ):
+        resp = client.post(
+            "/api/projects/studio/design/chat",
+            json={
+                "example_urls": [bad_url],
+                "messages": [{"role": "user", "content": "Draft"}],
+            },
+        )
+        assert resp.status_code == 400, (
+            f"Expected 400 for malformed URL {bad_url!r}, got {resp.status_code}: {resp.text}"
+        )
+
+
+# ---------------------------------------------------------------------------
+# Cycle 2 GÖDEL Probe 10: Cycle 2 Frontend Helpers (URL Normalizer, Frontmatter, Theme Sync)
+# ---------------------------------------------------------------------------
+
+
+def test_godel_c2_frontend_url_normalizer_frontmatter_xss_and_lighting_sync(
+    tmp_path: Path,
+) -> None:
+    """Verify Cycle 2 bare-hostname normalization, XSS-safe frontmatter chips, and lighting sync."""
+    node_bin = _find_node_binary()
+    client = _make_client(tmp_path)
+    js = client.get("/static/app.js").text
+
+    script = (
+        _NODE_DOM_PRELUDE
+        + r"""
+for (const id of [
+  "design-studio-backdrop", "design-studio-modal", "ds-project-name-chip", "ds-unsaved-badge",
+  "ds-modal-close", "ds-mode-pragmatic-dark", "ds-mode-pragmatic-light", "ds-mode-custom",
+  "ds-step-bar", "ds-alert-banner", "ds-alert-text", "ds-alert-dismiss",
+  "ds-stage-pragmatic", "ds-stage-step-1", "ds-stage-step-2", "ds-stage-step-3", "ds-stage-step-4",
+  "ds-custom-theme-light", "ds-custom-theme-dark", "ds-mood-grid", "ds-vibe-input",
+  "ds-brand-preview-box", "ds-brand-edit-textarea", "ds-brand-mode-preview", "ds-brand-mode-edit",
+  "ds-footer-back-btn", "ds-footer-hint", "ds-footer-cancel-btn", "ds-footer-primary-btn",
+  "nostromo-tooltip",
+]) new Elem("div", id);
+byId.get("ds-mode-custom").setAttribute("data-ds-mode", "custom");
+byId.get("design-studio-backdrop").className = "ds-backdrop hidden";
+
+const documentMock = {
+  body: new Elem("body"),
+  documentElement: new Elem("html"),
+  activeElement: null,
+  getElementById: (id) => { if (!byId.has(id)) new Elem("div", id); return byId.get(id); },
+  querySelectorAll: () => [],
+  querySelector: () => null,
+  createElement: (tag) => new Elem(tag),
+  createTextNode: (txt) => ({ nodeType: 3, textContent: String(txt ?? "") }),
+  createDocumentFragment: () => { const f = new Elem("fragment"); f.nodeType = 11; return f; },
+  addEventListener() {},
+};
+const windowMock = {
+  innerWidth: 1440, innerHeight: 900, location: { hash: "" },
+  history: { state: {}, pushState() {}, replaceState() {}, back() {} },
+  addEventListener() {},
+  matchMedia: () => ({ matches: false }),
+  setInterval: () => 1, clearInterval: () => {},
+  setTimeout: (fn) => { fn(); return 1; }, clearTimeout: () => {},
+  scrollTo: () => {},
+};
+const fetchMock = async () => ({
+  ok: true, status: 200,
+  json: async () => ({
+    project: "alpha", mode: "custom", default_theme: "dark",
+    user_theme_switch: true, has_brand_file: true,
+    brand_markdown: [
+      "---",
+      "mode: custom",
+      "default_theme: dark",
+      "url: https://linear.app",
+      "xss: <img src=x onerror=alert(1)>",
+      "---",
+      "",
+      "# Alpha Brand",
+      "",
+    ].join("\n"),
+    refs: [],
+  }),
+});
+
+const instrumented = js.replace(
+  /void refreshDashboard\(\);\s*\}\)\(\);/,
+  `window.__hq = {
+    state, openDesignStudioModal, renderDesignStudioStep4,
+    normalizeDesignExampleUrl, splitBrandFrontmatterForPreview,
+  }; })();`
+);
+vm.runInNewContext(instrumented, {
+  window: windowMock, document: documentMock, fetch: fetchMock,
+  URL, URLSearchParams, console,
+  setTimeout: windowMock.setTimeout, clearTimeout: windowMock.clearTimeout,
+  setInterval: windowMock.setInterval, clearInterval: windowMock.clearInterval,
+});
+
+const hq = windowMock.__hq;
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+(async () => {
+  // 1. Bare hostname URL normalization and strict rejections
+  if (hq.normalizeDesignExampleUrl("linear.app") !== "https://linear.app") {
+    throw new Error("Expected linear.app to normalize to https://linear.app");
+  }
+  if (hq.normalizeDesignExampleUrl("linear.app/pricing") !== "https://linear.app/pricing") {
+    throw new Error("Expected linear.app/pricing to normalize cleanly");
+  }
+  const overlongBare = `${"a".repeat(505)}.com`; // 509 chars -> 517 after https:// (> 512)
+  for (const bad of [
+    "javascript:alert(1)",
+    "ftp://files.example.com",
+    "user:pass@linear.app",
+    "https://user:pass@linear.app",
+    "http://:8080/path",
+    "linear.app:99999",
+    "not a url",
+    "localhost",
+    overlongBare,
+  ]) {
+    const res = hq.normalizeDesignExampleUrl(bad);
+    if (res !== null) {
+      throw new Error(`Expected null for invalid URL ${bad}, got ${res}`);
+    }
+  }
+
+  // 2. Open existing custom dark project, toggle Step 1 Light, check frontmatter chip strip
+  hq.openDesignStudioModal("alpha");
+  await flush();
+  byId.get("ds-custom-theme-light").click();
+  if (hq.state.designStudio.customDefaultTheme !== "light") {
+    throw new Error("Expected customDefaultTheme to switch to light");
+  }
+  if (!hq.state.designStudio.brandMarkdown.includes("default_theme: light")) {
+    throw new Error("Expected brandMarkdown frontmatter to sync default_theme: light");
+  }
+  if (hq.state.designStudio.proposal.default_theme !== "light") {
+    throw new Error("Expected proposal.default_theme to sync to light");
+  }
+
+  hq.state.designStudio.step = 4;
+  hq.state.designStudio.brandViewMode = "preview";
+  hq.renderDesignStudioStep4();
+  const preview = byId.get("ds-brand-preview-box");
+  const strip = preview.querySelector(".ds-frontmatter-strip");
+  if (!strip) throw new Error("Expected .ds-frontmatter-strip in Step 4 preview");
+  const chipTexts = strip.children.map((c) => c.textContent);
+  if (!chipTexts.includes("default_theme: light")) {
+    throw new Error(`Missing updated theme chip: ${JSON.stringify(chipTexts)}`);
+  }
+  if (!chipTexts.includes("url: https://linear.app")) {
+    throw new Error(`Colon inside frontmatter value truncated: ${JSON.stringify(chipTexts)}`);
+  }
+  // Ensure XSS payload is plain text, never injected element
+  const xssChip = strip.children.find((c) => c.textContent.startsWith("xss:"));
+  if (!xssChip || xssChip.children.length !== 0) {
+    throw new Error("XSS payload in frontmatter must stay plain text");
+  }
+
+  process.stdout.write(JSON.stringify({ ok: true }));
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
+"""
+    )
+    proc = subprocess.run(
+        [node_bin, "-e", script],
+        input=js,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=15,
+    )
+    assert proc.returncode == 0, f"STDOUT: {proc.stdout}\nSTDERR: {proc.stderr}"
+
+
+# ---------------------------------------------------------------------------
+# Cycle 2 GÖDEL Probe 10b: Bare host:port Normalization Dead-Regex Defect
+# ---------------------------------------------------------------------------
+
+
+def test_godel_c2_frontend_bare_host_with_port_normalization(tmp_path: Path) -> None:
+    """Bare domain:port inputs (e.g. linear.app:8080) must normalize cleanly to https://."""
+    node_bin = _find_node_binary()
+    client = _make_client(tmp_path)
+    js = client.get("/static/app.js").text
+
+    script = (
+        _NODE_DOM_PRELUDE
+        + r"""
+const documentMock = {
+  body: new Elem("body"),
+  documentElement: new Elem("html"),
+  activeElement: null,
+  getElementById: (id) => { if (!byId.has(id)) new Elem("div", id); return byId.get(id); },
+  querySelectorAll: () => [],
+  querySelector: () => null,
+  createElement: (tag) => new Elem(tag),
+  createTextNode: (txt) => ({ nodeType: 3, textContent: String(txt ?? "") }),
+  createDocumentFragment: () => { const f = new Elem("fragment"); f.nodeType = 11; return f; },
+  addEventListener() {},
+};
+const windowMock = {
+  innerWidth: 1440, innerHeight: 900, location: { hash: "" },
+  history: { state: {}, pushState() {}, replaceState() {}, back() {} },
+  addEventListener() {},
+  matchMedia: () => ({ matches: false }),
+  setInterval: () => 1, clearInterval: () => {},
+  setTimeout: (fn) => { fn(); return 1; }, clearTimeout: () => {},
+  scrollTo: () => {},
+};
+const instrumented = js.replace(
+  /void refreshDashboard\(\);\s*\}\)\(\);/,
+  `window.__hq = { normalizeDesignExampleUrl }; })();`
+);
+vm.runInNewContext(instrumented, {
+  window: windowMock,
+  document: documentMock,
+  fetch: async () => ({ ok: true, json: async () => ({}) }),
+  URL,
+  URLSearchParams,
+  console,
+  setTimeout: windowMock.setTimeout,
+  clearTimeout: windowMock.clearTimeout,
+  setInterval: windowMock.setInterval,
+  clearInterval: windowMock.clearInterval,
+});
+
+const { normalizeDesignExampleUrl } = windowMock.__hq;
+const cases = [
+  ["linear.app:8080", "https://linear.app:8080"],
+  ["sub.domain.io:8443/pricing", "https://sub.domain.io:8443/pricing"],
+];
+for (const [raw, expected] of cases) {
+  const actual = normalizeDesignExampleUrl(raw);
+  if (actual !== expected) {
+    throw new Error(`Expected normalizeDesignExampleUrl(${raw}) === ${expected}, got ${actual}`);
+  }
+}
+process.stdout.write(JSON.stringify({ ok: true }));
+"""
+    )
+    proc = subprocess.run(
+        [node_bin, "-e", script],
+        input=js,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=15,
+    )
+    assert proc.returncode == 0, f"STDOUT: {proc.stdout}\nSTDERR: {proc.stderr}"
+
+
+# ---------------------------------------------------------------------------
+# Cycle 2 GÖDEL Probe 11: Full Round-Trip Persistence, Broken Symlinks & Unicode Filenames
+# ---------------------------------------------------------------------------
+
+
+def test_godel_c2_round_trip_modes_dangling_symlinks_and_unicode_uploads(
+    tmp_path: Path,
+) -> None:
+    """Verify Pragmatic/Custom round-trip, symlink isolation, and Unicode upload names."""
+    ws = tmp_path / "workspace"
+    proj = ws / "roundtrip-app"
+    proj.mkdir(parents=True)
+    client = _make_client(tmp_path, workspace_dir=ws)
+
+    # 1. Round-trip: Pragmatic Dark -> Light -> Custom Light -> Custom Dark -> Pragmatic Dark
+    assert client.get("/api/projects/roundtrip-app/design").json()["mode"] == "pragmatic"
+    assert client.get("/api/projects/roundtrip-app/design").json()["default_theme"] == "dark"
+
+    r_pl = client.put(
+        "/api/projects/roundtrip-app/design/brand",
+        json={"mode": "pragmatic", "default_theme": "light"},
+    )
+    assert r_pl.status_code == 200
+    assert r_pl.json()["design"]["mode"] == "pragmatic"
+    assert r_pl.json()["design"]["default_theme"] == "light"
+    assert r_pl.json()["design"]["user_theme_switch"] is True
+    assert (proj / ".design" / "BRAND.md").is_file()
+
+    r_cl = client.put(
+        "/api/projects/roundtrip-app/design/brand",
+        json={
+            "mode": "custom",
+            "default_theme": "light",
+            "brand_markdown": "# Custom Bakery\n\nWarm parchment.\n",
+        },
+    )
+    assert r_cl.status_code == 200
+    assert r_cl.json()["design"]["mode"] == "custom"
+    assert r_cl.json()["design"]["default_theme"] == "light"
+
+    r_cd = client.put(
+        "/api/projects/roundtrip-app/design/brand",
+        json={
+            "mode": "custom",
+            "default_theme": "dark",
+            "brand_markdown": r_cl.json()["design"]["brand_markdown"],
+        },
+    )
+    assert r_cd.status_code == 200
+    assert r_cd.json()["design"]["mode"] == "custom"
+    assert r_cd.json()["design"]["default_theme"] == "dark"
+
+    r_pd = client.put(
+        "/api/projects/roundtrip-app/design/brand",
+        json={"mode": "pragmatic", "default_theme": "dark"},
+    )
+    assert r_pd.status_code == 200
+    assert r_pd.json()["design"]["mode"] == "pragmatic"
+    assert r_pd.json()["design"]["default_theme"] == "dark"
+    assert r_pd.json()["design"]["has_brand_file"] is False
+    assert not (proj / ".design" / "BRAND.md").exists()
+
+    # 2. Unicode / emoji filename sanitization & multipart traversal rejection
+    r_emoji = client.post(
+        "/api/projects/roundtrip-app/design/refs",
+        files={"file": ("🎨.png", PNG_BYTES, "image/png")},
+    )
+    assert r_emoji.status_code == 201
+    assert r_emoji.json()["filename"].startswith("ref-")
+    assert r_emoji.json()["filename"].endswith(".png")
+
+    r_mp_trav = client.post(
+        "/api/projects/roundtrip-app/design/refs",
+        files={"file": ("../../etc/passwd.png", PNG_BYTES, "image/png")},
+    )
+    assert r_mp_trav.status_code == 400
+
+    # 3. Dangling symlinks at .design/BRAND.md and .design/refs return 400 safely
+    sym_proj = ws / "dangling-sym"
+    (sym_proj / ".design").mkdir(parents=True)
+    (sym_proj / ".design" / "BRAND.md").symlink_to(tmp_path / "does-not-exist.md")
+    (sym_proj / ".design" / "refs").symlink_to(tmp_path / "missing-refs-dir")
+
+    assert client.get("/api/projects/dangling-sym/design").status_code == 400
+    assert (
+        client.put(
+            "/api/projects/dangling-sym/design/brand",
+            json={"mode": "pragmatic", "default_theme": "dark"},
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/projects/dangling-sym/design/refs",
+            content=PNG_BYTES,
+            headers={"Content-Type": "image/png"},
+        ).status_code
+        == 400
+    )
+    # Passive summary endpoints must stay resilient (200 OK, fallback pragmatic/dark)
+    ws_resp = client.get("/api/workspaces")
+    assert ws_resp.status_code == 200
+    sym_rec = next(p for p in ws_resp.json()["projects"] if p["name"] == "dangling-sym")
+    assert sym_rec["design_mode"] == "pragmatic"
+    assert sym_rec["design_default_theme"] == "dark"
+
+
+# ---------------------------------------------------------------------------
+# Cycle 2 GÖDEL Probe 12: Poll Refresh Preservation & Stale Upload/Delete Isolation
+# ---------------------------------------------------------------------------
+
+
+def test_godel_c2_poll_refresh_preserves_open_wizard_and_isolates_stale_upload_delete(
+    tmp_path: Path,
+) -> None:
+    """Dashboard poll refresh and stale Project A upload/delete must not clobber open wizard."""
+    node_bin = _find_node_binary()
+    client = _make_client(tmp_path)
+    js = client.get("/static/app.js").text
+
+    script = (
+        _NODE_DOM_PRELUDE
+        + r"""
+for (const id of [
+  "workspaces-body", "workspaces-status-badge", "workspaces-summary", "workspaces-notice",
+  "design-studio-backdrop", "design-studio-modal", "ds-project-name-chip", "ds-unsaved-badge",
+  "ds-modal-close", "ds-mode-pragmatic-dark", "ds-mode-pragmatic-light", "ds-mode-custom",
+  "ds-step-bar", "ds-alert-banner", "ds-alert-text", "ds-alert-dismiss",
+  "ds-stage-pragmatic", "ds-stage-step-1", "ds-stage-step-2", "ds-stage-step-3", "ds-stage-step-4",
+  "ds-url-list", "ds-ref-grid", "ds-vibe-input",
+  "ds-footer-back-btn", "ds-footer-hint", "ds-footer-cancel-btn", "ds-footer-primary-btn",
+  "nostromo-tooltip",
+]) new Elem("div", id);
+byId.get("ds-mode-custom").setAttribute("data-ds-mode", "custom");
+byId.get("design-studio-backdrop").className = "ds-backdrop hidden";
+
+let resolveAlphaUpload = null;
+let resolveAlphaDelete = null;
+const fetchMock = async (url, opts = {}) => {
+  const u = String(url);
+  const method = (opts.method || "GET").toUpperCase();
+  if (u === "/api/projects/alpha/design") {
+    return {
+      ok: true, status: 200,
+      json: async () => ({
+        project: "alpha", mode: "custom", default_theme: "dark",
+        user_theme_switch: true, has_brand_file: true,
+        brand_markdown: "---\nmode: custom\ndefault_theme: dark\n---\n\n# Alpha\n",
+        refs: [{ filename: "old.png", url: "/api/projects/alpha/design/refs/old.png" }],
+      }),
+    };
+  }
+  if (u === "/api/projects/beta/design") {
+    return {
+      ok: true, status: 200,
+      json: async () => ({
+        project: "beta", mode: "custom", default_theme: "light",
+        user_theme_switch: true, has_brand_file: true,
+        brand_markdown: "---\nmode: custom\ndefault_theme: light\n---\n\n# Beta\n",
+        refs: [{ filename: "beta-keep.png", url: "/api/projects/beta/design/refs/beta-keep.png" }],
+      }),
+    };
+  }
+  if (u === "/api/projects/alpha/design/refs" && method === "POST") {
+    return await new Promise((resolve) => { resolveAlphaUpload = resolve; });
+  }
+  if (u === "/api/projects/alpha/design/refs/old.png" && method === "DELETE") {
+    return await new Promise((resolve) => { resolveAlphaDelete = resolve; });
+  }
+  return { ok: true, status: 200, json: async () => ({}) };
+};
+
+class FormDataMock {
+  constructor() { this.entries = []; }
+  append(k, v, n) { this.entries.push([k, v, n]); }
+}
+
+const documentMock = {
+  body: new Elem("body"),
+  documentElement: new Elem("html"),
+  activeElement: null,
+  getElementById: (id) => { if (!byId.has(id)) new Elem("div", id); return byId.get(id); },
+  querySelectorAll: () => [],
+  querySelector: () => null,
+  createElement: (tag) => new Elem(tag),
+  createTextNode: (txt) => ({ nodeType: 3, textContent: String(txt ?? "") }),
+  createDocumentFragment: () => { const f = new Elem("fragment"); f.nodeType = 11; return f; },
+  addEventListener() {},
+};
+const windowMock = {
+  innerWidth: 1440, innerHeight: 900, location: { hash: "" },
+  history: { state: {}, pushState() {}, replaceState() {}, back() {} },
+  addEventListener() {},
+  matchMedia: () => ({ matches: false }),
+  setInterval: () => 1, clearInterval: () => {},
+  setTimeout: (fn) => { fn(); return 1; }, clearTimeout: () => {},
+  scrollTo: () => {},
+};
+
+const instrumented = js.replace(
+  /void refreshDashboard\(\);\s*\}\)\(\);/,
+  `window.__hq = {
+    state, renderWorkspaces, openDesignStudioModal, closeDesignStudioModal,
+    uploadDesignStudioRefFiles, deleteDesignStudioRef,
+  }; })();`
+);
+vm.runInNewContext(instrumented, {
+  window: windowMock, document: documentMock, fetch: fetchMock,
+  FormData: FormDataMock, URL, URLSearchParams, console,
+  setTimeout: windowMock.setTimeout, clearTimeout: windowMock.clearTimeout,
+  setInterval: windowMock.setInterval, clearInterval: windowMock.clearInterval,
+});
+
+const hq = windowMock.__hq;
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+(async () => {
+  hq.openDesignStudioModal("alpha");
+  await flush();
+  hq.state.designStudio.vibeNote = "Keep my unsaved note";
+  hq.state.designStudio.dirty = true;
+
+  // Simulate background dashboard poll firing renderWorkspaces
+  hq.renderWorkspaces({
+    status: "ok", total_projects: 2, dirty_projects: 0,
+    projects: [
+      {
+        name: "alpha", is_git_repo: true, branch: "main", dirty: false,
+        dirty_files_count: 0, agent_board_files: [],
+        design_mode: "pragmatic", design_default_theme: "dark",
+      },
+      {
+        name: "beta", is_git_repo: true, branch: "main", dirty: false,
+        dirty_files_count: 0, agent_board_files: [],
+        design_mode: "custom", design_default_theme: "light",
+      },
+    ],
+  });
+  const dsNow = hq.state.designStudio;
+  if (!dsNow.open || dsNow.vibeNote !== "Keep my unsaved note" || !dsNow.dirty) {
+    throw new Error("Poll refresh clobbered open Design Studio state!");
+  }
+
+  // Kick off slow upload & delete on alpha, then switch to beta
+  const uploadFile = { name: "leak.png", size: 64, type: "image/png" };
+  const pendingUpload = hq.uploadDesignStudioRefFiles([uploadFile]);
+  const pendingDelete = hq.deleteDesignStudioRef("old.png");
+  await flush();
+  if (!resolveAlphaUpload || !resolveAlphaDelete) {
+    throw new Error("Expected alpha upload and delete fetches to start");
+  }
+
+  hq.closeDesignStudioModal({ restoreFocus: false });
+  hq.openDesignStudioModal("beta");
+  await flush();
+
+  resolveAlphaUpload({
+    ok: true, status: 201,
+    json: async () => ({
+      filename: "leak-1234.png",
+      url: "/api/projects/alpha/design/refs/leak-1234.png",
+    }),
+  });
+  resolveAlphaDelete({
+    ok: true, status: 200,
+    json: async () => ({ deleted: "old.png", refs: [] }),
+  });
+  await pendingUpload;
+  await pendingDelete;
+  await flush();
+
+  const betaRefs = hq.state.designStudio.refs.map((r) => r.filename);
+  if (betaRefs.length !== 1 || betaRefs[0] !== "beta-keep.png") {
+    throw new Error(`Stale alpha upload/delete corrupted beta refs: ${JSON.stringify(betaRefs)}`);
+  }
+  if (hq.state.designStudio.dirty) {
+    throw new Error("Stale alpha upload/delete marked beta dirty!");
+  }
+
+  process.stdout.write(JSON.stringify({ ok: true }));
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
+"""
+    )
+    proc = subprocess.run(
+        [node_bin, "-e", script],
+        input=js,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=15,
+    )
+    assert proc.returncode == 0, f"STDOUT: {proc.stdout}\nSTDERR: {proc.stderr}"
