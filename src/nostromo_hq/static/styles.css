@@ -4431,6 +4431,9 @@ details[open] > summary .disclosure-summary-cue::after {
   .boss-rerun-done-cancel-btn,
   .boss-dialogue-msg,
   .boss-dialogue-msg.is-spotlight-target,
+  .boss-dialogue-expand-btn,
+  .boss-dialogue-disclosure-btn,
+  .boss-dialogue-jump-latest,
   .boss-mobile-back-btn,
   .wf-node,
   .note-token-link,
@@ -7349,6 +7352,422 @@ body.has-open-modal {
     min-height: 32px;
     display: inline-flex;
     align-items: center;
+  }
+}
+
+/* ==========================================================================
+   Compact Fixed-Height Boss Chat Viewport & Deep-Reading Modal (TKT-0054)
+   ========================================================================== */
+
+.boss-dialogue-thread-header-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.boss-dialogue-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 5px 11px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.boss-dialogue-expand-btn:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.boss-dialogue-expand-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.boss-dialogue-chat-shell {
+  position: relative;
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  min-width: 0;
+}
+
+.boss-dialogue-viewport {
+  max-height: clamp(280px, 46vh, 460px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.boss-dialogue-disclosure-bar {
+  justify-content: center;
+  padding-top: 0;
+  padding-bottom: 2px;
+}
+
+.boss-dialogue-disclosure-bar.hidden {
+  display: none;
+}
+
+.boss-dialogue-disclosure-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.boss-dialogue-disclosure-btn:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.boss-dialogue-disclosure-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.boss-dialogue-jump-latest {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.boss-dialogue-jump-latest:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.boss-dialogue-jump-latest:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.boss-dialogue-jump-latest.hidden {
+  display: none;
+}
+
+/* Deep-Reading Boss Dialogue Modal */
+.boss-dialogue-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px;
+  background-color: rgba(5, 9, 15, 0.72);
+  backdrop-filter: blur(2px);
+}
+
+.boss-dialogue-modal-backdrop.hidden {
+  display: none;
+}
+
+.boss-dialogue-modal {
+  width: min(860px, calc(100vw - 32px));
+  max-width: 860px;
+  max-height: calc(100dvh - 40px);
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.boss-dialogue-modal:focus {
+  outline: none;
+}
+
+.boss-dialogue-modal-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 14px 20px;
+  background-color: var(--bg-panel);
+  border-bottom: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.boss-dialogue-modal-title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.boss-dialogue-modal-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.boss-dialogue-modal-header-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 10px;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.boss-dialogue-modal-close-btn {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.boss-dialogue-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 20px 22px;
+  background-color: var(--bg-canvas);
+}
+
+.boss-dialogue-modal-thread {
+  list-style: none;
+  margin: 0 auto;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 78ch;
+  min-width: 0;
+}
+
+#boss-dialogue-modal-thread .boss-dialogue-msg {
+  padding: 14px 18px;
+  gap: 8px;
+  background-color: var(--bg-panel);
+}
+
+#boss-dialogue-modal-thread .boss-dialogue-msg-header {
+  gap: 6px 10px;
+}
+
+#boss-dialogue-modal-thread .boss-dialogue-msg-header .badge {
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+
+#boss-dialogue-modal-thread .boss-dialogue-msg-header .panel-meta {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+#boss-dialogue-modal-thread .boss-dialogue-msg-body {
+  font-family: var(--font-sans);
+  font-size: 15.5px;
+  line-height: 1.65;
+  color: var(--text-primary);
+  max-width: 78ch;
+}
+
+#boss-dialogue-modal-thread .boss-dialogue-msg-body h1,
+#boss-dialogue-modal-thread .boss-dialogue-msg-body h2,
+#boss-dialogue-modal-thread .boss-dialogue-msg-body h3,
+#boss-dialogue-modal-thread .boss-dialogue-msg-body h4,
+#boss-dialogue-modal-thread .boss-dialogue-msg-body h5,
+#boss-dialogue-modal-thread .boss-dialogue-msg-body h6,
+#boss-dialogue-modal-thread .boss-dialogue-msg-body p,
+#boss-dialogue-modal-thread .boss-dialogue-msg-body li,
+#boss-dialogue-modal-thread .boss-dialogue-msg-body .md-blockquote {
+  max-width: 78ch;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+#boss-dialogue-modal-thread .boss-dialogue-msg-body p,
+#boss-dialogue-modal-thread .boss-dialogue-msg-body ul,
+#boss-dialogue-modal-thread .boss-dialogue-msg-body ol {
+  margin: 0 0 0.75rem;
+}
+
+#boss-dialogue-modal-thread .boss-dialogue-msg-body > :last-child,
+#boss-dialogue-modal-thread .boss-dialogue-msg-body .md-blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+#boss-dialogue-modal-thread .boss-dialogue-msg-body .md-code-block,
+#boss-dialogue-modal-thread .boss-dialogue-msg-body .md-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+#boss-dialogue-modal-thread .boss-dialogue-msg-body code.md-inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  padding: 1px 5px;
+  color: var(--info-text);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+#boss-dialogue-modal-thread .boss-dialogue-msg-body code.note-token {
+  display: inline;
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  font-weight: 500;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+
+#boss-dialogue-modal-thread .boss-dialogue-msg-body code.note-token-ticket {
+  color: var(--info-text);
+  background-color: rgba(56, 189, 248, 0.1);
+  border-color: rgba(56, 189, 248, 0.28);
+}
+
+#boss-dialogue-modal-thread .boss-dialogue-msg-body code.note-token-sha {
+  color: var(--neutral-text);
+  background-color: rgba(148, 163, 184, 0.12);
+  border-color: var(--border-subtle);
+}
+
+#boss-dialogue-modal-thread .boss-dialogue-msg-body code.note-token-tests {
+  color: var(--ok-text);
+  background-color: rgba(34, 197, 94, 0.1);
+  border-color: rgba(34, 197, 94, 0.28);
+}
+
+#boss-dialogue-modal-thread .boss-dialogue-msg-body code.note-token-tests-partial {
+  color: var(--warn-text);
+  background-color: rgba(234, 179, 8, 0.12);
+  border-color: rgba(234, 179, 8, 0.32);
+}
+
+@media (max-width: 640px) {
+  .boss-dialogue-thread-header-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .boss-dialogue-viewport {
+    max-height: clamp(240px, 42dvh, 380px);
+    padding: 8px 10px;
+  }
+
+  .boss-dialogue-expand-btn,
+  .boss-dialogue-disclosure-btn,
+  .boss-dialogue-jump-latest {
+    min-height: 34px;
+  }
+
+  .boss-dialogue-modal-backdrop {
+    padding: 8px;
+  }
+
+  .boss-dialogue-modal {
+    width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
+    border-radius: var(--radius-md);
+  }
+
+  .boss-dialogue-modal-header {
+    padding: 12px 14px;
+    align-items: flex-start;
+  }
+
+  .boss-dialogue-modal-header-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .boss-dialogue-modal-close-btn {
+    min-width: 34px;
+    min-height: 34px;
+  }
+
+  .boss-dialogue-modal-body {
+    padding: 12px 12px 18px;
+  }
+
+  #boss-dialogue-modal-thread .boss-dialogue-msg {
+    padding: 12px 14px;
+  }
+
+  #boss-dialogue-modal-thread .boss-dialogue-msg-body {
+    font-size: 15px;
   }
 }
 
