@@ -3949,7 +3949,7 @@
           0,
           Math.min(100 - appPct, (cg.memory_cache_bytes / cg.memory_max_bytes) * 100)
         );
-        const appFill = el("div", `progress-fill ${progressLevelClass(appPct)}`);
+        const appFill = el("div", `progress-fill ${progressLevel(appPct)}`);
         if (appFill.style) appFill.style.width = `${appPct.toFixed(1)}%`;
         const cacheFill = el("div", "progress-fill-cache");
         if (cacheFill.style) cacheFill.style.width = `${cachePct.toFixed(1)}%`;
