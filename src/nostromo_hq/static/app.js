@@ -48,6 +48,7 @@
     selectedArtifactProject: {},
     artifactPreviewMode: {},
     agentActiveView: Object.create(null),
+    latestAgentByRole: Object.create(null),
     latestTelemetry: null,
     latestDashboardGeneratedAt: null,
     latestWorkspaces: null,
@@ -636,6 +637,232 @@
     if (activeTooltipTrigger && activeTooltipTrigger.isConnected === false) {
       hideDarkTooltip();
     }
+  }
+
+  function replaceNodeChildren(node, ...items) {
+    if (!node) {
+      return;
+    }
+    const hadTooltipInside = (() => {
+      if (!activeTooltipTrigger || activeTooltipTrigger === node) {
+        return false;
+      }
+      let cur = activeTooltipTrigger.parentNode || null;
+      while (cur) {
+        if (cur === node) {
+          return true;
+        }
+        cur = cur.parentNode || null;
+      }
+      return false;
+    })();
+    if (typeof node.replaceChildren === "function") {
+      node.replaceChildren(...items);
+    } else {
+      clearNode(node);
+      for (const item of items) {
+        if (item === null || item === undefined) {
+          continue;
+        }
+        const tag = typeof item.tagName === "string" ? item.tagName.toUpperCase() : "";
+        if (
+          (item.nodeType === 11 || tag === "FRAGMENT" || tag === "#FRAGMENT" || tag === "#FRAG") &&
+          Array.isArray(item.children)
+        ) {
+          for (const kid of item.children.slice()) {
+            node.appendChild(kid);
+          }
+        } else {
+          node.appendChild(item);
+        }
+      }
+    }
+    if (
+      hadTooltipInside &&
+      activeTooltipTrigger &&
+      (activeTooltipTrigger.isConnected === false ||
+        (typeof node.contains === "function" && !node.contains(activeTooltipTrigger)))
+    ) {
+      hideDarkTooltip();
+    } else if (activeTooltipTrigger && activeTooltipTrigger.isConnected === false) {
+      hideDarkTooltip();
+    }
+  }
+
+  const SCROLL_CONTAINER_SELECTORS =
+    ".artifact-preview, #boss-ticket-list, #boss-dialogue-thread, #boss-crew-log-tail, .containers-viewport, .table-scroll, .table-wrap, .workloads-list";
+
+  function getWindowScrollX() {
+    if (typeof window.scrollX === "number" && Number.isFinite(window.scrollX)) {
+      return Math.max(0, window.scrollX);
+    }
+    if (typeof window.pageXOffset === "number" && Number.isFinite(window.pageXOffset)) {
+      return Math.max(0, window.pageXOffset);
+    }
+    return 0;
+  }
+
+  function resolveScrollContainerKey(node, index) {
+    if (!node) {
+      return `idx:${index}`;
+    }
+    if (node.id) {
+      if (node.id === "boss-dialogue-thread" && typeof node.getAttribute === "function") {
+        const tid = node.getAttribute("data-rendered-ticket-id") || "";
+        return `id:${node.id}:${tid}`;
+      }
+      if (node.id === "boss-crew-log-tail" && typeof node.getAttribute === "function") {
+        const tid = node.getAttribute("data-log-ticket-id") || "";
+        return `id:${node.id}:${tid}`;
+      }
+      return `id:${node.id}`;
+    }
+    const cls = typeof node.className === "string" ? node.className : "";
+    let scopeId = "";
+    if (typeof node.closest === "function") {
+      const hostPanel = node.closest("[id]");
+      if (hostPanel && hostPanel.id) {
+        scopeId = hostPanel.id;
+      }
+    }
+    if (node.classList && node.classList.contains("artifact-preview")) {
+      const proj =
+        typeof node.getAttribute === "function"
+          ? node.getAttribute("data-artifact-project") || ""
+          : "";
+      const mode =
+        typeof node.getAttribute === "function"
+          ? node.getAttribute("data-preview-mode") || ""
+          : "";
+      return `preview:${scopeId}:${proj}:${mode}`;
+    }
+    return `cls:${scopeId}:${cls.split(/\s+/)[0] || "node"}:${index}`;
+  }
+
+  function snapshotScrollPositions(root = document) {
+    const windowX = getWindowScrollX();
+    const windowY = typeof getWindowScrollY === "function" ? getWindowScrollY() : 0;
+    const containers = new Map();
+    if (root && typeof root.querySelectorAll === "function") {
+      const nodes = Array.from(root.querySelectorAll(SCROLL_CONTAINER_SELECTORS));
+      nodes.forEach((node, idx) => {
+        if (!node) {
+          return;
+        }
+        const scrollTop =
+          typeof node.scrollTop === "number" && Number.isFinite(node.scrollTop)
+            ? node.scrollTop
+            : 0;
+        const scrollLeft =
+          typeof node.scrollLeft === "number" && Number.isFinite(node.scrollLeft)
+            ? node.scrollLeft
+            : 0;
+        if (scrollTop > 0 || scrollLeft > 0) {
+          const key = resolveScrollContainerKey(node, idx);
+          containers.set(key, { node, scrollTop, scrollLeft });
+        }
+      });
+    }
+    return { windowX, windowY, containers };
+  }
+
+  function restoreScrollPositions(snapshot, root = document) {
+    if (!snapshot) {
+      return;
+    }
+    if (
+      snapshot.containers &&
+      snapshot.containers.size > 0 &&
+      root &&
+      typeof root.querySelectorAll === "function"
+    ) {
+      const nodes = Array.from(root.querySelectorAll(SCROLL_CONTAINER_SELECTORS));
+      nodes.forEach((node, idx) => {
+        if (!node) {
+          return;
+        }
+        if (
+          node.id === "boss-crew-log-tail" &&
+          node.dataset &&
+          node.dataset.scrollAutoFollowed === "1"
+        ) {
+          delete node.dataset.scrollAutoFollowed;
+          return;
+        }
+        const key = resolveScrollContainerKey(node, idx);
+        const saved = snapshot.containers.get(key);
+        if (!saved) {
+          return;
+        }
+        if (saved.scrollTop > 0 && node.scrollTop !== saved.scrollTop) {
+          node.scrollTop = saved.scrollTop;
+        }
+        if (saved.scrollLeft > 0 && node.scrollLeft !== saved.scrollLeft) {
+          node.scrollLeft = saved.scrollLeft;
+        }
+      });
+    }
+    if (typeof window.scrollTo === "function") {
+      const currentX = getWindowScrollX();
+      const currentY = typeof getWindowScrollY === "function" ? getWindowScrollY() : 0;
+      if (
+        Math.abs(currentX - snapshot.windowX) > 0 ||
+        Math.abs(currentY - snapshot.windowY) > 0
+      ) {
+        window.scrollTo(snapshot.windowX, snapshot.windowY);
+      }
+    }
+  }
+
+  function buildArtifactPreviewFingerprint(artifact, mode) {
+    if (!artifact) {
+      return "empty";
+    }
+    const normalizedMode = mode === "raw" ? "raw" : "rendered";
+    return [
+      artifact.project || "",
+      normalizedMode,
+      artifact.updated_at || "",
+      artifact.error || "",
+      artifact.truncated ? "1" : "0",
+      artifact.relative_path || "",
+      artifact.line_count ?? "",
+      artifact.size_bytes ?? "",
+      artifact.preview || "",
+    ].join("\u0000");
+  }
+
+  function buildBossDialogueThreadFingerprint(
+    detail,
+    mode,
+    threadExpanded,
+    visibleCount,
+    shownEntries,
+    startIdx
+  ) {
+    if (!detail) {
+      return "none";
+    }
+    const parts = [
+      String(detail.id),
+      detail.project || "",
+      mode || "chat",
+      threadExpanded ? "1" : "0",
+      String(visibleCount),
+    ];
+    for (let i = 0; i < shownEntries.length; i += 1) {
+      const entry = shownEntries[i];
+      const origIdx = startIdx + i;
+      parts.push(
+        String(entry.id ?? origIdx),
+        String(entry.role || ""),
+        String(entry.kind || ""),
+        String(entry.artifact_path || ""),
+        String(entry.created_at || ""),
+        String(entry.content ?? "")
+      );
+    }
+    return parts.join("\u0000");
   }
 
   function shortHash(value) {
@@ -2139,6 +2366,59 @@
     if (!bodyEl) {
       return;
     }
+    const normalized = normalizeClampText(text);
+    const needsClamp = normalized ? shouldClampMarkdown(normalized, maxChars, maxLines) : false;
+    const isExpanded = Boolean(
+      needsClamp && key && state.expandedNotes && state.expandedNotes.has(key)
+    );
+    const makeFingerprint = (expandedFlag) =>
+      [
+        key || "",
+        normalized,
+        fallback || "",
+        clampClass || "",
+        String(maxLines),
+        String(maxChars),
+        needsClamp ? (expandedFlag ? "1" : "0") : "n",
+      ].join("\u0000");
+    const nextFingerprint = makeFingerprint(isExpanded);
+    const prevFingerprint =
+      typeof bodyEl.getAttribute === "function"
+        ? bodyEl.getAttribute("data-render-fingerprint")
+        : null;
+    const hasRenderedChildren = Boolean(
+      (bodyEl.childNodes && bodyEl.childNodes.length > 0) ||
+        (bodyEl.children && bodyEl.children.length > 0)
+    );
+    if (prevFingerprint === nextFingerprint && hasRenderedChildren) {
+      return;
+    }
+
+    const swapChildren =
+      typeof replaceNodeChildren === "function"
+        ? replaceNodeChildren
+        : (target, ...nodes) => {
+            if (!target) {
+              return;
+            }
+            if (typeof target.replaceChildren === "function") {
+              target.replaceChildren(...nodes);
+            } else {
+              if (target === bodyEl) {
+                clearNode(bodyEl);
+              } else if (target === toggleContainer) {
+                clearNode(toggleContainer);
+              } else {
+                clearNode(target);
+              }
+              for (const child of nodes) {
+                if (child !== null && child !== undefined) {
+                  target.appendChild(child);
+                }
+              }
+            }
+          };
+
     bodyEl.classList.remove(
       "md-clamped-desc",
       "md-clamped-msg",
@@ -2148,24 +2428,35 @@
       "is-clamped-4"
     );
     bodyEl.classList.add("md-prose");
-    clearNode(bodyEl);
-    if (toggleContainer) {
-      clearNode(toggleContainer);
-    }
 
-    const normalized = normalizeClampText(text);
     if (!normalized) {
-      bodyEl.appendChild(el("p", "md-empty", fallback));
+      if (typeof bodyEl.replaceChildren === "function") {
+        swapChildren(bodyEl, el("p", "md-empty", fallback));
+      } else {
+        clearNode(bodyEl);
+        bodyEl.appendChild(el("p", "md-empty", fallback));
+      }
+      if (toggleContainer) {
+        swapChildren(toggleContainer);
+      }
+      if (typeof bodyEl.setAttribute === "function") {
+        bodyEl.setAttribute("data-render-fingerprint", nextFingerprint);
+      }
       return;
     }
 
-    bodyEl.appendChild(renderMarkdownToFragment(normalized, fallback));
-    const needsClamp = shouldClampMarkdown(normalized, maxChars, maxLines);
+    bodyEl.classList.add("md-prose");
+    swapChildren(bodyEl, renderMarkdownToFragment(normalized, fallback));
+    if (typeof bodyEl.setAttribute === "function") {
+      bodyEl.setAttribute("data-render-fingerprint", nextFingerprint);
+    }
     if (!needsClamp) {
+      if (toggleContainer) {
+        swapChildren(toggleContainer);
+      }
       return;
     }
 
-    const isExpanded = Boolean(key && state.expandedNotes.has(key));
     bodyEl.classList.toggle(clampClass, !isExpanded);
 
     if (toggleContainer) {
@@ -2184,8 +2475,11 @@
         bodyEl.classList.toggle(clampClass, !nextExpanded);
         toggleBtn.textContent = nextExpanded ? "Show less" : "Show more";
         toggleBtn.setAttribute("aria-expanded", String(nextExpanded));
+        if (typeof bodyEl.setAttribute === "function") {
+          bodyEl.setAttribute("data-render-fingerprint", makeFingerprint(nextExpanded));
+        }
       });
-      toggleContainer.appendChild(toggleBtn);
+      swapChildren(toggleContainer, toggleBtn);
     }
   }
 
@@ -3297,7 +3591,20 @@
     els.metricsSource.textContent = metrics.source ? "host-pulse" : "host-pulse (unavailable)";
     setNotice(els.metricsNotice, metrics.error, metrics.status === "unavailable");
 
-    clearNode(els.metricsBody);
+    const swapChildren =
+      typeof replaceNodeChildren === "function"
+        ? replaceNodeChildren
+        : (target, ...nodes) => {
+            if (!target) return;
+            if (typeof target.replaceChildren === "function") {
+              target.replaceChildren(...nodes);
+            } else {
+              clearNode(target);
+              for (const child of nodes) {
+                if (child !== null && child !== undefined) target.appendChild(child);
+              }
+            }
+          };
 
     if (!metrics.cpu || !metrics.memory || !metrics.disk || !metrics.cgroup) {
       const empty = el("div", "empty-state");
@@ -3305,7 +3612,7 @@
       empty.appendChild(
         el("span", "empty-state-title", "Host & cgroup metrics could not be collected.")
       );
-      els.metricsBody.appendChild(empty);
+      swapChildren(els.metricsBody, empty);
       return;
     }
 
@@ -3448,7 +3755,7 @@
     }
     grid.appendChild(cgCard);
 
-    els.metricsBody.appendChild(grid);
+    swapChildren(els.metricsBody, grid);
   }
 
   function normalizeDirtyFiles(project) {
@@ -4225,7 +4532,20 @@
     els.workspacesSummary.textContent = `${workspaces.total_projects} projects · ${workspaces.dirty_projects} dirty`;
     setNotice(els.workspacesNotice, workspaces.error, workspaces.status === "unavailable");
 
-    clearNode(els.workspacesBody);
+    const swapChildren =
+      typeof replaceNodeChildren === "function"
+        ? replaceNodeChildren
+        : (target, ...nodes) => {
+            if (!target) return;
+            if (typeof target.replaceChildren === "function") {
+              target.replaceChildren(...nodes);
+            } else {
+              clearNode(target);
+              for (const child of nodes) {
+                if (child !== null && child !== undefined) target.appendChild(child);
+              }
+            }
+          };
 
     if (!workspaces.projects || workspaces.projects.length === 0) {
       const empty = el("div", "empty-state");
@@ -4233,7 +4553,7 @@
       empty.appendChild(
         el("span", "empty-state-title", "No workspace project directories found.")
       );
-      els.workspacesBody.appendChild(empty);
+      swapChildren(els.workspacesBody, empty);
       return;
     }
 
@@ -4419,7 +4739,7 @@
       list.appendChild(card);
     }
 
-    els.workspacesBody.appendChild(list);
+    swapChildren(els.workspacesBody, list);
   }
 
   function syncSelectOptions(selectEl, values, defaultLabel, currentValue) {
@@ -4868,9 +5188,23 @@
       state.filters.status
     );
 
-    clearNode(els.telemetryTableBody);
-    if (els.telemetryDisclosureBar) {
-      clearNode(els.telemetryDisclosureBar);
+    const swapChildren =
+      typeof replaceNodeChildren === "function"
+        ? replaceNodeChildren
+        : (target, ...nodes) => {
+            if (!target) return;
+            if (typeof target.replaceChildren === "function") {
+              target.replaceChildren(...nodes);
+            } else {
+              clearNode(target);
+              for (const child of nodes) {
+                if (child !== null && child !== undefined) target.appendChild(child);
+              }
+            }
+          };
+
+    if (els.telemetryDisclosureBar && runs.length <= DEFAULT_OVERVIEW_TELEMETRY_LIMIT) {
+      swapChildren(els.telemetryDisclosureBar);
       els.telemetryDisclosureBar.classList.add("hidden");
     }
 
@@ -4888,10 +5222,15 @@
       );
       cell.colSpan = 5;
       row.appendChild(cell);
-      els.telemetryTableBody.appendChild(row);
+      swapChildren(els.telemetryTableBody, row);
       return;
     }
 
+    const rowsFrag =
+      typeof document.createDocumentFragment === "function"
+        ? document.createDocumentFragment()
+        : null;
+    const rowsList = [];
     const seenSignatures = new Map();
     for (const run of visibleRuns) {
       const row = el("tr");
@@ -4945,32 +5284,54 @@
         })
       );
       row.appendChild(notesCell);
-      els.telemetryTableBody.appendChild(row);
+      if (rowsFrag) {
+        rowsFrag.appendChild(row);
+      } else {
+        rowsList.push(row);
+      }
+    }
+    if (rowsFrag) {
+      swapChildren(els.telemetryTableBody, rowsFrag);
+    } else {
+      swapChildren(els.telemetryTableBody, ...rowsList);
     }
 
-    if (els.telemetryDisclosureBar && runs.length > DEFAULT_OVERVIEW_TELEMETRY_LIMIT) {
-      els.telemetryDisclosureBar.classList.remove("hidden");
-      els.telemetryDisclosureBar.appendChild(
-        el(
+    if (els.telemetryDisclosureBar) {
+      if (runs.length > DEFAULT_OVERVIEW_TELEMETRY_LIMIT) {
+        const discFrag =
+          typeof document.createDocumentFragment === "function"
+            ? document.createDocumentFragment()
+            : null;
+        const discMeta = el(
           "span",
           "panel-meta mono",
           `Showing ${visibleRuns.length} of ${runs.length} matching runs`
-        )
-      );
-      const toggleBtn = el(
-        "button",
-        "btn-secondary btn-disclosure",
-        isExpanded ? "Show fewer" : `Show all ${runs.length} runs`
-      );
-      toggleBtn.type = "button";
-      toggleBtn.setAttribute("aria-expanded", String(isExpanded));
-      toggleBtn.addEventListener("click", () => {
-        state.overviewTelemetryExpanded = !state.overviewTelemetryExpanded;
-        if (state.latestTelemetry) {
-          renderTelemetry(state.latestTelemetry);
+        );
+        const toggleBtn = el(
+          "button",
+          "btn-secondary btn-disclosure",
+          isExpanded ? "Show fewer" : `Show all ${runs.length} runs`
+        );
+        toggleBtn.type = "button";
+        toggleBtn.setAttribute("aria-expanded", String(isExpanded));
+        toggleBtn.addEventListener("click", () => {
+          state.overviewTelemetryExpanded = !state.overviewTelemetryExpanded;
+          if (state.latestTelemetry) {
+            renderTelemetry(state.latestTelemetry);
+          }
+        });
+        if (discFrag) {
+          discFrag.appendChild(discMeta);
+          discFrag.appendChild(toggleBtn);
+          swapChildren(els.telemetryDisclosureBar, discFrag);
+        } else {
+          swapChildren(els.telemetryDisclosureBar, discMeta, toggleBtn);
         }
-      });
-      els.telemetryDisclosureBar.appendChild(toggleBtn);
+        els.telemetryDisclosureBar.classList.remove("hidden");
+      } else {
+        swapChildren(els.telemetryDisclosureBar);
+        els.telemetryDisclosureBar.classList.add("hidden");
+      }
     }
   }
 
@@ -5049,7 +5410,20 @@
     els.countChromium.textContent = String(workloads.chromium_count);
     els.countPodman.textContent = String(workloads.podman_count);
 
-    clearNode(els.workloadsList);
+    const swapChildren =
+      typeof replaceNodeChildren === "function"
+        ? replaceNodeChildren
+        : (target, ...nodes) => {
+            if (!target) return;
+            if (typeof target.replaceChildren === "function") {
+              target.replaceChildren(...nodes);
+            } else {
+              clearNode(target);
+              for (const child of nodes) {
+                if (child !== null && child !== undefined) target.appendChild(child);
+              }
+            }
+          };
 
     const processes = Array.isArray(workloads.processes) ? workloads.processes : [];
     const containers = Array.isArray(workloads.containers) ? workloads.containers : [];
@@ -5064,9 +5438,7 @@
     }
 
     if (isIdle) {
-      els.workloadsList.appendChild(
-        el("div", "workload-idle-strip", "Idle — no active workloads")
-      );
+      swapChildren(els.workloadsList, el("div", "workload-idle-strip", "Idle — no active workloads"));
       return;
     }
 
@@ -5075,6 +5447,11 @@
       ? activeItems
       : activeItems.slice(0, DEFAULT_OVERVIEW_WORKLOADS_LIMIT);
 
+    const wlFrag =
+      typeof document.createDocumentFragment === "function"
+        ? document.createDocumentFragment()
+        : null;
+    const wlNodes = [];
     const grid = el("div", "workloads-active-grid");
     for (const item of visibleItems) {
       if (item.kind === "process") {
@@ -5083,7 +5460,11 @@
         grid.appendChild(createWorkloadContainerItem(item.data));
       }
     }
-    els.workloadsList.appendChild(grid);
+    if (wlFrag) {
+      wlFrag.appendChild(grid);
+    } else {
+      wlNodes.push(grid);
+    }
 
     if (activeItems.length > DEFAULT_OVERVIEW_WORKLOADS_LIMIT) {
       const disclosureBar = el("div", "table-disclosure-bar");
@@ -5108,7 +5489,16 @@
         }
       });
       disclosureBar.appendChild(toggleBtn);
-      els.workloadsList.appendChild(disclosureBar);
+      if (wlFrag) {
+        wlFrag.appendChild(disclosureBar);
+      } else {
+        wlNodes.push(disclosureBar);
+      }
+    }
+    if (wlFrag) {
+      swapChildren(els.workloadsList, wlFrag);
+    } else {
+      swapChildren(els.workloadsList, ...wlNodes);
     }
   }
 
@@ -5351,7 +5741,20 @@
         : 0;
 
     state.latestContainersSignature = signature;
-    clearNode(bodyNode);
+    const swapChildren =
+      typeof replaceNodeChildren === "function"
+        ? replaceNodeChildren
+        : (target, ...nodes) => {
+            if (!target) return;
+            if (typeof target.replaceChildren === "function") {
+              target.replaceChildren(...nodes);
+            } else {
+              clearNode(target);
+              for (const child of nodes) {
+                if (child !== null && child !== undefined) target.appendChild(child);
+              }
+            }
+          };
 
     if (!snapshot.available) {
       const errorText = snapshot.error || "Rootless Podman is unavailable";
@@ -5359,11 +5762,11 @@
       strip.setAttribute("role", "status");
       strip.appendChild(el("span", "containers-strip-text mono", errorText));
       applyCompactContainerTooltip(strip, errorText);
-      bodyNode.appendChild(strip);
+      swapChildren(bodyNode, strip);
     } else if (snapshot.containers.length === 0) {
       const strip = el("div", "containers-strip containers-strip-idle");
       strip.appendChild(el("span", "containers-strip-text", "No rootless Podman containers running"));
-      bodyNode.appendChild(strip);
+      swapChildren(bodyNode, strip);
     } else {
       const viewport = el("div", "containers-viewport");
       viewport.setAttribute("role", "region");
@@ -5384,7 +5787,7 @@
         rows.appendChild(createContainerRow(container));
       }
       viewport.appendChild(rows);
-      bodyNode.appendChild(viewport);
+      swapChildren(bodyNode, viewport);
 
       if (prevListScrollTop > 0) {
         viewport.scrollTop = prevListScrollTop;
@@ -6972,36 +7375,164 @@
     return strip;
   }
 
-  function renderAgentView(agent) {
+  function renderAgentView(agent, options) {
     const container = els.agentContainers[agent.role];
     if (!container) {
       return;
     }
 
+    const resetPreviewScroll = Boolean(options && options.resetPreviewScroll);
+    if (state.latestAgentByRole) {
+      state.latestAgentByRole[agent.role] = agent;
+    }
+
+    const swapChildren =
+      typeof replaceNodeChildren === "function"
+        ? replaceNodeChildren
+        : (target, ...nodes) => {
+            if (!target) {
+              return;
+            }
+            if (typeof target.replaceChildren === "function") {
+              target.replaceChildren(...nodes);
+            } else {
+              clearNode(target);
+              for (const child of nodes) {
+                if (child !== null && child !== undefined) {
+                  const tag =
+                    typeof child.tagName === "string" ? child.tagName.toUpperCase() : "";
+                  if (
+                    (child.nodeType === 11 ||
+                      tag === "FRAGMENT" ||
+                      tag === "#FRAGMENT" ||
+                      tag === "#FRAG") &&
+                    Array.isArray(child.children)
+                  ) {
+                    for (const kid of child.children.slice()) {
+                      target.appendChild(kid);
+                    }
+                  } else {
+                    target.appendChild(child);
+                  }
+                }
+              }
+            }
+          };
+
+    const findDirectChildByClass = (parent, className) => {
+      if (!parent) {
+        return null;
+      }
+      const list = parent.children || parent.childNodes || [];
+      for (let i = 0; i < list.length; i += 1) {
+        const child = list[i];
+        if (child && child.classList && child.classList.contains(className)) {
+          return child;
+        }
+      }
+      return null;
+    };
+
+    const computePreviewFp = (artifact, mode) => {
+      if (typeof buildArtifactPreviewFingerprint === "function") {
+        return buildArtifactPreviewFingerprint(artifact, mode);
+      }
+      if (!artifact) {
+        return "empty";
+      }
+      return [
+        artifact.project || "",
+        mode === "raw" ? "raw" : "rendered",
+        artifact.updated_at || "",
+        artifact.error || "",
+        artifact.truncated ? "1" : "0",
+        artifact.relative_path || "",
+        artifact.line_count ?? "",
+        artifact.size_bytes ?? "",
+        artifact.preview || "",
+      ].join("\u0000");
+    };
+
+    const existingSummaryPanel = findDirectChildByClass(container, "agent-summary-panel");
+    const existingSubviewBar = findDirectChildByClass(container, "agent-subview-bar");
+    const existingArtifactPanel = findDirectChildByClass(container, "agent-artifact-panel");
+    const existingActivityPanel = findDirectChildByClass(container, "agent-activity-panel");
+    const hasLiveScaffold = Boolean(
+      existingSummaryPanel &&
+        existingSubviewBar &&
+        existingArtifactPanel &&
+        existingActivityPanel &&
+        container._agentScaffold
+    );
+
+    const existingArtifactHeader = existingArtifactPanel
+      ? findDirectChildByClass(existingArtifactPanel, "panel-header")
+      : null;
+    const existingArtifactBody = existingArtifactPanel
+      ? findDirectChildByClass(existingArtifactPanel, "panel-body")
+      : null;
+
+    let existingPreview = existingArtifactBody
+      ? findDirectChildByClass(existingArtifactBody, "artifact-preview")
+      : null;
+    if (!existingPreview && typeof container.querySelector === "function") {
+      existingPreview = container.querySelector(".artifact-preview");
+    }
+
     let prevPreviewState = null;
-    if (typeof container.querySelector === "function") {
-      const existingPreview = container.querySelector(".artifact-preview");
-      if (existingPreview) {
-        prevPreviewState = {
-          project:
-            typeof existingPreview.getAttribute === "function"
-              ? existingPreview.getAttribute("data-artifact-project") || ""
-              : "",
-          mode:
-            typeof existingPreview.getAttribute === "function"
-              ? existingPreview.getAttribute("data-preview-mode") || ""
-              : "",
-          scrollTop:
-            typeof existingPreview.scrollTop === "number" &&
-            Number.isFinite(existingPreview.scrollTop)
-              ? existingPreview.scrollTop
-              : 0,
-          scrollLeft:
-            typeof existingPreview.scrollLeft === "number" &&
-            Number.isFinite(existingPreview.scrollLeft)
-              ? existingPreview.scrollLeft
-              : 0,
-        };
+    if (existingPreview) {
+      prevPreviewState = {
+        project:
+          typeof existingPreview.getAttribute === "function"
+            ? existingPreview.getAttribute("data-artifact-project") || ""
+            : "",
+        mode:
+          typeof existingPreview.getAttribute === "function"
+            ? existingPreview.getAttribute("data-preview-mode") || ""
+            : "",
+        scrollTop:
+          typeof existingPreview.scrollTop === "number" &&
+          Number.isFinite(existingPreview.scrollTop)
+            ? existingPreview.scrollTop
+            : 0,
+        scrollLeft:
+          typeof existingPreview.scrollLeft === "number" &&
+          Number.isFinite(existingPreview.scrollLeft)
+            ? existingPreview.scrollLeft
+            : 0,
+      };
+    }
+
+    let prevActivityTableScrollTop = 0;
+    let prevActivityTableScrollLeft = 0;
+    let prevActivityWorkloadsScrollTop = 0;
+    let prevActivityWorkloadsScrollLeft = 0;
+    if (existingActivityPanel && typeof existingActivityPanel.querySelector === "function") {
+      const existingTableScroll = existingActivityPanel.querySelector(".table-scroll");
+      if (existingTableScroll) {
+        prevActivityTableScrollTop =
+          typeof existingTableScroll.scrollTop === "number" &&
+          Number.isFinite(existingTableScroll.scrollTop)
+            ? existingTableScroll.scrollTop
+            : 0;
+        prevActivityTableScrollLeft =
+          typeof existingTableScroll.scrollLeft === "number" &&
+          Number.isFinite(existingTableScroll.scrollLeft)
+            ? existingTableScroll.scrollLeft
+            : 0;
+      }
+      const existingWorkloadsList = existingActivityPanel.querySelector(".workloads-list");
+      if (existingWorkloadsList) {
+        prevActivityWorkloadsScrollTop =
+          typeof existingWorkloadsList.scrollTop === "number" &&
+          Number.isFinite(existingWorkloadsList.scrollTop)
+            ? existingWorkloadsList.scrollTop
+            : 0;
+        prevActivityWorkloadsScrollLeft =
+          typeof existingWorkloadsList.scrollLeft === "number" &&
+          Number.isFinite(existingWorkloadsList.scrollLeft)
+            ? existingWorkloadsList.scrollLeft
+            : 0;
       }
     }
 
@@ -7018,8 +7549,6 @@
         agent.success_rate_percent !== null ? formatPercent(agent.success_rate_percent) : "N/A";
       els.bossAgentDetailsMeta.textContent = `${agent.total_runs} runs · ${ratePart} · ${agent.artifact_filename}`;
     }
-
-    clearNode(container);
 
     const allRuns = Array.isArray(agent.runs) ? agent.runs.filter(Boolean) : [];
     const historyRuns =
@@ -7044,8 +7573,18 @@
     ];
     const activeCount = activeWorkloads.length;
 
+    const runCount = Number.isFinite(agent.total_runs) ? agent.total_runs : historyRuns.length;
+    const reportLabel = getAgentReportLabel(agent);
+    const roleKey = String(agent.role || "agent");
+    const reportTabId = `agent-${roleKey}-tab-report`;
+    const historyTabId = `agent-${roleKey}-tab-history`;
+    const reportPanelId = `agent-${roleKey}-panel-report`;
+    const historyPanelId = `agent-${roleKey}-panel-history`;
+
     // Window 1: Agent Summary & Latest Activity
-    const summaryPanel = el("section", "panel agent-summary-panel");
+    const summaryPanel = hasLiveScaffold
+      ? existingSummaryPanel
+      : el("section", "panel agent-summary-panel");
     const summaryHeader = el("div", "panel-header");
     const titleWrap = el("div", "panel-title-wrap");
     titleWrap.appendChild(el("h2", "panel-title", `${agent.label} Agent`));
@@ -7138,7 +7677,6 @@
       headerBadges.appendChild(el("span", "badge badge-neutral", "Idle"));
     }
     summaryHeader.appendChild(headerBadges);
-    summaryPanel.appendChild(summaryHeader);
 
     const summaryBody = el("div", "panel-body agent-summary-body");
 
@@ -7243,76 +7781,194 @@
       );
     }
     summaryBody.appendChild(latestBox);
-    summaryPanel.appendChild(summaryBody);
-    container.appendChild(summaryPanel);
-
-    const runCount = Number.isFinite(agent.total_runs) ? agent.total_runs : historyRuns.length;
-    const reportLabel = getAgentReportLabel(agent);
-    const roleKey = String(agent.role || "agent");
-    const reportTabId = `agent-${roleKey}-tab-report`;
-    const historyTabId = `agent-${roleKey}-tab-history`;
-    const reportPanelId = `agent-${roleKey}-panel-report`;
-    const historyPanelId = `agent-${roleKey}-panel-history`;
+    if (typeof document.createDocumentFragment === "function") {
+      const summaryFrag = document.createDocumentFragment();
+      summaryFrag.appendChild(summaryHeader);
+      summaryFrag.appendChild(summaryBody);
+      swapChildren(summaryPanel, summaryFrag);
+    } else {
+      swapChildren(summaryPanel, summaryHeader, summaryBody);
+    }
 
     // Inline segmented view switcher: primary document first, Run History on demand
-    const subviewBar = el("div", "agent-subview-bar");
-    const viewSwitcher = el("div", "agent-view-switcher");
-    viewSwitcher.setAttribute("role", "tablist");
-    viewSwitcher.setAttribute("aria-label", `${agent.label} agent views`);
+    let subviewBar;
+    let reportViewBtn;
+    let historyViewBtn;
+    let artifactPanel;
+    let artifactHeader;
+    let artifactBody;
+    let activityPanel;
+    let scaffold;
 
-    const reportViewBtn = el(
-      "button",
-      `agent-view-switch-btn${isReportView ? " is-active" : ""}`,
-      reportLabel
-    );
-    reportViewBtn.type = "button";
-    reportViewBtn.id = reportTabId;
-    reportViewBtn.setAttribute("role", "tab");
-    reportViewBtn.setAttribute("data-agent-view", "report");
-    reportViewBtn.setAttribute("aria-selected", String(isReportView));
-    reportViewBtn.setAttribute("aria-controls", reportPanelId);
-    reportViewBtn.tabIndex = isReportView ? 0 : -1;
+    if (hasLiveScaffold) {
+      scaffold = container._agentScaffold;
+      subviewBar = existingSubviewBar;
+      reportViewBtn = scaffold.reportViewBtn;
+      historyViewBtn = scaffold.historyViewBtn;
+      artifactPanel = existingArtifactPanel;
+      artifactHeader = existingArtifactHeader || el("div", "panel-header");
+      artifactBody = existingArtifactBody || el("div", "panel-body");
+      activityPanel = existingActivityPanel;
 
-    const historyViewBtn = el(
-      "button",
-      `agent-view-switch-btn${!isReportView ? " is-active" : ""}`,
-      `Run History (${runCount})`
-    );
-    historyViewBtn.type = "button";
-    historyViewBtn.id = historyTabId;
-    historyViewBtn.setAttribute("role", "tab");
-    historyViewBtn.setAttribute("data-agent-view", "history");
-    historyViewBtn.setAttribute("aria-selected", String(!isReportView));
-    historyViewBtn.setAttribute("aria-controls", historyPanelId);
-    historyViewBtn.tabIndex = !isReportView ? 0 : -1;
+      scaffold.latestBox = latestBox;
+      reportViewBtn.textContent = reportLabel;
+      reportViewBtn.classList.toggle("is-active", isReportView);
+      reportViewBtn.setAttribute("aria-selected", String(isReportView));
+      reportViewBtn.tabIndex = isReportView ? 0 : -1;
 
-    viewSwitcher.appendChild(reportViewBtn);
-    viewSwitcher.appendChild(historyViewBtn);
-    subviewBar.appendChild(viewSwitcher);
-    container.appendChild(subviewBar);
+      historyViewBtn.textContent = `Run History (${runCount})`;
+      historyViewBtn.classList.toggle("is-active", !isReportView);
+      historyViewBtn.setAttribute("aria-selected", String(!isReportView));
+      historyViewBtn.tabIndex = !isReportView ? 0 : -1;
 
-    // Primary View (Default): Full-Width .agent-board Document Preview
-    const artifactPanel = el(
-      "section",
-      `panel agent-artifact-panel${isReportView ? "" : " hidden"}`
-    );
-    artifactPanel.id = reportPanelId;
-    artifactPanel.setAttribute("role", "tabpanel");
-    artifactPanel.setAttribute("aria-labelledby", reportTabId);
-    artifactPanel.hidden = !isReportView;
-    const artifactHeader = el("div", "panel-header");
-    const artifactTitleWrap = el("div", "panel-title-wrap");
-    artifactTitleWrap.appendChild(el("h3", "panel-title", `${agent.artifact_filename} Preview`));
+      artifactPanel.className = `panel agent-artifact-panel${isReportView ? "" : " hidden"}`;
+      artifactPanel.hidden = !isReportView;
+      activityPanel.className = `panel agent-activity-panel${!isReportView ? "" : " hidden"}`;
+      activityPanel.hidden = isReportView;
+    } else {
+      subviewBar = el("div", "agent-subview-bar");
+      const viewSwitcher = el("div", "agent-view-switcher");
+      viewSwitcher.setAttribute("role", "tablist");
+      viewSwitcher.setAttribute("aria-label", `${agent.label} agent views`);
+
+      reportViewBtn = el(
+        "button",
+        `agent-view-switch-btn${isReportView ? " is-active" : ""}`,
+        reportLabel
+      );
+      reportViewBtn.type = "button";
+      reportViewBtn.id = reportTabId;
+      reportViewBtn.setAttribute("role", "tab");
+      reportViewBtn.setAttribute("data-agent-view", "report");
+      reportViewBtn.setAttribute("aria-selected", String(isReportView));
+      reportViewBtn.setAttribute("aria-controls", reportPanelId);
+      reportViewBtn.tabIndex = isReportView ? 0 : -1;
+
+      historyViewBtn = el(
+        "button",
+        `agent-view-switch-btn${!isReportView ? " is-active" : ""}`,
+        `Run History (${runCount})`
+      );
+      historyViewBtn.type = "button";
+      historyViewBtn.id = historyTabId;
+      historyViewBtn.setAttribute("role", "tab");
+      historyViewBtn.setAttribute("data-agent-view", "history");
+      historyViewBtn.setAttribute("aria-selected", String(!isReportView));
+      historyViewBtn.setAttribute("aria-controls", historyPanelId);
+      historyViewBtn.tabIndex = !isReportView ? 0 : -1;
+
+      viewSwitcher.appendChild(reportViewBtn);
+      viewSwitcher.appendChild(historyViewBtn);
+      subviewBar.appendChild(viewSwitcher);
+
+      // Primary View (Default): Full-Width .agent-board Document Preview
+      artifactPanel = el(
+        "section",
+        `panel agent-artifact-panel${isReportView ? "" : " hidden"}`
+      );
+      artifactPanel.id = reportPanelId;
+      artifactPanel.setAttribute("role", "tabpanel");
+      artifactPanel.setAttribute("aria-labelledby", reportTabId);
+      artifactPanel.hidden = !isReportView;
+      artifactHeader = el("div", "panel-header");
+      artifactBody = el("div", "panel-body");
+      artifactPanel.appendChild(artifactHeader);
+      artifactPanel.appendChild(artifactBody);
+
+      // Secondary View (On-Demand): Full-Width Live Workloads & Run History
+      activityPanel = el(
+        "section",
+        `panel agent-activity-panel${!isReportView ? "" : " hidden"}`
+      );
+      activityPanel.id = historyPanelId;
+      activityPanel.setAttribute("role", "tabpanel");
+      activityPanel.setAttribute("aria-labelledby", historyTabId);
+      activityPanel.hidden = isReportView;
+
+      scaffold = {
+        latestBox,
+        reportViewBtn,
+        historyViewBtn,
+        artifactPanel,
+        artifactHeader,
+        artifactBody,
+        activityPanel,
+        latestArtifact: null,
+        artifactsCount: 0,
+      };
+      container._agentScaffold = scaffold;
+
+      const applyAgentView = (nextView, viewOptions = {}) => {
+        const resolvedView = nextView === "history" ? "history" : "report";
+        if (state.agentActiveView) {
+          state.agentActiveView[agent.role] = resolvedView;
+        }
+        const showReport = resolvedView === "report";
+
+        scaffold.reportViewBtn.classList.toggle("is-active", showReport);
+        scaffold.reportViewBtn.setAttribute("aria-selected", String(showReport));
+        scaffold.reportViewBtn.tabIndex = showReport ? 0 : -1;
+
+        scaffold.historyViewBtn.classList.toggle("is-active", !showReport);
+        scaffold.historyViewBtn.setAttribute("aria-selected", String(!showReport));
+        scaffold.historyViewBtn.tabIndex = !showReport ? 0 : -1;
+
+        if (scaffold.latestBox) {
+          scaffold.latestBox.classList.toggle("hidden", !showReport);
+          scaffold.latestBox.hidden = !showReport;
+        }
+
+        scaffold.artifactPanel.classList.toggle("hidden", !showReport);
+        scaffold.artifactPanel.hidden = !showReport;
+
+        scaffold.activityPanel.classList.toggle("hidden", showReport);
+        scaffold.activityPanel.hidden = showReport;
+
+        if (viewOptions.focusTab) {
+          const targetBtn = showReport ? scaffold.reportViewBtn : scaffold.historyViewBtn;
+          if (typeof targetBtn.focus === "function") {
+            targetBtn.focus();
+          }
+        }
+      };
+
+      reportViewBtn.addEventListener("click", () => {
+        applyAgentView("report");
+      });
+      historyViewBtn.addEventListener("click", () => {
+        applyAgentView("history");
+      });
+
+      const switchButtons = [
+        { btn: reportViewBtn, view: "report" },
+        { btn: historyViewBtn, view: "history" },
+      ];
+      switchButtons.forEach((entry, idx) => {
+        entry.btn.addEventListener("keydown", (event) => {
+          if (!event) {
+            return;
+          }
+          let nextIdx = null;
+          if (event.key === "ArrowRight") {
+            nextIdx = (idx + 1) % switchButtons.length;
+          } else if (event.key === "ArrowLeft") {
+            nextIdx = (idx - 1 + switchButtons.length) % switchButtons.length;
+          } else if (event.key === "Home") {
+            nextIdx = 0;
+          } else if (event.key === "End") {
+            nextIdx = switchButtons.length - 1;
+          }
+          if (nextIdx !== null) {
+            if (typeof event.preventDefault === "function") {
+              event.preventDefault();
+            }
+            applyAgentView(switchButtons[nextIdx].view, { focusTab: true });
+          }
+        });
+      });
+    }
+
     const artifacts = agent.artifacts || [];
-    artifactTitleWrap.appendChild(
-      el(
-        "span",
-        "panel-meta mono",
-        `${artifacts.length} project${artifacts.length === 1 ? "" : "s"}`
-      )
-    );
-    artifactHeader.appendChild(artifactTitleWrap);
-
     let activeArtifact = null;
     if (artifacts.length > 0) {
       const preferredProject = state.selectedArtifactProject[agent.role];
@@ -7321,59 +7977,132 @@
       state.selectedArtifactProject[agent.role] = activeArtifact.project;
     }
 
-    const artifactHeaderActions = el("div", "artifact-header-actions");
     const currentPreviewMode = getArtifactPreviewMode(agent.role);
-    let renderedModeBtn = null;
-    let rawModeBtn = null;
+    scaffold.latestArtifact = activeArtifact;
+    scaffold.artifactsCount = artifacts.length;
 
-    if (activeArtifact && !activeArtifact.error) {
-      const modeToggle = el("div", "artifact-mode-toggle");
-      modeToggle.setAttribute("role", "group");
-      modeToggle.setAttribute("aria-label", `${agent.artifact_filename} preview display mode`);
+    const nextHeaderFingerprint = [
+      agent.artifact_filename || "",
+      String(artifacts.length),
+      activeArtifact ? activeArtifact.project || "" : "",
+      activeArtifact && activeArtifact.error ? "err" : activeArtifact ? "ok" : "none",
+      currentPreviewMode,
+    ].join("|");
+    const prevHeaderFingerprint =
+      hasLiveScaffold && typeof artifactHeader.getAttribute === "function"
+        ? artifactHeader.getAttribute("data-header-fingerprint")
+        : null;
 
-      renderedModeBtn = el(
-        "button",
-        `artifact-mode-btn${currentPreviewMode === "rendered" ? " is-active" : ""}`,
-        "Rendered"
-      );
-      renderedModeBtn.type = "button";
-      renderedModeBtn.setAttribute("data-preview-mode", "rendered");
-      renderedModeBtn.setAttribute("aria-pressed", String(currentPreviewMode === "rendered"));
-
-      rawModeBtn = el(
-        "button",
-        `artifact-mode-btn${currentPreviewMode === "raw" ? " is-active" : ""}`,
-        "Raw"
-      );
-      rawModeBtn.type = "button";
-      rawModeBtn.setAttribute("data-preview-mode", "raw");
-      rawModeBtn.setAttribute("aria-pressed", String(currentPreviewMode === "raw"));
-
-      modeToggle.appendChild(renderedModeBtn);
-      modeToggle.appendChild(rawModeBtn);
-      artifactHeaderActions.appendChild(modeToggle);
-    }
-
-    if (artifactHeaderActions.childNodes.length > 0) {
-      artifactHeader.appendChild(artifactHeaderActions);
-    }
-    artifactPanel.appendChild(artifactHeader);
-
-    const artifactBody = el("div", "panel-body");
-    let activePreviewNode = null;
-
-    if (artifacts.length === 0) {
-      const emptyDoc = el("div", "empty-state");
-      emptyDoc.appendChild(el("span", "badge badge-neutral", "No Document"));
-      emptyDoc.appendChild(
+    if (!hasLiveScaffold || prevHeaderFingerprint !== nextHeaderFingerprint) {
+      const artifactTitleWrap = el("div", "panel-title-wrap");
+      artifactTitleWrap.appendChild(el("h3", "panel-title", `${agent.artifact_filename} Preview`));
+      artifactTitleWrap.appendChild(
         el(
           "span",
-          "empty-state-title",
-          `No workspace project currently has .agent-board/${agent.artifact_filename}`
+          "panel-meta mono",
+          `${artifacts.length} project${artifacts.length === 1 ? "" : "s"}`
         )
       );
-      artifactBody.appendChild(emptyDoc);
-    } else {
+
+      const artifactHeaderActions = el("div", "artifact-header-actions");
+      let renderedModeBtn = null;
+      let rawModeBtn = null;
+
+      if (activeArtifact && !activeArtifact.error) {
+        const modeToggle = el("div", "artifact-mode-toggle");
+        modeToggle.setAttribute("role", "group");
+        modeToggle.setAttribute("aria-label", `${agent.artifact_filename} preview display mode`);
+
+        renderedModeBtn = el(
+          "button",
+          `artifact-mode-btn${currentPreviewMode === "rendered" ? " is-active" : ""}`,
+          "Rendered"
+        );
+        renderedModeBtn.type = "button";
+        renderedModeBtn.setAttribute("data-preview-mode", "rendered");
+        renderedModeBtn.setAttribute("aria-pressed", String(currentPreviewMode === "rendered"));
+
+        rawModeBtn = el(
+          "button",
+          `artifact-mode-btn${currentPreviewMode === "raw" ? " is-active" : ""}`,
+          "Raw"
+        );
+        rawModeBtn.type = "button";
+        rawModeBtn.setAttribute("data-preview-mode", "raw");
+        rawModeBtn.setAttribute("aria-pressed", String(currentPreviewMode === "raw"));
+
+        modeToggle.appendChild(renderedModeBtn);
+        modeToggle.appendChild(rawModeBtn);
+        artifactHeaderActions.appendChild(modeToggle);
+
+        const applyPreviewMode = (nextMode) => {
+          const resolvedMode = nextMode === "raw" ? "raw" : "rendered";
+          state.artifactPreviewMode[agent.role] = resolvedMode;
+          const isRendered = resolvedMode === "rendered";
+          if (renderedModeBtn) {
+            renderedModeBtn.classList.toggle("is-active", isRendered);
+            renderedModeBtn.setAttribute("aria-pressed", String(isRendered));
+          }
+          if (rawModeBtn) {
+            rawModeBtn.classList.toggle("is-active", !isRendered);
+            rawModeBtn.setAttribute("aria-pressed", String(!isRendered));
+          }
+          const latestArtifact = scaffold.latestArtifact || activeArtifact;
+          let previewNode = findDirectChildByClass(artifactBody, "artifact-preview");
+          if (previewNode && previewNode.getAttribute("data-preview-mode") !== resolvedMode) {
+            const nextPreview = createArtifactPreviewElement(latestArtifact, resolvedMode);
+            const nextFp = computePreviewFp(latestArtifact, resolvedMode);
+            if (typeof nextPreview.setAttribute === "function") {
+              nextPreview.setAttribute("data-preview-fingerprint", nextFp);
+            }
+            previewNode.replaceWith(nextPreview);
+            previewNode = nextPreview;
+            if (typeof artifactHeader.setAttribute === "function") {
+              artifactHeader.setAttribute(
+                "data-header-fingerprint",
+                [
+                  agent.artifact_filename || "",
+                  String(scaffold.artifactsCount),
+                  latestArtifact ? latestArtifact.project || "" : "",
+                  "ok",
+                  resolvedMode,
+                ].join("|")
+              );
+            }
+          }
+        };
+
+        if (renderedModeBtn) {
+          renderedModeBtn.addEventListener("click", () => {
+            applyPreviewMode("rendered");
+          });
+        }
+        if (rawModeBtn) {
+          rawModeBtn.addEventListener("click", () => {
+            applyPreviewMode("raw");
+          });
+        }
+      }
+
+      if (typeof document.createDocumentFragment === "function") {
+        const hdrFrag = document.createDocumentFragment();
+        hdrFrag.appendChild(artifactTitleWrap);
+        if (artifactHeaderActions.childNodes.length > 0) {
+          hdrFrag.appendChild(artifactHeaderActions);
+        }
+        swapChildren(artifactHeader, hdrFrag);
+      } else if (artifactHeaderActions.childNodes.length > 0) {
+        swapChildren(artifactHeader, artifactTitleWrap, artifactHeaderActions);
+      } else {
+        swapChildren(artifactHeader, artifactTitleWrap);
+      }
+      if (typeof artifactHeader.setAttribute === "function") {
+        artifactHeader.setAttribute("data-header-fingerprint", nextHeaderFingerprint);
+      }
+    }
+
+    const buildArtifactChromeNodes = () => {
+      const nodes = [];
       if (artifacts.length > 1) {
         const projectTabs = el("div", "artifact-project-tabs");
         projectTabs.setAttribute("role", "group");
@@ -7387,12 +8116,15 @@
           btn.type = "button";
           btn.setAttribute("aria-pressed", String(item.project === activeArtifact.project));
           btn.addEventListener("click", () => {
+            const prevProj = state.selectedArtifactProject[agent.role];
             state.selectedArtifactProject[agent.role] = item.project;
-            renderAgentView(agent);
+            const latestAgent =
+              (state.latestAgentByRole && state.latestAgentByRole[agent.role]) || agent;
+            renderAgentView(latestAgent, { resetPreviewScroll: prevProj !== item.project });
           });
           projectTabs.appendChild(btn);
         }
-        artifactBody.appendChild(projectTabs);
+        nodes.push(projectTabs);
       }
 
       const metaBar = el("div", "artifact-meta-bar");
@@ -7417,7 +8149,7 @@
         );
       }
       metaBar.appendChild(el("span", "mono", metaDetails.join(" · ")));
-      artifactBody.appendChild(metaBar);
+      nodes.push(metaBar);
 
       const relatedFiles = Array.isArray(activeArtifact.related_files)
         ? activeArtifact.related_files
@@ -7448,75 +8180,132 @@
         details.appendChild(filesList);
 
         screenshotsRow.appendChild(details);
-        artifactBody.appendChild(screenshotsRow);
+        nodes.push(screenshotsRow);
       }
+      return nodes;
+    };
 
-      if (activeArtifact.error) {
-        artifactBody.appendChild(el("div", "alert-banner alert-danger", activeArtifact.error));
+    let activePreviewNode = null;
+    let previewWasReusedInPlace = false;
+
+    if (artifacts.length === 0) {
+      const prevBodyFp =
+        hasLiveScaffold && typeof artifactBody.getAttribute === "function"
+          ? artifactBody.getAttribute("data-preview-fingerprint")
+          : null;
+      const emptyFp = `empty|${agent.artifact_filename || ""}`;
+      if (!hasLiveScaffold || prevBodyFp !== emptyFp) {
+        const emptyDoc = el("div", "empty-state");
+        emptyDoc.appendChild(el("span", "badge badge-neutral", "No Document"));
+        emptyDoc.appendChild(
+          el(
+            "span",
+            "empty-state-title",
+            `No workspace project currently has .agent-board/${agent.artifact_filename}`
+          )
+        );
+        swapChildren(artifactBody, emptyDoc);
+        if (typeof artifactBody.setAttribute === "function") {
+          artifactBody.setAttribute("data-preview-fingerprint", emptyFp);
+          artifactBody.setAttribute("data-chrome-fingerprint", "");
+        }
+      }
+    } else {
+      const relatedFiles = Array.isArray(activeArtifact.related_files)
+        ? activeArtifact.related_files
+        : [];
+      const nextPreviewFingerprint = computePreviewFp(activeArtifact, currentPreviewMode);
+      const nextChromeFingerprint = JSON.stringify([
+        artifacts.map((a) => a.project || ""),
+        activeArtifact.project || "",
+        activeArtifact.relative_path || "",
+        Boolean(activeArtifact.truncated),
+        activeArtifact.updated_at || "",
+        activeArtifact.line_count ?? null,
+        activeArtifact.size_bytes ?? null,
+        relatedFiles,
+        Boolean(state.artifactScreenshotsExpanded[`${agent.role}:${activeArtifact.project}`]),
+      ]);
+
+      const livePreview = hasLiveScaffold
+        ? findDirectChildByClass(artifactBody, "artifact-preview")
+        : null;
+      const livePreviewFp =
+        livePreview && typeof livePreview.getAttribute === "function"
+          ? livePreview.getAttribute("data-preview-fingerprint")
+          : null;
+
+      if (
+        hasLiveScaffold &&
+        !activeArtifact.error &&
+        livePreview &&
+        livePreviewFp === nextPreviewFingerprint
+      ) {
+        // Keep the live .artifact-preview DOM node strictly mounted in place.
+        activePreviewNode = livePreview;
+        previewWasReusedInPlace = true;
+        const prevChromeFp =
+          typeof artifactBody.getAttribute === "function"
+            ? artifactBody.getAttribute("data-chrome-fingerprint")
+            : null;
+        if (
+          prevChromeFp !== nextChromeFingerprint &&
+          typeof artifactBody.insertBefore === "function" &&
+          typeof artifactBody.removeChild === "function"
+        ) {
+          while (artifactBody.firstChild && artifactBody.firstChild !== livePreview) {
+            artifactBody.removeChild(artifactBody.firstChild);
+          }
+          const chromeNodes = buildArtifactChromeNodes();
+          if (typeof document.createDocumentFragment === "function") {
+            const chromeFrag = document.createDocumentFragment();
+            for (const node of chromeNodes) {
+              chromeFrag.appendChild(node);
+            }
+            artifactBody.insertBefore(chromeFrag, livePreview);
+          } else {
+            for (const node of chromeNodes) {
+              artifactBody.insertBefore(node, livePreview);
+            }
+          }
+          if (typeof artifactBody.setAttribute === "function") {
+            artifactBody.setAttribute("data-chrome-fingerprint", nextChromeFingerprint);
+          }
+        }
+        if (resetPreviewScroll) {
+          activePreviewNode.scrollTop = 0;
+          activePreviewNode.scrollLeft = 0;
+        }
       } else {
-        let previewNode = createArtifactPreviewElement(activeArtifact, currentPreviewMode);
-        activePreviewNode = previewNode;
-        artifactBody.appendChild(previewNode);
-
-        const applyPreviewMode = (nextMode) => {
-          const resolvedMode = nextMode === "raw" ? "raw" : "rendered";
-          state.artifactPreviewMode[agent.role] = resolvedMode;
-          const isRendered = resolvedMode === "rendered";
-          if (renderedModeBtn) {
-            renderedModeBtn.classList.toggle("is-active", isRendered);
-            renderedModeBtn.setAttribute("aria-pressed", String(isRendered));
+        const chromeNodes = buildArtifactChromeNodes();
+        const bodyNodes = [...chromeNodes];
+        if (activeArtifact.error) {
+          bodyNodes.push(el("div", "alert-banner alert-danger", activeArtifact.error));
+        } else {
+          const previewNode = createArtifactPreviewElement(activeArtifact, currentPreviewMode);
+          if (typeof previewNode.setAttribute === "function") {
+            previewNode.setAttribute("data-preview-fingerprint", nextPreviewFingerprint);
           }
-          if (rawModeBtn) {
-            rawModeBtn.classList.toggle("is-active", !isRendered);
-            rawModeBtn.setAttribute("aria-pressed", String(!isRendered));
-          }
-          if (previewNode.getAttribute("data-preview-mode") !== resolvedMode) {
-            const nextPreview = createArtifactPreviewElement(activeArtifact, resolvedMode);
-            previewNode.replaceWith(nextPreview);
-            previewNode = nextPreview;
-          }
-        };
-
-        if (renderedModeBtn) {
-          renderedModeBtn.addEventListener("click", () => {
-            applyPreviewMode("rendered");
-          });
+          activePreviewNode = previewNode;
+          bodyNodes.push(previewNode);
         }
-        if (rawModeBtn) {
-          rawModeBtn.addEventListener("click", () => {
-            applyPreviewMode("raw");
-          });
+        if (typeof document.createDocumentFragment === "function") {
+          const bodyFrag = document.createDocumentFragment();
+          for (const node of bodyNodes) {
+            bodyFrag.appendChild(node);
+          }
+          swapChildren(artifactBody, bodyFrag);
+        } else {
+          swapChildren(artifactBody, ...bodyNodes);
         }
-      }
-    }
-
-    artifactPanel.appendChild(artifactBody);
-    container.appendChild(artifactPanel);
-
-    if (
-      activePreviewNode &&
-      prevPreviewState &&
-      activeArtifact &&
-      prevPreviewState.project === (activeArtifact.project || "") &&
-      prevPreviewState.mode === currentPreviewMode
-    ) {
-      if (prevPreviewState.scrollTop > 0) {
-        activePreviewNode.scrollTop = prevPreviewState.scrollTop;
-      }
-      if (prevPreviewState.scrollLeft > 0) {
-        activePreviewNode.scrollLeft = prevPreviewState.scrollLeft;
+        if (typeof artifactBody.setAttribute === "function") {
+          artifactBody.setAttribute("data-preview-fingerprint", nextPreviewFingerprint);
+          artifactBody.setAttribute("data-chrome-fingerprint", nextChromeFingerprint);
+        }
       }
     }
 
     // Secondary View (On-Demand): Full-Width Live Workloads & Run History
-    const activityPanel = el(
-      "section",
-      `panel agent-activity-panel${!isReportView ? "" : " hidden"}`
-    );
-    activityPanel.id = historyPanelId;
-    activityPanel.setAttribute("role", "tabpanel");
-    activityPanel.setAttribute("aria-labelledby", historyTabId);
-    activityPanel.hidden = isReportView;
     const activityHeader = el("div", "panel-header");
     const activityTitleWrap = el("div", "panel-title-wrap");
     activityTitleWrap.appendChild(el("h3", "panel-title", "Process & Run History"));
@@ -7541,7 +8330,6 @@
     } else {
       activityHeader.appendChild(el("span", "panel-meta mono", "Idle"));
     }
-    activityPanel.appendChild(activityHeader);
 
     const activityBody = el("div", "panel-body agent-section-stack");
 
@@ -7560,6 +8348,7 @@
     workloadsSubHeader.appendChild(el("span", "panel-meta mono", expectedText));
     workloadsSub.appendChild(workloadsSubHeader);
 
+    let nextWorkloadsListNode = null;
     if (activeWorkloads.length === 0) {
       const artifactRef = agent.artifact_filename || "artifact";
       let idleMsg;
@@ -7606,6 +8395,7 @@
         ? activeWorkloads
         : activeWorkloads.slice(0, DEFAULT_AGENT_WORKLOADS_LIMIT);
       const list = el("div", "workloads-list");
+      nextWorkloadsListNode = list;
       for (const item of visibleWorkloads) {
         if (item.kind === "process") {
           list.appendChild(createWorkloadProcessItem(item.data));
@@ -7633,7 +8423,9 @@
         wlToggleBtn.setAttribute("aria-expanded", String(workloadsExpanded));
         wlToggleBtn.addEventListener("click", () => {
           state.workloadsExpanded[agent.role] = !state.workloadsExpanded[agent.role];
-          renderAgentView(agent);
+          const latestAgent =
+            (state.latestAgentByRole && state.latestAgentByRole[agent.role]) || agent;
+          renderAgentView(latestAgent);
         });
         wlDisclosure.appendChild(wlToggleBtn);
         workloadsSub.appendChild(wlDisclosure);
@@ -7759,83 +8551,71 @@
       runsToggleBtn.setAttribute("aria-expanded", String(runsExpanded));
       runsToggleBtn.addEventListener("click", () => {
         state.agentRunsExpanded[agent.role] = !state.agentRunsExpanded[agent.role];
-        renderAgentView(agent);
+        const latestAgent =
+          (state.latestAgentByRole && state.latestAgentByRole[agent.role]) || agent;
+        renderAgentView(latestAgent);
       });
       runsDisclosure.appendChild(runsToggleBtn);
       historySub.appendChild(runsDisclosure);
     }
 
     activityBody.appendChild(historySub);
+    if (typeof document.createDocumentFragment === "function") {
+      const activityFrag = document.createDocumentFragment();
+      activityFrag.appendChild(activityHeader);
+      activityFrag.appendChild(activityBody);
+      swapChildren(activityPanel, activityFrag);
+    } else {
+      swapChildren(activityPanel, activityHeader, activityBody);
+    }
 
-    activityPanel.appendChild(activityBody);
-    container.appendChild(activityPanel);
-
-    const applyAgentView = (nextView, options = {}) => {
-      const resolvedView = nextView === "history" ? "history" : "report";
-      if (state.agentActiveView) {
-        state.agentActiveView[agent.role] = resolvedView;
+    if (!hasLiveScaffold) {
+      if (typeof document.createDocumentFragment === "function") {
+        const rootFrag = document.createDocumentFragment();
+        rootFrag.appendChild(summaryPanel);
+        rootFrag.appendChild(subviewBar);
+        rootFrag.appendChild(artifactPanel);
+        rootFrag.appendChild(activityPanel);
+        swapChildren(container, rootFrag);
+      } else {
+        swapChildren(container, summaryPanel, subviewBar, artifactPanel, activityPanel);
       }
-      const showReport = resolvedView === "report";
+    }
 
-      reportViewBtn.classList.toggle("is-active", showReport);
-      reportViewBtn.setAttribute("aria-selected", String(showReport));
-      reportViewBtn.tabIndex = showReport ? 0 : -1;
-
-      historyViewBtn.classList.toggle("is-active", !showReport);
-      historyViewBtn.setAttribute("aria-selected", String(!showReport));
-      historyViewBtn.tabIndex = !showReport ? 0 : -1;
-
-      latestBox.classList.toggle("hidden", !showReport);
-      latestBox.hidden = !showReport;
-
-      artifactPanel.classList.toggle("hidden", !showReport);
-      artifactPanel.hidden = !showReport;
-
-      activityPanel.classList.toggle("hidden", showReport);
-      activityPanel.hidden = showReport;
-
-      if (options.focusTab) {
-        const targetBtn = showReport ? reportViewBtn : historyViewBtn;
-        if (typeof targetBtn.focus === "function") {
-          targetBtn.focus();
+    if (activePreviewNode && !previewWasReusedInPlace) {
+      if (
+        !resetPreviewScroll &&
+        prevPreviewState &&
+        activeArtifact &&
+        prevPreviewState.project === (activeArtifact.project || "") &&
+        prevPreviewState.mode === currentPreviewMode
+      ) {
+        if (prevPreviewState.scrollTop > 0) {
+          activePreviewNode.scrollTop = prevPreviewState.scrollTop;
         }
+        if (prevPreviewState.scrollLeft > 0) {
+          activePreviewNode.scrollLeft = prevPreviewState.scrollLeft;
+        }
+      } else {
+        activePreviewNode.scrollTop = 0;
+        activePreviewNode.scrollLeft = 0;
       }
-    };
+    }
 
-    reportViewBtn.addEventListener("click", () => {
-      applyAgentView("report");
-    });
-    historyViewBtn.addEventListener("click", () => {
-      applyAgentView("history");
-    });
-
-    const switchButtons = [
-      { btn: reportViewBtn, view: "report" },
-      { btn: historyViewBtn, view: "history" },
-    ];
-    switchButtons.forEach((entry, idx) => {
-      entry.btn.addEventListener("keydown", (event) => {
-        if (!event) {
-          return;
-        }
-        let nextIdx = null;
-        if (event.key === "ArrowRight") {
-          nextIdx = (idx + 1) % switchButtons.length;
-        } else if (event.key === "ArrowLeft") {
-          nextIdx = (idx - 1 + switchButtons.length) % switchButtons.length;
-        } else if (event.key === "Home") {
-          nextIdx = 0;
-        } else if (event.key === "End") {
-          nextIdx = switchButtons.length - 1;
-        }
-        if (nextIdx !== null) {
-          if (typeof event.preventDefault === "function") {
-            event.preventDefault();
-          }
-          applyAgentView(switchButtons[nextIdx].view, { focusTab: true });
-        }
-      });
-    });
+    if (prevActivityTableScrollTop > 0) {
+      tableScroll.scrollTop = prevActivityTableScrollTop;
+    }
+    if (prevActivityTableScrollLeft > 0) {
+      tableScroll.scrollLeft = prevActivityTableScrollLeft;
+    }
+    if (nextWorkloadsListNode) {
+      if (prevActivityWorkloadsScrollTop > 0) {
+        nextWorkloadsListNode.scrollTop = prevActivityWorkloadsScrollTop;
+      }
+      if (prevActivityWorkloadsScrollLeft > 0) {
+        nextWorkloadsListNode.scrollLeft = prevActivityWorkloadsScrollLeft;
+      }
+    }
 
     if (typeof syncAgentElapsedTicker === "function") {
       syncAgentElapsedTicker();
@@ -8677,8 +9457,22 @@
     if (!els.bossCrewStepper || !els.bossCrewStepperList) {
       return;
     }
-    clearNode(els.bossCrewStepperList);
+    const swapChildren =
+      typeof replaceNodeChildren === "function"
+        ? replaceNodeChildren
+        : (target, ...nodes) => {
+            if (!target) return;
+            if (typeof target.replaceChildren === "function") {
+              target.replaceChildren(...nodes);
+            } else {
+              clearNode(target);
+              for (const child of nodes) {
+                if (child !== null && child !== undefined) target.appendChild(child);
+              }
+            }
+          };
     if (!ticketRun) {
+      swapChildren(els.bossCrewStepperList);
       els.bossCrewStepper.classList.add("hidden");
       els.bossCrewStepperList.classList.remove("is-research");
       return;
@@ -8688,6 +9482,11 @@
     els.bossCrewStepper.classList.remove("hidden");
     els.bossCrewStepperList.classList.toggle("is-research", researchMode);
     const steps = computeCrewPipelineSteps(ticketRun);
+    const stepFrag =
+      typeof document.createDocumentFragment === "function"
+        ? document.createDocumentFragment()
+        : null;
+    const stepNodes = [];
     for (const step of steps) {
       const li = el("li", `crew-step is-${step.state}`);
       li.setAttribute("data-step", step.key);
@@ -8712,7 +9511,16 @@
       li.appendChild(head);
       li.appendChild(el("span", "crew-step-sub mono", step.sub));
 
-      els.bossCrewStepperList.appendChild(li);
+      if (stepFrag) {
+        stepFrag.appendChild(li);
+      } else {
+        stepNodes.push(li);
+      }
+    }
+    if (stepFrag) {
+      swapChildren(els.bossCrewStepperList, stepFrag);
+    } else {
+      swapChildren(els.bossCrewStepperList, ...stepNodes);
     }
   }
 
@@ -9486,6 +10294,19 @@
     if (typeof targetLi.scrollIntoView === "function") {
       targetLi.scrollIntoView({ behavior: getScrollBehavior(), block: "start" });
     }
+    if (typeof targetLi.querySelector === "function") {
+      const targetBody = targetLi.querySelector(".boss-dialogue-msg-body");
+      if (targetBody && targetBody.classList) {
+        targetBody.classList.remove("md-clamped-msg");
+      }
+      const targetToggle = targetLi.querySelector(".btn-text-toggle");
+      if (targetToggle) {
+        targetToggle.textContent = "Show less";
+        if (typeof targetToggle.setAttribute === "function") {
+          targetToggle.setAttribute("aria-expanded", "true");
+        }
+      }
+    }
     targetLi.classList.add("is-spotlight-target");
     state.bossSpotlightHighlightKey = targetKey;
     state.bossSpotlightHighlightTicketId = activeDetail.id;
@@ -10172,6 +10993,9 @@
       if (els.bossCrewLogBox) {
         els.bossCrewLogBox.classList.add("hidden");
       }
+      if (els.bossCrewLogTail && typeof els.bossCrewLogTail.removeAttribute === "function") {
+        els.bossCrewLogTail.removeAttribute("data-log-ticket-id");
+      }
       return;
     }
 
@@ -10216,6 +11040,9 @@
       renderBossCrewFriction(null, detail);
       if (els.bossCrewLogBox) {
         els.bossCrewLogBox.classList.add("hidden");
+      }
+      if (els.bossCrewLogTail && typeof els.bossCrewLogTail.removeAttribute === "function") {
+        els.bossCrewLogTail.removeAttribute("data-log-ticket-id");
       }
       return;
     }
@@ -10314,23 +11141,74 @@
           ticketRun.pid ? `PID ${ticketRun.pid}` : null,
           `Started ${formatTimestamp(ticketRun.started_at)}`,
         ].filter(Boolean);
-        els.bossCrewLogMeta.textContent = metaParts.join(" · ");
-        els.bossCrewLogTail.textContent =
+        const nextMetaText = metaParts.join(" · ");
+        if (els.bossCrewLogMeta.textContent !== nextMetaText) {
+          els.bossCrewLogMeta.textContent = nextMetaText;
+        }
+
+        const logEl = els.bossCrewLogTail;
+        const ticketIdKey = String(detail.id);
+        const prevLogTicketId =
+          typeof logEl.getAttribute === "function"
+            ? logEl.getAttribute("data-log-ticket-id") || ""
+            : "";
+        const isTicketSwitchForLog = prevLogTicketId !== ticketIdKey;
+        const nextLogText =
           ticketRun.log_tail && ticketRun.log_tail.trim()
             ? ticketRun.log_tail
             : "Crew launched — waiting for log output…";
 
+        const prevScrollTop =
+          typeof logEl.scrollTop === "number" && Number.isFinite(logEl.scrollTop)
+            ? logEl.scrollTop
+            : 0;
+        const prevScrollHeight =
+          typeof logEl.scrollHeight === "number" && Number.isFinite(logEl.scrollHeight)
+            ? logEl.scrollHeight
+            : 0;
+        const prevClientHeight =
+          typeof logEl.clientHeight === "number" && Number.isFinite(logEl.clientHeight)
+            ? logEl.clientHeight
+            : 0;
+        const wasPinnedToBottom = prevScrollHeight - prevScrollTop - prevClientHeight <= 24;
+
+        let detailsJustOpened = false;
         if (els.bossCrewLogDetails) {
-          const ticketIdKey = String(detail.id);
           const savedOpen = state.bossCrewLogExpanded[ticketIdKey];
           const shouldOpen = savedOpen !== undefined ? Boolean(savedOpen) : false;
           els.bossCrewLogDetails.dataset.ticketId = ticketIdKey;
           if (els.bossCrewLogDetails.open !== shouldOpen) {
             els.bossCrewLogDetails.dataset.programmaticOpen = String(shouldOpen);
             els.bossCrewLogDetails.open = shouldOpen;
+            if (shouldOpen) {
+              detailsJustOpened = true;
+            }
           }
         }
-        els.bossCrewLogTail.scrollTop = els.bossCrewLogTail.scrollHeight;
+
+        const textChanged = logEl.textContent !== nextLogText;
+        if (textChanged) {
+          logEl.textContent = nextLogText;
+        }
+        if (typeof logEl.setAttribute === "function") {
+          logEl.setAttribute("data-log-ticket-id", ticketIdKey);
+        }
+
+        if (isTicketSwitchForLog || detailsJustOpened) {
+          logEl.scrollTop = logEl.scrollHeight;
+          if (logEl.dataset) {
+            logEl.dataset.scrollAutoFollowed = "1";
+          }
+        } else if (textChanged) {
+          if (wasPinnedToBottom) {
+            logEl.scrollTop = logEl.scrollHeight;
+            if (logEl.dataset) {
+              logEl.dataset.scrollAutoFollowed = "1";
+            }
+          } else {
+            logEl.scrollTop = prevScrollTop;
+          }
+        }
       } else {
         els.bossCrewLogBox.classList.add("hidden");
       }
@@ -11122,14 +12000,42 @@
 
     renderActiveCrewsNotices(payload);
 
-    clearNode(els.overviewActiveCrewsGrid);
+    const swapChildren =
+      typeof replaceNodeChildren === "function"
+        ? replaceNodeChildren
+        : (target, ...nodes) => {
+            if (!target) return;
+            if (typeof target.replaceChildren === "function") {
+              target.replaceChildren(...nodes);
+            } else {
+              clearNode(target);
+              for (const child of nodes) {
+                if (child !== null && child !== undefined) target.appendChild(child);
+              }
+            }
+          };
+    const gridFrag =
+      typeof document.createDocumentFragment === "function"
+        ? document.createDocumentFragment()
+        : null;
+    const gridCards = [];
+    const appendCard = (card) => {
+      if (gridFrag) {
+        gridFrag.appendChild(card);
+      } else {
+        gridCards.push(card);
+      }
+    };
 
     if (liveRuns.length > 2) {
       liveRuns.forEach((run, idx) => {
-        els.overviewActiveCrewsGrid.appendChild(
-          buildActiveCrewSlotCard(run, `Crew ${idx + 1}`, { context: "overview" })
-        );
+        appendCard(buildActiveCrewSlotCard(run, `Crew ${idx + 1}`, { context: "overview" }));
       });
+      if (gridFrag) {
+        swapChildren(els.overviewActiveCrewsGrid, gridFrag);
+      } else {
+        swapChildren(els.overviewActiveCrewsGrid, ...gridCards);
+      }
       return;
     }
 
@@ -11155,13 +12061,16 @@
     pinnedSlots.forEach((run, idx) => {
       const slotLabel = `Crew ${idx + 1}`;
       if (run) {
-        els.overviewActiveCrewsGrid.appendChild(
-          buildActiveCrewSlotCard(run, slotLabel, { context: "overview" })
-        );
+        appendCard(buildActiveCrewSlotCard(run, slotLabel, { context: "overview" }));
       } else {
-        els.overviewActiveCrewsGrid.appendChild(buildOverviewIdleCrewSlotCard(slotLabel));
+        appendCard(buildOverviewIdleCrewSlotCard(slotLabel));
       }
     });
+    if (gridFrag) {
+      swapChildren(els.overviewActiveCrewsGrid, gridFrag);
+    } else {
+      swapChildren(els.overviewActiveCrewsGrid, ...gridCards);
+    }
   }
 
   function ensureBossActiveCrewsStructure() {
@@ -11248,7 +12157,11 @@
         els.bossActiveCrewsBadge.className = "badge badge-neutral";
       }
       if (els.bossActiveCrewsGrid) {
-        clearNode(els.bossActiveCrewsGrid);
+        if (typeof replaceNodeChildren === "function") {
+          replaceNodeChildren(els.bossActiveCrewsGrid);
+        } else {
+          clearNode(els.bossActiveCrewsGrid);
+        }
         els.bossActiveCrewsGrid.classList.add("hidden");
       }
     } else {
@@ -11270,23 +12183,53 @@
       }
 
       if (els.bossActiveCrewsGrid) {
-        clearNode(els.bossActiveCrewsGrid);
-        els.bossActiveCrewsGrid.classList.remove("hidden");
+        const swapChildren =
+          typeof replaceNodeChildren === "function"
+            ? replaceNodeChildren
+            : (target, ...nodes) => {
+                if (!target) return;
+                if (typeof target.replaceChildren === "function") {
+                  target.replaceChildren(...nodes);
+                } else {
+                  clearNode(target);
+                  for (const child of nodes) {
+                    if (child !== null && child !== undefined) target.appendChild(child);
+                  }
+                }
+              };
+        const bossGridFrag =
+          typeof document.createDocumentFragment === "function"
+            ? document.createDocumentFragment()
+            : null;
+        const bossGridCards = [];
+        const addBossCard = (card) => {
+          if (bossGridFrag) {
+            bossGridFrag.appendChild(card);
+          } else {
+            bossGridCards.push(card);
+          }
+        };
         if (liveRuns.length === 1 && maxSlots >= 2) {
           const onlyRun = liveRuns[0];
           const isSlot2 =
             typeof onlyRun.crew_id === "string" && onlyRun.crew_id.trim().toLowerCase() === "crew 2";
           if (isSlot2) {
-            els.bossActiveCrewsGrid.appendChild(buildOpenCrewSlotCard("Crew 1"));
-            els.bossActiveCrewsGrid.appendChild(buildActiveCrewSlotCard(onlyRun, "Crew 2"));
+            addBossCard(buildOpenCrewSlotCard("Crew 1"));
+            addBossCard(buildActiveCrewSlotCard(onlyRun, "Crew 2"));
           } else {
-            els.bossActiveCrewsGrid.appendChild(buildActiveCrewSlotCard(onlyRun, "Crew 1"));
-            els.bossActiveCrewsGrid.appendChild(buildOpenCrewSlotCard("Crew 2"));
+            addBossCard(buildActiveCrewSlotCard(onlyRun, "Crew 1"));
+            addBossCard(buildOpenCrewSlotCard("Crew 2"));
           }
         } else {
           liveRuns.forEach((run, idx) => {
-            els.bossActiveCrewsGrid.appendChild(buildActiveCrewSlotCard(run, `Crew ${idx + 1}`));
+            addBossCard(buildActiveCrewSlotCard(run, `Crew ${idx + 1}`));
           });
+        }
+        els.bossActiveCrewsGrid.classList.remove("hidden");
+        if (bossGridFrag) {
+          swapChildren(els.bossActiveCrewsGrid, bossGridFrag);
+        } else {
+          swapChildren(els.bossActiveCrewsGrid, ...bossGridCards);
         }
       }
     }
@@ -11980,6 +12923,13 @@
       clearBossSpotlightHighlight();
       els.bossDialogueDetail.classList.add("hidden");
       els.bossDialogueEmpty.classList.remove("hidden");
+      if (els.bossTicketDescription && typeof els.bossTicketDescription.removeAttribute === "function") {
+        els.bossTicketDescription.removeAttribute("data-render-fingerprint");
+      }
+      if (els.bossDialogueThread && typeof els.bossDialogueThread.removeAttribute === "function") {
+        els.bossDialogueThread.removeAttribute("data-render-fingerprint");
+        els.bossDialogueThread.removeAttribute("data-rendered-ticket-id");
+      }
       syncBossMobileDetailTicketKey("—");
       renderBossCrewControls(null);
       renderBossDialogueTriageStatus(null);
@@ -12008,7 +12958,6 @@
     );
     els.bossTicketTitle.textContent = detail.title;
 
-    clearNode(els.bossTicketBranchRow);
     const branchParts = [];
     if (detail.branch) {
       branchParts.push(`branch: ${detail.branch}`);
@@ -12017,9 +12966,15 @@
       branchParts.push(`commit: ${detail.commit_hash}`);
     }
     if (branchParts.length > 0) {
+      const nextBranchText = branchParts.join(" · ");
       els.bossTicketBranchRow.classList.remove("hidden");
-      els.bossTicketBranchRow.textContent = branchParts.join(" · ");
+      if (els.bossTicketBranchRow.textContent !== nextBranchText) {
+        els.bossTicketBranchRow.textContent = nextBranchText;
+      }
     } else {
+      if (els.bossTicketBranchRow.textContent) {
+        els.bossTicketBranchRow.textContent = "";
+      }
       els.bossTicketBranchRow.classList.add("hidden");
     }
 
@@ -12063,56 +13018,147 @@
 
     renderBossDialogueTriageStatus(detail);
 
-    if (els.bossDialogueDisclosureBar) {
-      clearNode(els.bossDialogueDisclosureBar);
-      els.bossDialogueDisclosureBar.classList.add("hidden");
-    }
+    const swapChildren =
+      typeof replaceNodeChildren === "function"
+        ? replaceNodeChildren
+        : (target, ...nodes) => {
+            if (!target) return;
+            if (typeof target.replaceChildren === "function") {
+              target.replaceChildren(...nodes);
+            } else {
+              clearNode(target);
+              for (const child of nodes) {
+                if (child !== null && child !== undefined) target.appendChild(child);
+              }
+            }
+          };
 
-    clearNode(els.bossDialogueThread);
-    if (visibleEntries.length === 0) {
-      const emptyLi = el("li", "workload-idle-strip");
-      emptyLi.textContent =
-        state.bossDialogueMode === "chat"
-          ? "No Boss ↔ Author dialogue yet — ask the author about the reasoning below."
-          : "No timeline entries recorded yet.";
-      els.bossDialogueThread.appendChild(emptyLi);
-      return;
-    }
-
+    const threadEl = els.bossDialogueThread;
     const threadExpanded = Boolean(state.bossThreadExpanded[detail.id]);
     const startIdx =
       !threadExpanded && visibleEntries.length > DEFAULT_BOSS_DIALOGUE_LIMIT
         ? visibleEntries.length - DEFAULT_BOSS_DIALOGUE_LIMIT
         : 0;
-    const shownEntries = visibleEntries.slice(startIdx);
+    const shownEntries = visibleEntries.length > 0 ? visibleEntries.slice(startIdx) : [];
 
-    if (els.bossDialogueDisclosureBar && visibleEntries.length > DEFAULT_BOSS_DIALOGUE_LIMIT) {
-      els.bossDialogueDisclosureBar.classList.remove("hidden");
-      els.bossDialogueDisclosureBar.appendChild(
-        el(
+    const nextThreadFingerprint =
+      typeof buildBossDialogueThreadFingerprint === "function"
+        ? buildBossDialogueThreadFingerprint(
+            detail,
+            state.bossDialogueMode,
+            threadExpanded,
+            visibleEntries.length,
+            shownEntries,
+            startIdx
+          )
+        : [
+            String(detail.id),
+            detail.project || "",
+            state.bossDialogueMode || "chat",
+            threadExpanded ? "1" : "0",
+            String(visibleEntries.length),
+            ...shownEntries.map(
+              (entry, i) =>
+                `${entry.id ?? startIdx + i}|${entry.role || ""}|${entry.kind || ""}|${entry.artifact_path || ""}|${entry.created_at || ""}|${entry.content ?? ""}`
+            ),
+          ].join("\u0000");
+
+    const prevThreadFingerprint =
+      threadEl && typeof threadEl.getAttribute === "function"
+        ? threadEl.getAttribute("data-render-fingerprint")
+        : null;
+    const hasThreadChildren = Boolean(
+      threadEl &&
+        ((threadEl.children && threadEl.children.length > 0) ||
+          (threadEl.childNodes && threadEl.childNodes.length > 0))
+    );
+    if (prevThreadFingerprint === nextThreadFingerprint && hasThreadChildren) {
+      if (typeof clearBossSpotlightHighlight === "function") {
+        clearBossSpotlightHighlight();
+      }
+      return;
+    }
+
+    const prevThreadTicketId =
+      threadEl && typeof threadEl.getAttribute === "function"
+        ? threadEl.getAttribute("data-rendered-ticket-id") || ""
+        : "";
+    const sameRenderedTicket = prevThreadTicketId === String(detail.id);
+    const prevThreadScrollTop =
+      threadEl && typeof threadEl.scrollTop === "number" && Number.isFinite(threadEl.scrollTop)
+        ? threadEl.scrollTop
+        : 0;
+    const prevThreadScrollLeft =
+      threadEl && typeof threadEl.scrollLeft === "number" && Number.isFinite(threadEl.scrollLeft)
+        ? threadEl.scrollLeft
+        : 0;
+
+    if (visibleEntries.length === 0) {
+      if (els.bossDialogueDisclosureBar) {
+        swapChildren(els.bossDialogueDisclosureBar);
+        els.bossDialogueDisclosureBar.classList.add("hidden");
+      }
+      const emptyLi = el("li", "workload-idle-strip");
+      emptyLi.textContent =
+        state.bossDialogueMode === "chat"
+          ? "No Boss ↔ Author dialogue yet — ask the author about the reasoning below."
+          : "No timeline entries recorded yet.";
+      swapChildren(threadEl, emptyLi);
+      if (threadEl && typeof threadEl.setAttribute === "function") {
+        threadEl.setAttribute("data-render-fingerprint", nextThreadFingerprint);
+        threadEl.setAttribute("data-rendered-ticket-id", String(detail.id));
+      }
+      if (!sameRenderedTicket && threadEl) {
+        threadEl.scrollTop = 0;
+        threadEl.scrollLeft = 0;
+      }
+      return;
+    }
+
+    if (els.bossDialogueDisclosureBar) {
+      if (visibleEntries.length > DEFAULT_BOSS_DIALOGUE_LIMIT) {
+        const discMeta = el(
           "span",
           "panel-meta mono",
           threadExpanded
             ? `Showing all ${visibleEntries.length} entries`
             : `Showing latest ${shownEntries.length} of ${visibleEntries.length} entries`
-        )
-      );
-      const threadToggleBtn = el(
-        "button",
-        "btn-secondary btn-disclosure",
-        threadExpanded ? `Show latest ${DEFAULT_BOSS_DIALOGUE_LIMIT}` : `Show all ${visibleEntries.length} entries`
-      );
-      threadToggleBtn.type = "button";
-      threadToggleBtn.setAttribute("aria-expanded", String(threadExpanded));
-      threadToggleBtn.addEventListener("click", () => {
-        state.bossThreadExpanded[detail.id] = !state.bossThreadExpanded[detail.id];
-        if (state.selectedBossTicketDetail) {
-          renderBossTicketDetail(state.selectedBossTicketDetail);
+        );
+        const threadToggleBtn = el(
+          "button",
+          "btn-secondary btn-disclosure",
+          threadExpanded
+            ? `Show latest ${DEFAULT_BOSS_DIALOGUE_LIMIT}`
+            : `Show all ${visibleEntries.length} entries`
+        );
+        threadToggleBtn.type = "button";
+        threadToggleBtn.setAttribute("aria-expanded", String(threadExpanded));
+        threadToggleBtn.addEventListener("click", () => {
+          state.bossThreadExpanded[detail.id] = !state.bossThreadExpanded[detail.id];
+          if (state.selectedBossTicketDetail) {
+            renderBossTicketDetail(state.selectedBossTicketDetail);
+          }
+        });
+        if (typeof document.createDocumentFragment === "function") {
+          const discFrag = document.createDocumentFragment();
+          discFrag.appendChild(discMeta);
+          discFrag.appendChild(threadToggleBtn);
+          swapChildren(els.bossDialogueDisclosureBar, discFrag);
+        } else {
+          swapChildren(els.bossDialogueDisclosureBar, discMeta, threadToggleBtn);
         }
-      });
-      els.bossDialogueDisclosureBar.appendChild(threadToggleBtn);
+        els.bossDialogueDisclosureBar.classList.remove("hidden");
+      } else {
+        swapChildren(els.bossDialogueDisclosureBar);
+        els.bossDialogueDisclosureBar.classList.add("hidden");
+      }
     }
 
+    const threadFrag =
+      typeof document.createDocumentFragment === "function"
+        ? document.createDocumentFragment()
+        : null;
+    const threadNodes = [];
     for (let i = 0; i < shownEntries.length; i += 1) {
       const entry = shownEntries[i];
       const origIdx = startIdx + i;
@@ -12157,7 +13203,34 @@
           project: detail.project || "",
         })
       );
-      els.bossDialogueThread.appendChild(li);
+      if (threadFrag) {
+        threadFrag.appendChild(li);
+      } else {
+        threadNodes.push(li);
+      }
+    }
+
+    if (threadFrag) {
+      swapChildren(threadEl, threadFrag);
+    } else {
+      swapChildren(threadEl, ...threadNodes);
+    }
+    if (threadEl && typeof threadEl.setAttribute === "function") {
+      threadEl.setAttribute("data-render-fingerprint", nextThreadFingerprint);
+      threadEl.setAttribute("data-rendered-ticket-id", String(detail.id));
+    }
+    if (threadEl) {
+      if (sameRenderedTicket) {
+        if (prevThreadScrollTop > 0) {
+          threadEl.scrollTop = prevThreadScrollTop;
+        }
+        if (prevThreadScrollLeft > 0) {
+          threadEl.scrollLeft = prevThreadScrollLeft;
+        }
+      } else {
+        threadEl.scrollTop = 0;
+        threadEl.scrollLeft = 0;
+      }
     }
   }
 
@@ -12223,6 +13296,21 @@
       if (els.bossDialogueEmpty) {
         els.bossDialogueEmpty.classList.remove("hidden");
       }
+      if (els.bossTicketDescription) {
+        els.bossTicketDescription.scrollTop = 0;
+        els.bossTicketDescription.scrollLeft = 0;
+        if (typeof els.bossTicketDescription.removeAttribute === "function") {
+          els.bossTicketDescription.removeAttribute("data-render-fingerprint");
+        }
+      }
+      if (els.bossDialogueThread) {
+        els.bossDialogueThread.scrollTop = 0;
+        els.bossDialogueThread.scrollLeft = 0;
+        if (typeof els.bossDialogueThread.removeAttribute === "function") {
+          els.bossDialogueThread.removeAttribute("data-render-fingerprint");
+          els.bossDialogueThread.removeAttribute("data-rendered-ticket-id");
+        }
+      }
       renderBossCrewControls(null);
       renderBossDialogueTriageStatus(null);
       if (els.bossDialogueRole) {
@@ -12269,10 +13357,17 @@
         return;
       }
       clearBossDetailFetchErrorNotice();
+      const scrollSnap =
+        !isTicketSwitch && typeof snapshotScrollPositions === "function"
+          ? snapshotScrollPositions()
+          : null;
       state.selectedBossTicketDetail = detail;
       renderBossTicketDetail(detail);
       if (state.latestCrew) {
         renderBossActiveCrews(state.latestCrew);
+      }
+      if (scrollSnap && typeof restoreScrollPositions === "function") {
+        restoreScrollPositions(scrollSnap);
       }
       if (
         (isTicketSwitch || detailHiddenBeforeFetch) &&
@@ -12543,7 +13638,33 @@
       byStatus = scopedCounts;
     }
 
-    clearNode(els.bossTicketsStatusBar);
+    const swapChildren =
+      typeof replaceNodeChildren === "function"
+        ? replaceNodeChildren
+        : (target, ...nodes) => {
+            if (!target) return;
+            if (typeof target.replaceChildren === "function") {
+              target.replaceChildren(...nodes);
+            } else {
+              clearNode(target);
+              for (const child of nodes) {
+                if (child !== null && child !== undefined) target.appendChild(child);
+              }
+            }
+          };
+
+    const statusBarFrag =
+      typeof document.createDocumentFragment === "function"
+        ? document.createDocumentFragment()
+        : null;
+    const statusBarNodes = [];
+    const appendStatusNode = (node) => {
+      if (statusBarFrag) {
+        statusBarFrag.appendChild(node);
+      } else {
+        statusBarNodes.push(node);
+      }
+    };
     if (projectFilter) {
       const projectChip = el("button", "boss-project-filter-chip");
       projectChip.type = "button";
@@ -12561,7 +13682,7 @@
         state.bossTicketProjectFilter = "";
         renderBossTicketList(ticketsPayload);
       });
-      els.bossTicketsStatusBar.appendChild(projectChip);
+      appendStatusNode(projectChip);
     }
 
     const statusChoices = [
@@ -12595,7 +13716,12 @@
         state.bossTicketStatusFilter = item.key;
         renderBossTicketList(ticketsPayload);
       });
-      els.bossTicketsStatusBar.appendChild(btn);
+      appendStatusNode(btn);
+    }
+    if (statusBarFrag) {
+      swapChildren(els.bossTicketsStatusBar, statusBarFrag);
+    } else {
+      swapChildren(els.bossTicketsStatusBar, ...statusBarNodes);
     }
 
     const statusFiltered = state.bossTicketStatusFilter
@@ -12605,11 +13731,16 @@
       ? statusFiltered.filter((t) => t && t.project === projectFilter)
       : statusFiltered;
 
-    clearNode(els.bossTicketList);
-    if (els.bossTicketListDisclosure) {
-      clearNode(els.bossTicketListDisclosure);
-      els.bossTicketListDisclosure.classList.add("hidden");
-    }
+    const prevListScrollTop =
+      typeof els.bossTicketList.scrollTop === "number" &&
+      Number.isFinite(els.bossTicketList.scrollTop)
+        ? els.bossTicketList.scrollTop
+        : 0;
+    const prevListScrollLeft =
+      typeof els.bossTicketList.scrollLeft === "number" &&
+      Number.isFinite(els.bossTicketList.scrollLeft)
+        ? els.bossTicketList.scrollLeft
+        : 0;
 
     if (filtered.length === 0) {
       const empty = el("div", "empty-state");
@@ -12623,7 +13754,11 @@
             : "No tickets match this status filter."
         )
       );
-      els.bossTicketList.appendChild(empty);
+      swapChildren(els.bossTicketList, empty);
+      if (els.bossTicketListDisclosure) {
+        swapChildren(els.bossTicketListDisclosure);
+        els.bossTicketListDisclosure.classList.add("hidden");
+      }
       return;
     }
 
@@ -12632,6 +13767,11 @@
       ? filtered
       : filtered.slice(0, DEFAULT_BOSS_TICKETS_LIMIT);
 
+    const listFrag =
+      typeof document.createDocumentFragment === "function"
+        ? document.createDocumentFragment()
+        : null;
+    const listCards = [];
     for (const ticket of visibleTickets) {
       const isSelected = state.selectedBossTicketId === ticket.id;
       const card = el("button", `boss-ticket-card${isSelected ? " is-selected" : ""}`);
@@ -12685,32 +13825,57 @@
           ticketKey: ticket.ticket_key || "",
         });
       });
-      els.bossTicketList.appendChild(card);
+      if (listFrag) {
+        listFrag.appendChild(card);
+      } else {
+        listCards.push(card);
+      }
+    }
+    if (listFrag) {
+      swapChildren(els.bossTicketList, listFrag);
+    } else {
+      swapChildren(els.bossTicketList, ...listCards);
+    }
+    if (prevListScrollTop > 0) {
+      els.bossTicketList.scrollTop = prevListScrollTop;
+    }
+    if (prevListScrollLeft > 0) {
+      els.bossTicketList.scrollLeft = prevListScrollLeft;
     }
 
-    if (els.bossTicketListDisclosure && filtered.length > DEFAULT_BOSS_TICKETS_LIMIT) {
-      els.bossTicketListDisclosure.classList.remove("hidden");
-      els.bossTicketListDisclosure.appendChild(
-        el(
+    if (els.bossTicketListDisclosure) {
+      if (filtered.length > DEFAULT_BOSS_TICKETS_LIMIT) {
+        const metaEl = el(
           "span",
           "panel-meta mono",
           `Showing ${visibleTickets.length} of ${filtered.length} tickets`
-        )
-      );
-      const toggleBtn = el(
-        "button",
-        "btn-secondary btn-disclosure",
-        ticketsExpanded ? "Show fewer" : `Show all ${filtered.length} tickets`
-      );
-      toggleBtn.type = "button";
-      toggleBtn.setAttribute("aria-expanded", String(ticketsExpanded));
-      toggleBtn.addEventListener("click", () => {
-        state.bossTicketsExpanded = !state.bossTicketsExpanded;
-        if (state.latestTickets) {
-          renderBossTicketList(state.latestTickets);
+        );
+        const toggleBtn = el(
+          "button",
+          "btn-secondary btn-disclosure",
+          ticketsExpanded ? "Show fewer" : `Show all ${filtered.length} tickets`
+        );
+        toggleBtn.type = "button";
+        toggleBtn.setAttribute("aria-expanded", String(ticketsExpanded));
+        toggleBtn.addEventListener("click", () => {
+          state.bossTicketsExpanded = !state.bossTicketsExpanded;
+          if (state.latestTickets) {
+            renderBossTicketList(state.latestTickets);
+          }
+        });
+        if (typeof document.createDocumentFragment === "function") {
+          const discFrag = document.createDocumentFragment();
+          discFrag.appendChild(metaEl);
+          discFrag.appendChild(toggleBtn);
+          swapChildren(els.bossTicketListDisclosure, discFrag);
+        } else {
+          swapChildren(els.bossTicketListDisclosure, metaEl, toggleBtn);
         }
-      });
-      els.bossTicketListDisclosure.appendChild(toggleBtn);
+        els.bossTicketListDisclosure.classList.remove("hidden");
+      } else {
+        swapChildren(els.bossTicketListDisclosure);
+        els.bossTicketListDisclosure.classList.add("hidden");
+      }
     }
   }
 
@@ -12889,9 +14054,38 @@
   function setActiveTab(tabId, { focusTab = false, updateHash = true } = {}) {
     hideDarkTooltip();
     const resolved = VALID_TABS.has(tabId) ? tabId : "overview";
+    const prevTab = state.activeTab;
+    const isTabSwitch = prevTab !== resolved;
     state.activeTab = resolved;
     if (resolved !== "boss" || updateHash) {
       state.pendingDeepLinkTicketKey = null;
+    }
+
+    const resetPreviewsInRoot = (root) => {
+      if (!root) {
+        return;
+      }
+      if (typeof root.querySelectorAll === "function") {
+        for (const preview of Array.from(root.querySelectorAll(".artifact-preview"))) {
+          if (preview) {
+            preview.scrollTop = 0;
+            preview.scrollLeft = 0;
+          }
+        }
+      } else if (typeof root.querySelector === "function") {
+        const preview = root.querySelector(".artifact-preview");
+        if (preview) {
+          preview.scrollTop = 0;
+          preview.scrollLeft = 0;
+        }
+      }
+    };
+
+    if (isTabSwitch) {
+      resetPreviewsInRoot(els.tabPanels ? els.tabPanels[prevTab] : null);
+      if (els.agentContainers && els.agentContainers[prevTab] && els.agentContainers[prevTab] !== (els.tabPanels && els.tabPanels[prevTab])) {
+        resetPreviewsInRoot(els.agentContainers[prevTab]);
+      }
     }
 
     for (const btn of els.tabButtons) {
@@ -12929,6 +14123,17 @@
       const isVisible = id === resolved;
       panel.classList.toggle("hidden", !isVisible);
       panel.hidden = !isVisible;
+    }
+
+    if (isTabSwitch) {
+      resetPreviewsInRoot(els.tabPanels ? els.tabPanels[resolved] : null);
+      if (els.agentContainers && els.agentContainers[resolved] && els.agentContainers[resolved] !== (els.tabPanels && els.tabPanels[resolved])) {
+        resetPreviewsInRoot(els.agentContainers[resolved]);
+      }
+      if (resolved === "boss" && els.bossDialogueThread) {
+        els.bossDialogueThread.scrollTop = 0;
+        els.bossDialogueThread.scrollLeft = 0;
+      }
     }
 
     if (typeof updateUberContextPill === "function") {
@@ -13034,6 +14239,9 @@
         }
       }
 
+      const scrollSnap =
+        typeof snapshotScrollPositions === "function" ? snapshotScrollPositions() : null;
+
       updateOverallHealth(data);
       renderMetrics(data.metrics);
       renderWorkspaces(data.workspaces);
@@ -13053,6 +14261,9 @@
         renderBossTicketsOverview(data.tickets);
       }
       renderFooter(data);
+      if (scrollSnap && typeof restoreScrollPositions === "function") {
+        restoreScrollPositions(scrollSnap);
+      }
       if (typeof updateUberContextPill === "function") {
         updateUberContextPill();
       }
@@ -13090,8 +14301,13 @@
         throw new Error(`Telemetry filter request failed with HTTP ${response.status}`);
       }
       const telemetry = await response.json();
+      const scrollSnap =
+        typeof snapshotScrollPositions === "function" ? snapshotScrollPositions() : null;
       setNotice(els.globalErrorBanner, null);
       renderTelemetry(telemetry);
+      if (scrollSnap && typeof restoreScrollPositions === "function") {
+        restoreScrollPositions(scrollSnap);
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to filter telemetry";
       setNotice(els.globalErrorBanner, message, true);
