@@ -344,7 +344,7 @@ def test_structured_expanded_telemetry_notes_parser_and_dom_chipizer(tmp_path: P
     clamp_note_fn = _extract_js_function(js, "createClampableNote")
     assert "note-content-region" in clamp_note_fn
     assert "note-structured" in clamp_note_fn
-    assert "populateStructuredTelemetryNote(structuredEl, normalized)" in clamp_note_fn
+    assert "populateStructuredTelemetryNote(structuredEl, normalized" in clamp_note_fn
     assert "const currentlyExpanded = !textEl.classList.contains(clampClass);" in clamp_note_fn
     assert 'textEl.classList.toggle("hidden", nextExpanded);' in clamp_note_fn
     assert 'structuredEl.classList.toggle("hidden", !nextExpanded);' in clamp_note_fn

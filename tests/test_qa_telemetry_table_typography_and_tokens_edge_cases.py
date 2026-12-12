@@ -495,11 +495,11 @@ function inspect(node) {
   let nested = false;
   function walk(n, inCode) {
     tags.add(n.tagName);
-    const isCode = n.tagName === "code";
-    if (isCode && inCode) nested = true;
-    if (isCode) codes.push({ cls: n.className, text: n.textContent });
+    const isToken = n.tagName === "code" || n.tagName === "button";
+    if (isToken && inCode) nested = true;
+    if (isToken) codes.push({ cls: n.className, text: n.textContent });
     if (n.children.length === 0) return n.textContent;
-    return n.children.map((c) => walk(c, inCode || isCode)).join("");
+    return n.children.map((c) => walk(c, inCode || isToken)).join("");
   }
   const text = walk(node, false);
   return { text, codes, tags: Array.from(tags).sort(), nested };
@@ -557,23 +557,25 @@ console.log(JSON.stringify({
     for key, res in out.items():
         assert res["c"]["nested"] is False, f"Nested code in collapsed {key}"
         assert res["e"]["nested"] is False, f"Nested code in expanded {key}"
-        assert set(res["c"]["tags"]) <= {"#frag", "#text", "code"}, f"Bad collapsed tags in {key}"
+        assert set(res["c"]["tags"]) <= {"#frag", "#text", "code", "button"}, (
+            f"Bad collapsed tags in {key}"
+        )
         assert not (set(res["e"]["tags"]) & {"script", "svg", "img", "iframe"}), (
             f"XSS tag in expanded {key}: {res['e']['tags']}"
         )
 
     assert out["xss"]["c"]["codes"] == [
-        {"cls": "note-token note-token-ticket", "text": "TKT-0013"},
+        {"cls": "note-token note-token-ticket note-token-link", "text": "TKT-0013"},
         {"cls": "note-token note-token-sha", "text": "b7eaced"},
         {"cls": "note-token note-token-tests", "text": "169/169 pytest"},
     ]
     assert out["unicode"]["c"]["codes"] == [
-        {"cls": "note-token note-token-ticket", "text": "TKT-0013"},
+        {"cls": "note-token note-token-ticket note-token-link", "text": "TKT-0013"},
         {"cls": "note-token note-token-sha", "text": "b7eaced"},
         {"cls": "note-token note-token-tests", "text": "169/169 pytest pass"},
     ]
     assert out["proto"]["c"]["codes"] == [
-        {"cls": "note-token note-token-ticket", "text": "TKT-0013"},
+        {"cls": "note-token note-token-ticket note-token-link", "text": "TKT-0013"},
     ]
     assert out["decimalsAndDates"]["c"]["codes"] == []
     assert out["decimalsAndDates"]["e"]["codes"] == []
@@ -889,11 +891,11 @@ function inspect(node) {
   const codes = [];
   let nested = false;
   function walk(n, inCode) {
-    const isCode = n.tagName === "code";
-    if (isCode && inCode) nested = true;
-    if (isCode) codes.push({ cls: n.className, text: n.textContent });
+    const isToken = n.tagName === "code" || n.tagName === "button";
+    if (isToken && inCode) nested = true;
+    if (isToken) codes.push({ cls: n.className, text: n.textContent });
     if (n.children.length === 0) return n.textContent;
-    return n.children.map((c) => walk(c, inCode || isCode)).join("");
+    return n.children.map((c) => walk(c, inCode || isToken)).join("");
   }
   return { text: walk(node, false), codes, nested };
 }
@@ -1028,7 +1030,7 @@ console.log(JSON.stringify({
     assert out["initial"]["ariaExpanded"] == "false"
     assert out["initial"]["collapsed"]["nested"] is False
     assert out["initial"]["collapsed"]["codes"] == [
-        {"cls": "note-token note-token-ticket", "text": "TKT-0013"},
+        {"cls": "note-token note-token-ticket note-token-link", "text": "TKT-0013"},
         {"cls": "note-token note-token-sha", "text": "b5e5f6f"},
         {"cls": "note-token note-token-tests-partial", "text": "3 tests failed"},
         {"cls": "note-token note-token-tests", "text": "178/178 pytest pass"},
@@ -1152,11 +1154,11 @@ function inspect(node) {
   const codes = [];
   let nested = false;
   function walk(n, inCode) {
-    const isCode = n.tagName === "code";
-    if (isCode && inCode) nested = true;
-    if (isCode) codes.push({ cls: n.className, text: n.textContent });
+    const isToken = n.tagName === "code" || n.tagName === "button";
+    if (isToken && inCode) nested = true;
+    if (isToken) codes.push({ cls: n.className, text: n.textContent });
     if (n.children.length === 0) return n.textContent;
-    return n.children.map((c) => walk(c, inCode || isCode)).join("");
+    return n.children.map((c) => walk(c, inCode || isToken)).join("");
   }
   return { text: walk(node, false), codes, nested };
 }
@@ -1198,7 +1200,7 @@ console.log(JSON.stringify({ mixedNote, collapsed, expanded }));
     )
     out = json.loads(proc.stdout)
     expected_tokens = [
-        {"cls": "note-token note-token-ticket", "text": "TKT-0013"},
+        {"cls": "note-token note-token-ticket note-token-link", "text": "TKT-0013"},
         {"cls": "note-token note-token-sha", "text": "b5e5f6f"},
         {"cls": "note-token note-token-tests-partial", "text": "3 tests failed"},
         {"cls": "note-token note-token-tests-partial", "text": "2 tests skipped"},

@@ -720,7 +720,7 @@ console.log(JSON.stringify({
     # XSS stays strictly inert text nodes (no script/svg elements created) & Unicode preserved.
     assert "<script>alert(1)</script>" in c["xssAndProto"]["summary"]
     assert "__proto__" in c["xssAndProto"]["summary"]
-    assert set(out["xssTags"]) <= {"div", "p", "code", "span"}
+    assert set(out["xssTags"]) <= {"div", "p", "code", "span", "button"}
     assert c["unicodeEmoji"]["summary"] == "GÖDEL checks verified 🚀"
 
     # Layout classes for meta-only and token-only rows.
@@ -932,7 +932,7 @@ metaLongBtn.click();
 const metaLongCollapsed = metaLongBtn.getAttribute("aria-expanded");
 
 console.log(JSON.stringify({
-  conciseBtns: findAll(conciseWrap, (n) => n.tagName === "button").length,
+  conciseBtns: findAll(conciseWrap, (n) => n.classList.contains("btn-text-toggle")).length,
   conciseMetaChips,
   noMetaCount: findAll(noMetaWrap, (n) => n.classList.contains("note-activity-meta")).length,
   beforeExpand,

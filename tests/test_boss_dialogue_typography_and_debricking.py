@@ -881,14 +881,17 @@ const tokenMsg =
 
 const tokenWrap = api.createClampableMarkdown({ text: tokenMsg, enhanceDialogue: true });
 const tokenBody = tokenWrap.children[0];
-const codes = findElements(tokenBody, (el) => el.tagName === "CODE");
+const codes = findElements(
+  tokenBody,
+  (el) => el.tagName === "CODE" || (el.tagName === "BUTTON" && el.classList.contains("note-token"))
+);
 const byText = new Map();
 for (const c of codes) {
   byText.set(c.textContent, c.className);
 }
 
-// Ticket key
-assert.strictEqual(byText.get("TKT-0018"), "note-token note-token-ticket");
+// Ticket key (TKT-0029: interactive jump button)
+assert.strictEqual(byText.get("TKT-0018"), "note-token note-token-ticket note-token-link");
 // Atomic branch name (embedded TKT-0018 must NOT be split into a second ticket pill)
 assert.strictEqual(
   byText.get("task/TKT-0018-improve-boss-dialogue-typography-legacy"),
@@ -900,8 +903,12 @@ assert.strictEqual(
   1,
   "Branch-embedded TKT-0018 must not split into ticket pill"
 );
-// Relative repo paths (trailing punctuation stripped outside <code>)
-assert.strictEqual(byText.get(".agent-board/SPEC.md"), "md-inline-code");
+assert.strictEqual(ticketPills[0].tagName, "BUTTON");
+// Relative repo paths (board artifacts become jump buttons; trailing punct stripped)
+assert.strictEqual(
+  byText.get(".agent-board/SPEC.md"),
+  "note-token note-token-artifact note-token-link"
+);
 assert.strictEqual(byText.get("src/nostromo_hq/static/app.js"), "md-inline-code");
 assert.strictEqual(byText.get("tests/test_foo.py"), "md-inline-code");
 assert.ok(!byText.has(".agent-board/SPEC.md,"));

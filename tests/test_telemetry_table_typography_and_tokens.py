@@ -344,11 +344,11 @@ function inspectNote(input) {
   let nestedCode = false;
   function walk(node, inCode) {
     tags.add(node.tagName);
-    const isCode = node.tagName === "code";
-    if (isCode && inCode) nestedCode = true;
-    if (isCode) tokens.push({ cls: node.className, text: node.textContent });
+    const isToken = node.tagName === "code" || node.tagName === "button";
+    if (isToken && inCode) nestedCode = true;
+    if (isToken) tokens.push({ cls: node.className, text: node.textContent });
     if (node.children.length === 0) return node.textContent;
-    return node.children.map((c) => walk(c, inCode || isCode)).join("");
+    return node.children.map((c) => walk(c, inCode || isToken)).join("");
   }
   const rebuilt = walk(frag, false);
   return {
@@ -382,7 +382,7 @@ const cases = {
     "2 tests failing, 1 test failed, 4 tests fail, 3 tests FAILED, 2 tests skipped."
   ),
   boundaries: inspectNote(
-    "(b7eaced): [TKT-0013], TKT-0008/TKT-0013, b7eaced->12acdbc, " +
+    "(b7eaced): [TKT-0013], TKT-0008, TKT-0013, b7eaced->12acdbc, " +
     "`TKT-0013`, 169/169 pytest., 52/54 pytest;"
   ),
   xss: inspectNote(
@@ -390,7 +390,8 @@ const cases = {
   ),
   traps: inspectNote(
     "checked defaced cabbage 1234567 abcdef01 1a2b3c #1a2b3c4 feat/1a2b3c4-slug " +
-    "foo_1a2b3c4 foo-1a2b3c4 1440x900 5.95:1 1/3 0 errors 0 defects " +
+    "foo_1a2b3c4 foo-1a2b3c4 feat/TKT-0029-slug worktree/TKT-0091 foo-TKT-0092-bar " +
+    "1440x900 5.95:1 1/3 0 errors 0 defects " +
     "TKT- MYTKT-0013 ?v=4 test assertions Cycle 1 PASS UI-8 PASS"
   ),
 };
@@ -424,20 +425,22 @@ console.log(JSON.stringify({ cases, redosTimesMs }));
     for name, res in cases.items():
         assert res["exactMatch"] is True, f"textContent mismatch in {name}"
         assert res["nestedCode"] is False, f"Nested <code> detected in {name}"
-        assert set(res["tags"]) <= {"#frag", "#text", "code"}, f"Unexpected tags in {name}"
+        assert set(res["tags"]) <= {"#frag", "#text", "code", "button"}, (
+            f"Unexpected tags in {name}"
+        )
 
     assert cases["shortPass"]["tokens"] == [
-        {"cls": "note-token note-token-ticket", "text": "TKT-0011"},
+        {"cls": "note-token note-token-ticket note-token-link", "text": "TKT-0011"},
         {"cls": "note-token note-token-sha", "text": "6ee9fe2"},
         {"cls": "note-token note-token-tests", "text": "164/164 pytest pass"},
     ]
     assert cases["shipMain"]["tokens"] == [
-        {"cls": "note-token note-token-ticket", "text": "TKT-0011"},
+        {"cls": "note-token note-token-ticket note-token-link", "text": "TKT-0011"},
         {"cls": "note-token note-token-sha", "text": "b7eaced"},
         {"cls": "note-token note-token-tests", "text": "169/169 pytest pass"},
     ]
     assert cases["partialRatio"]["tokens"] == [
-        {"cls": "note-token note-token-ticket", "text": "TKT-0008"},
+        {"cls": "note-token note-token-ticket note-token-link", "text": "TKT-0008"},
         {"cls": "note-token note-token-tests-partial", "text": "52/54 pytest"},
         {"cls": "note-token note-token-tests-partial", "text": "137/139 passed"},
         {"cls": "note-token note-token-tests-partial", "text": "0/5 tests"},
@@ -470,17 +473,17 @@ console.log(JSON.stringify({ cases, redosTimesMs }));
 
     assert cases["boundaries"]["tokens"] == [
         {"cls": "note-token note-token-sha", "text": "b7eaced"},
-        {"cls": "note-token note-token-ticket", "text": "TKT-0013"},
-        {"cls": "note-token note-token-ticket", "text": "TKT-0008"},
-        {"cls": "note-token note-token-ticket", "text": "TKT-0013"},
+        {"cls": "note-token note-token-ticket note-token-link", "text": "TKT-0013"},
+        {"cls": "note-token note-token-ticket note-token-link", "text": "TKT-0008"},
+        {"cls": "note-token note-token-ticket note-token-link", "text": "TKT-0013"},
         {"cls": "note-token note-token-sha", "text": "b7eaced"},
         {"cls": "note-token note-token-sha", "text": "12acdbc"},
-        {"cls": "note-token note-token-ticket", "text": "TKT-0013"},
+        {"cls": "note-token note-token-ticket note-token-link", "text": "TKT-0013"},
         {"cls": "note-token note-token-tests", "text": "169/169 pytest"},
         {"cls": "note-token note-token-tests-partial", "text": "52/54 pytest"},
     ]
     assert cases["xss"]["tokens"] == [
-        {"cls": "note-token note-token-ticket", "text": "TKT-0013"},
+        {"cls": "note-token note-token-ticket note-token-link", "text": "TKT-0013"},
         {"cls": "note-token note-token-sha", "text": "b7eaced"},
         {"cls": "note-token note-token-tests", "text": "169/169 pytest"},
     ]
@@ -604,10 +607,13 @@ const fallbackP = fallbackWrap.children[0];
 // 2. Short note (<= 140 chars)
 const shortText = "TKT-0013 Dev C1 (b7eaced): elevated notes, 169/169 pytest pass.";
 const shortWrap = ctx.createClampableNote({ text: shortText, key: "k-short" });
-const shortCodes = collectAll(shortWrap, (n) => n.tagName === "code").map((n) => ({
+const shortCodes = collectAll(
+  shortWrap,
+  (n) => n.tagName === "code" || (n.tagName === "button" && n.classList.contains("note-token"))
+).map((n) => ({
   cls: n.className, text: n.textContent,
 }));
-const shortButtons = collectAll(shortWrap, (n) => n.tagName === "button");
+const shortButtons = collectAll(shortWrap, (n) => n.classList.contains("btn-text-toggle"));
 
 // 3. Long note (> 140 chars) collapsed -> expanded -> refresh persisted -> collapsed
 const longText =
@@ -616,10 +622,13 @@ const longText =
   "reproduced clamp symmetry & stale detail mutation in src/nostromo_hq/static/app.js).";
 const longWrap = ctx.createClampableNote({ text: longText, key: "k-long" });
 const collapsedP = collectAll(longWrap, (n) => n.tagName === "p")[0];
-const collapsedCodes = collectAll(collapsedP, (n) => n.tagName === "code").map((n) => ({
+const collapsedCodes = collectAll(
+  collapsedP,
+  (n) => n.tagName === "code" || (n.tagName === "button" && n.classList.contains("note-token"))
+).map((n) => ({
   cls: n.className, text: n.textContent,
 }));
-const toggleBtn = collectAll(longWrap, (n) => n.tagName === "button")[0];
+const toggleBtn = collectAll(longWrap, (n) => n.classList.contains("btn-text-toggle"))[0];
 const structuredDiv = collectAll(longWrap, (n) => n.classList.contains("note-structured"))[0];
 const initialState = {
   collapsedClasses: collapsedP.className,
@@ -630,7 +639,10 @@ const initialState = {
 };
 
 toggleBtn.click();
-const expandedCodes = collectAll(structuredDiv, (n) => n.tagName === "code").map((n) => ({
+const expandedCodes = collectAll(
+  structuredDiv,
+  (n) => n.tagName === "code" || (n.tagName === "button" && n.classList.contains("note-token"))
+).map((n) => ({
   cls: n.className, text: n.textContent,
 }));
 const expandedState = {
@@ -646,7 +658,7 @@ const rerenderWrap = ctx.createClampableNote({ text: longText, key: "k-long" });
 const rerenderStructured = collectAll(
   rerenderWrap, (n) => n.classList.contains("note-structured")
 )[0];
-const rerenderBtn = collectAll(rerenderWrap, (n) => n.tagName === "button")[0];
+const rerenderBtn = collectAll(rerenderWrap, (n) => n.classList.contains("btn-text-toggle"))[0];
 const refreshState = {
   structuredHidden: rerenderStructured.classList.contains("hidden"),
   btnText: rerenderBtn.textContent,
@@ -704,7 +716,7 @@ console.log(JSON.stringify({
     assert out["short"]["exactText"] is True
     assert out["short"]["btnCount"] == 0
     assert out["short"]["codes"] == [
-        {"cls": "note-token note-token-ticket", "text": "TKT-0013"},
+        {"cls": "note-token note-token-ticket note-token-link", "text": "TKT-0013"},
         {"cls": "note-token note-token-sha", "text": "b7eaced"},
         {"cls": "note-token note-token-tests", "text": "169/169 pytest pass"},
     ]
@@ -718,7 +730,7 @@ console.log(JSON.stringify({
         "collapsedTextExact": True,
     }
     assert out["collapsedCodes"] == [
-        {"cls": "note-token note-token-ticket", "text": "TKT-0008"},
+        {"cls": "note-token note-token-ticket note-token-link", "text": "TKT-0008"},
         {"cls": "note-token note-token-sha", "text": "dfa4995"},
         {"cls": "note-token note-token-sha", "text": "12acdbc"},
         {"cls": "note-token note-token-tests-partial", "text": "52/54 pytest"},
@@ -732,7 +744,10 @@ console.log(JSON.stringify({
         "ariaExpanded": "true",
         "persistedKey": True,
     }
-    assert {"cls": "note-token note-token-ticket", "text": "TKT-0008"} in out["expandedCodes"]
+    assert {
+        "cls": "note-token note-token-ticket note-token-link",
+        "text": "TKT-0008",
+    } in out["expandedCodes"]
     assert {"cls": "note-token note-token-sha", "text": "dfa4995"} in out["expandedCodes"]
     assert {"cls": "note-token note-token-sha", "text": "12acdbc"} in out["expandedCodes"]
     assert {

@@ -291,13 +291,15 @@ const minimalEl = {
   },
 };
 api.highlightDialogueTechnicalTokensInElement(minimalEl);
-const fallbackCodes = minimalEl.childNodes.filter((n) => n.nodeType === 1 && n.tagName === "CODE");
+const fallbackCodes = minimalEl.childNodes.filter(
+  (n) => n.nodeType === 1 && (n.tagName === "CODE" || n.tagName === "BUTTON")
+);
 assert.deepStrictEqual(
-  fallbackCodes.map((c) => [c.textContent, c.className]),
+  fallbackCodes.map((c) => [c.tagName, c.textContent, c.className]),
   [
-    ["TKT-0018", "note-token note-token-ticket"],
-    ["b7eaced", "note-token note-token-sha"],
-    ["169/169", "note-token note-token-tests"],
+    ["BUTTON", "TKT-0018", "note-token note-token-ticket note-token-link"],
+    ["CODE", "b7eaced", "note-token note-token-sha"],
+    ["CODE", "169/169", "note-token note-token-tests"],
   ]
 );
 
@@ -341,15 +343,26 @@ const positives =
   "Use --bg with tests/TKT-0018/test_a.py and .agent-board/SPEC.md... on feat/a-b.c_1.";
 const posBody = api.createClampableMarkdown({ text: positives }).children[0];
 const posCodes = new Map(
-  findElements(posBody, (el) => el.tagName === "CODE").map((c) => [c.textContent, c.className])
+  findElements(
+    posBody,
+    (el) =>
+      el.tagName === "CODE" || (el.tagName === "BUTTON" && el.classList.contains("note-token"))
+  ).map((c) => [c.textContent, c.className])
 );
 assert.strictEqual(posCodes.get("--bg"), "md-inline-code");
 assert.strictEqual(posCodes.get("tests/TKT-0018/test_a.py"), "md-inline-code");
-assert.strictEqual(posCodes.get(".agent-board/SPEC.md"), "md-inline-code");
+assert.strictEqual(
+  posCodes.get(".agent-board/SPEC.md"),
+  "note-token note-token-artifact note-token-link"
+);
 assert.strictEqual(posCodes.get("feat/a-b.c_1"), "md-inline-code");
 assert.strictEqual(
-  findElements(posBody, (el) => el.tagName === "CODE" && el.classList.contains("note-token-ticket"))
-    .length,
+  findElements(
+    posBody,
+    (el) =>
+      (el.tagName === "CODE" || el.tagName === "BUTTON") &&
+      el.classList.contains("note-token-ticket")
+  ).length,
   0,
   "Path-embedded TKT-0018 must not split into a separate ticket pill"
 );

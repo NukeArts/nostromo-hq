@@ -85,6 +85,7 @@
     bossTicketStatusFilter: "",
     selectedBossTicketId: null,
     selectedBossTicketDetail: null,
+    pendingDeepLinkTicketKey: null,
     bossDialogueMode: "chat",
     bossMobileView: "list",
     bossMobileListScrollY: 0,
@@ -969,12 +970,255 @@
   }
 
   const RUN_NOTE_TOKEN_RE =
-    /\bTKT-\d+\b|(?<![=./_-])\b\d+\/\d+[ \t]+(?:pytest(?:[ \t]+tests?)?(?:[ \t]+(?:pass(?:ed|ing)?|fail(?:ed|ing|s)?|FAIL(?:ED|ING|S)?|Fail(?:ed|ing|s)?|error(?:ed|s)?|skip(?:ped|ping)?))?|tests?(?:[ \t]+(?:pass(?:ed|ing)?|fail(?:ed|ing|s)?|FAIL(?:ED|ING|S)?|Fail(?:ed|ing|s)?|error(?:ed|s)?|skip(?:ped|ping)?))?|pass(?:ed|ing)?|fail(?:ed|ing|s)?|FAIL(?:ED|ING|S)?|Fail(?:ed|ing|s)?)\b|(?<![=./_-])\b\d+[ \t]+(?:pytest[ \t]+tests?(?:[ \t]+(?:pass(?:ed|ing)?|fail(?:ed|ing|s)?|FAIL(?:ED|ING|S)?|Fail(?:ed|ing|s)?|error(?:ed|s)?|skip(?:ped|ping)?))?|pytest[ \t]+(?:fail(?:ed|ing|s)?|FAIL(?:ED|ING|S)?|Fail(?:ed|ing|s)?|error(?:ed|s)?|skip(?:ped|ping)?)|tests(?:[ \t]+(?:pass(?:ed|ing)?|fail(?:ed|ing|s)?|FAIL(?:ED|ING|S)?|Fail(?:ed|ing|s)?|error(?:ed|s)?|skip(?:ped|ping)?))?|test[ \t]+(?:pass(?:ed|ing)?|fail(?:ed|ing|s)?|FAIL(?:ED|ING|S)?|Fail(?:ed|ing|s)?|error(?:ed|s)?|skip(?:ped|ping)?))\b|(?<![#/_-])\b(?=[0-9a-f]{7}\b)(?=[0-9a-f]{0,6}[0-9])(?=[0-9a-f]{0,6}[a-f])[0-9a-f]{7}\b/g;
+    /(?<![A-Za-z0-9_/-])TKT-\d+(?![A-Za-z0-9_/-])|(?<![A-Za-z0-9_./-])(?:\.agent-board\/)?(?:SPEC|DESIGN|DEV_HANDOFF|QA_REPORT|UI_GRADE)\.md(?![A-Za-z0-9_/-]|\.[A-Za-z0-9_])|(?<![=./_-])\b\d+\/\d+[ \t]+(?:pytest(?:[ \t]+tests?)?(?:[ \t]+(?:pass(?:ed|ing)?|fail(?:ed|ing|s)?|FAIL(?:ED|ING|S)?|Fail(?:ed|ing|s)?|error(?:ed|s)?|skip(?:ped|ping)?))?|tests?(?:[ \t]+(?:pass(?:ed|ing)?|fail(?:ed|ing|s)?|FAIL(?:ED|ING|S)?|Fail(?:ed|ing|s)?|error(?:ed|s)?|skip(?:ped|ping)?))?|pass(?:ed|ing)?|fail(?:ed|ing|s)?|FAIL(?:ED|ING|S)?|Fail(?:ed|ing|s)?)\b|(?<![=./_-])\b\d+[ \t]+(?:pytest[ \t]+tests?(?:[ \t]+(?:pass(?:ed|ing)?|fail(?:ed|ing|s)?|FAIL(?:ED|ING|S)?|Fail(?:ed|ing|s)?|error(?:ed|s)?|skip(?:ped|ping)?))?|pytest[ \t]+(?:fail(?:ed|ing|s)?|FAIL(?:ED|ING|S)?|Fail(?:ed|ing|s)?|error(?:ed|s)?|skip(?:ped|ping)?)|tests(?:[ \t]+(?:pass(?:ed|ing)?|fail(?:ed|ing|s)?|FAIL(?:ED|ING|S)?|Fail(?:ed|ing|s)?|error(?:ed|s)?|skip(?:ped|ping)?))?|test[ \t]+(?:pass(?:ed|ing)?|fail(?:ed|ing|s)?|FAIL(?:ED|ING|S)?|Fail(?:ed|ing|s)?|error(?:ed|s)?|skip(?:ped|ping)?))\b|(?<![#/_-])\b(?=[0-9a-f]{7}\b)(?=[0-9a-f]{0,6}[0-9])(?=[0-9a-f]{0,6}[a-f])[0-9a-f]{7}\b/g;
   const RUN_NOTE_TICKET_RE = /^TKT-\d+$/;
   const RUN_NOTE_SHA_RE = /^(?=[0-9a-f]{7}$)(?=[0-9a-f]{0,6}[0-9])(?=[0-9a-f]{0,6}[a-f])[0-9a-f]{7}$/;
   const RUN_NOTE_RATIO_PREFIX_RE = /^(\d+)\/(\d+)[ \t]+/;
   const RUN_NOTE_COUNT_PREFIX_RE = /^(\d+)[ \t]+/;
   const RUN_NOTE_NON_PASS_RE = /\b(?:fail(?:ed|ing|s)?|error(?:ed|s)?|skip(?:ped|ping)?)\b/i;
+  const BOARD_ARTIFACT_META = Object.assign(Object.create(null), {
+    "SPEC.md": { filename: "SPEC.md", role: "boss", label: "Boss" },
+    "DESIGN.md": { filename: "DESIGN.md", role: "ui-designer", label: "UI-Designer" },
+    "DEV_HANDOFF.md": { filename: "DEV_HANDOFF.md", role: "dev", label: "Dev" },
+    "QA_REPORT.md": { filename: "QA_REPORT.md", role: "qa", label: "QA" },
+    "UI_GRADE.md": { filename: "UI_GRADE.md", role: "ui-grader", label: "UI-Grader" },
+  });
+  const BOARD_ARTIFACT_EXACT_RE =
+    /^(?:\.agent-board\/)?(SPEC\.md|DESIGN\.md|DEV_HANDOFF\.md|QA_REPORT\.md|UI_GRADE\.md)$/;
+  const INLINE_JUMP_TOKEN_RE =
+    /(?<![A-Za-z0-9_./-])(?:\.agent-board\/)?(?:SPEC|DESIGN|DEV_HANDOFF|QA_REPORT|UI_GRADE)\.md(?![A-Za-z0-9_/-]|\.[A-Za-z0-9_])|(?<![A-Za-z0-9_/-])TKT-\d+(?![A-Za-z0-9_/-])/g;
+
+  function resolveBoardArtifactTarget(tokenText) {
+    const match = BOARD_ARTIFACT_EXACT_RE.exec(String(tokenText || "").trim());
+    if (!match) {
+      return null;
+    }
+    const meta = BOARD_ARTIFACT_META[match[1]];
+    if (!meta) {
+      return null;
+    }
+    const uiDesignerMissing =
+      (typeof VALID_TABS !== "undefined" &&
+        VALID_TABS &&
+        typeof VALID_TABS.has === "function" &&
+        !VALID_TABS.has("ui-designer")) ||
+      (typeof els !== "undefined" &&
+        els &&
+        els.tabPanels &&
+        !els.tabPanels["ui-designer"]);
+    if (meta.role === "ui-designer" && uiDesignerMissing) {
+      return { filename: meta.filename, role: "boss", label: "Boss" };
+    }
+    return meta;
+  }
+
+  function isValidBoardArtifactBoundary(text, startIdx, tokenLength) {
+    const prevChar = startIdx > 0 ? text[startIdx - 1] : "";
+    if (prevChar && /[A-Za-z0-9_./-]/.test(prevChar)) {
+      return false;
+    }
+    const after = text.slice(startIdx + tokenLength);
+    if (!after) {
+      return true;
+    }
+    if (/^[A-Za-z0-9_/-]/.test(after) || /^\.[A-Za-z0-9_]/.test(after)) {
+      return false;
+    }
+    return true;
+  }
+
+  function isStandaloneActivityTicket(text, startIdx, endIdx) {
+    const prevChar = startIdx > 0 ? text[startIdx - 1] : "";
+    const nextChar = endIdx < text.length ? text[endIdx] : "";
+    if (prevChar === "/" || prevChar === "_" || prevChar === "-") {
+      return false;
+    }
+    if (nextChar === "/" || nextChar === "_") {
+      return false;
+    }
+    if (nextChar === "-" && endIdx + 1 < text.length && /[A-Za-z0-9]/.test(text[endIdx + 1])) {
+      return false;
+    }
+    return true;
+  }
+
+  function createTicketJumpToken(tokenText, { extraClasses = "" } = {}) {
+    const normalizedKey = String(tokenText || "").trim().toUpperCase();
+    const classes = ["note-token", "note-token-ticket", "note-token-link"];
+    if (extraClasses) {
+      classes.push(extraClasses);
+    }
+    const btn = el("button", classes.join(" "), tokenText);
+    btn.type = "button";
+    const tooltipText = `Open ${normalizedKey} in Boss tab`;
+    if (typeof btn.setAttribute === "function") {
+      btn.setAttribute("data-ticket-key", normalizedKey);
+    }
+    if (typeof setCustomTooltip === "function") {
+      setCustomTooltip(btn, tooltipText, tooltipText);
+    } else if (typeof btn.setAttribute === "function") {
+      btn.setAttribute("data-tooltip", tooltipText);
+      btn.setAttribute("aria-label", tooltipText);
+    }
+    if (typeof btn.addEventListener === "function") {
+      btn.addEventListener("click", (event) => {
+        if (event && typeof event.stopPropagation === "function") {
+          event.stopPropagation();
+        }
+        if (typeof hideDarkTooltip === "function") {
+          hideDarkTooltip();
+        }
+        if (typeof navigateToTicketKey === "function") {
+          void navigateToTicketKey(normalizedKey);
+        }
+      });
+    }
+    return btn;
+  }
+
+  function createArtifactJumpToken(tokenText, { project = "" } = {}) {
+    const target = resolveBoardArtifactTarget(tokenText);
+    if (!target) {
+      return el("code", "md-inline-code", tokenText);
+    }
+    const trimmedProject = typeof project === "string" ? project.trim() : "";
+    const btn = el("button", "note-token note-token-artifact note-token-link", tokenText);
+    btn.type = "button";
+    const tooltipText = trimmedProject
+      ? `Open ${target.filename} for ${trimmedProject} in ${target.label} tab`
+      : `Open ${target.filename} in ${target.label} tab`;
+    if (typeof btn.setAttribute === "function") {
+      btn.setAttribute("data-artifact", target.filename);
+      if (trimmedProject) {
+        btn.setAttribute("data-project", trimmedProject);
+      }
+    }
+    if (typeof setCustomTooltip === "function") {
+      setCustomTooltip(btn, tooltipText, tooltipText);
+    } else if (typeof btn.setAttribute === "function") {
+      btn.setAttribute("data-tooltip", tooltipText);
+      btn.setAttribute("aria-label", tooltipText);
+    }
+    if (typeof btn.addEventListener === "function") {
+      btn.addEventListener("click", (event) => {
+        if (event && typeof event.stopPropagation === "function") {
+          event.stopPropagation();
+        }
+        if (typeof hideDarkTooltip === "function") {
+          hideDarkTooltip();
+        }
+        if (typeof navigateToBoardArtifact === "function") {
+          navigateToBoardArtifact(target.filename, { project: trimmedProject });
+        }
+      });
+    }
+    return btn;
+  }
+
+  function appendBareJumpTokens(fragment, segment, options) {
+    if (!segment) {
+      return false;
+    }
+    const opts = options || {};
+    INLINE_JUMP_TOKEN_RE.lastIndex = 0;
+    let lastIdx = 0;
+    let matchedAny = false;
+    let match = INLINE_JUMP_TOKEN_RE.exec(segment);
+    while (match !== null) {
+      const startIdx = match.index;
+      const tokenText = match[0];
+      if (startIdx > lastIdx) {
+        fragment.appendChild(document.createTextNode(segment.slice(lastIdx, startIdx)));
+      }
+      if (RUN_NOTE_TICKET_RE.test(tokenText)) {
+        fragment.appendChild(createTicketJumpToken(tokenText));
+        matchedAny = true;
+      } else if (resolveBoardArtifactTarget(tokenText)) {
+        fragment.appendChild(createArtifactJumpToken(tokenText, opts));
+        matchedAny = true;
+      } else {
+        fragment.appendChild(document.createTextNode(tokenText));
+      }
+      lastIdx = startIdx + tokenText.length;
+      match = INLINE_JUMP_TOKEN_RE.exec(segment);
+    }
+    if (lastIdx < segment.length) {
+      fragment.appendChild(document.createTextNode(segment.slice(lastIdx)));
+    }
+    return matchedAny;
+  }
+
+  function buildInteractiveJumpFragment(text, options) {
+    const str = String(text || "");
+    if (
+      !str ||
+      typeof document === "undefined" ||
+      !document ||
+      typeof document.createDocumentFragment !== "function"
+    ) {
+      return null;
+    }
+    const opts = options || {};
+    const fragment = document.createDocumentFragment();
+    let matchedAny = false;
+
+    if (str.includes("`") && typeof indexBacktickRuns === "function") {
+      const runsByLen = indexBacktickRuns(str);
+      let plainStart = 0;
+      let i = 0;
+      while (i < str.length) {
+        if (str[i] === "`") {
+          let runEnd = i + 1;
+          while (runEnd < str.length && str[runEnd] === "`") {
+            runEnd += 1;
+          }
+          const tickLen = runEnd - i;
+          const closePos = findNextBacktickRun(runsByLen, tickLen, runEnd);
+          if (closePos !== -1) {
+            if (i > plainStart) {
+              if (appendBareJumpTokens(fragment, str.slice(plainStart, i), opts)) {
+                matchedAny = true;
+              }
+            }
+            let codeText = str.slice(runEnd, closePos);
+            if (
+              codeText.length >= 2 &&
+              codeText.startsWith(" ") &&
+              codeText.endsWith(" ") &&
+              codeText.trim().length > 0
+            ) {
+              codeText = codeText.slice(1, -1);
+            }
+            const trimmedCode = codeText.trim();
+            if (RUN_NOTE_TICKET_RE.test(trimmedCode)) {
+              fragment.appendChild(createTicketJumpToken(trimmedCode));
+              matchedAny = true;
+            } else if (resolveBoardArtifactTarget(trimmedCode)) {
+              fragment.appendChild(createArtifactJumpToken(trimmedCode, opts));
+              matchedAny = true;
+            } else {
+              fragment.appendChild(document.createTextNode(str.slice(i, closePos + tickLen)));
+            }
+            i = closePos + tickLen;
+            plainStart = i;
+            continue;
+          }
+          i = runEnd;
+          continue;
+        }
+        i += 1;
+      }
+      if (plainStart < str.length) {
+        if (appendBareJumpTokens(fragment, str.slice(plainStart), opts)) {
+          matchedAny = true;
+        }
+      }
+      return matchedAny ? fragment : null;
+    }
+
+    matchedAny = appendBareJumpTokens(fragment, str, opts);
+    return matchedAny ? fragment : null;
+  }
 
   function classifyRunNoteToken(token) {
     if (!token) {
@@ -982,6 +1226,9 @@
     }
     if (RUN_NOTE_TICKET_RE.test(token)) {
       return "note-token note-token-ticket";
+    }
+    if (resolveBoardArtifactTarget(token)) {
+      return "note-token note-token-artifact";
     }
     if (RUN_NOTE_SHA_RE.test(token)) {
       return "note-token note-token-sha";
@@ -1011,10 +1258,11 @@
     return "";
   }
 
-  function appendRunNoteTokens(fragment, segment) {
+  function appendRunNoteTokens(fragment, segment, options) {
     if (!segment) {
       return;
     }
+    const opts = options || {};
     RUN_NOTE_TOKEN_RE.lastIndex = 0;
     let lastIdx = 0;
     let match = RUN_NOTE_TOKEN_RE.exec(segment);
@@ -1025,7 +1273,11 @@
         fragment.appendChild(document.createTextNode(segment.slice(lastIdx, startIdx)));
       }
       const tokenClass = classifyRunNoteToken(tokenText);
-      if (tokenClass) {
+      if (tokenClass === "note-token note-token-ticket") {
+        fragment.appendChild(createTicketJumpToken(tokenText));
+      } else if (tokenClass === "note-token note-token-artifact") {
+        fragment.appendChild(createArtifactJumpToken(tokenText, opts));
+      } else if (tokenClass) {
         fragment.appendChild(el("code", tokenClass, tokenText));
       } else {
         fragment.appendChild(document.createTextNode(tokenText));
@@ -1038,19 +1290,69 @@
     }
   }
 
-  function renderRunNoteTokens(text) {
+  function renderRunNoteTokens(text, options) {
     const fragment = document.createDocumentFragment();
     if (text === null || text === undefined || text === "") {
       return fragment;
     }
-    appendRunNoteTokens(fragment, String(text));
+    const str = String(text);
+    const opts = options || {};
+    if (str.includes("`") && typeof indexBacktickRuns === "function") {
+      const runsByLen = indexBacktickRuns(str);
+      let plainStart = 0;
+      let i = 0;
+      while (i < str.length) {
+        if (str[i] === "`") {
+          let runEnd = i + 1;
+          while (runEnd < str.length && str[runEnd] === "`") {
+            runEnd += 1;
+          }
+          const tickLen = runEnd - i;
+          const closePos = findNextBacktickRun(runsByLen, tickLen, runEnd);
+          if (closePos !== -1) {
+            if (i > plainStart) {
+              appendRunNoteTokens(fragment, str.slice(plainStart, i), opts);
+            }
+            let codeText = str.slice(runEnd, closePos);
+            if (
+              codeText.length >= 2 &&
+              codeText.startsWith(" ") &&
+              codeText.endsWith(" ") &&
+              codeText.trim().length > 0
+            ) {
+              codeText = codeText.slice(1, -1);
+            }
+            const trimmedCode = codeText.trim();
+            if (RUN_NOTE_TICKET_RE.test(trimmedCode)) {
+              fragment.appendChild(createTicketJumpToken(trimmedCode));
+            } else if (resolveBoardArtifactTarget(trimmedCode)) {
+              fragment.appendChild(createArtifactJumpToken(trimmedCode, opts));
+            } else {
+              fragment.appendChild(document.createTextNode(str.slice(i, closePos + tickLen)));
+            }
+            i = closePos + tickLen;
+            plainStart = i;
+            continue;
+          }
+          i = runEnd;
+          continue;
+        }
+        i += 1;
+      }
+      if (plainStart < str.length) {
+        appendRunNoteTokens(fragment, str.slice(plainStart), opts);
+      }
+      return fragment;
+    }
+    appendRunNoteTokens(fragment, str, opts);
     return fragment;
   }
 
-  function appendTechnicalTokenChips(fragment, plainSegment) {
+  function appendTechnicalTokenChips(fragment, plainSegment, options) {
     if (!plainSegment) {
       return;
     }
+    const opts = options || {};
     NOTE_TECH_TOKEN_RE.lastIndex = 0;
     let lastIdx = 0;
     let match = NOTE_TECH_TOKEN_RE.exec(plainSegment);
@@ -1058,7 +1360,7 @@
       const startIdx = match.index;
       const rawMatch = match[0];
       if (startIdx > lastIdx) {
-        appendRunNoteTokens(fragment, plainSegment.slice(lastIdx, startIdx));
+        appendRunNoteTokens(fragment, plainSegment.slice(lastIdx, startIdx), opts);
       }
       let tokenText = rawMatch;
       let trailingDots = "";
@@ -1074,6 +1376,18 @@
           (prevChar === "#" || prevChar === "/" || prevChar === "-" || prevChar === "_");
         if (isBlockedSha) {
           fragment.appendChild(document.createTextNode(tokenText));
+        } else if (tokenClass === "note-token note-token-ticket") {
+          if (isStandaloneActivityTicket(plainSegment, startIdx, startIdx + tokenText.length)) {
+            fragment.appendChild(createTicketJumpToken(tokenText));
+          } else {
+            fragment.appendChild(document.createTextNode(tokenText));
+          }
+        } else if (tokenClass === "note-token note-token-artifact") {
+          if (isValidBoardArtifactBoundary(plainSegment, startIdx, tokenText.length)) {
+            fragment.appendChild(createArtifactJumpToken(tokenText, opts));
+          } else {
+            fragment.appendChild(document.createTextNode(tokenText));
+          }
         } else if (tokenClass) {
           fragment.appendChild(el("code", tokenClass, tokenText));
         } else {
@@ -1087,15 +1401,16 @@
       match = NOTE_TECH_TOKEN_RE.exec(plainSegment);
     }
     if (lastIdx < plainSegment.length) {
-      appendRunNoteTokens(fragment, plainSegment.slice(lastIdx));
+      appendRunNoteTokens(fragment, plainSegment.slice(lastIdx), opts);
     }
   }
 
-  function renderStructuredInlineTokens(text) {
+  function renderStructuredInlineTokens(text, options) {
     const fragment = document.createDocumentFragment();
     if (!text) {
       return fragment;
     }
+    const opts = options || {};
     const runsByLen = text.includes("`") ? indexBacktickRuns(text) : new Map();
     let plainStart = 0;
     let i = 0;
@@ -1110,7 +1425,7 @@
         const closePos = findNextBacktickRun(runsByLen, tickLen, runEnd);
         if (closePos !== -1) {
           if (i > plainStart) {
-            appendTechnicalTokenChips(fragment, text.slice(plainStart, i));
+            appendTechnicalTokenChips(fragment, text.slice(plainStart, i), opts);
           }
           let codeText = text.slice(runEnd, closePos);
           if (
@@ -1121,7 +1436,14 @@
           ) {
             codeText = codeText.slice(1, -1);
           }
-          fragment.appendChild(el("code", "md-inline-code", codeText));
+          const trimmedCode = codeText.trim();
+          if (RUN_NOTE_TICKET_RE.test(trimmedCode)) {
+            fragment.appendChild(createTicketJumpToken(trimmedCode));
+          } else if (resolveBoardArtifactTarget(trimmedCode)) {
+            fragment.appendChild(createArtifactJumpToken(trimmedCode, opts));
+          } else {
+            fragment.appendChild(el("code", "md-inline-code", codeText));
+          }
           i = closePos + tickLen;
           plainStart = i;
           continue;
@@ -1133,29 +1455,33 @@
     }
 
     if (plainStart < text.length) {
-      appendTechnicalTokenChips(fragment, text.slice(plainStart));
+      appendTechnicalTokenChips(fragment, text.slice(plainStart), opts);
     }
     return fragment;
   }
 
-  function populateStructuredTelemetryNote(container, normalizedText) {
+  function populateStructuredTelemetryNote(container, normalizedText, options) {
+    const opts = options || {};
     clearNode(container);
     container.classList.remove("md-prose");
     if (hasMultilineMarkdownStructure(normalizedText)) {
       container.classList.add("md-prose");
       container.appendChild(renderMarkdownToFragment(normalizedText, ""));
+      if (typeof highlightDialogueTechnicalTokensInElement === "function") {
+        highlightDialogueTechnicalTokensInElement(container, "", opts);
+      }
       return;
     }
     const { lead, bullets } = parseTelemetryNoteClauses(normalizedText);
     const leadEl = el("p", "note-structured-lead");
-    leadEl.appendChild(renderStructuredInlineTokens(lead));
+    leadEl.appendChild(renderStructuredInlineTokens(lead, opts));
     container.appendChild(leadEl);
 
     if (bullets.length > 0) {
       const listEl = el("ul", "note-structured-list");
       for (const bullet of bullets) {
         const li = el("li");
-        li.appendChild(renderStructuredInlineTokens(bullet));
+        li.appendChild(renderStructuredInlineTokens(bullet, opts));
         listEl.appendChild(li);
       }
       container.appendChild(listEl);
@@ -1204,21 +1530,6 @@
       (code >= 97 && code <= 122) ||
       code === 95
     );
-  }
-
-  function isStandaloneActivityTicket(text, startIdx, endIdx) {
-    const prevChar = startIdx > 0 ? text[startIdx - 1] : "";
-    const nextChar = endIdx < text.length ? text[endIdx] : "";
-    if (prevChar === "/" || prevChar === "_" || prevChar === "-") {
-      return false;
-    }
-    if (nextChar === "/" || nextChar === "_") {
-      return false;
-    }
-    if (nextChar === "-" && endIdx + 1 < text.length && /[A-Za-z0-9]/.test(text[endIdx + 1])) {
-      return false;
-    }
-    return true;
   }
 
   function stripExtractedBackticks(text, marker) {
@@ -1493,7 +1804,10 @@
     return { leadTicket, summary, shas, tests };
   }
 
-  function buildActivityNoteRow(normalizedText, { textClass = "note-text", clampClass = "", isExpanded = false } = {}) {
+  function buildActivityNoteRow(
+    normalizedText,
+    { textClass = "note-text", clampClass = "", isExpanded = false, project = "" } = {}
+  ) {
     const parts = parseActivityNoteParts(normalizedText);
     const hasMeta = parts.shas.length > 0 || parts.tests.length > 0;
     let summaryText = parts.summary;
@@ -1524,11 +1838,18 @@
       proseEl = el("p", proseClasses.join(" "));
       if (parts.leadTicket) {
         proseEl.appendChild(
-          el("code", "note-token note-token-ticket note-lead-ticket", parts.leadTicket)
+          createTicketJumpToken(parts.leadTicket, { extraClasses: "note-lead-ticket" })
         );
       }
       if (summaryText) {
-        proseEl.appendChild(el("span", "note-summary-text", summaryText));
+        const jumpFrag = buildInteractiveJumpFragment(summaryText, { project });
+        if (jumpFrag) {
+          const summarySpan = el("span", "note-summary-text");
+          summarySpan.appendChild(jumpFrag);
+          proseEl.appendChild(summarySpan);
+        } else {
+          proseEl.appendChild(el("span", "note-summary-text", summaryText));
+        }
       }
       mainEl.appendChild(proseEl);
       rowEl.appendChild(mainEl);
@@ -1559,6 +1880,7 @@
     textClass = "note-text",
     noteIdPrefix = "note",
     activityRow = false,
+    project = "",
   }) {
     const normalized = normalizeClampText(text);
     const wrap = el("div", "clampable-block");
@@ -1567,6 +1889,7 @@
       return wrap;
     }
 
+    const tokenOptions = { project };
     const needsClamp = shouldClampText(normalized, maxChars, clampLines);
     if (needsClamp) {
       const clampClass = `is-clamped-${clampLines}`;
@@ -1580,7 +1903,12 @@
       let collapsedEl = null;
       let textEl = null;
       if (activityRow) {
-        const built = buildActivityNoteRow(normalized, { textClass, clampClass, isExpanded });
+        const built = buildActivityNoteRow(normalized, {
+          textClass,
+          clampClass,
+          isExpanded,
+          project,
+        });
         collapsedEl = built.rowEl;
         textEl = built.proseEl || built.rowEl;
       } else {
@@ -1588,7 +1916,7 @@
           "p",
           isExpanded ? `${textClass} hidden` : `${textClass} ${clampClass}`
         );
-        textEl.appendChild(renderRunNoteTokens(normalized));
+        textEl.appendChild(renderRunNoteTokens(normalized, tokenOptions));
         collapsedEl = textEl;
       }
 
@@ -1596,7 +1924,7 @@
       let structuredBuilt = false;
       const ensureStructuredBuilt = () => {
         if (!structuredBuilt) {
-          populateStructuredTelemetryNote(structuredEl, normalized);
+          populateStructuredTelemetryNote(structuredEl, normalized, tokenOptions);
           structuredBuilt = true;
         }
       };
@@ -1636,11 +1964,12 @@
         textClass,
         clampClass: "",
         isExpanded: false,
+        project,
       });
       wrap.appendChild(built.rowEl);
     } else {
       const textEl = el("p", textClass);
-      textEl.appendChild(renderRunNoteTokens(normalized));
+      textEl.appendChild(renderRunNoteTokens(normalized, tokenOptions));
       wrap.appendChild(textEl);
     }
 
@@ -1753,7 +2082,7 @@
   const LEGACY_URL_SCHEME_BEFORE_COLON_RE = /(?:^|[\s(\[])(?:https?|ftp|file|mailto)$/i;
 
   const DIALOGUE_BARE_TOKEN_RE =
-    /(?<![A-Za-z0-9_./-])(?:feat|fix|task|chore)\/[A-Za-z0-9_.-]+|(?<![A-Za-z0-9_./-])(?:\.agent-board|src|tests)\/[A-Za-z0-9_./-]+|(?<![A-Za-z0-9_-])--[a-z][a-z0-9-]*[a-z0-9](?![A-Za-z0-9_-])|(?<![A-Za-z0-9_/-])TKT-\d+(?![A-Za-z0-9_-])|(?<![.#/_A-Za-z0-9-])(?=[0-9a-f]{7}(?!\.\w|[A-Za-z0-9_-]))(?=[0-9a-f]{0,6}[0-9])(?=[0-9a-f]{0,6}[a-f])[0-9a-f]{7}|(?<![A-Za-z0-9_./-])\d+\/\d+(?!\.\w|[A-Za-z0-9_/-])/g;
+    /(?<![A-Za-z0-9_./-])(?:feat|fix|task|chore)\/[A-Za-z0-9_.-]+|(?<![A-Za-z0-9_./-])(?:\.agent-board|src|tests)\/[A-Za-z0-9_./-]+|(?<![A-Za-z0-9_./-])(?:SPEC|DESIGN|DEV_HANDOFF|QA_REPORT|UI_GRADE)\.md(?![A-Za-z0-9_/-]|\.[A-Za-z0-9_])|(?<![A-Za-z0-9_-])--[a-z][a-z0-9-]*[a-z0-9](?![A-Za-z0-9_-])|(?<![A-Za-z0-9_/-])TKT-\d+(?![A-Za-z0-9_-])|(?<![.#/_A-Za-z0-9-])(?=[0-9a-f]{7}(?!\.\w|[A-Za-z0-9_-]))(?=[0-9a-f]{0,6}[0-9])(?=[0-9a-f]{0,6}[a-f])[0-9a-f]{7}|(?<![A-Za-z0-9_./-])\d+\/\d+(?!\.\w|[A-Za-z0-9_/-])/g;
   const DIALOGUE_BRANCH_RE = /^(?:feat|fix|task|chore)\/[A-Za-z0-9_.-]+$/;
   const DIALOGUE_PATH_RE = /^(?:\.agent-board|src|tests)\/[A-Za-z0-9_./-]+$/;
   const DIALOGUE_CSS_VAR_RE = /^--[a-z][a-z0-9-]*[a-z0-9]$/;
@@ -1761,7 +2090,7 @@
   const DIALOGUE_RATIO_NON_PASS_AFTER_RE =
     /^(?:[ \t)\]}>:,;–—-]*)(?:(?:baseline|pytest|unit|integration|e2e|tests?|checks?|cases?|runs?|specs?)[ \t]+){0,2}(?:fail(?:ed|ing|s)?|error(?:ed|s)?|skip(?:ped|ping)?)\b/i;
   const DIALOGUE_TRAILING_PUNCT_RE = /[.,;:)\]]+$/;
-  const DIALOGUE_TOKEN_SKIP_TAGS = new Set(["CODE", "PRE", "A"]);
+  const DIALOGUE_TOKEN_SKIP_TAGS = new Set(["CODE", "PRE", "A", "BUTTON"]);
   const DIALOGUE_TOKEN_BLOCK_TAGS = new Set([
     "P",
     "LI",
@@ -2163,6 +2492,9 @@
       const slashIdx = tokenText.indexOf("/");
       return /[A-Za-z0-9]/.test(tokenText.slice(slashIdx + 1)) ? "md-inline-code" : "";
     }
+    if (resolveBoardArtifactTarget(tokenText)) {
+      return "note-token note-token-artifact";
+    }
     if (DIALOGUE_PATH_RE.test(tokenText)) {
       const slashIdx = tokenText.indexOf("/");
       return /[A-Za-z0-9]/.test(tokenText.slice(slashIdx + 1)) ? "md-inline-code" : "";
@@ -2190,7 +2522,7 @@
     return "";
   }
 
-  function buildDialogueHighlightedTextFragment(text, followingText = "") {
+  function buildDialogueHighlightedTextFragment(text, followingText = "", options = {}) {
     if (!text) {
       return null;
     }
@@ -2220,7 +2552,13 @@
         if (startIdx > lastIdx) {
           fragment.appendChild(document.createTextNode(text.slice(lastIdx, startIdx)));
         }
-        fragment.appendChild(el("code", tokenClass, tokenText));
+        if (tokenClass === "note-token note-token-ticket") {
+          fragment.appendChild(createTicketJumpToken(tokenText));
+        } else if (tokenClass === "note-token note-token-artifact") {
+          fragment.appendChild(createArtifactJumpToken(tokenText, options));
+        } else {
+          fragment.appendChild(el("code", tokenClass, tokenText));
+        }
         if (trailingPunct) {
           fragment.appendChild(document.createTextNode(trailingPunct));
         }
@@ -2237,6 +2575,34 @@
       fragment.appendChild(document.createTextNode(text.slice(lastIdx)));
     }
     return fragment;
+  }
+
+  function tryUpgradeInlineCodeJumpToken(codeEl, options = {}) {
+    if (!codeEl || codeEl.nodeType !== 1) {
+      return null;
+    }
+    const classList = codeEl.classList;
+    const isInlineCode = classList
+      ? classList.contains("md-inline-code") &&
+        !classList.contains("md-file-link") &&
+        !classList.contains("note-token")
+      : /\bmd-inline-code\b/.test(String(codeEl.className || "")) &&
+        !/\bmd-file-link\b/.test(String(codeEl.className || "")) &&
+        !/\bnote-token\b/.test(String(codeEl.className || ""));
+    if (!isInlineCode) {
+      return null;
+    }
+    const trimmed = String(codeEl.textContent || "").trim();
+    if (!trimmed) {
+      return null;
+    }
+    if (RUN_NOTE_TICKET_RE.test(trimmed)) {
+      return createTicketJumpToken(trimmed);
+    }
+    if (resolveBoardArtifactTarget(trimmed)) {
+      return createArtifactJumpToken(trimmed, options);
+    }
+    return null;
   }
 
   function collectFollowingInlineText(childList, startIdx, baseTrailing) {
@@ -2267,7 +2633,11 @@
       : out;
   }
 
-  function highlightDialogueTechnicalTokensInElement(rootEl, inheritedTrailing = "") {
+  function highlightDialogueTechnicalTokensInElement(
+    rootEl,
+    inheritedTrailing = "",
+    options = {}
+  ) {
     if (!rootEl || rootEl.nodeType !== 1) {
       return;
     }
@@ -2298,12 +2668,20 @@
             typeof child.nodeValue === "string"
               ? child.nodeValue
               : String(child.textContent ?? "");
-          const frag = buildDialogueHighlightedTextFragment(rawText, childTrailing);
+          const frag = buildDialogueHighlightedTextFragment(rawText, childTrailing, options);
           if (frag) {
             rootEl.replaceChild(frag, child);
           }
         } else if (child.nodeType === 1) {
-          highlightDialogueTechnicalTokensInElement(child, childTrailing);
+          const childTag = String(child.tagName || "").toUpperCase();
+          if (childTag === "CODE") {
+            const upgraded = tryUpgradeInlineCodeJumpToken(child, options);
+            if (upgraded) {
+              rootEl.replaceChild(upgraded, child);
+            }
+          } else if (!DIALOGUE_TOKEN_SKIP_TAGS.has(childTag)) {
+            highlightDialogueTechnicalTokensInElement(child, childTrailing, options);
+          }
         }
       }
       return;
@@ -2322,17 +2700,30 @@
           typeof child.nodeValue === "string"
             ? child.nodeValue
             : String(child.textContent ?? "");
-        const frag = buildDialogueHighlightedTextFragment(rawText, childTrailing);
+        const frag = buildDialogueHighlightedTextFragment(rawText, childTrailing, options);
         if (frag) {
           mutated = true;
           nextNodes.push(frag);
         } else {
           nextNodes.push(child);
         }
-      } else {
-        if (child.nodeType === 1) {
-          highlightDialogueTechnicalTokensInElement(child, childTrailing);
+      } else if (child.nodeType === 1) {
+        const childTag = String(child.tagName || "").toUpperCase();
+        if (childTag === "CODE") {
+          const upgraded = tryUpgradeInlineCodeJumpToken(child, options);
+          if (upgraded) {
+            mutated = true;
+            nextNodes.push(upgraded);
+          } else {
+            nextNodes.push(child);
+          }
+        } else {
+          if (!DIALOGUE_TOKEN_SKIP_TAGS.has(childTag)) {
+            highlightDialogueTechnicalTokensInElement(child, childTrailing, options);
+          }
+          nextNodes.push(child);
         }
+      } else {
         nextNodes.push(child);
       }
     }
@@ -2354,6 +2745,7 @@
     bodyClass = "boss-dialogue-msg-body",
     noteIdPrefix = "boss-msg",
     enhanceDialogue = true,
+    project = "",
   }) {
     const normalized = normalizeClampText(text);
     const wrap = el("div", "clampable-block");
@@ -2374,7 +2766,7 @@
       bodyEl.appendChild(renderMarkdownToFragment(normalized, fallback));
     }
     if (enhanceDialogue) {
-      highlightDialogueTechnicalTokensInElement(bodyEl);
+      highlightDialogueTechnicalTokensInElement(bodyEl, "", { project });
     }
     const needsClamp =
       shouldClampMarkdown(normalized, maxChars, maxLines) ||
@@ -3732,6 +4124,7 @@
           key: buildRunNoteKey("overview", run, dupIdx),
           noteIdPrefix: "ov-note",
           activityRow: true,
+          project: run.project || "",
         })
       );
       row.appendChild(notesCell);
@@ -5729,6 +6122,7 @@
           key: buildRunNoteKey(`agent-latest:${agent.role}`, resolvedLatestRun, 0),
           textClass: "agent-latest-notes note-text",
           noteIdPrefix: `ag-latest-${agent.role}`,
+          project: resolvedLatestRun.project || "",
         })
       );
     } else {
@@ -6229,6 +6623,7 @@
             key: buildRunNoteKey(`agent-run:${agent.role}`, run, dupIdx),
             noteIdPrefix: `ag-run-${agent.role}`,
             activityRow: true,
+            project: run.project || "",
           })
         );
         row.appendChild(notesCell);
@@ -10259,15 +10654,54 @@
           key: entryKey,
           bodyClass: "boss-dialogue-msg-body",
           noteIdPrefix: "boss-msg",
+          project: detail.project || "",
         })
       );
       els.bossDialogueThread.appendChild(li);
     }
   }
 
+  function scrollBossDesktopDetailIntoView() {
+    if (isMobileBossViewport() || state.activeTab !== "boss") {
+      return;
+    }
+    const detailVisible = Boolean(
+      els.bossDialogueDetail && !els.bossDialogueDetail.classList.contains("hidden")
+    );
+    const headerEl =
+      detailVisible && typeof els.bossDialogueDetail.querySelector === "function"
+        ? els.bossDialogueDetail.querySelector(".boss-dialogue-header")
+        : null;
+    const scrollTarget =
+      (detailVisible ? els.bossDialogueDetail : null) || headerEl || els.bossTicketsPanel;
+    if (scrollTarget && typeof scrollTarget.scrollIntoView === "function") {
+      scrollTarget.scrollIntoView({
+        behavior: getScrollBehavior(),
+        block: "start",
+      });
+    }
+  }
+
+  function findTicketByKeyInList(ticketKey) {
+    const normalized = normalizeTicketKey(ticketKey);
+    if (!normalized) {
+      return null;
+    }
+    const allTickets =
+      state.latestTickets && Array.isArray(state.latestTickets.tickets)
+        ? state.latestTickets.tickets
+        : [];
+    return allTickets.find((t) => normalizeTicketKey(t.ticket_key) === normalized) || null;
+  }
+
   async function selectBossTicket(
     ticketId,
-    { openMobileDetail = false, scrollToDetail = false, ticketKey = "" } = {}
+    {
+      openMobileDetail = false,
+      scrollToDetail = false,
+      scrollDesktopDetail = false,
+      ticketKey = "",
+    } = {}
   ) {
     const isTicketSwitch =
       state.selectedBossTicketId === null ||
@@ -10314,6 +10748,9 @@
     if (state.latestCrew) {
       renderBossActiveCrews(state.latestCrew);
     }
+    if (scrollDesktopDetail && !isMobileBossViewport() && !detailHiddenBeforeFetch) {
+      scrollBossDesktopDetailIntoView();
+    }
     setNotice(els.bossDialogueError, null);
     try {
       const response = await fetch(`/api/tickets/${encodeURIComponent(String(ticketId))}`, {
@@ -10344,6 +10781,12 @@
         state.bossMobileView === "detail"
       ) {
         scrollBossMobileDetailIntoView();
+      } else if (
+        (isTicketSwitch || detailHiddenBeforeFetch) &&
+        scrollDesktopDetail &&
+        !isMobileBossViewport()
+      ) {
+        scrollBossDesktopDetailIntoView();
       }
     } catch (err) {
       if (
@@ -10365,10 +10808,151 @@
     }
   }
 
+  async function navigateToTicketKey(
+    rawTicketKey,
+    { updateHash = true, scrollToDetail = true } = {}
+  ) {
+    const ticketKey = normalizeTicketKey(rawTicketKey);
+    if (!RUN_NOTE_TICKET_RE.test(ticketKey)) {
+      return;
+    }
+    hideDarkTooltip();
+    setActiveTab("boss", { updateHash: false });
+    if (updateHash) {
+      syncUrlHash(`#boss/${ticketKey}`);
+    }
+
+    if (!state.latestTickets) {
+      state.pendingDeepLinkTicketKey = ticketKey;
+      return;
+    }
+
+    state.pendingDeepLinkTicketKey = null;
+    const matched = findTicketByKeyInList(ticketKey);
+    if (matched) {
+      if (state.bossTicketStatusFilter && matched.status !== state.bossTicketStatusFilter) {
+        state.bossTicketStatusFilter = "";
+      }
+      const allTickets = Array.isArray(state.latestTickets.tickets)
+        ? state.latestTickets.tickets
+        : [];
+      const idx = allTickets.findIndex((t) => String(t.id) === String(matched.id));
+      if (idx >= DEFAULT_BOSS_TICKETS_LIMIT) {
+        state.bossTicketsExpanded = true;
+      }
+      await selectBossTicket(matched.id, {
+        openMobileDetail: true,
+        scrollToDetail,
+        scrollDesktopDetail: scrollToDetail,
+        ticketKey: matched.ticket_key || ticketKey,
+      });
+      return;
+    }
+
+    state.bossTicketRequestSeq += 1;
+    const requestSeq = state.bossTicketRequestSeq;
+    clearBossDetailFetchErrorNotice();
+    try {
+      const response = await fetch(`/api/tickets/${encodeURIComponent(ticketKey)}`, {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const detail = await response.json();
+      if (requestSeq !== state.bossTicketRequestSeq) {
+        return;
+      }
+      if (!detail || detail.id === undefined || detail.id === null) {
+        throw new Error("Invalid ticket detail payload");
+      }
+      clearBossDetailFetchErrorNotice();
+      state.selectedBossTicketId = detail.id;
+      state.selectedBossTicketDetail = detail;
+      renderBossTicketDetail(detail);
+      if (state.latestTickets) {
+        renderBossTicketList(state.latestTickets);
+      }
+      if (state.latestCrew) {
+        renderBossActiveCrews(state.latestCrew);
+      }
+      if (isMobileBossViewport()) {
+        setBossMobileView("detail", {
+          scroll: scrollToDetail,
+          ticketKey: detail.ticket_key || ticketKey,
+        });
+      } else if (scrollToDetail) {
+        scrollBossDesktopDetailIntoView();
+      }
+    } catch (_err) {
+      if (requestSeq !== state.bossTicketRequestSeq) {
+        return;
+      }
+      const notFoundMsg = `Ticket ${ticketKey} was not found in nostromo-tickets.`;
+      state.bossDetailFetchError = notFoundMsg;
+      if (els.bossTicketsNotice) {
+        setNotice(els.bossTicketsNotice, notFoundMsg, false);
+      }
+    }
+  }
+
+  function navigateToBoardArtifact(
+    artifactToken,
+    { project = "", scrollToPreview = true } = {}
+  ) {
+    const target = resolveBoardArtifactTarget(artifactToken);
+    if (!target) {
+      return;
+    }
+    hideDarkTooltip();
+    const targetRole = target.role;
+    setActiveTab(targetRole, { updateHash: true });
+    if (state.agentActiveView) {
+      state.agentActiveView[targetRole] = "report";
+    }
+    const trimmedProject = typeof project === "string" ? project.trim() : "";
+    if (trimmedProject) {
+      state.selectedArtifactProject[targetRole] = trimmedProject;
+    }
+    if (targetRole === "boss") {
+      state.bossAgentCoreExpanded = true;
+      if (els.bossAgentDetails) {
+        els.bossAgentDetails.open = true;
+      }
+    }
+    const agentObj =
+      state.latestAgents && Array.isArray(state.latestAgents.agents)
+        ? state.latestAgents.agents.find((item) => item && item.role === targetRole)
+        : null;
+    if (agentObj) {
+      renderAgentView(agentObj);
+    }
+    if (scrollToPreview) {
+      const agentContainer = els.agentContainers ? els.agentContainers[targetRole] : null;
+      const artifactPanel =
+        agentContainer && typeof agentContainer.querySelector === "function"
+          ? agentContainer.querySelector(".agent-artifact-panel")
+          : null;
+      const scrollTarget =
+        artifactPanel ||
+        (targetRole === "boss" ? els.bossAgentDetails : null) ||
+        agentContainer ||
+        (els.tabPanels ? els.tabPanels[targetRole] : null);
+      if (scrollTarget && typeof scrollTarget.scrollIntoView === "function") {
+        scrollTarget.scrollIntoView({
+          behavior: getScrollBehavior(),
+          block: "start",
+        });
+      }
+    }
+  }
+
   function renderBossTicketList(ticketsPayload) {
     if (!els.bossTicketList || !els.bossTicketsStatusBar) {
       return;
     }
+
     const allTickets = Array.isArray(ticketsPayload.tickets) ? ticketsPayload.tickets : [];
     const byStatus = ticketsPayload.by_status || {};
 
@@ -10551,6 +11135,16 @@
       renderBossActiveCrews(state.latestCrew);
     }
 
+    const pendingDeepLinkKey = state.pendingDeepLinkTicketKey;
+    if (pendingDeepLinkKey) {
+      state.pendingDeepLinkTicketKey = null;
+      void navigateToTicketKey(pendingDeepLinkKey, {
+        updateHash: true,
+        scrollToDetail: true,
+      });
+      return;
+    }
+
     const allTickets = Array.isArray(ticketsPayload.tickets) ? ticketsPayload.tickets : [];
     if (allTickets.length === 0) {
       state.bossTicketRequestSeq += 1;
@@ -10647,10 +11241,42 @@
     }
   }
 
+  const BOSS_TICKET_HASH_RE = /^boss\/(tkt-\d+)\/?$/i;
+
+  function parseHashRoute(rawHashValue = window.location.hash) {
+    const raw = String(rawHashValue || "")
+      .replace(/^#/, "")
+      .trim();
+    const lower = raw.toLowerCase();
+    if (VALID_TABS.has(lower)) {
+      return { tab: lower, ticketKey: null };
+    }
+    const ticketMatch = BOSS_TICKET_HASH_RE.exec(raw);
+    if (ticketMatch) {
+      return { tab: "boss", ticketKey: ticketMatch[1].toUpperCase() };
+    }
+    return { tab: "overview", ticketKey: null };
+  }
+
+  function syncUrlHash(nextHash) {
+    if (
+      typeof window !== "undefined" &&
+      window.location &&
+      window.history &&
+      typeof window.history.replaceState === "function" &&
+      window.location.hash !== nextHash
+    ) {
+      window.history.replaceState(null, "", nextHash);
+    }
+  }
+
   function setActiveTab(tabId, { focusTab = false, updateHash = true } = {}) {
     hideDarkTooltip();
     const resolved = VALID_TABS.has(tabId) ? tabId : "overview";
     state.activeTab = resolved;
+    if (resolved !== "boss" || updateHash) {
+      state.pendingDeepLinkTicketKey = null;
+    }
 
     for (const btn of els.tabButtons) {
       const isSelected = btn.dataset.tab === resolved;
@@ -10689,14 +11315,18 @@
       panel.hidden = !isVisible;
     }
 
-    if (updateHash && window.location.hash !== `#${resolved}`) {
-      window.history.replaceState(null, "", `#${resolved}`);
+    if (updateHash) {
+      syncUrlHash(`#${resolved}`);
     }
   }
 
   function resolveInitialTabFromHash() {
-    const rawHash = window.location.hash.replace(/^#/, "").trim().toLowerCase();
-    return VALID_TABS.has(rawHash) ? rawHash : "overview";
+    const route = parseHashRoute();
+    if (route.ticketKey) {
+      state.pendingDeepLinkTicketKey = route.ticketKey;
+      syncUrlHash(`#boss/${route.ticketKey}`);
+    }
+    return route.tab;
   }
 
   function updateOverallHealth(dashboard) {
@@ -10979,7 +11609,13 @@
     });
 
     window.addEventListener("hashchange", () => {
-      setActiveTab(resolveInitialTabFromHash(), { updateHash: false });
+      const route = parseHashRoute();
+      if (route.ticketKey) {
+        void navigateToTicketKey(route.ticketKey, { updateHash: true });
+      } else {
+        state.pendingDeepLinkTicketKey = null;
+        setActiveTab(route.tab, { updateHash: false });
+      }
     });
 
     if (els.bossTicketsPanel) {
