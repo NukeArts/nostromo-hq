@@ -2,18 +2,24 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import logging
 import math
 import sqlite3
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 
 from nostromo_hq.models import (
     MetricsHistoryPayload,
     MetricsHistoryPoint,
+    MetricsHistoryReport,
     MetricsHistoryWindow,
     MetricsPayload,
+    MetricsReportBucket,
+    MetricsStatSummary,
 )
 
 logger = logging.getLogger(__name__)
@@ -230,3 +236,199 @@ class MetricsHistoryStore:
             peak_host_mem_pct=peak_mem,
             points=points,
         )
+
+    def generate_report(
+        self,
+        window: MetricsHistoryWindow = "24h",
+        *,
+        now_ts: float | None = None,
+    ) -> MetricsHistoryReport:
+        """Build a structured historical health report (summary stats + period rollup)."""
+        duration = WINDOW_SECONDS[window]
+        ref_ts = float(now_ts) if now_ts is not None else time.time()
+        start_ts = ref_ts - duration
+        generated_iso = datetime.fromtimestamp(ref_ts).astimezone().isoformat(timespec="seconds")
+
+        report_bucket_sec_map: dict[MetricsHistoryWindow, int] = {
+            "15m": 60,
+            "1h": 300,
+            "6h": 1800,
+            "24h": 3600,
+            "7d": 6 * 3600,
+        }
+        bucket_sec = report_bucket_sec_map[window]
+
+        def _fmt_ts_iso(val: float | None) -> str | None:
+            if val is None:
+                return None
+            return datetime.fromtimestamp(float(val)).astimezone().isoformat(timespec="seconds")
+
+        def _fmt_bucket_label(val: float) -> str:
+            dt = datetime.fromtimestamp(float(val)).astimezone()
+            if window in {"15m", "1h", "6h"}:
+                return dt.strftime("%H:%M")
+            if window == "24h":
+                return dt.strftime("%d.%m %H:00")
+            return dt.strftime("%d.%m %H:%M")
+
+        with self._lock:
+            try:
+                with self._connect_unlocked() as conn:
+                    agg = conn.execute(
+                        """
+                        SELECT
+                            COUNT(*),
+                            MIN(ts), MAX(ts),
+                            AVG(load_1m), MIN(load_1m), MAX(load_1m),
+                            AVG(host_mem_pct), MIN(host_mem_pct), MAX(host_mem_pct),
+                            AVG(cgroup_mem_pct), MIN(cgroup_mem_pct), MAX(cgroup_mem_pct),
+                            AVG(cpu_temp_c), MIN(cpu_temp_c), MAX(cpu_temp_c),
+                            AVG(nvme_temp_c), MIN(nvme_temp_c), MAX(nvme_temp_c),
+                            AVG(swap_used_mib), MIN(swap_used_mib), MAX(swap_used_mib),
+                            MAX(psi_cpu), MAX(psi_mem), MAX(psi_io),
+                            SUM(CASE WHEN cpu_temp_c >= 75.0 THEN 1 ELSE 0 END)
+                        FROM metrics_samples
+                        WHERE ts >= ?
+                        """,
+                        (start_ts,),
+                    ).fetchone()
+
+                    bucket_rows = conn.execute(
+                        """
+                        SELECT
+                            CAST(ts / ? AS INTEGER) * ? AS bucket_start,
+                            COUNT(*) AS cnt,
+                            AVG(load_1m), MAX(load_1m),
+                            AVG(host_mem_pct), MAX(host_mem_pct),
+                            AVG(cpu_temp_c), MAX(cpu_temp_c),
+                            MAX(nvme_temp_c),
+                            MAX(psi_cpu),
+                            AVG(net_rx_kbps), AVG(net_tx_kbps)
+                        FROM metrics_samples
+                        WHERE ts >= ?
+                        GROUP BY CAST(ts / ? AS INTEGER)
+                        ORDER BY bucket_start DESC
+                        LIMIT 48
+                        """,
+                        (bucket_sec, bucket_sec, start_ts, bucket_sec),
+                    ).fetchall()
+            except sqlite3.Error as exc:
+                logger.warning("Failed to build metrics history report: %s", exc)
+                return MetricsHistoryReport(window=window, generated_at=generated_iso)
+
+        if not agg or not agg[0]:
+            return MetricsHistoryReport(window=window, generated_at=generated_iso)
+
+        buckets = [
+            MetricsReportBucket(
+                period_start=_fmt_ts_iso(r[0]) or "",
+                period_label=_fmt_bucket_label(float(r[0])),
+                sample_count=int(r[1] or 0),
+                load_1m_avg=_round_opt(r[2], 2),
+                load_1m_max=_round_opt(r[3], 2),
+                host_mem_avg=_round_opt(r[4], 1),
+                host_mem_max=_round_opt(r[5], 1),
+                cpu_temp_avg=_round_opt(r[6], 1),
+                cpu_temp_max=_round_opt(r[7], 1),
+                nvme_temp_max=_round_opt(r[8], 1),
+                psi_cpu_max=_round_opt(r[9], 1),
+                net_rx_avg=_round_opt(r[10], 1),
+                net_tx_avg=_round_opt(r[11], 1),
+            )
+            for r in bucket_rows
+        ]
+
+        return MetricsHistoryReport(
+            window=window,
+            generated_at=generated_iso,
+            sample_count=int(agg[0]),
+            first_sample_at=_fmt_ts_iso(agg[1]),
+            last_sample_at=_fmt_ts_iso(agg[2]),
+            load_1m=MetricsStatSummary(
+                avg=_round_opt(agg[3], 2),
+                min=_round_opt(agg[4], 2),
+                max=_round_opt(agg[5], 2),
+            ),
+            host_mem_pct=MetricsStatSummary(
+                avg=_round_opt(agg[6], 1),
+                min=_round_opt(agg[7], 1),
+                max=_round_opt(agg[8], 1),
+            ),
+            cgroup_mem_pct=MetricsStatSummary(
+                avg=_round_opt(agg[9], 1),
+                min=_round_opt(agg[10], 1),
+                max=_round_opt(agg[11], 1),
+            ),
+            cpu_temp_c=MetricsStatSummary(
+                avg=_round_opt(agg[12], 1),
+                min=_round_opt(agg[13], 1),
+                max=_round_opt(agg[14], 1),
+            ),
+            nvme_temp_c=MetricsStatSummary(
+                avg=_round_opt(agg[15], 1),
+                min=_round_opt(agg[16], 1),
+                max=_round_opt(agg[17], 1),
+            ),
+            swap_used_mib=MetricsStatSummary(
+                avg=_round_opt(agg[18], 1),
+                min=_round_opt(agg[19], 1),
+                max=_round_opt(agg[20], 1),
+            ),
+            psi_cpu_max=_round_opt(agg[21], 1),
+            psi_mem_max=_round_opt(agg[22], 1),
+            psi_io_max=_round_opt(agg[23], 1),
+            hot_samples_count=int(agg[24] or 0),
+            buckets=buckets,
+        )
+
+    def export_csv(
+        self,
+        window: MetricsHistoryWindow = "24h",
+        *,
+        now_ts: float | None = None,
+    ) -> str:
+        """Export raw samples for the selected window as RFC-4180 CSV."""
+        duration = WINDOW_SECONDS[window]
+        ref_ts = float(now_ts) if now_ts is not None else time.time()
+        start_ts = ref_ts - duration
+
+        with self._lock:
+            try:
+                with self._connect_unlocked() as conn:
+                    rows = conn.execute(
+                        """
+                        SELECT
+                            ts, load_1m, host_mem_pct, cgroup_mem_pct,
+                            cpu_temp_c, nvme_temp_c, swap_used_mib,
+                            psi_cpu, psi_mem, psi_io, net_rx_kbps, net_tx_kbps
+                        FROM metrics_samples
+                        WHERE ts >= ?
+                        ORDER BY ts ASC
+                        """,
+                        (start_ts,),
+                    ).fetchall()
+            except sqlite3.Error:
+                rows = []
+
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(
+            [
+                "timestamp",
+                "load_1m",
+                "host_mem_pct",
+                "cgroup_mem_pct",
+                "cpu_temp_c",
+                "nvme_temp_c",
+                "swap_used_mib",
+                "cpu_wait_pct",
+                "mem_wait_pct",
+                "disk_wait_pct",
+                "net_rx_kbps",
+                "net_tx_kbps",
+            ]
+        )
+        for r in rows:
+            iso = datetime.fromtimestamp(float(r[0])).astimezone().isoformat(timespec="seconds")
+            writer.writerow([iso, *r[1:]])
+        return buf.getvalue()

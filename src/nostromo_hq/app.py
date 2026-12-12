@@ -70,6 +70,7 @@ from nostromo_hq.models import (
     DashboardPayload,
     HealthResponse,
     MetricsHistoryPayload,
+    MetricsHistoryReport,
     MetricsHistoryWindow,
     MetricsPayload,
     PowerProfileState,
@@ -260,6 +261,28 @@ def create_app(
         window: MetricsHistoryWindow = "1h",
     ) -> MetricsHistoryPayload:
         return metrics_history.query(window)
+
+    @app.get("/api/metrics/report", response_model=MetricsHistoryReport)
+    def get_metrics_report(
+        window: MetricsHistoryWindow = "24h",
+    ) -> MetricsHistoryReport:
+        return metrics_history.generate_report(window)
+
+    @app.get("/api/metrics/report.csv")
+    def download_metrics_report_csv(
+        window: MetricsHistoryWindow = "24h",
+    ) -> Response:
+        csv_text = metrics_history.export_csv(window)
+        filename = f"nostromo-health-report-{window}.csv"
+        return Response(
+            content=csv_text,
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "no-store",
+            },
+        )
 
     @app.get("/api/power-profile", response_model=PowerProfileState)
     def get_power_profile() -> PowerProfileState:

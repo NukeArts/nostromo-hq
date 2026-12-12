@@ -236,6 +236,53 @@ class MetricsHistoryPayload(BaseModel):
     points: list[MetricsHistoryPoint] = Field(default_factory=list)
 
 
+class MetricsStatSummary(BaseModel):
+    """Average, min, and max statistics for a single metric over a report window."""
+
+    avg: float | None = None
+    min: float | None = None
+    max: float | None = None
+
+
+class MetricsReportBucket(BaseModel):
+    """Aggregated time-bucket row inside a historical health report."""
+
+    period_start: str
+    period_label: str
+    sample_count: int = 0
+    load_1m_avg: float | None = None
+    load_1m_max: float | None = None
+    host_mem_avg: float | None = None
+    host_mem_max: float | None = None
+    cpu_temp_avg: float | None = None
+    cpu_temp_max: float | None = None
+    nvme_temp_max: float | None = None
+    psi_cpu_max: float | None = None
+    net_rx_avg: float | None = None
+    net_tx_avg: float | None = None
+
+
+class MetricsHistoryReport(BaseModel):
+    """Structured historical health report returned by GET /api/metrics/report."""
+
+    window: MetricsHistoryWindow
+    generated_at: str
+    sample_count: int = 0
+    first_sample_at: str | None = None
+    last_sample_at: str | None = None
+    load_1m: MetricsStatSummary = Field(default_factory=MetricsStatSummary)
+    host_mem_pct: MetricsStatSummary = Field(default_factory=MetricsStatSummary)
+    cgroup_mem_pct: MetricsStatSummary = Field(default_factory=MetricsStatSummary)
+    cpu_temp_c: MetricsStatSummary = Field(default_factory=MetricsStatSummary)
+    nvme_temp_c: MetricsStatSummary = Field(default_factory=MetricsStatSummary)
+    swap_used_mib: MetricsStatSummary = Field(default_factory=MetricsStatSummary)
+    psi_cpu_max: float | None = None
+    psi_mem_max: float | None = None
+    psi_io_max: float | None = None
+    hot_samples_count: int = 0
+    buckets: list[MetricsReportBucket] = Field(default_factory=list)
+
+
 class LastCommit(BaseModel):
     """Summary metadata for the most recent Git commit."""
 

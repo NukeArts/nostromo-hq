@@ -98,6 +98,7 @@
     workloadsViewMode: "resources",
     crewElapsedTimerId: null,
     metricsHistoryWindow: "1h",
+    metricsReportWindow: "24h",
     metricsHistory: null,
     latestMetrics: null,
     powerProfile: null,
@@ -348,6 +349,15 @@
     metricsSource: document.getElementById("metrics-source"),
     metricsStatusBadge: document.getElementById("metrics-status-badge"),
     metricsWindowSwitch: document.getElementById("metrics-window-switch"),
+    metricsReportBtn: document.getElementById("metrics-report-btn"),
+    metricsReportBackdrop: document.getElementById("metrics-report-backdrop"),
+    metricsReportModal: document.getElementById("metrics-report-modal"),
+    metricsReportClose: document.getElementById("metrics-report-close"),
+    metricsReportMeta: document.getElementById("metrics-report-meta"),
+    metricsReportWindowSwitch: document.getElementById("metrics-report-window-switch"),
+    metricsReportCsvBtn: document.getElementById("metrics-report-csv-btn"),
+    metricsReportError: document.getElementById("metrics-report-error"),
+    metricsReportBody: document.getElementById("metrics-report-body"),
     metricsNotice: document.getElementById("metrics-notice"),
     metricsBody: document.getElementById("metrics-body"),
 
@@ -3752,6 +3762,171 @@
     }
   }
 
+  function syncMetricsReportWindowButtons(activeWindow) {
+    if (
+      !els.metricsReportWindowSwitch ||
+      typeof els.metricsReportWindowSwitch.querySelectorAll !== "function"
+    ) {
+      return;
+    }
+    const btns = els.metricsReportWindowSwitch.querySelectorAll("[data-report-window]");
+    for (const btn of btns) {
+      const w = btn.getAttribute("data-report-window");
+      const isAct = w === activeWindow;
+      btn.classList.toggle("is-active", isAct);
+      btn.setAttribute("aria-pressed", String(isAct));
+    }
+  }
+
+  function renderMetricsReport(report) {
+    if (!els.metricsReportBody) return;
+    clearNode(els.metricsReportBody);
+    if (els.metricsReportMeta) {
+      els.metricsReportMeta.textContent = `${report.window} · ${report.sample_count || 0} samples`;
+    }
+    if (!report || !report.sample_count) {
+      els.metricsReportBody.appendChild(
+        el(
+          "div",
+          "empty-state",
+          "No historical metrics recorded for this timeframe yet. Samples are captured every 30 seconds."
+        )
+      );
+      return;
+    }
+
+    const fmtNum = (val, digits = 1, suffix = "") =>
+      val === null || val === undefined ? "—" : `${Number(val).toFixed(digits)}${suffix}`;
+
+    const kpis = el("div", "metrics-report-kpis");
+    const addKpi = (label, value, sub) => {
+      const box = el("div", "metrics-report-kpi");
+      box.appendChild(el("span", "metrics-report-kpi-label", label));
+      box.appendChild(el("span", "metrics-report-kpi-val mono", value));
+      box.appendChild(el("span", "metrics-report-kpi-sub mono", sub));
+      kpis.appendChild(box);
+    };
+
+    const loadStat = report.load_1m || {};
+    const memStat = report.host_mem_pct || {};
+    const tempStat = report.cpu_temp_c || {};
+    const nvmeStat = report.nvme_temp_c || {};
+    const swapStat = report.swap_used_mib || {};
+
+    addKpi(
+      "CPU Load (1m)",
+      `avg ${fmtNum(loadStat.avg, 2)}`,
+      `min ${fmtNum(loadStat.min, 2)} · peak ${fmtNum(loadStat.max, 2)}`
+    );
+    addKpi(
+      "Host Memory",
+      `avg ${fmtNum(memStat.avg, 1, "%")}`,
+      `min ${fmtNum(memStat.min, 1, "%")} · peak ${fmtNum(memStat.max, 1, "%")}`
+    );
+    addKpi(
+      "CPU Temp",
+      `avg ${fmtNum(tempStat.avg, 1, "°C")}`,
+      `peak ${fmtNum(tempStat.max, 1, "°C")} · ${report.hot_samples_count || 0} samples ≥75°C`
+    );
+    addKpi(
+      "NVMe SSD Temp",
+      `avg ${fmtNum(nvmeStat.avg, 1, "°C")}`,
+      `min ${fmtNum(nvmeStat.min, 1, "°C")} · peak ${fmtNum(nvmeStat.max, 1, "°C")}`
+    );
+    addKpi(
+      "Peak Bottleneck Queue",
+      `CPU ${fmtNum(report.psi_cpu_max, 1, "%")}`,
+      `RAM ${fmtNum(report.psi_mem_max, 1, "%")} · Disk ${fmtNum(report.psi_io_max, 1, "%")}`
+    );
+    addKpi(
+      "Swap & Coverage",
+      `peak ${fmtNum(swapStat.max, 0, " MiB")}`,
+      `${report.first_sample_at ? formatTimestamp(report.first_sample_at) : "—"} → ${report.last_sample_at ? formatTimestamp(report.last_sample_at) : "—"}`
+    );
+    els.metricsReportBody.appendChild(kpis);
+
+    const buckets = Array.isArray(report.buckets) ? report.buckets : [];
+    if (buckets.length > 0) {
+      const wrap = el("div", "metrics-report-table-wrap");
+      const table = el("table", "metrics-report-table mono");
+      const thead = el("thead");
+      const headRow = el("tr");
+      for (const col of [
+        "Period",
+        "Samples",
+        "Load Avg / Peak",
+        "RAM Avg / Peak",
+        "CPU Temp Avg / Peak",
+        "NVMe Peak",
+        "CPU Queue Peak",
+        "LAN ↓ / ↑ KB/s",
+      ]) {
+        headRow.appendChild(el("th", "", col));
+      }
+      thead.appendChild(headRow);
+      table.appendChild(thead);
+
+      const tbody = el("tbody");
+      for (const b of buckets) {
+        const tr = el("tr");
+        tr.appendChild(el("td", "", b.period_label || "—"));
+        tr.appendChild(el("td", "", String(b.sample_count || 0)));
+        tr.appendChild(el("td", "", `${fmtNum(b.load_1m_avg, 2)} / ${fmtNum(b.load_1m_max, 2)}`));
+        tr.appendChild(
+          el("td", "", `${fmtNum(b.host_mem_avg, 1, "%")} / ${fmtNum(b.host_mem_max, 1, "%")}`)
+        );
+        tr.appendChild(
+          el("td", "", `${fmtNum(b.cpu_temp_avg, 1, "°C")} / ${fmtNum(b.cpu_temp_max, 1, "°C")}`)
+        );
+        tr.appendChild(el("td", "", fmtNum(b.nvme_temp_max, 1, "°C")));
+        tr.appendChild(el("td", "", fmtNum(b.psi_cpu_max, 1, "%")));
+        tr.appendChild(el("td", "", `${fmtNum(b.net_rx_avg, 1)} / ${fmtNum(b.net_tx_avg, 1)}`));
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+      wrap.appendChild(table);
+      els.metricsReportBody.appendChild(wrap);
+    }
+  }
+
+  async function fetchMetricsReport(windowKey = null) {
+    const win = windowKey || state.metricsReportWindow || "24h";
+    state.metricsReportWindow = win;
+    syncMetricsReportWindowButtons(win);
+    setNotice(els.metricsReportError, null);
+    try {
+      const resp = await fetch(`/api/metrics/report?window=${encodeURIComponent(win)}`, {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+      });
+      if (!resp.ok) {
+        throw new Error(`Failed to load report (HTTP ${resp.status})`);
+      }
+      const data = await resp.json();
+      renderMetricsReport(data);
+    } catch (err) {
+      setNotice(
+        els.metricsReportError,
+        err && err.message ? err.message : "Could not load historical metrics report.",
+        true
+      );
+    }
+  }
+
+  function closeMetricsReportModal() {
+    if (!els.metricsReportBackdrop) return;
+    els.metricsReportBackdrop.classList.add("hidden");
+    els.metricsReportBackdrop.setAttribute("aria-hidden", "true");
+    setNotice(els.metricsReportError, null);
+  }
+
+  function openMetricsReportModal() {
+    if (!els.metricsReportBackdrop) return;
+    els.metricsReportBackdrop.classList.remove("hidden");
+    els.metricsReportBackdrop.setAttribute("aria-hidden", "false");
+    void fetchMetricsReport(state.metricsHistoryWindow || state.metricsReportWindow || "24h");
+  }
+
   async function setPowerProfile(profileName) {
     try {
       const resp = await fetch("/api/power-profile", {
@@ -4152,7 +4327,7 @@
       if (hasPressureOrNet) {
         const psCard = el("article", "metric-card metric-card-pressure");
         const psHeader = el("div", "metric-card-header");
-        psHeader.appendChild(el("h3", "metric-card-title", "Pressure, Swap & Net"));
+        psHeader.appendChild(el("h3", "metric-card-title", "Bottlenecks, Swap & Net"));
         const maxPsi = Math.max(
           hw.psi_cpu ? Number(hw.psi_cpu.avg10 || 0) : 0,
           hw.psi_memory ? Number(hw.psi_memory.avg10 || 0) : 0,
@@ -4172,16 +4347,16 @@
             if (metric) {
               setCustomTooltip(
                 chip,
-                `${label} (Linux PSI): % of time tasks waited in line for ${plainResource} (10s: ${val.toFixed(1)}% · 60s: ${Number(metric.avg60 || 0).toFixed(1)}%)`
+                `${label}: % of time programs had to wait in line for ${plainResource} (10s: ${val.toFixed(1)}% · 60s: ${Number(metric.avg60 || 0).toFixed(1)}%)`
               );
             }
             chip.appendChild(el("span", "psi-chip-label", label));
             chip.appendChild(el("span", "psi-chip-val mono", metric ? `${val.toFixed(1)}%` : "—"));
             psiRow.appendChild(chip);
           };
-          addPsi("CPU Wait", "CPU cores", hw.psi_cpu);
-          addPsi("Mem Wait", "RAM", hw.psi_memory);
-          addPsi("Disk Wait", "NVMe disk I/O", hw.psi_io);
+          addPsi("CPU Queue", "CPU cores", hw.psi_cpu);
+          addPsi("RAM Queue", "memory", hw.psi_memory);
+          addPsi("Disk Queue", "NVMe disk I/O", hw.psi_io);
           psCard.appendChild(psiRow);
         }
 
@@ -18963,6 +19138,43 @@
           closeArchivedProjectsModal();
         }
       });
+    }
+    if (els.metricsReportBtn) {
+      els.metricsReportBtn.addEventListener("click", () => {
+        openMetricsReportModal();
+      });
+    }
+    if (els.metricsReportClose) {
+      els.metricsReportClose.addEventListener("click", () => {
+        closeMetricsReportModal();
+      });
+    }
+    if (els.metricsReportBackdrop) {
+      els.metricsReportBackdrop.addEventListener("click", (event) => {
+        if (event && event.target === els.metricsReportBackdrop) {
+          closeMetricsReportModal();
+        }
+      });
+    }
+    if (els.metricsReportCsvBtn) {
+      els.metricsReportCsvBtn.addEventListener("click", () => {
+        const win = state.metricsReportWindow || "24h";
+        if (typeof window !== "undefined" && typeof window.open === "function") {
+          window.open(`/api/metrics/report.csv?window=${encodeURIComponent(win)}`, "_blank", "noopener,noreferrer");
+        }
+      });
+    }
+    if (
+      els.metricsReportWindowSwitch &&
+      typeof els.metricsReportWindowSwitch.querySelectorAll === "function"
+    ) {
+      const rBtns = els.metricsReportWindowSwitch.querySelectorAll("[data-report-window]");
+      for (const btn of rBtns) {
+        btn.addEventListener("click", () => {
+          const w = btn.getAttribute("data-report-window");
+          if (w) void fetchMetricsReport(w);
+        });
+      }
     }
     state.metricsHistoryWindow = loadSavedMetricsWindow();
     syncMetricsWindowButtons(state.metricsHistoryWindow);

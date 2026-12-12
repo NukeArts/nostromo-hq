@@ -59,7 +59,8 @@ def test_power_profile_http_routes_and_plain_english_wait_labels(tmp_path: Path)
     assert r_bad.status_code == 422
 
     js = client.get("/static/app.js").text
-    assert 'addPsi("CPU Wait", "CPU cores", hw.psi_cpu);' in js
-    assert 'addPsi("Mem Wait", "RAM", hw.psi_memory);' in js
-    assert 'addPsi("Disk Wait", "NVMe disk I/O", hw.psi_io);' in js
+    assert 'addPsi("CPU Queue", "CPU cores", hw.psi_cpu);' in js
+    assert 'addPsi("RAM Queue", "memory", hw.psi_memory);' in js
+    assert 'addPsi("Disk Queue", "NVMe disk I/O", hw.psi_io);' in js
+    assert "Bottlenecks, Swap & Net" in js
     assert "Fan / Power Mode" in js

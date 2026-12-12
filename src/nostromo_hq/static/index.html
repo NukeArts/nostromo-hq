@@ -367,6 +367,12 @@
               <button type="button" class="metrics-window-btn" data-metrics-window="24h" aria-pressed="false">24h</button>
               <button type="button" class="metrics-window-btn" data-metrics-window="7d" aria-pressed="false">7d</button>
             </div>
+            <button
+              type="button"
+              id="metrics-report-btn"
+              class="btn-ghost metrics-report-btn"
+              data-tooltip="View historical health report and export CSV"
+            >Report</button>
             <span id="metrics-status-badge" class="badge badge-neutral">Loading</span>
           </div>
         </div>
@@ -1126,6 +1132,59 @@
       <div class="project-modal-body">
         <p class="project-modal-archive-note">Workspace files &amp; service only — ticket history in nostromo-tickets is managed independently.</p>
         <div id="archived-projects-list" class="archived-projects-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <div
+    id="metrics-report-backdrop"
+    class="project-modal-backdrop hidden"
+    aria-hidden="true"
+  >
+    <div
+      id="metrics-report-modal"
+      class="project-modal metrics-report-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="metrics-report-title"
+      tabindex="-1"
+    >
+      <div class="project-modal-header">
+        <div class="project-modal-title-group">
+          <h2 id="metrics-report-title" class="project-modal-title">Health Metrics Historical Report</h2>
+          <span id="metrics-report-meta" class="badge badge-neutral mono">—</span>
+        </div>
+        <div class="project-modal-header-actions">
+          <div
+            id="metrics-report-window-switch"
+            class="metrics-window-switch"
+            role="group"
+            aria-label="Historical report timeframe"
+          >
+            <button type="button" class="metrics-window-btn" data-report-window="15m" aria-pressed="false">15m</button>
+            <button type="button" class="metrics-window-btn" data-report-window="1h" aria-pressed="false">1h</button>
+            <button type="button" class="metrics-window-btn" data-report-window="6h" aria-pressed="false">6h</button>
+            <button type="button" class="metrics-window-btn is-active" data-report-window="24h" aria-pressed="true">24h</button>
+            <button type="button" class="metrics-window-btn" data-report-window="7d" aria-pressed="false">7d</button>
+          </div>
+          <button
+            type="button"
+            id="metrics-report-csv-btn"
+            class="btn-secondary metrics-report-csv-btn"
+            data-tooltip="Download raw samples as CSV"
+          >Export CSV</button>
+          <button
+            type="button"
+            id="metrics-report-close"
+            class="btn-icon-ghost project-modal-close-btn"
+            aria-label="Close health metrics report"
+            data-tooltip="Close (Esc)"
+          >×</button>
+        </div>
+      </div>
+      <div id="metrics-report-error" class="alert-banner alert-danger hidden" role="alert"></div>
+      <div id="metrics-report-body" class="project-modal-body metrics-report-body">
+        <div class="empty-state">Loading historical report…</div>
       </div>
     </div>
   </div>
