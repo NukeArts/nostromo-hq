@@ -840,7 +840,7 @@ function loadApp(env, fetchImpl) {
     "  globalThis.__hq = {\n" +
     "    state, els, setActiveTab, refreshDashboard, selectBossTicket,\n" +
     "    renderBossTicketDetail, jumpToBossTimelineEntry, openBossDialogueModal,\n" +
-    "    closeBossDialogueModal, updateBossDialogueJumpLatest,\n" +
+    "    closeBossDialogueModal, updateBossDialogueJumpLatest, setBossMobileView,\n" +
     "  };\n" +
     src.slice(idx);
 
@@ -1519,3 +1519,93 @@ def test_expand_modal_lifecycle_poll_sync_history_and_ticket_switch_race() -> No
         "renderedKey": "TKT-0099",
         "renderedTitle": "Second Ticket Clean Switch",
     }
+
+
+def test_mobile_return_to_list_and_reopen_same_ticket_reanchors_viewport() -> None:
+    """Leaving mobile detail to list sets re-anchor flag so reopening same ticket re-anchors."""
+    script = (
+        f"const APP_JS_PATH = {json.dumps(str(APP_JS_PATH))};\n"
+        + _VIEWPORT_HARNESS
+        + r"""
+(async () => {
+  const env = createBossViewportEnv({
+    viewportWidth: 390,
+    viewportHeight: 844,
+    viewportClientHeight: 340,
+    msgHeight: 120,
+  });
+  env.windowMock.matchMedia = (query) => ({
+    matches: String(query || "").includes("max-width: 767px"),
+    addEventListener() {},
+  });
+  const vp = env.byId.get("boss-dialogue-viewport");
+  const panel = env.byId.get("boss-tickets-panel");
+  const origClientH = Object.getOwnPropertyDescriptor(vp, "clientHeight").get;
+  const origScrollH = Object.getOwnPropertyDescriptor(vp, "scrollHeight").get;
+  Object.defineProperty(vp, "clientHeight", {
+    get() {
+      if (panel.dataset.mobileView === "list") return 0;
+      return origClientH.call(this);
+    },
+  });
+  Object.defineProperty(vp, "scrollHeight", {
+    get() {
+      if (panel.dataset.mobileView === "list") return 0;
+      return origScrollH.call(this);
+    },
+  });
+
+  const ticket = {
+    id: 1, ticket_key: "TKT-0054", project: "nostromo-hq", type: "feature",
+    status: "open", title: "Mobile Re-anchor", description: "Desc",
+    context: makeEntries(10),
+  };
+  const hq = loadApp(env, async (url) => {
+    if (String(url).includes("/api/dashboard")) {
+      return { ok: true, status: 200, json: async () => makeDashboard([ticket]) };
+    }
+    return { ok: true, status: 200, json: async () => ticket };
+  });
+  await flush();
+
+  // Drill into detail on mobile -> anchors to bottom
+  await hq.selectBossTicket(1, { openMobileDetail: true, ticketKey: "TKT-0054" });
+  await flush();
+  const maxScroll = vp.scrollHeight - vp.clientHeight;
+  const anchoredFirstOpen = vp.scrollTop === maxScroll && maxScroll > 0;
+
+  // Open Expand modal, then return to list -> closes modal & marks re-anchor needed;
+  // simulate browser CSS display:none resetting scrollTop to 0.
+  env.byId.get("boss-dialogue-expand-btn").click();
+  hq.setBossMobileView("list");
+  vp.scrollTop = 0;
+  const afterBackToList = {
+    modalOpen: hq.state.bossDialogueModalOpen,
+    needsAnchor: hq.state.bossDialogueNeedsAnchorOnTabShow,
+  };
+
+  // Re-open the same ticket on mobile -> re-anchors to latest message
+  await hq.selectBossTicket(1, { openMobileDetail: true, ticketKey: "TKT-0054" });
+  await flush();
+  const afterReopenSameTicket = {
+    needsAnchor: hq.state.bossDialogueNeedsAnchorOnTabShow,
+    scrollTop: vp.scrollTop,
+    maxScrollTop: vp.scrollHeight - vp.clientHeight,
+    jumpHidden: env.byId.get("boss-dialogue-jump-latest").classList.contains("hidden"),
+  };
+
+  process.stdout.write(JSON.stringify({
+    anchoredFirstOpen,
+    afterBackToList,
+    afterReopenSameTicket,
+  }));
+})();
+"""
+    )
+    res = _run_node_harness(script)
+    assert res["anchoredFirstOpen"] is True
+    assert res["afterBackToList"] == {"modalOpen": False, "needsAnchor": True}
+    assert res["afterReopenSameTicket"]["needsAnchor"] is False
+    assert res["afterReopenSameTicket"]["maxScrollTop"] > 0
+    assert res["afterReopenSameTicket"]["scrollTop"] == res["afterReopenSameTicket"]["maxScrollTop"]
+    assert res["afterReopenSameTicket"]["jumpHidden"] is True

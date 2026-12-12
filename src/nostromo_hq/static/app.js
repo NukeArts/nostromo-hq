@@ -13590,6 +13590,12 @@
         scrollBossMobileDetailIntoView();
       }
     } else {
+      if (prevView === "detail" && els.bossDialogueViewport) {
+        state.bossDialogueNeedsAnchorOnTabShow = true;
+      }
+      if (state.bossDialogueModalOpen) {
+        closeBossDialogueModal({ restoreFocus: false, preserveNavigation: true });
+      }
       clearBossDetailFetchErrorNotice();
       if (restoreScroll && isMobileBossViewport() && typeof window.scrollTo === "function") {
         window.scrollTo({
@@ -16139,6 +16145,9 @@
       return;
     }
     hideDarkTooltip();
+    if (state.bossDialogueModalOpen) {
+      closeBossDialogueModal({ restoreFocus: false, preserveNavigation: true });
+    }
     if (state.uberAgent && state.uberAgent.open) {
       if (
         typeof isMobileUberViewport === "function" &&
