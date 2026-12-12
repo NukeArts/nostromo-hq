@@ -346,3 +346,38 @@ def test_concentric_border_radius_and_tooltip_guard_css() -> None:
     assert "border-radius: 5px;" in css
     assert "max-width: min(360px, calc(100vw - 24px));" in css
     assert "-webkit-line-clamp: 3;" in css
+
+
+def test_read_proc_tree_computes_live_cpu_percent_from_stat(tmp_path: Path) -> None:
+    """Verify _read_proc_tree computes real CPU% from /proc/<pid>/stat without spawning ps."""
+    from nostromo_hq.collectors.workloads import _PREV_PROC_CPU, _read_proc_tree
+
+    fake_proc = tmp_path / "proc"
+    pdir = fake_proc / "4242"
+    pdir.mkdir(parents=True)
+    # uptime = 200.0s, starttime = 19000 ticks (190.0s -> age 10.0s)
+    # utime=400 + stime=100 = 500 ticks (5.0s CPU over 10s age -> ~50.0% initial)
+    (fake_proc / "uptime").write_text("200.00 100.00\n", encoding="utf-8")
+    stat_fields_1 = ["S", "1", "4242", "4242", "0", "-1", "0", "0", "0", "0", "0"]
+    stat_fields_1 += ["400", "100", "0", "0", "20", "0", "1", "0", "19000", "0", "1024"]
+    (pdir / "stat").write_text(f"4242 (pytest) {' '.join(stat_fields_1)}\n", encoding="utf-8")
+    (pdir / "cmdline").write_bytes(b"python\x00-m\x00pytest\x00")
+
+    _PREV_PROC_CPU.pop((4242, 19000), None)
+    try:
+        first = _read_proc_tree(
+            fake_proc, None, 16 * 1024 * 1024, now_mono=1000.0, use_delta_cache=True
+        )
+        assert 4242 in first
+        assert first[4242]["cpu"] == 50.0
+
+        # 2.0s later, utime grew by +300 ticks (+3.0s CPU -> 150.0% across cores)
+        stat_fields_2 = list(stat_fields_1)
+        stat_fields_2[11] = "700"
+        (pdir / "stat").write_text(f"4242 (pytest) {' '.join(stat_fields_2)}\n", encoding="utf-8")
+        second = _read_proc_tree(
+            fake_proc, None, 16 * 1024 * 1024, now_mono=1002.0, use_delta_cache=True
+        )
+        assert second[4242]["cpu"] == 150.0
+    finally:
+        _PREV_PROC_CPU.pop((4242, 19000), None)

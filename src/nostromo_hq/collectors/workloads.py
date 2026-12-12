@@ -8,6 +8,8 @@ import os
 import re
 import shlex
 import subprocess
+import threading
+import time
 from collections import defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -659,10 +661,30 @@ def _collect_subtree_pids(root_pid: int, children_map: dict[int, list[int]]) -> 
     return visited
 
 
+_PROC_CPU_LOCK = threading.Lock()
+_PREV_PROC_CPU: dict[tuple[int, int], tuple[float, float, float]] = {}
+
+
+def _read_proc_uptime_sec(proc_root: Path) -> float | None:
+    """Read system uptime in seconds from <proc_root>/uptime when available."""
+    try:
+        raw = (proc_root / "uptime").read_text(encoding="utf-8", errors="replace").split()
+        if raw:
+            val = float(raw[0])
+            if val > 0:
+                return val
+    except (OSError, ValueError):
+        return None
+    return None
+
+
 def _read_proc_tree(
     proc_root: Path,
     target_uid: int | None,
     host_total_kb: int | None,
+    *,
+    now_mono: float | None = None,
+    use_delta_cache: bool | None = None,
 ) -> dict[int, dict[str, Any]]:
     """Read user process tree directly from /proc without spawning a subprocess."""
     procs: dict[int, dict[str, Any]] = {}
@@ -670,10 +692,20 @@ def _read_proc_tree(
         return procs
 
     page_size_kb = max(1, os.sysconf("SC_PAGE_SIZE") // 1024) if hasattr(os, "sysconf") else 4
+    clk_tck = float(max(1, os.sysconf("SC_CLK_TCK"))) if hasattr(os, "sysconf") else 100.0
+    uptime_sec = _read_proc_uptime_sec(proc_root)
+    sample_mono = float(now_mono) if now_mono is not None else time.monotonic()
+    track_deltas = (
+        bool(use_delta_cache) if use_delta_cache is not None else (proc_root == Path("/proc"))
+    )
+
     try:
         entries = list(proc_root.iterdir())
     except OSError:
         return procs
+
+    seen_keys: set[tuple[int, int]] = set()
+    raw_samples: list[tuple[int, int, float, int, int, str, str]] = []
 
     for entry in entries:
         if not entry.name.isdigit():
@@ -692,8 +724,12 @@ def _read_proc_tree(
             if len(fields) < 22:
                 continue
             ppid = int(fields[1])
+            utime_ticks = max(0, int(fields[11]))
+            stime_ticks = max(0, int(fields[12]))
+            starttime_ticks = max(0, int(fields[19]))
             rss_pages = max(0, int(fields[21]))
             rss_kb = rss_pages * page_size_kb
+            cpu_sec = (utime_ticks + stime_ticks) / clk_tck
 
             raw_cmd = (entry / "cmdline").read_bytes()
             args = (
@@ -704,6 +740,32 @@ def _read_proc_tree(
                 )
                 or comm
             )
+            raw_samples.append((pid, ppid, cpu_sec, starttime_ticks, rss_kb, comm, args))
+        except (OSError, ValueError):
+            continue
+
+    with _PROC_CPU_LOCK:
+        for pid, ppid, cpu_sec, starttime_ticks, rss_kb, comm, args in raw_samples:
+            key = (pid, starttime_ticks)
+            seen_keys.add(key)
+            cpu_pct = 0.0
+
+            if track_deltas and key in _PREV_PROC_CPU:
+                prev_mono, prev_cpu_sec, prev_pct = _PREV_PROC_CPU[key]
+                dt = sample_mono - prev_mono
+                if dt >= 0.25:
+                    delta_cpu = max(0.0, cpu_sec - prev_cpu_sec)
+                    cpu_pct = min(600.0, (delta_cpu / dt) * 100.0)
+                    _PREV_PROC_CPU[key] = (sample_mono, cpu_sec, cpu_pct)
+                else:
+                    cpu_pct = prev_pct
+            else:
+                if uptime_sec is not None and starttime_ticks > 0:
+                    age_sec = max(0.5, uptime_sec - (starttime_ticks / clk_tck))
+                    cpu_pct = min(600.0, (cpu_sec / age_sec) * 100.0)
+                if track_deltas:
+                    _PREV_PROC_CPU[key] = (sample_mono, cpu_sec, cpu_pct)
+
             mem_pct = (
                 round((rss_kb / host_total_kb) * 100.0, 2)
                 if host_total_kb and host_total_kb > 0
@@ -712,14 +774,18 @@ def _read_proc_tree(
             procs[pid] = {
                 "pid": pid,
                 "ppid": ppid,
-                "cpu": 0.0,
+                "cpu": round(cpu_pct, 1),
                 "mem": mem_pct,
                 "rss_kb": rss_kb,
                 "comm": comm,
                 "args": args,
             }
-        except (OSError, ValueError):
-            continue
+
+        if track_deltas and len(_PREV_PROC_CPU) > len(seen_keys) + 64:
+            for stale_key in list(_PREV_PROC_CPU):
+                if stale_key not in seen_keys:
+                    del _PREV_PROC_CPU[stale_key]
+
     return procs
 
 
