@@ -43,11 +43,13 @@ from nostromo_hq.collectors import (
     collect_workspaces,
     fetch_ticket_detail,
     list_archived_projects,
+    load_power_profile,
     parse_upload_request_bytes,
     permanently_delete_archived_project,
     post_ticket_dialogue,
     resolve_project_download,
     restore_project,
+    save_power_profile,
     set_autopilot_enabled,
     trigger_autopilot_sweep,
     unbump_ticket,
@@ -70,6 +72,8 @@ from nostromo_hq.models import (
     MetricsHistoryPayload,
     MetricsHistoryWindow,
     MetricsPayload,
+    PowerProfileState,
+    PowerProfileUpdate,
     ProjectArchiveActionResponse,
     ProjectOverview,
     ProjectPermanentDeleteRequest,
@@ -256,6 +260,18 @@ def create_app(
         window: MetricsHistoryWindow = "1h",
     ) -> MetricsHistoryPayload:
         return metrics_history.query(window)
+
+    @app.get("/api/power-profile", response_model=PowerProfileState)
+    def get_power_profile() -> PowerProfileState:
+        return load_power_profile(resolved_settings)
+
+    @app.post("/api/power-profile", response_model=PowerProfileState)
+    def set_power_profile(payload: PowerProfileUpdate) -> PowerProfileState:
+        return save_power_profile(
+            resolved_settings,
+            payload.profile,
+            thermal_guard_c=payload.thermal_guard_c,
+        )
 
     @app.get("/api/workspaces", response_model=WorkspacesPayload)
     def get_workspaces() -> WorkspacesPayload:
@@ -730,6 +746,7 @@ def create_app(
             tickets=tickets,
             crew=crew,
             autopilot=autopilot,
+            power_profile=load_power_profile(resolved_settings),
             containers=containers,
         )
 

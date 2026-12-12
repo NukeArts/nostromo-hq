@@ -845,6 +845,29 @@ class UberAgentState(BaseModel):
     updated_at: str | None = None
 
 
+PowerProfileName = Literal["quiet", "balanced", "full"]
+
+
+class PowerProfileState(BaseModel):
+    """Persisted mini-PC fan/CPU throttling profile shared with autopilot and crew."""
+
+    profile: PowerProfileName = "balanced"
+    max_crews: int = 2
+    cpu_quota: str | None = "400%"
+    nice: int = 5
+    thermal_guard_c: float = 75.0
+    description: str = "Balanced (2 crews · 4 cores · thermal guard 75°C)"
+
+
+class PowerProfileUpdate(BaseModel):
+    """Request payload for POST /api/power-profile."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    profile: PowerProfileName
+    thermal_guard_c: float | None = Field(default=None, ge=50.0, le=95.0)
+
+
 class DashboardPayload(BaseModel):
     """Unified dashboard snapshot returned by GET /api/dashboard."""
 
@@ -858,6 +881,7 @@ class DashboardPayload(BaseModel):
     tickets: TicketsOverviewPayload
     crew: CrewRunsPayload
     autopilot: AutopilotStatus
+    power_profile: PowerProfileState = Field(default_factory=PowerProfileState)
     containers: ContainersSnapshot = Field(
         default_factory=lambda: ContainersSnapshot(available=True)
     )

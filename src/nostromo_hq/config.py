@@ -33,6 +33,7 @@ DEFAULT_SYSTEMD_USER_DIR = Path.home() / ".config" / "systemd" / "user"
 DEFAULT_PROTECTED_PROJECTS: tuple[str, ...] = ("nostromo-hq", "nostromo-tickets", "host-pulse")
 DEFAULT_METRICS_HISTORY_DB = Path.home() / ".local" / "share" / "nostromo-hq" / "metrics_history.db"
 DEFAULT_METRICS_SAMPLE_INTERVAL_SEC = 30.0
+DEFAULT_POWER_PROFILE_FILE = Path.home() / ".local" / "share" / "nostromo-hq" / "power-profile.json"
 
 
 class DashboardSettings(BaseModel):
@@ -67,6 +68,7 @@ class DashboardSettings(BaseModel):
     metrics_sample_interval_sec: float = Field(
         default=DEFAULT_METRICS_SAMPLE_INTERVAL_SEC, ge=0.0, le=3600.0
     )
+    power_profile_file: Path = Field(default_factory=lambda: DEFAULT_POWER_PROFILE_FILE)
     subprocess_timeout: float = Field(default=DEFAULT_SUBPROCESS_TIMEOUT, gt=0.0, le=5.0)
 
     @classmethod

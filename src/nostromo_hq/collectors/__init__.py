@@ -12,6 +12,7 @@ from nostromo_hq.collectors.crew import CrewManager, parse_crew_log
 from nostromo_hq.collectors.metadata import collect_app_commit
 from nostromo_hq.collectors.metrics import collect_metrics
 from nostromo_hq.collectors.metrics_history import MetricsHistoryStore
+from nostromo_hq.collectors.power_profile import load_power_profile, save_power_profile
 from nostromo_hq.collectors.project_archive import (
     ProjectArchiveError,
     archive_project,
@@ -66,12 +67,14 @@ __all__ = [
     "collect_workspaces",
     "fetch_ticket_detail",
     "list_archived_projects",
+    "load_power_profile",
     "parse_crew_log",
     "parse_upload_request_bytes",
     "permanently_delete_archived_project",
     "post_ticket_dialogue",
     "resolve_project_download",
     "restore_project",
+    "save_power_profile",
     "set_autopilot_enabled",
     "trigger_autopilot_sweep",
     "unbump_ticket",

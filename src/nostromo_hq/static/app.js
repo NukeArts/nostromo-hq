@@ -100,6 +100,7 @@
     metricsHistoryWindow: "1h",
     metricsHistory: null,
     latestMetrics: null,
+    powerProfile: null,
     bossReopenedSuppressedRuns: Object.create(null),
     bossLaunchingTicketIds: new Set(),
     bossCrewLaunchSeq: 0,
@@ -3751,6 +3752,26 @@
     }
   }
 
+  async function setPowerProfile(profileName) {
+    try {
+      const resp = await fetch("/api/power-profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ profile: profileName }),
+      });
+      if (!resp.ok) return;
+      const updated = await resp.json();
+      if (updated && updated.profile) {
+        state.powerProfile = updated;
+        if (state.latestMetrics) {
+          renderMetrics(state.latestMetrics);
+        }
+      }
+    } catch {
+      // Ignore transient network errors
+    }
+  }
+
   function renderMetrics(metrics) {
     state.latestMetrics = metrics;
     const statusInfo = collectorStatusMeta(metrics.status);
@@ -3834,20 +3855,18 @@
             .filter((v) => typeof v === "number" && Number.isFinite(v))
         : [];
     const sparkSamples = histPoints.length >= 2 ? histPoints : state.cpuLoadHistory;
-    cpuCard.appendChild(createCpuSparkline(sparkSamples, cpuUtilPct, cpu.cpu_count));
+    const sparkBlock = createCpuSparkline(sparkSamples, cpuUtilPct, cpu.cpu_count);
     if (
       state.metricsHistory &&
       state.metricsHistory.sample_count > 0 &&
-      state.metricsHistory.peak_load_1m !== null
+      typeof sparkBlock.querySelector === "function"
     ) {
-      cpuCard.appendChild(
-        el(
-          "div",
-          "metrics-history-peak-note mono",
-          `${state.metricsHistory.window} window · Peak load ${Number(state.metricsHistory.peak_load_1m).toFixed(2)} (${state.metricsHistory.sample_count} samples)`
-        )
-      );
+      const capLabel = sparkBlock.querySelector(".cpu-sparkline-caption-label");
+      if (capLabel) {
+        capLabel.textContent = `${state.metricsHistory.window} trend (${state.metricsHistory.sample_count})`;
+      }
     }
+    cpuCard.appendChild(sparkBlock);
     const perCoreList =
       metrics.hardware && Array.isArray(metrics.hardware.per_core_cpu)
         ? metrics.hardware.per_core_cpu
@@ -3897,8 +3916,8 @@
     }
     grid.appendChild(cpuCard);
 
-    // Memory Card
-    const memCard = el("article", "metric-card");
+    // Memory Card (DOM index 1; visually Row 2 Left via CSS order: 3)
+    const memCard = el("article", "metric-card metric-card-memory");
     const memHeader = el("div", "metric-card-header");
     memHeader.appendChild(el("h3", "metric-card-title", "Host Memory"));
     memHeader.appendChild(
@@ -3921,8 +3940,8 @@
     memCard.appendChild(memDetails);
     grid.appendChild(memCard);
 
-    // Disk Card
-    const diskCard = el("article", "metric-card");
+    // Disk Card (DOM index 2; visually Row 2 Right via CSS order: 4)
+    const diskCard = el("article", "metric-card metric-card-disk");
     const diskHeader = el("div", "metric-card-header");
     diskHeader.appendChild(el("h3", "metric-card-title", `Disk (${metrics.disk.mount})`));
     diskHeader.appendChild(
@@ -3942,9 +3961,9 @@
     diskCard.appendChild(diskDetails);
     grid.appendChild(diskCard);
 
-    // Agent Resource Budget (Cgroup v2) Card
+    // Agent Resource Budget (DOM index 3; visually Row 1 Right beside CPU Load via CSS order: 2)
     const cg = metrics.cgroup;
-    const cgCard = el("article", "metric-card");
+    const cgCard = el("article", "metric-card metric-card-budget");
     const cgHeader = el("div", "metric-card-header");
     const cgTitle = el("h3", "metric-card-title", "Agent Resource Budget");
     if (cg.path) {
@@ -3995,8 +4014,8 @@
       if (hasSplit) {
         cgDetails.appendChild(
           createDetailRow(
-            "Memory Breakdown",
-            `Apps ${formatBytes(cg.memory_working_bytes)} · Cache ${formatBytes(cg.memory_cache_bytes)} (reclaimable)`
+            "Apps / Cache",
+            `${formatBytes(cg.memory_working_bytes)} apps · ${formatBytes(cg.memory_cache_bytes)} cache`
           )
         );
       }
@@ -4025,6 +4044,49 @@
         el("div", "metric-detail-list", "Agent resource limits are not available on this host.")
       );
     }
+
+    const activeProfile =
+      (state.powerProfile && state.powerProfile.profile) || "balanced";
+    const profileDesc =
+      (state.powerProfile && state.powerProfile.description) ||
+      "Balanced (2 crews · 4 cores · thermal guard 75°C)";
+    const powerBlock = el("div", "power-profile-block");
+    const powerRow = el("div", "power-profile-row");
+    const powerLabel = el("span", "power-profile-label", "Fan / Power Mode");
+    setCustomTooltip(
+      powerLabel,
+      "Throttle CPU cores & parallel crews to keep this mini PC cool and quiet"
+    );
+    powerRow.appendChild(powerLabel);
+    const powerSwitch = el("div", "power-profile-switch");
+    powerSwitch.setAttribute("role", "group");
+    powerSwitch.setAttribute("aria-label", "Mini-PC fan and power throttle profile");
+    const profileDefs = [
+      { id: "quiet", label: "Quiet", tip: "1 crew max · 2 cores · quiet fan" },
+      { id: "balanced", label: "Balanced", tip: "2 crews · 4 cores · 75°C thermal guard" },
+      { id: "full", label: "Full", tip: "2 crews · all 6 cores uncapped" },
+    ];
+    for (const pDef of profileDefs) {
+      const pBtn = el(
+        "button",
+        `power-profile-btn${activeProfile === pDef.id ? " is-active" : ""}`,
+        pDef.label
+      );
+      pBtn.type = "button";
+      pBtn.setAttribute("data-power-profile", pDef.id);
+      pBtn.setAttribute("aria-pressed", String(activeProfile === pDef.id));
+      setCustomTooltip(pBtn, pDef.tip);
+      if (typeof pBtn.addEventListener === "function") {
+        pBtn.addEventListener("click", () => {
+          void setPowerProfile(pDef.id);
+        });
+      }
+      powerSwitch.appendChild(pBtn);
+    }
+    powerRow.appendChild(powerSwitch);
+    powerBlock.appendChild(powerRow);
+    powerBlock.appendChild(el("div", "power-profile-desc mono", profileDesc));
+    cgCard.appendChild(powerBlock);
     grid.appendChild(cgCard);
 
     // Optional Hardware Thermals & System Pressure Cards (TKT-0056)
@@ -4035,7 +4097,7 @@
         hw.nvme_temp_c !== null && hw.nvme_temp_c !== undefined ||
         hw.chipset_temp_c !== null && hw.chipset_temp_c !== undefined;
       if (hasTemps) {
-        const tempCard = el("article", "metric-card");
+        const tempCard = el("article", "metric-card metric-card-thermals");
         const tempHeader = el("div", "metric-card-header");
         tempHeader.appendChild(el("h3", "metric-card-title", "Thermals"));
         const maxTemp = Math.max(
@@ -4088,7 +4150,7 @@
         hw.psi_cpu || hw.psi_memory || hw.psi_io || hw.swap_total_mib !== null || hw.nic
       );
       if (hasPressureOrNet) {
-        const psCard = el("article", "metric-card");
+        const psCard = el("article", "metric-card metric-card-pressure");
         const psHeader = el("div", "metric-card-header");
         psHeader.appendChild(el("h3", "metric-card-title", "Pressure, Swap & Net"));
         const maxPsi = Math.max(
@@ -4103,19 +4165,23 @@
 
         if (hw.psi_cpu || hw.psi_memory || hw.psi_io) {
           const psiRow = el("div", "psi-row");
-          const addPsi = (label, metric) => {
+          const addPsi = (label, plainResource, metric) => {
             const val = metric ? Number(metric.avg10 || 0) : 0;
             const chip = el("div", `psi-chip${val > 10 ? " is-alert" : ""}`);
+            chip.tabIndex = 0;
             if (metric) {
-              setCustomTooltip(chip, `${label} PSI — avg10: ${val.toFixed(2)}% · avg60: ${Number(metric.avg60 || 0).toFixed(2)}%`);
+              setCustomTooltip(
+                chip,
+                `${label} (Linux PSI): % of time tasks waited in line for ${plainResource} (10s: ${val.toFixed(1)}% · 60s: ${Number(metric.avg60 || 0).toFixed(1)}%)`
+              );
             }
-            chip.appendChild(el("span", "psi-chip-label", `PSI ${label}`));
+            chip.appendChild(el("span", "psi-chip-label", label));
             chip.appendChild(el("span", "psi-chip-val mono", metric ? `${val.toFixed(1)}%` : "—"));
             psiRow.appendChild(chip);
           };
-          addPsi("CPU", hw.psi_cpu);
-          addPsi("Mem", hw.psi_memory);
-          addPsi("I/O", hw.psi_io);
+          addPsi("CPU Wait", "CPU cores", hw.psi_cpu);
+          addPsi("Mem Wait", "RAM", hw.psi_memory);
+          addPsi("Disk Wait", "NVMe disk I/O", hw.psi_io);
           psCard.appendChild(psiRow);
         }
 
@@ -18345,6 +18411,9 @@
         typeof snapshotScrollPositions === "function" ? snapshotScrollPositions() : null;
 
       updateOverallHealth(data);
+      if (data.power_profile) {
+        state.powerProfile = data.power_profile;
+      }
       renderMetrics(data.metrics);
       renderWorkspaces(data.workspaces);
       renderTelemetry(data.telemetry);
