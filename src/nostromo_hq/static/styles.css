@@ -3075,7 +3075,13 @@ details[open] > summary .disclosure-summary-cue::after {
   left: 0;
   z-index: 1200;
   pointer-events: none;
-  max-width: min(360px, calc(100vw - 24px));
+  max-width: min(320px, calc(100vw - 24px));
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  max-height: calc(3 * 1.45em + 14px);
   padding: 6px 10px;
   background-color: var(--bg-panel);
   border: 1px solid var(--border-strong);
@@ -3861,6 +3867,15 @@ details[open] > summary .disclosure-summary-cue::after {
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 22px;
+}
+
+.agent-summary-status .badge {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .agent-live-context {
@@ -3868,8 +3883,18 @@ details[open] > summary .disclosure-summary-cue::after {
   font-weight: 500;
   color: var(--info-text);
   line-height: 1.35;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  min-width: 0;
+  flex: 0 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agent-summary-panel .kpi-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 1.35em;
 }
 
 .agent-live-context-sep {
@@ -3879,6 +3904,15 @@ details[open] > summary .disclosure-summary-cue::after {
 
 .agent-activity-panel {
   grid-column: span 12;
+}
+
+.agent-activity-panel .panel-header > .badge,
+.agent-activity-panel .panel-header > .panel-meta {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  min-height: 22px;
+  display: inline-flex;
+  align-items: center;
 }
 
 .agent-artifact-panel {
@@ -5128,6 +5162,14 @@ details[open] > summary .disclosure-summary-cue::after {
     flex-wrap: wrap;
     row-gap: 8px;
   }
+
+  .agent-summary-status {
+    width: 100%;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    min-width: 0;
+    min-height: 22px;
+  }
 }
 
 @media (max-width: 900px) {
@@ -5434,6 +5476,15 @@ details[open] > summary .disclosure-summary-cue::after {
   .agent-summary-status {
     width: 100%;
     justify-content: flex-start;
+    flex-wrap: nowrap;
+    min-width: 0;
+    min-height: 22px;
+  }
+
+  .agent-activity-panel .panel-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
   }
 
   .agent-view-switcher {

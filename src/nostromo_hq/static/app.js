@@ -4170,6 +4170,7 @@
         entries: new Map(),
         frozen: false,
         frozenSnapshot: null,
+        frozenAtMs: null,
         expandedKeys: new Set(),
         scrollTop: 0,
         idleMessage: "Idle — no active workloads",
@@ -4385,11 +4386,13 @@
       if (!scopeState.frozen) {
         const current = pruneAndOrderWorkloadEntries(scopeState, effectiveNow);
         scopeState.frozenSnapshot = current.map(cloneWorkloadEntry);
+        scopeState.frozenAtMs = effectiveNow;
       }
       scopeState.frozen = true;
     } else {
       scopeState.frozen = false;
       scopeState.frozenSnapshot = null;
+      scopeState.frozenAtMs = null;
       pruneAndOrderWorkloadEntries(scopeState, effectiveNow);
     }
     return getDisplayedWorkloadEntries(scope, effectiveNow);
@@ -4498,7 +4501,9 @@
       livePill.appendChild(el("span", "", "Live"));
       badges.appendChild(livePill);
     } else {
-      const exitedLabel = formatWorkloadExitedLabel(entry.exitedAtMs, nowMs);
+      const exitedRefNow =
+        scopeState.frozen && Number.isFinite(scopeState.frozenAtMs) ? scopeState.frozenAtMs : nowMs;
+      const exitedLabel = formatWorkloadExitedLabel(entry.exitedAtMs, exitedRefNow);
       const exitedPill = el("span", "badge badge-neutral workload-status-pill mono", exitedLabel);
       if (Number.isFinite(entry.exitedAtMs)) {
         exitedPill.setAttribute("data-workload-exited-at", String(entry.exitedAtMs));
@@ -4531,7 +4536,8 @@
 
     const metaNode = el("span", "workload-row-meta mono", metaText);
     if (metaText) {
-      setCustomTooltip(metaNode, metaText);
+      const metaTip = metaText.length > 160 ? `${metaText.slice(0, 157)}...` : metaText;
+      setCustomTooltip(metaNode, metaTip);
     }
     main.appendChild(metaNode);
 
@@ -4545,9 +4551,10 @@
     if (isExpanded) {
       cmdBtn.setAttribute("aria-controls", fullCmdId);
     }
-    if (commandStr) {
-      setCustomTooltip(cmdBtn, commandStr);
-    }
+    setCustomTooltip(
+      cmdBtn,
+      isExpanded ? "Click to collapse command" : "Click to expand full command"
+    );
     cmdBtn.appendChild(el("span", "workload-cmd-summary", cmdDisplay));
     const chevron = el("span", "workload-cmd-chevron", isExpanded ? "▾" : "▸");
     chevron.setAttribute("aria-hidden", "true");
@@ -6684,12 +6691,22 @@
           liveContextEl.appendChild(el("span", "agent-live-context-item", seg));
         });
         if (crewSegments.length > 0) {
+          const fullCrewCtx = crewSegments.join(" | ");
+          setCustomTooltip(
+            liveContextEl,
+            fullCrewCtx.length > 160 ? `${fullCrewCtx.slice(0, 157)}...` : fullCrewCtx
+          );
           headerBadges.appendChild(liveContextEl);
         }
       } else {
         const liveContextText = formatAgentLiveContext(agent, activeCount);
         if (liveContextText) {
-          headerBadges.appendChild(el("span", "agent-live-context mono", liveContextText));
+          const liveContextEl = el("span", "agent-live-context mono", liveContextText);
+          setCustomTooltip(
+            liveContextEl,
+            liveContextText.length > 160 ? `${liveContextText.slice(0, 157)}...` : liveContextText
+          );
+          headerBadges.appendChild(liveContextEl);
         }
       }
       const liveBadge = el("span", "badge badge-info is-live-running", badgeMeta.label);
@@ -11997,6 +12014,33 @@
       const isVisible = id === resolved;
       panel.classList.toggle("hidden", !isVisible);
       panel.hidden = !isVisible;
+    }
+
+    if (state.workloadScopes) {
+      if (
+        resolved === "overview" &&
+        els.workloadsList &&
+        Object.prototype.hasOwnProperty.call(state.workloadScopes, "overview") &&
+        state.workloadScopes.overview &&
+        state.workloadScopes.overview.scrollTop > 0
+      ) {
+        els.workloadsList.scrollTop = state.workloadScopes.overview.scrollTop;
+      } else if (
+        els.agentContainers &&
+        Object.prototype.hasOwnProperty.call(els.agentContainers, resolved) &&
+        Object.prototype.hasOwnProperty.call(state.workloadScopes, resolved) &&
+        state.workloadScopes[resolved] &&
+        state.workloadScopes[resolved].scrollTop > 0
+      ) {
+        const agentContainer = els.agentContainers[resolved];
+        const agentList =
+          agentContainer && typeof agentContainer.querySelector === "function"
+            ? agentContainer.querySelector(".agent-workloads-list")
+            : null;
+        if (agentList) {
+          agentList.scrollTop = state.workloadScopes[resolved].scrollTop;
+        }
+      }
     }
 
     if (updateHash) {

@@ -553,12 +553,14 @@ def test_cycle2_adversarial_long_branch_prototype_name_and_workload_containment(
     assert "overflow: hidden;" in badge_pill_block
     assert "text-overflow: ellipsis;" in badge_pill_block
 
-    # Hover tooltips expose full truncated branch, workload metadata, and command via data-tooltip.
+    # Hover tooltips expose full truncated branch, bounded metadata, and short expand hint.
     ws_fn = _extract_js_function(js, "renderWorkspaces")
     assert "setCustomTooltip(branchBadge, project.branch);" in ws_fn
     row_fn = _extract_js_function(js, "createWorkloadRowElement")
-    assert "setCustomTooltip(metaNode, metaText);" in row_fn
-    assert "setCustomTooltip(cmdBtn, commandStr);" in row_fn
+    assert "setCustomTooltip(metaNode, metaTip);" in row_fn
+    assert '"Click to expand full command"' in row_fn
+    assert '"Click to collapse command"' in row_fn
+    assert "setCustomTooltip(cmdBtn, commandStr);" not in row_fn
 
     # TKT-0020: Workload commands truncate on 1 line and expand wrapped strictly inside fixed bay.
     cmd_summary_block = _extract_css_rule_block(css, ".workload-cmd-summary")

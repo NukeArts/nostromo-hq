@@ -449,7 +449,11 @@ def test_css_dark_tooltip_tokens_wcag_aa_contrast_motion_and_balance(tmp_path: P
         "position: fixed;",
         "z-index: 1200;",
         "pointer-events: none;",
-        "max-width: min(360px, calc(100vw - 24px));",
+        "max-width: min(320px, calc(100vw - 24px));",
+        "display: -webkit-box;",
+        "-webkit-box-orient: vertical;",
+        "-webkit-line-clamp: 3;",
+        "overflow: hidden;",
         "background-color: var(--bg-panel);",
         "border: 1px solid var(--border-strong);",
         "border-radius: var(--radius-sm);",
@@ -792,7 +796,7 @@ console.log(JSON.stringify({
     assert res["subjectTooltip"] == "Add sleek dark-mode tooltips across all views"
     assert res["roleBtnTooltip"] == "Open dev tab"
     assert res["roleBtnAriaLabel"] == "Open dev tab"
-    assert res["workloadBoxTooltip"] == "uv run pytest -q tests/test_dark_tooltips.py"
+    assert res["workloadBoxTooltip"] == "Click to expand full command"
     assert res["containerBadgeTooltip"].startswith("nostromo-worker-alpha")
     assert res["fileChipTooltip"] == (
         "/home/agent/workspace/nostromo-hq/src/nostromo_hq/static/styles.css"
@@ -1081,7 +1085,7 @@ tooltipNode.getBoundingClientRect = function () {
   const vw = windowMock.innerWidth;
   const curLeft = Number.parseFloat(this.style.left || "0") || 0;
   const curTop = Number.parseFloat(this.style.top || "0") || 0;
-  const cssMaxWidth = Math.min(360, vw - 24);
+  const cssMaxWidth = Math.min(320, vw - 24);
   const availWidth = Math.max(44, Math.min(cssMaxWidth, vw - curLeft));
   const padX = 22;
   const padY = 14;

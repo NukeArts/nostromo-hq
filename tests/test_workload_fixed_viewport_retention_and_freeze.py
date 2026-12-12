@@ -208,6 +208,22 @@ def test_static_html_css_fixed_viewport_controls_wcag_and_v25_parity(tmp_path: P
     assert "background-color: var(--bg-panel);" in exited_row_css
     assert "opacity:" not in exited_row_css
 
+    # Tooltip size discipline (design-system.md §2: max 320px, 3-line safety clamp)
+    tooltip_css = _extract_css_rule_block(css, ".nostromo-tooltip")
+    assert "max-width: min(320px, calc(100vw - 24px));" in tooltip_css
+    assert "-webkit-line-clamp: 3;" in tooltip_css
+    assert "overflow: hidden;" in tooltip_css
+
+    # Agent summary header & KPI subtext stay single-line invariant across workload spikes
+    agent_status_css = _extract_css_rule_block(css, ".agent-summary-status")
+    assert "flex-wrap: nowrap;" in agent_status_css
+    agent_ctx_css = _extract_css_rule_block(css, ".agent-live-context")
+    assert "white-space: nowrap;" in agent_ctx_css
+    assert "text-overflow: ellipsis;" in agent_ctx_css
+    agent_kpi_sub_css = _extract_css_rule_block(css, ".agent-summary-panel .kpi-sub")
+    assert "white-space: nowrap;" in agent_kpi_sub_css
+    assert "text-overflow: ellipsis;" in agent_kpi_sub_css
+
     # WCAG AA contrast checks (>= 4.5:1)
     contrast_pairs = {
         "category_badge": ("#7dd3fc", "#122943"),
@@ -251,6 +267,7 @@ const patchedJs = appJs.replace(
     state,
     els,
     bindEvents,
+    setActiveTab,
     renderWorkloads,
     renderAgents,
     renderAgentView,
@@ -938,13 +955,28 @@ workloadsFreezeBtn.click();
 assert.strictEqual(workloadsList.querySelectorAll(".workload-row.is-live").length, 1);
 assert.strictEqual(workloadsList.querySelectorAll(".workload-row.is-exited").length, 0);
 
-// 3. In-viewport command expand, persistence across polls, and selection guard
+// 3. In-viewport command expand, short tooltip hint, poll persistence, and selection guard
+const longRawCmd = "chromium --headless " + "--disable-feature-flag=value ".repeat(70);
+const longProc = mkProc(5999, "chromium", longRawCmd);
+hq.renderWorkloads(mkWorkloads([ovProc1, longProc]), fakeNowMs);
+const longCmdBtn = workloadsList.querySelectorAll(".workload-cmd-btn")[1];
+assert.strictEqual(
+  longCmdBtn.getAttribute("data-tooltip"),
+  "Click to expand full command",
+  "Command button tooltip must be a short micro-hint, never raw 1800-char command"
+);
+assert.ok(longCmdBtn.getAttribute("data-tooltip").length <= 160);
+hq.renderWorkloads(mkWorkloads([ovProc1]), fakeNowMs);
+workloadsClearBtn.click();
+
 const cmdBtn = workloadsList.querySelector(".workload-cmd-btn");
 assert.strictEqual(cmdBtn.getAttribute("aria-expanded"), "false");
+assert.strictEqual(cmdBtn.getAttribute("data-tooltip"), "Click to expand full command");
 assert.strictEqual(workloadsList.querySelector(".workload-cmd-full"), null);
 cmdBtn.click();
 const expandedCmdBtn = workloadsList.querySelector(".workload-cmd-btn");
 assert.strictEqual(expandedCmdBtn.getAttribute("aria-expanded"), "true");
+assert.strictEqual(expandedCmdBtn.getAttribute("data-tooltip"), "Click to collapse command");
 assert.ok(workloadsList.querySelector(".workload-cmd-full"));
 
 // Persists across background poll
@@ -952,6 +984,7 @@ fakeNowMs += 5000;
 hq.renderWorkloads(mkWorkloads([ovProc1]), fakeNowMs);
 const polledCmdBtn = workloadsList.querySelector(".workload-cmd-btn");
 assert.strictEqual(polledCmdBtn.getAttribute("aria-expanded"), "true");
+assert.strictEqual(polledCmdBtn.getAttribute("data-tooltip"), "Click to collapse command");
 assert.ok(workloadsList.querySelector(".workload-cmd-full"));
 
 // Non-empty text selection suppresses accidental click-to-collapse
@@ -969,7 +1002,24 @@ currentSelectionText = "";
 workloadsList.querySelector(".workload-cmd-btn").click();
 const collapsedCmdBtn = workloadsList.querySelector(".workload-cmd-btn");
 assert.strictEqual(collapsedCmdBtn.getAttribute("aria-expanded"), "false");
+assert.strictEqual(collapsedCmdBtn.getAttribute("data-tooltip"), "Click to expand full command");
 assert.strictEqual(workloadsList.querySelector(".workload-cmd-full"), null);
+
+// Frozen exited-age pin: manually expanding a frozen exited row after >60s keeps frozen age label
+fakeNowMs += 5000;
+hq.renderWorkloads(mkWorkloads([]), fakeNowMs); // ovProc1 exits
+fakeNowMs += 12000;
+hq.tickWorkloadExitedLabels(fakeNowMs);
+workloadsFreezeBtn.click(); // freeze at Exited · 12s ago
+fakeNowMs += 90000; // advance > 60s while frozen
+workloadsList.querySelector(".workload-cmd-btn").click(); // triggers rerender while frozen
+assert.strictEqual(
+  workloadsList.querySelector("[data-workload-exited-at]").textContent,
+  "Exited · 12s ago",
+  "Manual expand while frozen must preserve frozen exited age instead of ticking past 60s"
+);
+workloadsFreezeBtn.click(); // resume -> prunes expired ovProc1
+hq.renderWorkloads(mkWorkloads([ovProc1]), fakeNowMs);
 
 // 4. Scroll preservation: #workloads-list, .agent-workloads-list & window.scrollY
 workloadsList.scrollTop = 72;
@@ -1008,6 +1058,15 @@ mockDashboardResponse = {
     "Agent workloads scrollTop must persist"
   );
   assert.strictEqual(currentScrollY, 320, "window.scrollY must persist across background polls");
+
+  // Returning to Overview tab restores saved Overview scrollTop after reset while hidden
+  workloadsList.scrollTop = 0;
+  hq.setActiveTab("overview", { updateHash: false });
+  assert.strictEqual(
+    workloadsList.scrollTop,
+    72,
+    "Switching back to Overview must restore saved workloads scrollTop"
+  );
 
   // 5. Boss dialogue empty state regression: bare .workload-idle-strip inside thread
   hq.renderBossTicketDetail({

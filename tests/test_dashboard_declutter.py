@@ -425,7 +425,9 @@ def test_cycle2_mobile_badge_containment_workload_clamp_and_state_soundness(
     assert "overflow-wrap: anywhere;" in cmd_full_block
     row_fn = _extract_js_function(js, "createWorkloadRowElement")
     assert "workload-cmd-summary" in row_fn
-    assert "setCustomTooltip(cmdBtn, commandStr);" in row_fn
+    assert '"Click to expand full command"' in row_fn
+    assert '"Click to collapse command"' in row_fn
+    assert "setCustomTooltip(cmdBtn, commandStr);" not in row_fn
 
     # DEF-1: Shared bossCrewLogDetails tracks ticketId & programmaticOpen without state poisoning.
     crew_fn = _extract_js_function(js, "renderBossCrewControls")
