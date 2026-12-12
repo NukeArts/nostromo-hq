@@ -6,8 +6,9 @@ import hashlib
 import logging
 import re
 import threading
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 
@@ -20,6 +21,8 @@ from nostromo_hq.collectors import (
     CrewManager,
     ProjectOverviewError,
     TicketsServiceError,
+    UberAgentError,
+    UberAgentManager,
     collect_agents,
     collect_app_commit,
     collect_autopilot_status,
@@ -31,6 +34,7 @@ from nostromo_hq.collectors import (
     collect_workloads,
     collect_workspaces,
     fetch_ticket_detail,
+    parse_upload_request_bytes,
     post_ticket_dialogue,
     resolve_project_download,
     set_autopilot_enabled,
@@ -38,6 +42,7 @@ from nostromo_hq.collectors import (
     update_ticket_status,
 )
 from nostromo_hq.collectors.telemetry import DEFAULT_LIMIT, MAX_LIMIT
+from nostromo_hq.collectors.uber_agent import MAX_UPLOAD_BYTES, UberAgentRunner
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import (
     AgentsPayload,
@@ -57,6 +62,9 @@ from nostromo_hq.models import (
     TicketDialogueMessageCreate,
     TicketsOverviewPayload,
     TicketStatusUpdate,
+    UberAgentAttachment,
+    UberAgentMessageRequest,
+    UberAgentState,
     WorkloadsPayload,
     WorkspacesPayload,
 )
@@ -130,20 +138,34 @@ def _now_iso() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
-def create_app(settings: DashboardSettings | None = None) -> FastAPI:
-    """Create and configure the read-only nostromo-hq FastAPI application."""
+def create_app(
+    settings: DashboardSettings | None = None,
+    *,
+    uber_agent_runner: UberAgentRunner | None = None,
+) -> FastAPI:
+    """Create and configure the nostromo-hq FastAPI application."""
     resolved_settings = settings or DashboardSettings.from_env()
+    crew_manager = CrewManager(resolved_settings)
+    uber_agent_manager = UberAgentManager(resolved_settings, runner=uber_agent_runner)
+
+    @asynccontextmanager
+    async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        try:
+            yield
+        finally:
+            await uber_agent_manager.shutdown()
 
     app = FastAPI(
         title="nostromo-hq",
-        description="Read-only local operational dashboard for the nostromo host",
+        description="Local operational dashboard and Uber Agent interface for the nostromo host",
         version="0.1.0",
         docs_url="/api/docs",
         redoc_url=None,
+        lifespan=_lifespan,
     )
     app.state.settings = resolved_settings
-    crew_manager = CrewManager(resolved_settings)
     app.state.crew_manager = crew_manager
+    app.state.uber_agent_manager = uber_agent_manager
 
     @app.middleware("http")
     async def _no_stale_static_cache(
@@ -324,6 +346,96 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
         try:
             return crew_manager.start_for_ticket(ticket_id, payload or CrewStartRequest())
         except TicketsServiceError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.get("/api/uber-agent/state", response_model=UberAgentState)
+    def get_uber_agent_state() -> UberAgentState:
+        return uber_agent_manager.get_state()
+
+    @app.post(
+        "/api/uber-agent/message",
+        response_model=UberAgentState,
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    async def post_uber_agent_message(payload: UberAgentMessageRequest) -> UberAgentState:
+        try:
+            return await uber_agent_manager.start_turn(payload)
+        except UberAgentError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.post(
+        "/api/uber-agent/upload",
+        response_model=UberAgentAttachment,
+        status_code=status.HTTP_201_CREATED,
+    )
+    async def upload_uber_agent_image(request: Request) -> UberAgentAttachment:
+        content_type = request.headers.get("content-type", "")
+        is_multipart = content_type.lower().startswith("multipart/form-data")
+        max_raw_bytes = MAX_UPLOAD_BYTES + (256 * 1024 if is_multipart else 0)
+
+        content_length_raw = request.headers.get("content-length")
+        if content_length_raw:
+            try:
+                if int(content_length_raw) > max_raw_bytes:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=(
+                            f"Uploaded image exceeds maximum size of "
+                            f"{MAX_UPLOAD_BYTES // (1024 * 1024)} MiB."
+                        ),
+                    )
+            except ValueError:
+                pass
+
+        chunks = bytearray()
+        async for chunk in request.stream():
+            if not chunk:
+                continue
+            chunks.extend(chunk)
+            if len(chunks) > max_raw_bytes:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=(
+                        f"Uploaded image exceeds maximum size of "
+                        f"{MAX_UPLOAD_BYTES // (1024 * 1024)} MiB."
+                    ),
+                )
+
+        filename_header = request.headers.get("x-upload-filename")
+        try:
+            img_bytes, original_name = parse_upload_request_bytes(
+                bytes(chunks),
+                content_type=content_type,
+                filename_header=filename_header,
+            )
+            return uber_agent_manager.save_upload(img_bytes, original_name=original_name)
+        except UberAgentError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.get("/api/uber-agent/uploads/{filename:path}")
+    def get_uber_agent_upload(filename: str) -> FileResponse:
+        try:
+            file_path, media_type = uber_agent_manager.resolve_upload(filename)
+        except UberAgentError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        return FileResponse(
+            path=file_path,
+            media_type=media_type,
+            headers={
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "no-store",
+            },
+        )
+
+    @app.post("/api/uber-agent/stop", response_model=UberAgentState)
+    async def stop_uber_agent_turn() -> UberAgentState:
+        return await uber_agent_manager.stop_turn()
+
+    @app.post("/api/uber-agent/reset", response_model=UberAgentState)
+    def reset_uber_agent_chat() -> UberAgentState:
+        try:
+            return uber_agent_manager.reset()
+        except UberAgentError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
     @app.get("/api/agents", response_model=AgentsPayload)

@@ -519,17 +519,24 @@ def test_godel_probe2_exhaustive_checkbox_and_markdown_container_coverage(
     css = client.get("/static/styles.css").text
     js = client.get("/static/app.js").text
 
-    # 1. Exhaustive HTML <input> audit: every static <input> is wrapped in a styled .toggle-control
+    # 1. Exhaustive HTML <input> audit: every static checkbox <input> is in .toggle-control.
     parser = _CheckboxAndLabelAuditParser()
     parser.feed(html)
-    assert len(parser.inputs) == 3
-    input_ids = {attrs.get("id") for attrs, _ in parser.inputs}
+    checkbox_inputs = [
+        (attrs, ancestors) for attrs, ancestors in parser.inputs if attrs.get("type") != "file"
+    ]
+    file_inputs = [
+        (attrs, ancestors) for attrs, ancestors in parser.inputs if attrs.get("type") == "file"
+    ]
+    assert [attrs.get("id") for attrs, _ in file_inputs] == ["uber-agent-file-input"]
+    assert len(checkbox_inputs) == 3
+    input_ids = {attrs.get("id") for attrs, _ in checkbox_inputs}
     assert input_ids == {
         "overview-autopilot-switch",
         "boss-autopilot-switch",
         "boss-crew-skip-ui",
     }
-    for input_attrs, ancestors in parser.inputs:
+    for input_attrs, ancestors in checkbox_inputs:
         assert input_attrs.get("type") == "checkbox"
         assert input_attrs.get("role") == "switch"
         label_ancestors = [

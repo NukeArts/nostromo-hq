@@ -15,6 +15,9 @@
   --accent: #5cb8ff;
   --accent-strong: #1763b0;
   --accent-strong-hover: #145496;
+  --accent-ink: #ffffff;
+  --drawer-shadow: -12px 0 32px rgba(0, 0, 0, 0.45);
+  --lightbox-backdrop: rgba(4, 8, 14, 0.84);
 
   --ok-bg: #103222;
   --ok-border: #22c55e66;
@@ -6649,5 +6652,918 @@ body.has-open-modal {
     min-height: 32px;
     display: inline-flex;
     align-items: center;
+  }
+}
+
+/* ==========================================================================
+   Uber Agent Collapsible Chat Sidebar (TKT-0081)
+   ========================================================================== */
+
+.uber-agent-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.uber-agent-trigger:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.uber-agent-trigger.is-open {
+  background-color: var(--bg-card);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.uber-agent-trigger:focus-visible,
+.uber-header-icon-btn:focus-visible,
+.uber-reset-confirm-btn:focus-visible,
+.uber-reset-cancel-btn:focus-visible,
+.uber-starter-chip:focus-visible,
+.uber-trace-toggle:focus-visible,
+.uber-copy-btn:focus-visible,
+.uber-scroll-bottom-btn:focus-visible,
+.uber-error-dismiss:focus-visible,
+.uber-composer-icon-btn:focus-visible,
+.uber-context-pill:focus-visible,
+.uber-submit-btn:focus-visible,
+.uber-attachment-remove:focus-visible,
+.uber-attachment-thumb-btn:focus-visible,
+.uber-lightbox-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.uber-trigger-icon {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+}
+
+.uber-agent-trigger.is-open .uber-trigger-icon {
+  color: var(--accent);
+}
+
+.uber-trigger-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex: 0 0 auto;
+  background-color: var(--accent);
+  animation: uberPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes uberPulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.84);
+  }
+}
+
+.uber-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 420px;
+  max-width: 92vw;
+  height: 100dvh;
+  z-index: 1050;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-panel);
+  border-left: 1px solid var(--border-subtle);
+  box-shadow: var(--drawer-shadow);
+  color: var(--text-primary);
+  overscroll-behavior: contain;
+  transition: transform 0.18s ease-out;
+  will-change: transform;
+}
+
+.uber-drawer.is-dragging {
+  transition: none;
+}
+
+.uber-drawer-header {
+  flex: 0 0 auto;
+  height: 42px;
+  min-height: 42px;
+  padding: 0 8px 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-panel);
+}
+
+.uber-drawer-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.uber-drawer-brand {
+  flex: 0 0 auto;
+  font-size: 0.88rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--text-primary);
+}
+
+.uber-drawer-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.uber-drawer-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.uber-header-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.uber-header-icon-btn:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.uber-header-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.uber-reset-confirm {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  background-color: var(--bg-card);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.uber-reset-confirm-text {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.uber-reset-confirm-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.uber-reset-confirm-btn,
+.uber-reset-cancel-btn {
+  min-height: 28px;
+  padding: 3px 10px;
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.uber-reset-confirm-btn {
+  background-color: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger-text);
+}
+
+.uber-reset-confirm-btn:hover {
+  filter: brightness(1.1);
+}
+
+.uber-reset-cancel-btn {
+  background-color: transparent;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.uber-reset-cancel-btn:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.uber-thread-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.uber-thread {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  padding: 18px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.uber-empty-state {
+  margin: auto 0;
+  padding: 24px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+}
+
+.uber-empty-heading {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.uber-empty-sub {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  max-width: 32ch;
+}
+
+.uber-starter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.uber-starter-chip {
+  min-height: 32px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.uber-starter-chip:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.uber-turn-user {
+  align-self: flex-end;
+  max-width: 82%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.uber-user-bubble {
+  max-width: 100%;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 14.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.uber-user-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.uber-turn-assistant {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.uber-trace-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.uber-trace-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 500;
+  line-height: 1.35;
+  cursor: pointer;
+  text-align: left;
+  transition: color 0.15s ease;
+}
+
+.uber-trace-toggle:hover {
+  color: var(--text-secondary);
+}
+
+.uber-trace-toggle-static {
+  cursor: default;
+}
+
+.uber-trace-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex: 0 0 auto;
+  background-color: var(--accent);
+  animation: uberPulse 1.4s ease-in-out infinite;
+}
+
+.uber-trace-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uber-trace-chevron {
+  flex: 0 0 auto;
+  display: inline-block;
+  font-size: 0.92rem;
+  line-height: 1;
+  color: var(--text-muted);
+  transition: transform 0.15s ease;
+}
+
+.uber-trace-toggle[aria-expanded="true"] .uber-trace-chevron {
+  transform: rotate(90deg);
+}
+
+.uber-trace-steps {
+  list-style: none;
+  margin: 0;
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.uber-trace-step-item {
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.uber-assistant-body.md-prose {
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--text-primary);
+  background: transparent;
+  border: none;
+  padding: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.uber-assistant-body.md-prose p {
+  margin: 0 0 10px;
+}
+
+.uber-assistant-body.md-prose p:last-child {
+  margin-bottom: 0;
+}
+
+.uber-assistant-body.md-prose ul,
+.uber-assistant-body.md-prose ol {
+  margin: 0 0 10px;
+  padding-left: 20px;
+}
+
+.uber-assistant-body.md-prose li {
+  margin-bottom: 4px;
+}
+
+.uber-assistant-body.md-prose pre {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  font-size: 0.82rem;
+}
+
+.uber-assistant-body.md-prose .md-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.uber-assistant-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.uber-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 6px;
+  margin-left: -6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.76rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.uber-copy-btn:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.uber-copy-btn.is-copied {
+  color: var(--ok-text);
+}
+
+.uber-msg-time {
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
+.uber-msg-interrupted {
+  color: var(--text-muted);
+  font-style: italic;
+  font-size: 0.76rem;
+}
+
+.uber-scroll-bottom-btn {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: var(--drawer-shadow);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+  z-index: 2;
+}
+
+.uber-scroll-bottom-btn:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--accent);
+}
+
+.uber-error-banner {
+  flex: 0 0 auto;
+  margin: 0 12px 8px;
+  padding: 8px 10px 8px 12px;
+  border-radius: var(--radius-md);
+  background-color: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger-text);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.uber-error-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.uber-error-dismiss {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--danger-text);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.uber-error-dismiss:hover {
+  background-color: var(--bg-hover);
+}
+
+.uber-composer-dock {
+  flex: 0 0 auto;
+  padding: 4px 12px 12px;
+  background-color: var(--bg-panel);
+}
+
+.uber-composer-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 10px 8px 12px;
+  border-radius: 14px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  transition: border-color 0.15s ease;
+}
+
+.uber-composer-shell:focus-within {
+  border-color: var(--accent);
+}
+
+.uber-attachments-preview {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding-bottom: 4px;
+}
+
+.uber-attachment-item {
+  position: relative;
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+}
+
+.uber-attachment-thumb-btn {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.uber-attachment-thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.uber-user-thumb-item {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-input);
+}
+
+.uber-attachment-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background-color: var(--bg-panel);
+  color: var(--text-primary);
+  font-size: 0.72rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.uber-attachment-remove:hover {
+  background-color: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+}
+
+.uber-uploading-pill {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.uber-composer-input {
+  width: 100%;
+  min-height: 24px;
+  max-height: 140px;
+  padding: 2px 2px 4px;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 14.5px;
+  line-height: 1.5;
+  overflow-y: auto;
+}
+
+.uber-composer-input::placeholder {
+  color: var(--text-muted);
+}
+
+.uber-composer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.uber-composer-actions-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.uber-composer-actions-right {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.uber-composer-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  flex: 0 0 auto;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.uber-composer-icon-btn:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.uber-composer-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.uber-context-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  max-width: 240px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.uber-context-pill:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.uber-context-pill:not(.is-enabled) {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--text-muted);
+}
+
+.uber-submit-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 999px;
+  border: none;
+  background-color: var(--accent-strong);
+  color: var(--accent-ink);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, opacity 0.15s ease, transform 0.1s ease;
+}
+
+.uber-submit-btn:hover:not(:disabled) {
+  background-color: var(--accent-strong-hover);
+}
+
+.uber-submit-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.uber-submit-btn.is-stop {
+  background-color: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger-text);
+  font-size: 0.8rem;
+}
+
+.uber-submit-btn.is-stop:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+
+.uber-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  background-color: var(--lightbox-backdrop);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.uber-lightbox-inner {
+  position: relative;
+  max-width: min(92vw, 960px);
+  max-height: 90dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.uber-lightbox-img {
+  display: block;
+  max-width: 100%;
+  max-height: 86dvh;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-panel);
+}
+
+.uber-lightbox-close {
+  position: absolute;
+  top: -12px;
+  right: -12px;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 1.15rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.uber-lightbox-close:hover {
+  background-color: var(--bg-hover);
+}
+
+@media (max-width: 640px) {
+  .uber-agent-trigger {
+    min-height: 36px;
+    padding: 0 12px;
+    margin-left: auto;
+  }
+
+  .uber-drawer {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    border-left: none;
+    border-radius: 0;
+  }
+
+  .uber-drawer-header {
+    height: 46px;
+    min-height: 46px;
+    padding: 0 8px 0 14px;
+  }
+
+  .uber-header-icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .uber-composer-dock {
+    padding: 6px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .uber-composer-icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .uber-submit-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .uber-context-pill {
+    min-height: 32px;
+    max-width: 195px;
   }
 }

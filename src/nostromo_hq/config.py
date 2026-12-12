@@ -20,6 +20,10 @@ DEFAULT_TICKETS_API_URL = "http://127.0.0.1:8081"
 DEFAULT_CREW_LOG_DIR = Path.home() / ".local" / "share" / "nostromo-hq" / "crew-runs"
 DEFAULT_CREW_STATE_DIR = Path.home() / ".local" / "share" / "nostromo-hq" / "crew-state"
 DEFAULT_AUTOPILOT_STATE_DIR = Path.home() / ".local" / "share" / "nostromo-autopilot"
+DEFAULT_UBER_AGENT_CHAT_FILE = (
+    Path.home() / ".local" / "share" / "nostromo-hq" / "uber-agent-chat.json"
+)
+DEFAULT_UBER_AGENT_UPLOADS_DIR = Path.home() / ".local" / "share" / "nostromo-hq" / "uber-uploads"
 
 
 class DashboardSettings(BaseModel):
@@ -40,6 +44,9 @@ class DashboardSettings(BaseModel):
     crew_log_dir: Path = Field(default_factory=lambda: DEFAULT_CREW_LOG_DIR)
     crew_state_dir: Path = Field(default_factory=lambda: DEFAULT_CREW_STATE_DIR)
     autopilot_state_dir: Path = Field(default_factory=lambda: DEFAULT_AUTOPILOT_STATE_DIR)
+    uber_agent_chat_file: Path = Field(default_factory=lambda: DEFAULT_UBER_AGENT_CHAT_FILE)
+    uber_agent_uploads_dir: Path = Field(default_factory=lambda: DEFAULT_UBER_AGENT_UPLOADS_DIR)
+    agy_bin: str | None = None
     subprocess_timeout: float = Field(default=DEFAULT_SUBPROCESS_TIMEOUT, gt=0.0, le=5.0)
 
     @classmethod
@@ -132,6 +139,23 @@ class DashboardSettings(BaseModel):
             else DEFAULT_AUTOPILOT_STATE_DIR
         )
 
+        raw_uber_chat_file = os.environ.get("NOSTROMO_HQ_UBER_AGENT_CHAT_FILE")
+        uber_agent_chat_file = (
+            Path(raw_uber_chat_file.strip()).expanduser()
+            if raw_uber_chat_file and raw_uber_chat_file.strip()
+            else DEFAULT_UBER_AGENT_CHAT_FILE
+        )
+
+        raw_uber_uploads_dir = os.environ.get("NOSTROMO_HQ_UBER_AGENT_UPLOADS_DIR")
+        uber_agent_uploads_dir = (
+            Path(raw_uber_uploads_dir.strip()).expanduser()
+            if raw_uber_uploads_dir and raw_uber_uploads_dir.strip()
+            else DEFAULT_UBER_AGENT_UPLOADS_DIR
+        )
+
+        raw_agy_bin = os.environ.get("NOSTROMO_HQ_AGY_BIN")
+        agy_bin = raw_agy_bin.strip() if raw_agy_bin and raw_agy_bin.strip() else None
+
         return cls(
             host=resolved_host,
             port=resolved_port,
@@ -146,4 +170,7 @@ class DashboardSettings(BaseModel):
             crew_log_dir=crew_log_dir,
             crew_state_dir=crew_state_dir,
             autopilot_state_dir=autopilot_state_dir,
+            uber_agent_chat_file=uber_agent_chat_file,
+            uber_agent_uploads_dir=uber_agent_uploads_dir,
+            agy_bin=agy_bin,
         )

@@ -159,8 +159,8 @@ def test_html_semantic_description_div_composer_gap_fix_and_v6_parity(tmp_path: 
     assert {"boss-reasoning-text", "md-prose"}.issubset(desc_classes)
     assert "boss-ticket-description-actions" in parser.elements_by_id
 
-    # AC-5: Composer textarea wrapped in .boss-dialogue-field (not .filter-field), single textarea.
-    assert parser.textareas == ["boss-dialogue-input"]
+    # AC-5: Composer textarea in .boss-dialogue-field (not .filter-field), plus Uber Agent input.
+    assert parser.textareas == ["boss-dialogue-input", "uber-agent-input"]
     ta_tag, ta_attrs = parser.elements_by_id["boss-dialogue-input"]
     assert ta_tag == "textarea"
     assert ta_attrs.get("rows") == "2"

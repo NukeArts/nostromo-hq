@@ -231,6 +231,10 @@ def test_read_only_routes_only(tmp_path: Path) -> None:
         "/api/tickets/{ticket_id}/start-crew",
         "/api/autopilot",
         "/api/autopilot/trigger",
+        "/api/uber-agent/message",
+        "/api/uber-agent/upload",
+        "/api/uber-agent/stop",
+        "/api/uber-agent/reset",
     }
     allowed_patch_paths = {
         "/api/tickets/{ticket_id}/status",

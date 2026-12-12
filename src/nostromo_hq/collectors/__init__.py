@@ -19,6 +19,11 @@ from nostromo_hq.collectors.tickets import (
     post_ticket_dialogue,
     update_ticket_status,
 )
+from nostromo_hq.collectors.uber_agent import (
+    UberAgentError,
+    UberAgentManager,
+    parse_upload_request_bytes,
+)
 from nostromo_hq.collectors.workloads import collect_workloads
 from nostromo_hq.collectors.workspaces import (
     ProjectOverviewError,
@@ -32,6 +37,8 @@ __all__ = [
     "CrewManager",
     "ProjectOverviewError",
     "TicketsServiceError",
+    "UberAgentError",
+    "UberAgentManager",
     "collect_agents",
     "collect_app_commit",
     "collect_autopilot_status",
@@ -44,6 +51,7 @@ __all__ = [
     "collect_workspaces",
     "fetch_ticket_detail",
     "parse_crew_log",
+    "parse_upload_request_bytes",
     "post_ticket_dialogue",
     "resolve_project_download",
     "set_autopilot_enabled",

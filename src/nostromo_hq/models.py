@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
 
 CollectorStatus = Literal["ok", "degraded", "unavailable"]
 UptimeSource = Literal["host-pulse", "/proc/uptime"]
@@ -13,6 +13,8 @@ AgentRole = Literal["boss", "ui-designer", "dev", "qa", "ui-grader"]
 WorkloadCategory = Literal["pytest", "chromium", "podman"]
 CrewSource = Literal["ui", "autopilot", "cli"]
 TicketStatus = Literal["open", "in_progress", "in_review", "blocked", "done"]
+UberAgentStatus = Literal["idle", "running", "error"]
+UberAgentRole = Literal["user", "assistant"]
 
 
 def _reject_bool_uptime(value: Any) -> Any:
@@ -604,6 +606,78 @@ class AutopilotToggleRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     enabled: StrictBool
+
+
+class UberAgentAttachment(BaseModel):
+    """Persisted screenshot attachment metadata for an Uber Agent chat message."""
+
+    filename: str
+    url: str
+    media_type: str
+    size_bytes: int = Field(ge=1)
+    original_name: str | None = None
+
+
+class UberAgentStep(BaseModel):
+    """Single concise tool or activity step recorded during an Uber Agent turn."""
+
+    label: str
+    tool: str | None = None
+    status: str | None = None
+    timestamp: str | None = None
+
+
+class UberAgentViewContext(BaseModel):
+    """Optional lightweight dashboard view context attached to a user turn."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    tab: str | None = Field(default=None, max_length=64)
+    ticket_key: str | None = Field(default=None, max_length=64)
+    project: str | None = Field(default=None, max_length=128)
+
+
+class UberAgentMessage(BaseModel):
+    """Single persisted user or assistant turn in the Uber Agent chat history."""
+
+    id: str
+    role: UberAgentRole
+    content: str = ""
+    timestamp: str
+    attachments: list[UberAgentAttachment] = Field(default_factory=list)
+    duration_seconds: float | None = Field(default=None, ge=0.0)
+    steps: list[UberAgentStep] = Field(default_factory=list)
+    interrupted: bool = False
+
+
+class UberAgentMessageRequest(BaseModel):
+    """Request payload for POST /api/uber-agent/message."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    message: str = Field(default="", max_length=50000)
+    context: UberAgentViewContext | None = None
+    attachments: list[str] = Field(default_factory=list, max_length=8)
+
+    @model_validator(mode="after")
+    def _validate_non_empty_turn(self) -> UberAgentMessageRequest:
+        if not self.message.strip() and not self.attachments:
+            raise ValueError("Message text or at least one attachment is required")
+        return self
+
+
+class UberAgentState(BaseModel):
+    """Full persisted & live state returned by Uber Agent endpoints."""
+
+    conversation_id: str | None = None
+    status: UberAgentStatus = "idle"
+    activity_ticker: str | None = None
+    started_at: str | None = None
+    partial_reply: str = ""
+    active_steps: list[UberAgentStep] = Field(default_factory=list)
+    messages: list[UberAgentMessage] = Field(default_factory=list)
+    error: str | None = None
+    updated_at: str | None = None
 
 
 class DashboardPayload(BaseModel):

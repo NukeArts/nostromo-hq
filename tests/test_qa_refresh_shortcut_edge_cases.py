@@ -157,11 +157,12 @@ def test_html_unique_ids_complete_form_inventory_and_no_shortcut_collisions(
     duplicates = {elem_id for elem_id in parser.all_ids if parser.all_ids.count(elem_id) > 1}
     assert duplicates == set(), f"Duplicate element IDs found in index.html: {duplicates}"
 
-    # All known dashboard form controls across Header, Overview, and Boss tabs must be present.
+    # All known dashboard form controls across Header, Overview, Boss, and Uber Agent drawer.
     assert parser.form_control_ids["input"] == {
         "overview-autopilot-switch",
         "boss-autopilot-switch",
         "boss-crew-skip-ui",
+        "uber-agent-file-input",
     }
     assert parser.form_control_ids["select"] == {
         "refresh-interval",
@@ -171,10 +172,13 @@ def test_html_unique_ids_complete_form_inventory_and_no_shortcut_collisions(
         "filter-status",
         "boss-dialogue-role",
     }
-    assert parser.form_control_ids["textarea"] == {"boss-dialogue-input"}
+    assert parser.form_control_ids["textarea"] == {"boss-dialogue-input", "uber-agent-input"}
 
-    # Only #refresh-btn may declare aria-keyshortcuts="r", and no accesskey collisions may exist.
-    assert parser.aria_keyshortcuts == [("refresh-btn", "r")]
+    # Only #refresh-btn and #uber-agent-toggle-btn declare aria-keyshortcuts; zero collisions.
+    assert parser.aria_keyshortcuts == [
+        ("refresh-btn", "r"),
+        ("uber-agent-toggle-btn", "Control+Shift+K Alt+A"),
+    ]
     assert parser.accesskeys == []
     assert parser.contenteditable_nodes == []
 
@@ -246,8 +250,9 @@ def test_keydown_listener_coexistence_with_tab_keyboard_navigation(tmp_path: Pat
     js = resp.text
 
     keydown_registrations = re.findall(r'addEventListener\(\s*["\']keydown["\']', js)
-    # 1) global R/Esc shortcut, 2) top-level tab nav, 3) agent switcher nav, 4) workspace card.
-    assert len(keydown_registrations) == 4
+    # 1) global R/Esc/Uber shortcut, 2) top-level tab nav, 3) agent switcher nav, 4) workspace card,
+    # 5) Uber Agent composer Enter/Shift+Enter.
+    assert len(keydown_registrations) == 5
 
     bind_events_fn = _extract_js_function_body(js, "bindEvents")
     assert 'document.addEventListener("keydown", handleGlobalKeydown);' in bind_events_fn
