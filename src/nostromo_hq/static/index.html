@@ -347,11 +347,11 @@
         </div>
       </section>
 
-      <!-- Panel 1: Host & Cgroup Metrics -->
+      <!-- Panel 1: Host & Agent Metrics -->
       <section class="panel panel-metrics" aria-labelledby="panel-metrics-title">
         <div class="panel-header">
           <div class="panel-title-wrap">
-            <h2 id="panel-metrics-title" class="panel-title">Host &amp; Cgroup Metrics</h2>
+            <h2 id="panel-metrics-title" class="panel-title">Host &amp; Agent Metrics</h2>
             <span id="metrics-source" class="panel-meta mono">host-pulse</span>
           </div>
           <span id="metrics-status-badge" class="badge badge-neutral">Loading</span>
@@ -369,7 +369,15 @@
             <h2 id="panel-workspaces-title" class="panel-title">Workspace Projects</h2>
             <span id="workspaces-summary" class="panel-meta mono">—</span>
           </div>
-          <span id="workspaces-status-badge" class="badge badge-neutral">Loading</span>
+          <div class="workspace-badges">
+            <button
+              type="button"
+              id="archived-projects-btn"
+              class="btn-ghost archived-projects-btn"
+              data-tooltip="Inspect, restore, or permanently delete archived workspace projects"
+            >Archived (0)</button>
+            <span id="workspaces-status-badge" class="badge badge-neutral">Loading</span>
+          </div>
         </div>
         <div id="workspaces-notice" class="alert-banner hidden" role="status"></div>
         <div id="workspaces-body" class="panel-body">
@@ -1033,6 +1041,53 @@
           </div>
           <div id="project-modal-docs-body" class="project-modal-docs-body md-prose"></div>
         </section>
+
+        <section
+          id="project-modal-archive-section"
+          class="project-modal-section project-modal-archive-section hidden"
+          aria-label="Workspace lifecycle"
+        >
+          <div class="project-modal-archive-row">
+            <span class="project-modal-archive-note">Workspace files &amp; service only — ticket history in nostromo-tickets is managed independently.</span>
+            <div id="project-modal-archive-actions" class="project-modal-archive-actions"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div
+    id="archived-projects-backdrop"
+    class="project-modal-backdrop hidden"
+    aria-hidden="true"
+  >
+    <div
+      id="archived-projects-modal"
+      class="project-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="archived-projects-title"
+      tabindex="-1"
+    >
+      <div class="project-modal-header">
+        <div class="project-modal-title-group">
+          <h2 id="archived-projects-title" class="project-modal-title">Archived Workspace Projects</h2>
+          <span id="archived-projects-count-badge" class="badge badge-neutral mono">0</span>
+        </div>
+        <div class="project-modal-header-actions">
+          <button
+            type="button"
+            id="archived-projects-close"
+            class="btn-icon-ghost project-modal-close-btn"
+            aria-label="Close archived workspace projects"
+            data-tooltip="Close (Esc)"
+          >×</button>
+        </div>
+      </div>
+      <div id="archived-projects-error" class="alert-banner alert-danger hidden" role="alert"></div>
+      <div class="project-modal-body">
+        <p class="project-modal-archive-note">Workspace files &amp; service only — ticket history in nostromo-tickets is managed independently.</p>
+        <div id="archived-projects-list" class="archived-projects-list"></div>
       </div>
     </div>
   </div>

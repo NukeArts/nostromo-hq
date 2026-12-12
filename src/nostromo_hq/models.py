@@ -82,6 +82,10 @@ class CgroupMetrics(BaseModel):
     memory_max_bytes: int | None = None
     memory_high_bytes: int | None = None
     memory_used_percent: float | None = None
+    memory_anon_bytes: int | None = None
+    memory_cache_bytes: int | None = None
+    memory_working_bytes: int | None = None
+    memory_working_percent: float | None = None
     cpu_max_quota_us: int | None = None
     cpu_max_period_us: int | None = None
     cpu_max_cores: float | None = None
@@ -141,6 +145,48 @@ class HostPulseSnapshot(BaseModel):
         return None
 
 
+class CoreCpuUsage(BaseModel):
+    """Per-core CPU utilization breakdown from /proc/stat delta."""
+
+    core: int
+    total_pct: float
+    user_pct: float
+    system_pct: float
+    iowait_pct: float
+
+
+class PsiMetric(BaseModel):
+    """Linux Pressure Stall Information (some avg10 / avg60)."""
+
+    avg10: float
+    avg60: float
+
+
+class NicThroughput(BaseModel):
+    """Primary non-loopback network interface throughput snapshot."""
+
+    interface: str
+    rx_kbps: float | None = None
+    tx_kbps: float | None = None
+    rx_bytes: int = 0
+    tx_bytes: int = 0
+
+
+class HardwareHealthSnapshot(BaseModel):
+    """Additive non-root hardware thermals, Linux PSI, swap, NIC, and per-core CPU metrics."""
+
+    cpu_temp_c: float | None = None
+    nvme_temp_c: float | None = None
+    chipset_temp_c: float | None = None
+    psi_cpu: PsiMetric | None = None
+    psi_memory: PsiMetric | None = None
+    psi_io: PsiMetric | None = None
+    swap_total_mib: float | None = None
+    swap_used_mib: float | None = None
+    nic: NicThroughput | None = None
+    per_core_cpu: list[CoreCpuUsage] = Field(default_factory=list)
+
+
 class MetricsPayload(BaseModel):
     """Response model for GET /api/metrics."""
 
@@ -153,6 +199,7 @@ class MetricsPayload(BaseModel):
     cgroup: CgroupMetrics | None = None
     uptime_seconds: float | None = None
     uptime_source: UptimeSource | None = None
+    hardware: HardwareHealthSnapshot | None = None
 
 
 class LastCommit(BaseModel):
@@ -193,6 +240,7 @@ class WorkspacesPayload(BaseModel):
     workspace_dir: str
     total_projects: int = 0
     dirty_projects: int = 0
+    archived_count: int = 0
     projects: list[WorkspaceProject] = Field(default_factory=list)
 
 
@@ -266,6 +314,7 @@ class ProjectOverview(BaseModel):
 
     name: str
     description: str = ""
+    protected: bool = False
     version: str | None = None
     readme_markdown: str | None = None
     changelog_markdown: str | None = None
@@ -273,6 +322,48 @@ class ProjectOverview(BaseModel):
     git: ProjectGitSummary
     tickets: ProjectTicketsSummary
     downloads: list[ProjectDownloadItem] = Field(default_factory=list)
+
+
+class ArchivedProjectItem(BaseModel):
+    """Metadata for a workspace project stored in the local archive."""
+
+    name: str
+    archived_at: str
+    branch: str | None = None
+    last_commit_sha: str | None = None
+    last_commit_subject: str | None = None
+    size_bytes: int = 0
+    had_service: bool = False
+    had_data_dir: bool = False
+    description: str = ""
+
+
+class ArchivedProjectsResponse(BaseModel):
+    """Response model for GET /api/projects/archived."""
+
+    projects: list[ArchivedProjectItem] = Field(default_factory=list)
+    total: int = 0
+
+
+class ProjectArchiveActionResponse(BaseModel):
+    """Response model for project archive/restore/delete operations."""
+
+    name: str
+    status: Literal["archived", "restored", "deleted"]
+    archived_at: str | None = None
+    message: str
+
+
+class ProjectRestoreRequest(BaseModel):
+    """Optional request body for POST /api/projects/{project_name}/restore."""
+
+    restart_service: bool = True
+
+
+class ProjectPermanentDeleteRequest(BaseModel):
+    """Confirmation payload for DELETE /api/projects/{project_name}/archive."""
+
+    confirm_name: str
 
 
 class TelemetryRun(BaseModel):

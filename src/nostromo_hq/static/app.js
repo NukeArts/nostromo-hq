@@ -386,6 +386,15 @@
     projectModalViewBoss: document.getElementById("project-modal-view-boss"),
     projectModalCrewStrip: document.getElementById("project-modal-crew-strip"),
     projectModalDownloadsBody: document.getElementById("project-modal-downloads-body"),
+    projectModalArchiveSection: document.getElementById("project-modal-archive-section"),
+    projectModalArchiveActions: document.getElementById("project-modal-archive-actions"),
+    archivedProjectsBtn: document.getElementById("archived-projects-btn"),
+    archivedProjectsBackdrop: document.getElementById("archived-projects-backdrop"),
+    archivedProjectsModal: document.getElementById("archived-projects-modal"),
+    archivedProjectsClose: document.getElementById("archived-projects-close"),
+    archivedProjectsCountBadge: document.getElementById("archived-projects-count-badge"),
+    archivedProjectsError: document.getElementById("archived-projects-error"),
+    archivedProjectsList: document.getElementById("archived-projects-list"),
 
     uberAgentToggleBtn: document.getElementById("uber-agent-toggle-btn"),
     uberAgentTriggerDot: document.getElementById("uber-agent-trigger-dot"),
@@ -3731,6 +3740,53 @@
     );
     cpuCard.appendChild(cpuDetails);
     cpuCard.appendChild(createCpuSparkline(state.cpuLoadHistory, cpuUtilPct, cpu.cpu_count));
+    const perCoreList =
+      metrics.hardware && Array.isArray(metrics.hardware.per_core_cpu)
+        ? metrics.hardware.per_core_cpu
+        : [];
+    if (perCoreList.length > 0) {
+      const coreWrap = el("div", "per-core-wrap");
+      const coreGrid = el("div", "per-core-grid");
+      for (const item of perCoreList) {
+        const col = el("div", "per-core-col");
+        col.tabIndex = 0;
+        const userP = Math.max(0, Math.min(100, Number(item.user_pct || 0)));
+        const sysP = Math.max(0, Math.min(100 - userP, Number(item.system_pct || 0)));
+        const ioP = Math.max(0, Math.min(100 - userP - sysP, Number(item.iowait_pct || 0)));
+        const totalP = Math.max(0, Math.min(100, Number(item.total_pct || 0)));
+        setCustomTooltip(
+          col,
+          `Core ${item.core} · ${totalP.toFixed(0)}% — Apps ${userP.toFixed(0)}% · Kernel ${sysP.toFixed(0)}% · I/O ${ioP.toFixed(0)}%`
+        );
+        col.appendChild(el("span", "per-core-label mono", `C${item.core}`));
+        const bar = el("div", "per-core-bar");
+        const sUser = el("span", "per-core-seg-user");
+        if (sUser.style) sUser.style.width = `${userP.toFixed(1)}%`;
+        const sSys = el("span", "per-core-seg-sys");
+        if (sSys.style) sSys.style.width = `${sysP.toFixed(1)}%`;
+        const sIo = el("span", "per-core-seg-io");
+        if (sIo.style) sIo.style.width = `${ioP.toFixed(1)}%`;
+        bar.appendChild(sUser);
+        bar.appendChild(sSys);
+        bar.appendChild(sIo);
+        col.appendChild(bar);
+        col.appendChild(el("span", "per-core-pct mono", `${Math.round(totalP)}%`));
+        coreGrid.appendChild(col);
+      }
+      coreWrap.appendChild(coreGrid);
+      const legend = el("div", "per-core-legend");
+      const addLegend = (cls, text) => {
+        const it = el("span", "per-core-legend-item");
+        it.appendChild(el("span", `per-core-dot ${cls}`));
+        it.appendChild(el("span", "", text));
+        legend.appendChild(it);
+      };
+      addLegend("is-user", "Apps");
+      addLegend("is-sys", "Kernel");
+      addLegend("is-io", "I/O");
+      coreWrap.appendChild(legend);
+      cpuCard.appendChild(coreWrap);
+    }
     grid.appendChild(cpuCard);
 
     // Memory Card
@@ -3778,11 +3834,11 @@
     diskCard.appendChild(diskDetails);
     grid.appendChild(diskCard);
 
-    // Cgroup Card
+    // Agent Resource Budget (Cgroup v2) Card
     const cg = metrics.cgroup;
     const cgCard = el("article", "metric-card");
     const cgHeader = el("div", "metric-card-header");
-    const cgTitle = el("h3", "metric-card-title", "Cgroup v2 Limits");
+    const cgTitle = el("h3", "metric-card-title", "Agent Resource Budget");
     if (cg.path) {
       setCustomTooltip(cgTitle, `Cgroup path: ${cg.path}`);
     }
@@ -3798,32 +3854,174 @@
 
     if (cg.available) {
       const memMaxText = cg.memory_max_bytes !== null ? formatBytes(cg.memory_max_bytes) : "Unlimited";
+      const hasSplit =
+        typeof cg.memory_working_bytes === "number" && typeof cg.memory_cache_bytes === "number";
+      const primaryBytes = hasSplit ? cg.memory_working_bytes : cg.memory_current_bytes;
+      const workingPct =
+        hasSplit && typeof cg.memory_working_percent === "number"
+          ? cg.memory_working_percent
+          : cg.memory_used_percent;
       cgCard.appendChild(
-        el("div", "metric-primary mono", `${formatBytes(cg.memory_current_bytes)} / ${memMaxText}`)
+        el("div", "metric-primary mono", `${formatBytes(primaryBytes)} / ${memMaxText}`)
       );
-      if (cg.memory_used_percent !== null) {
-        cgCard.appendChild(createProgressBar(cg.memory_used_percent, "Cgroup memory used percent"));
+      if (hasSplit && cg.memory_max_bytes && cg.memory_max_bytes > 0) {
+        const track = el("div", "progress-track progress-track-stacked");
+        track.setAttribute("role", "progressbar");
+        track.setAttribute("aria-label", "Agent working memory and reclaimable cache");
+        const appPct = Math.max(0, Math.min(100, Number(workingPct || 0)));
+        const cachePct = Math.max(
+          0,
+          Math.min(100 - appPct, (cg.memory_cache_bytes / cg.memory_max_bytes) * 100)
+        );
+        const appFill = el("div", `progress-fill ${progressLevelClass(appPct)}`);
+        if (appFill.style) appFill.style.width = `${appPct.toFixed(1)}%`;
+        const cacheFill = el("div", "progress-fill-cache");
+        if (cacheFill.style) cacheFill.style.width = `${cachePct.toFixed(1)}%`;
+        track.appendChild(appFill);
+        track.appendChild(cacheFill);
+        cgCard.appendChild(track);
+      } else if (cg.memory_used_percent !== null) {
+        cgCard.appendChild(createProgressBar(cg.memory_used_percent, "Agent memory used percent"));
       }
       const cgDetails = el("div", "metric-detail-list");
+      if (hasSplit) {
+        cgDetails.appendChild(
+          createDetailRow(
+            "Memory Breakdown",
+            `Apps ${formatBytes(cg.memory_working_bytes)} · Cache ${formatBytes(cg.memory_cache_bytes)} (reclaimable)`
+          )
+        );
+      }
       cgDetails.appendChild(
         createDetailRow(
-          "Memory Used / High",
-          `${formatPercent(cg.memory_used_percent)} / ${cg.memory_high_bytes !== null ? formatBytes(cg.memory_high_bytes) : "Unlimited"}`
+          "Memory Caps",
+          `Soft ${cg.memory_high_bytes !== null ? formatBytes(cg.memory_high_bytes) : "Unlim"} · Hard ${memMaxText}`
         )
       );
+      const totalHostCores = cpu && cpu.cpu_count ? cpu.cpu_count : null;
+      const cpuCapText =
+        cg.cpu_max_cores !== null
+          ? totalHostCores
+            ? `${cg.cpu_max_cores.toFixed(1)} of ${totalHostCores} cores`
+            : `${cg.cpu_max_cores.toFixed(1)}c`
+          : "Unlimited";
       cgDetails.appendChild(
         createDetailRow(
-          "CPU Quota / PIDs",
-          `${cg.cpu_max_cores !== null ? `${cg.cpu_max_cores.toFixed(1)}c` : "Unlim"} · ${cg.pids_current ?? "N/A"}/${cg.pids_max ?? "Unlim"}`
+          "CPU & Processes",
+          `${cpuCapText} · ${cg.pids_current ?? "N/A"} / ${cg.pids_max ?? "Unlim"} procs`
         )
       );
       cgCard.appendChild(cgDetails);
     } else {
       cgCard.appendChild(
-        el("div", "metric-detail-list", "Cgroup v2 limits are not available on this host.")
+        el("div", "metric-detail-list", "Agent resource limits are not available on this host.")
       );
     }
     grid.appendChild(cgCard);
+
+    // Optional Hardware Thermals & System Pressure Cards (TKT-0056)
+    const hw = metrics.hardware || null;
+    if (hw) {
+      const hasTemps =
+        hw.cpu_temp_c !== null && hw.cpu_temp_c !== undefined ||
+        hw.nvme_temp_c !== null && hw.nvme_temp_c !== undefined ||
+        hw.chipset_temp_c !== null && hw.chipset_temp_c !== undefined;
+      if (hasTemps) {
+        const tempCard = el("article", "metric-card");
+        const tempHeader = el("div", "metric-card-header");
+        tempHeader.appendChild(el("h3", "metric-card-title", "Thermals"));
+        const maxTemp = Math.max(
+          Number(hw.cpu_temp_c || 0),
+          Number(hw.nvme_temp_c || 0),
+          Number(hw.chipset_temp_c || 0)
+        );
+        const tempBadgeVariant = maxTemp >= 80 ? "badge-danger" : maxTemp >= 65 ? "badge-warn" : "badge-ok";
+        tempHeader.appendChild(
+          el("span", `badge ${tempBadgeVariant}`, maxTemp >= 80 ? "Hot" : maxTemp >= 65 ? "Warm" : "Cool")
+        );
+        tempCard.appendChild(tempHeader);
+
+        const rows = el("div", "thermal-rows");
+        const addThermal = (label, val, warmThresh, hotThresh) => {
+          if (val === null || val === undefined) return;
+          const num = Number(val);
+          const row = el("div", "thermal-row");
+          row.appendChild(el("span", "detail-label", label));
+          const barWrap = el("div", "thermal-bar-wrap");
+          const tone = num >= hotThresh ? "is-hot" : num >= warmThresh ? "is-warm" : "is-cool";
+          const fill = el("div", `thermal-bar-fill ${tone}`);
+          if (fill.style) fill.style.width = `${Math.max(5, Math.min(100, num)).toFixed(0)}%`;
+          barWrap.appendChild(fill);
+          row.appendChild(barWrap);
+          row.appendChild(el("span", "detail-value mono", `${num.toFixed(1)}°C`));
+          rows.appendChild(row);
+        };
+        addThermal("CPU Package", hw.cpu_temp_c, 65, 80);
+        addThermal("NVMe SSD", hw.nvme_temp_c, 55, 70);
+        addThermal("Chipset", hw.chipset_temp_c, 65, 80);
+        tempCard.appendChild(rows);
+        grid.appendChild(tempCard);
+      }
+
+      const hasPressureOrNet = Boolean(
+        hw.psi_cpu || hw.psi_memory || hw.psi_io || hw.swap_total_mib !== null || hw.nic
+      );
+      if (hasPressureOrNet) {
+        const psCard = el("article", "metric-card");
+        const psHeader = el("div", "metric-card-header");
+        psHeader.appendChild(el("h3", "metric-card-title", "Pressure, Swap & Net"));
+        const maxPsi = Math.max(
+          hw.psi_cpu ? Number(hw.psi_cpu.avg10 || 0) : 0,
+          hw.psi_memory ? Number(hw.psi_memory.avg10 || 0) : 0,
+          hw.psi_io ? Number(hw.psi_io.avg10 || 0) : 0
+        );
+        psHeader.appendChild(
+          el("span", `badge ${maxPsi > 10 ? "badge-warn" : "badge-ok"}`, maxPsi > 10 ? "Busy" : "Calm")
+        );
+        psCard.appendChild(psHeader);
+
+        if (hw.psi_cpu || hw.psi_memory || hw.psi_io) {
+          const psiRow = el("div", "psi-row");
+          const addPsi = (label, metric) => {
+            const val = metric ? Number(metric.avg10 || 0) : 0;
+            const chip = el("div", `psi-chip${val > 10 ? " is-alert" : ""}`);
+            if (metric) {
+              setCustomTooltip(chip, `${label} PSI — avg10: ${val.toFixed(2)}% · avg60: ${Number(metric.avg60 || 0).toFixed(2)}%`);
+            }
+            chip.appendChild(el("span", "psi-chip-label", `PSI ${label}`));
+            chip.appendChild(el("span", "psi-chip-val mono", metric ? `${val.toFixed(1)}%` : "—"));
+            psiRow.appendChild(chip);
+          };
+          addPsi("CPU", hw.psi_cpu);
+          addPsi("Mem", hw.psi_memory);
+          addPsi("I/O", hw.psi_io);
+          psCard.appendChild(psiRow);
+        }
+
+        const psDetails = el("div", "metric-detail-list");
+        if (hw.swap_total_mib !== null && hw.swap_total_mib !== undefined) {
+          const usedMib = Number(hw.swap_used_mib || 0);
+          const totalMib = Number(hw.swap_total_mib || 0);
+          const swapLabel = `${formatRssMib(usedMib)} / ${formatRssMib(totalMib)}`;
+          psDetails.appendChild(createDetailRow("Swap", swapLabel));
+        }
+        if (hw.nic) {
+          const fmtRate = (kbps) => {
+            if (kbps === null || kbps === undefined) return "—";
+            const v = Number(kbps);
+            return v >= 1024 ? `${(v / 1024).toFixed(2)} MB/s` : `${v.toFixed(1)} KB/s`;
+          };
+          psDetails.appendChild(
+            createDetailRow(
+              `LAN (${hw.nic.interface})`,
+              `↓ ${fmtRate(hw.nic.rx_kbps)} · ↑ ${fmtRate(hw.nic.tx_kbps)}`
+            )
+          );
+        }
+        psCard.appendChild(psDetails);
+        grid.appendChild(psCard);
+      }
+    }
 
     swapChildren(els.metricsBody, grid);
   }
@@ -4479,6 +4677,233 @@
         }
       }
     }
+
+    if (els.projectModalArchiveSection && els.projectModalArchiveActions) {
+      clearNode(els.projectModalArchiveActions);
+      els.projectModalArchiveSection.classList.remove("hidden");
+      const isProtected = Boolean(overview.protected);
+      const hasActiveCrew = Boolean(tickets.active_crew && tickets.active_crew.ticket_key);
+      if (isProtected) {
+        const badge = el("span", "badge badge-neutral", "Protected");
+        setCustomTooltip(badge, "Core Nostromo infrastructure cannot be archived");
+        els.projectModalArchiveActions.appendChild(badge);
+      } else {
+        const renderArchiveIdle = () => {
+          clearNode(els.projectModalArchiveActions);
+          const archBtn = el("button", "btn-secondary", "Archive Project");
+          archBtn.type = "button";
+          archBtn.disabled = hasActiveCrew;
+          if (hasActiveCrew) {
+            setCustomTooltip(archBtn, "Cannot archive while an active crew is running on this project");
+          }
+          archBtn.addEventListener("click", () => {
+            clearNode(els.projectModalArchiveActions);
+            const confirmBtn = el("button", "btn-danger-outline", "Confirm Archive");
+            confirmBtn.type = "button";
+            const cancelBtn = el("button", "btn-ghost", "Cancel");
+            cancelBtn.type = "button";
+            cancelBtn.addEventListener("click", renderArchiveIdle);
+            confirmBtn.addEventListener("click", async () => {
+              confirmBtn.disabled = true;
+              confirmBtn.textContent = "Archiving…";
+              try {
+                const resp = await fetch(
+                  `/api/projects/${encodeURIComponent(overview.name)}/archive`,
+                  { method: "POST", headers: { Accept: "application/json" } }
+                );
+                if (!resp.ok) {
+                  const err = await resp.json().catch(() => null);
+                  throw new Error((err && err.detail) || `Archive failed (HTTP ${resp.status})`);
+                }
+                closeProjectOverviewModal({ restoreFocus: false });
+                void fetchArchivedProjectsCount();
+                if (typeof refreshAll === "function") {
+                  void refreshAll({ quiet: true });
+                }
+              } catch (err) {
+                setNotice(
+                  els.projectModalError,
+                  err && err.message ? err.message : "Failed to archive project.",
+                  true
+                );
+                renderArchiveIdle();
+              }
+            });
+            els.projectModalArchiveActions.appendChild(confirmBtn);
+            els.projectModalArchiveActions.appendChild(cancelBtn);
+          });
+          els.projectModalArchiveActions.appendChild(archBtn);
+        };
+        renderArchiveIdle();
+      }
+    }
+  }
+
+  async function fetchArchivedProjectsCount() {
+    if (!els.archivedProjectsBtn) return [];
+    try {
+      const resp = await fetch("/api/projects/archived", {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+      });
+      if (!resp.ok) return [];
+      const data = await resp.json();
+      const items = Array.isArray(data && data.projects) ? data.projects : [];
+      els.archivedProjectsBtn.textContent = `Archived (${items.length})`;
+      if (els.archivedProjectsCountBadge) {
+        els.archivedProjectsCountBadge.textContent = String(items.length);
+      }
+      return items;
+    } catch {
+      return [];
+    }
+  }
+
+  function renderArchivedProjectsList(items) {
+    if (!els.archivedProjectsList) return;
+    clearNode(els.archivedProjectsList);
+    if (!Array.isArray(items) || items.length === 0) {
+      els.archivedProjectsList.appendChild(
+        el("div", "empty-state", "No archived workspace projects.")
+      );
+      return;
+    }
+    for (const item of items) {
+      const card = el("div", "archived-project-card");
+      const top = el("div", "archived-project-top");
+      const ident = el("div", "archived-project-ident");
+      ident.appendChild(el("span", "archived-project-name mono", item.name));
+      if (item.had_service) {
+        ident.appendChild(el("span", "badge badge-info", "Service"));
+      }
+      if (item.had_data_dir) {
+        ident.appendChild(el("span", "badge badge-neutral", "Data"));
+      }
+      top.appendChild(ident);
+
+      const actions = el("div", "archived-project-actions");
+      const restoreBtn = el("button", "btn-secondary", "Restore");
+      restoreBtn.type = "button";
+      restoreBtn.addEventListener("click", async () => {
+        restoreBtn.disabled = true;
+        restoreBtn.textContent = "Restoring…";
+        setNotice(els.archivedProjectsError, null);
+        try {
+          const resp = await fetch(`/api/projects/${encodeURIComponent(item.name)}/restore`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({ restart_service: true }),
+          });
+          if (!resp.ok) {
+            const err = await resp.json().catch(() => null);
+            throw new Error((err && err.detail) || `Restore failed (HTTP ${resp.status})`);
+          }
+          const updated = await fetchArchivedProjectsCount();
+          renderArchivedProjectsList(updated);
+          if (typeof refreshAll === "function") {
+            void refreshAll({ quiet: true });
+          }
+        } catch (err) {
+          setNotice(
+            els.archivedProjectsError,
+            err && err.message ? err.message : "Failed to restore project.",
+            true
+          );
+          restoreBtn.disabled = false;
+          restoreBtn.textContent = "Restore";
+        }
+      });
+
+      const delBtn = el("button", "btn-danger-outline", "Delete Permanently");
+      delBtn.type = "button";
+      actions.appendChild(restoreBtn);
+      actions.appendChild(delBtn);
+      top.appendChild(actions);
+      card.appendChild(top);
+
+      const metaParts = [
+        `Archived ${formatTimestamp(item.archived_at)}`,
+        formatBytes(item.size_bytes || 0),
+      ];
+      if (item.last_commit_sha) {
+        metaParts.push(`${item.last_commit_sha}${item.last_commit_subject ? ` ${item.last_commit_subject}` : ""}`);
+      }
+      card.appendChild(el("div", "archived-project-meta mono", metaParts.join(" · ")));
+
+      const confirmWrap = el("div", "archive-delete-confirm-box hidden");
+      const input = el("textarea", "archive-delete-input");
+      input.rows = 1;
+      input.placeholder = `Type "${item.name}" to confirm`;
+      input.setAttribute("aria-label", `Type ${item.name} to confirm permanent delete`);
+      const confirmDelBtn = el("button", "btn-danger-outline", "Confirm Permanent Delete");
+      confirmDelBtn.type = "button";
+      confirmDelBtn.disabled = true;
+      const cancelDelBtn = el("button", "btn-ghost", "Cancel");
+      cancelDelBtn.type = "button";
+
+      input.addEventListener("input", () => {
+        confirmDelBtn.disabled = input.value.trim() !== item.name;
+      });
+      cancelDelBtn.addEventListener("click", () => {
+        input.value = "";
+        confirmDelBtn.disabled = true;
+        confirmWrap.classList.add("hidden");
+      });
+      delBtn.addEventListener("click", () => {
+        confirmWrap.classList.toggle("hidden");
+        if (!confirmWrap.classList.contains("hidden") && typeof input.focus === "function") {
+          input.focus();
+        }
+      });
+      confirmDelBtn.addEventListener("click", async () => {
+        confirmDelBtn.disabled = true;
+        confirmDelBtn.textContent = "Deleting…";
+        setNotice(els.archivedProjectsError, null);
+        try {
+          const resp = await fetch(`/api/projects/${encodeURIComponent(item.name)}/archive`, {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({ confirm_name: input.value.trim() }),
+          });
+          if (!resp.ok) {
+            const err = await resp.json().catch(() => null);
+            throw new Error((err && err.detail) || `Delete failed (HTTP ${resp.status})`);
+          }
+          const updated = await fetchArchivedProjectsCount();
+          renderArchivedProjectsList(updated);
+        } catch (err) {
+          setNotice(
+            els.archivedProjectsError,
+            err && err.message ? err.message : "Failed to permanently delete project.",
+            true
+          );
+          confirmDelBtn.disabled = false;
+          confirmDelBtn.textContent = "Confirm Permanent Delete";
+        }
+      });
+
+      confirmWrap.appendChild(input);
+      confirmWrap.appendChild(confirmDelBtn);
+      confirmWrap.appendChild(cancelDelBtn);
+      card.appendChild(confirmWrap);
+      els.archivedProjectsList.appendChild(card);
+    }
+  }
+
+  function closeArchivedProjectsModal() {
+    if (!els.archivedProjectsBackdrop) return;
+    els.archivedProjectsBackdrop.classList.add("hidden");
+    els.archivedProjectsBackdrop.setAttribute("aria-hidden", "true");
+    setNotice(els.archivedProjectsError, null);
+  }
+
+  async function openArchivedProjectsModal() {
+    if (!els.archivedProjectsBackdrop) return;
+    setNotice(els.archivedProjectsError, null);
+    els.archivedProjectsBackdrop.classList.remove("hidden");
+    els.archivedProjectsBackdrop.setAttribute("aria-hidden", "false");
+    const items = await fetchArchivedProjectsCount();
+    renderArchivedProjectsList(items);
   }
 
   async function fetchProjectOverview(projectName) {
@@ -4651,6 +5076,9 @@
     const statusInfo = collectorStatusMeta(workspaces.status);
     setBadge(els.workspacesStatusBadge, statusInfo.label, statusInfo.variant);
     els.workspacesSummary.textContent = `${workspaces.total_projects} projects · ${workspaces.dirty_projects} dirty`;
+    if (els.archivedProjectsBtn && typeof workspaces.archived_count === "number") {
+      els.archivedProjectsBtn.textContent = `Archived (${workspaces.archived_count})`;
+    }
     setNotice(els.workspacesNotice, workspaces.error, workspaces.status === "unavailable");
 
     const swapChildren =
@@ -17737,6 +18165,23 @@
     if (els.projectModalClose) {
       els.projectModalClose.addEventListener("click", () => {
         closeProjectOverviewModal({ restoreFocus: true });
+      });
+    }
+    if (els.archivedProjectsBtn) {
+      els.archivedProjectsBtn.addEventListener("click", () => {
+        void openArchivedProjectsModal();
+      });
+    }
+    if (els.archivedProjectsClose) {
+      els.archivedProjectsClose.addEventListener("click", () => {
+        closeArchivedProjectsModal();
+      });
+    }
+    if (els.archivedProjectsBackdrop) {
+      els.archivedProjectsBackdrop.addEventListener("click", (event) => {
+        if (event && event.target === els.archivedProjectsBackdrop) {
+          closeArchivedProjectsModal();
+        }
       });
     }
     if (els.projectModalViewBoss) {

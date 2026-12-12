@@ -706,7 +706,7 @@ for (const r of roots) {
 
 const nativeTitleNodes = allNodes.filter((n) => n.hasAttribute("title") || Boolean(n.title));
 const cgTitle = allNodes.find(
-  (n) => n.className.includes("metric-card-title") && n.textContent === "Cgroup v2 Limits"
+  (n) => n.className.includes("metric-card-title") && n.textContent === "Agent Resource Budget"
 );
 const branchBadge = allNodes.find(
   (n) => n.textContent === "task/TKT-0015-replace-native-browser-title-tooltips-wi"

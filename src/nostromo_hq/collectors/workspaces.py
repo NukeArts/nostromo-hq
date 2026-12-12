@@ -282,6 +282,18 @@ def collect_workspaces(settings: DashboardSettings) -> WorkspacesPayload:
         )
 
     dirty_count = sum(1 for project in projects if project.dirty)
+    archive_dir = settings.archive_dir.expanduser()
+    archived_count = 0
+    if archive_dir.is_dir():
+        try:
+            archived_count = sum(
+                1
+                for entry in archive_dir.iterdir()
+                if entry.is_dir() and not entry.name.startswith(".")
+            )
+        except OSError:
+            archived_count = 0
+
     if warnings:
         return WorkspacesPayload(
             status="degraded",
@@ -289,6 +301,7 @@ def collect_workspaces(settings: DashboardSettings) -> WorkspacesPayload:
             workspace_dir=str(workspace_dir),
             total_projects=len(projects),
             dirty_projects=dirty_count,
+            archived_count=archived_count,
             projects=projects,
         )
 
@@ -298,6 +311,7 @@ def collect_workspaces(settings: DashboardSettings) -> WorkspacesPayload:
         workspace_dir=str(workspace_dir),
         total_projects=len(projects),
         dirty_projects=dirty_count,
+        archived_count=archived_count,
         projects=projects,
     )
 
@@ -969,6 +983,7 @@ def collect_project_overview(
     return ProjectOverview(
         name=safe_name,
         description=description,
+        protected=safe_name.lower() in {p.lower() for p in settings.protected_projects},
         version=version,
         readme_markdown=readme_markdown,
         changelog_markdown=changelog_markdown,

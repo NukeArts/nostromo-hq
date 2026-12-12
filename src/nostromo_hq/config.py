@@ -24,6 +24,13 @@ DEFAULT_UBER_AGENT_CHAT_FILE = (
     Path.home() / ".local" / "share" / "nostromo-hq" / "uber-agent-chat.json"
 )
 DEFAULT_UBER_AGENT_UPLOADS_DIR = Path.home() / ".local" / "share" / "nostromo-hq" / "uber-uploads"
+DEFAULT_SYSFS_ROOT = Path("/sys")
+DEFAULT_PROCFS_ROOT = Path("/proc")
+DEFAULT_ARCHIVE_DIR = Path.home() / ".local" / "share" / "nostromo-archive"
+DEFAULT_DATA_ROOT = Path.home() / ".local" / "share"
+DEFAULT_WORKTREE_ROOT = Path.home() / ".local" / "share" / "nostromo-worktrees"
+DEFAULT_SYSTEMD_USER_DIR = Path.home() / ".config" / "systemd" / "user"
+DEFAULT_PROTECTED_PROJECTS: tuple[str, ...] = ("nostromo-hq", "nostromo-tickets", "host-pulse")
 
 
 class DashboardSettings(BaseModel):
@@ -47,6 +54,13 @@ class DashboardSettings(BaseModel):
     uber_agent_chat_file: Path = Field(default_factory=lambda: DEFAULT_UBER_AGENT_CHAT_FILE)
     uber_agent_uploads_dir: Path = Field(default_factory=lambda: DEFAULT_UBER_AGENT_UPLOADS_DIR)
     agy_bin: str | None = None
+    sysfs_root: Path = Field(default_factory=lambda: DEFAULT_SYSFS_ROOT)
+    procfs_root: Path = Field(default_factory=lambda: DEFAULT_PROCFS_ROOT)
+    archive_dir: Path = Field(default_factory=lambda: DEFAULT_ARCHIVE_DIR)
+    data_root: Path = Field(default_factory=lambda: DEFAULT_DATA_ROOT)
+    worktree_root: Path = Field(default_factory=lambda: DEFAULT_WORKTREE_ROOT)
+    systemd_user_dir: Path = Field(default_factory=lambda: DEFAULT_SYSTEMD_USER_DIR)
+    protected_projects: tuple[str, ...] = DEFAULT_PROTECTED_PROJECTS
     subprocess_timeout: float = Field(default=DEFAULT_SUBPROCESS_TIMEOUT, gt=0.0, le=5.0)
 
     @classmethod

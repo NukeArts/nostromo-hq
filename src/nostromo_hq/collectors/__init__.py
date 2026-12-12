@@ -11,6 +11,13 @@ from nostromo_hq.collectors.containers import collect_containers
 from nostromo_hq.collectors.crew import CrewManager, parse_crew_log
 from nostromo_hq.collectors.metadata import collect_app_commit
 from nostromo_hq.collectors.metrics import collect_metrics
+from nostromo_hq.collectors.project_archive import (
+    ProjectArchiveError,
+    archive_project,
+    list_archived_projects,
+    permanently_delete_archived_project,
+    restore_project,
+)
 from nostromo_hq.collectors.telemetry import collect_telemetry
 from nostromo_hq.collectors.tickets import (
     TicketsServiceError,
@@ -37,10 +44,12 @@ from nostromo_hq.collectors.workspaces import (
 __all__ = [
     "AutopilotControlError",
     "CrewManager",
+    "ProjectArchiveError",
     "ProjectOverviewError",
     "TicketsServiceError",
     "UberAgentError",
     "UberAgentManager",
+    "archive_project",
     "bump_ticket",
     "collect_agents",
     "collect_agent_resources",
@@ -54,10 +63,13 @@ __all__ = [
     "collect_workloads",
     "collect_workspaces",
     "fetch_ticket_detail",
+    "list_archived_projects",
     "parse_crew_log",
     "parse_upload_request_bytes",
+    "permanently_delete_archived_project",
     "post_ticket_dialogue",
     "resolve_project_download",
+    "restore_project",
     "set_autopilot_enabled",
     "trigger_autopilot_sweep",
     "unbump_ticket",

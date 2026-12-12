@@ -73,7 +73,7 @@ def test_static_and_health_routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert index_resp.status_code == 200
     assert "text/html" in index_resp.headers["content-type"]
     html = index_resp.text
-    assert "Host &amp; Cgroup Metrics" in html
+    assert "Host &amp; Agent Metrics" in html
     assert "Workspace Projects" in html
     assert "Agent Telemetry" in html
     assert "Active Agent Workloads" in html
@@ -231,6 +231,8 @@ def test_read_only_routes_only(tmp_path: Path) -> None:
         "/api/tickets/{ticket_id}/start-crew",
         "/api/tickets/{ticket_id}/bump",
         "/api/tickets/{ticket_id}/unbump",
+        "/api/projects/{project_name}/archive",
+        "/api/projects/{project_name}/restore",
         "/api/autopilot",
         "/api/autopilot/trigger",
         "/api/uber-agent/message",
@@ -241,14 +243,23 @@ def test_read_only_routes_only(tmp_path: Path) -> None:
     allowed_patch_paths = {
         "/api/tickets/{ticket_id}/status",
     }
+    allowed_delete_paths = {
+        "/api/projects/{project_name}/archive",
+    }
 
     for route in app.routes:
         if isinstance(route, APIRoute):
             mutating = route.methods & disallowed
-            if route.path in allowed_post_paths:
+            if route.path in allowed_post_paths and route.path in allowed_delete_paths:
+                assert mutating <= {"POST", "DELETE"}, (
+                    f"Unexpected methods on {route.path}: {mutating}"
+                )
+            elif route.path in allowed_post_paths:
                 assert mutating <= {"POST"}, f"Unexpected methods on {route.path}: {mutating}"
             elif route.path in allowed_patch_paths:
                 assert mutating <= {"PATCH"}, f"Unexpected methods on {route.path}: {mutating}"
+            elif route.path in allowed_delete_paths:
+                assert mutating <= {"DELETE"}, f"Unexpected methods on {route.path}: {mutating}"
             else:
                 assert not mutating, f"Mutating route found: {route.path}"
 

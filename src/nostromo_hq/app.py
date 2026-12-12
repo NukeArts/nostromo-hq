@@ -20,10 +20,12 @@ from fastapi.staticfiles import StaticFiles
 from nostromo_hq.collectors import (
     AutopilotControlError,
     CrewManager,
+    ProjectArchiveError,
     ProjectOverviewError,
     TicketsServiceError,
     UberAgentError,
     UberAgentManager,
+    archive_project,
     bump_ticket,
     collect_agent_resources,
     collect_agents,
@@ -37,9 +39,12 @@ from nostromo_hq.collectors import (
     collect_workloads,
     collect_workspaces,
     fetch_ticket_detail,
+    list_archived_projects,
     parse_upload_request_bytes,
+    permanently_delete_archived_project,
     post_ticket_dialogue,
     resolve_project_download,
+    restore_project,
     set_autopilot_enabled,
     trigger_autopilot_sweep,
     unbump_ticket,
@@ -50,6 +55,7 @@ from nostromo_hq.collectors.uber_agent import MAX_UPLOAD_BYTES, UberAgentRunner
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import (
     AgentsPayload,
+    ArchivedProjectsResponse,
     AutopilotStatus,
     AutopilotToggleRequest,
     ContainersSnapshot,
@@ -59,7 +65,10 @@ from nostromo_hq.models import (
     DashboardPayload,
     HealthResponse,
     MetricsPayload,
+    ProjectArchiveActionResponse,
     ProjectOverview,
+    ProjectPermanentDeleteRequest,
+    ProjectRestoreRequest,
     TelemetryPayload,
     TicketContextEntry,
     TicketDetailProxy,
@@ -210,6 +219,59 @@ def create_app(
     @app.get("/api/workspaces", response_model=WorkspacesPayload)
     def get_workspaces() -> WorkspacesPayload:
         return collect_workspaces(resolved_settings)
+
+    @app.get("/api/projects/archived", response_model=ArchivedProjectsResponse)
+    def get_archived_projects() -> ArchivedProjectsResponse:
+        return list_archived_projects(resolved_settings)
+
+    @app.post(
+        "/api/projects/{project_name}/archive",
+        response_model=ProjectArchiveActionResponse,
+    )
+    def post_archive_project(project_name: str) -> ProjectArchiveActionResponse:
+        try:
+            return archive_project(
+                resolved_settings,
+                project_name,
+                crew_loader=crew_manager.list_runs,
+            )
+        except ProjectArchiveError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.post(
+        "/api/projects/{project_name}/restore",
+        response_model=ProjectArchiveActionResponse,
+    )
+    def post_restore_project(
+        project_name: str,
+        payload: ProjectRestoreRequest | None = None,
+    ) -> ProjectArchiveActionResponse:
+        try:
+            req = payload or ProjectRestoreRequest()
+            return restore_project(
+                resolved_settings,
+                project_name,
+                restart_service=req.restart_service,
+            )
+        except ProjectArchiveError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.delete(
+        "/api/projects/{project_name}/archive",
+        response_model=ProjectArchiveActionResponse,
+    )
+    def delete_archived_project(
+        project_name: str,
+        payload: ProjectPermanentDeleteRequest,
+    ) -> ProjectArchiveActionResponse:
+        try:
+            return permanently_delete_archived_project(
+                resolved_settings,
+                project_name,
+                confirm_name=payload.confirm_name,
+            )
+        except ProjectArchiveError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
     @app.get("/api/projects/{project_name}", response_model=ProjectOverview)
     def get_project_overview(project_name: str) -> ProjectOverview:
