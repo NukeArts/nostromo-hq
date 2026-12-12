@@ -4436,6 +4436,168 @@ details[open] > summary .disclosure-summary-cue::after {
   background-color: var(--bg-hover);
 }
 
+/* Scoped Boss Dialogue Typography, Spacing, Quiet Header & Inline Technical Tokens (TKT-0018) */
+#boss-dialogue-thread {
+  gap: 9px;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg {
+  padding: 12px 14px;
+  gap: 7px;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-header {
+  gap: 6px 10px;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-header .badge {
+  font-size: 0.72rem;
+  padding: 1px 7px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-header .panel-meta {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body {
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  line-height: 1.62;
+  color: var(--text-primary);
+  max-width: 100%;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body h1,
+#boss-dialogue-thread .boss-dialogue-msg-body h2,
+#boss-dialogue-thread .boss-dialogue-msg-body h3,
+#boss-dialogue-thread .boss-dialogue-msg-body h4,
+#boss-dialogue-thread .boss-dialogue-msg-body h5,
+#boss-dialogue-thread .boss-dialogue-msg-body h6,
+#boss-dialogue-thread .boss-dialogue-msg-body p,
+#boss-dialogue-thread .boss-dialogue-msg-body li,
+#boss-dialogue-thread .boss-dialogue-msg-body .md-blockquote {
+  max-width: 68ch;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body p,
+#boss-dialogue-thread .boss-dialogue-msg-body ul,
+#boss-dialogue-thread .boss-dialogue-msg-body ol {
+  margin: 0 0 0.65rem;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body > :last-child,
+#boss-dialogue-thread .boss-dialogue-msg-body .md-blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body li {
+  margin: 0 0 0.4rem;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body li:last-child {
+  margin-bottom: 0;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body li > ul,
+#boss-dialogue-thread .boss-dialogue-msg-body li > ol {
+  margin: 0.35rem 0 0;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body li.md-task-item {
+  margin-left: -18px;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body li.md-task-item > ul,
+#boss-dialogue-thread .boss-dialogue-msg-body li.md-task-item > ol {
+  margin: 0.35rem 0 0 20px;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body .md-code-block,
+#boss-dialogue-thread .boss-dialogue-msg-body .md-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body.md-clamped-msg {
+  max-height: 8.6em;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg.is-spotlight-target .boss-dialogue-msg-body.md-clamped-msg::after {
+  background: linear-gradient(to bottom, transparent, #1a1912);
+}
+
+#boss-dialogue-thread .clampable-block .btn-text-toggle {
+  margin-top: 9px;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body code.md-inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  padding: 1px 5px;
+  color: var(--info-text);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body code.md-file-link {
+  border-color: var(--info-border);
+  cursor: help;
+  font-weight: 500;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body code.md-file-link:hover {
+  border-color: var(--accent);
+  background-color: var(--bg-hover);
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body code.note-token {
+  display: inline;
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  font-weight: 500;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body code.note-token-ticket {
+  color: var(--info-text);
+  background-color: rgba(56, 189, 248, 0.1);
+  border-color: rgba(56, 189, 248, 0.28);
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body code.note-token-sha {
+  color: var(--neutral-text);
+  background-color: rgba(148, 163, 184, 0.12);
+  border-color: var(--border-subtle);
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body code.note-token-tests {
+  color: var(--ok-text);
+  background-color: rgba(34, 197, 94, 0.1);
+  border-color: rgba(34, 197, 94, 0.28);
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body code.note-token-tests-partial {
+  color: var(--warn-text);
+  background-color: rgba(234, 179, 8, 0.12);
+  border-color: rgba(234, 179, 8, 0.32);
+}
+
 /* Subtle Footer */
 .dashboard-footer {
   display: flex;
@@ -4639,6 +4801,16 @@ details[open] > summary .disclosure-summary-cue::after {
 
   .boss-dialogue-thread-meta {
     justify-content: flex-start;
+  }
+
+  #boss-dialogue-thread .boss-dialogue-msg {
+    padding: 10px 12px;
+  }
+
+  #boss-dialogue-thread .btn-text-toggle {
+    min-height: 34px;
+    padding: 6px 8px;
+    margin-left: -8px;
   }
 
   .data-table th {

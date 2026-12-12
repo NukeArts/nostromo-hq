@@ -392,7 +392,7 @@ def test_api_agents_and_dashboard_expose_multi_crew_active_crews(
 
 
 # ---------------------------------------------------------------------------
-# AC-1, AC-3, AC-6: HTML, CSS Fixed-Height Contracts, WCAG AA & ?v=22 Hygiene
+# AC-1, AC-3, AC-6: HTML, CSS Fixed-Height Contracts, WCAG AA & ?v=23 Hygiene
 # ---------------------------------------------------------------------------
 
 
@@ -420,7 +420,7 @@ class _OverviewHtmlParser(HTMLParser):
 
 
 def test_html_css_v16_cache_fixed_height_wcag_aa_and_hygiene(tmp_path: Path) -> None:
-    """AC-1, AC-3, AC-6: Verify HTML structure, ?v=22 parity, fixed heights, WCAG AA & security."""
+    """AC-1, AC-3, AC-6: Verify HTML structure, ?v=23 parity, fixed heights, WCAG AA & security."""
     client = _make_client(tmp_path)
     html_resp = client.get("/")
     assert html_resp.status_code == 200
@@ -429,8 +429,8 @@ def test_html_css_v16_cache_fixed_height_wcag_aa_and_hygiene(tmp_path: Path) -> 
     parser = _OverviewHtmlParser()
     parser.feed(html)
 
-    assert parser.stylesheets == ["/static/styles.css?v=22"]
-    assert parser.scripts == ["/static/app.js?v=22"]
+    assert parser.stylesheets == ["/static/styles.css?v=23"]
+    assert parser.scripts == ["/static/app.js?v=23"]
     assert "?v=15" not in html
     assert parser.native_titles == []
 
@@ -447,10 +447,10 @@ def test_html_css_v16_cache_fixed_height_wcag_aa_and_hygiene(tmp_path: Path) -> 
     idx_metrics = parser.ids_in_order.index("panel-metrics-title")
     assert idx_panel < idx_crews < idx_grid < idx_metrics
 
-    # Exact byte parity and Cache-Control: no-cache for ?v=22
+    # Exact byte parity and Cache-Control: no-cache for ?v=23
     for versioned, plain in (
-        ("/static/styles.css?v=22", "/static/styles.css"),
-        ("/static/app.js?v=22", "/static/app.js"),
+        ("/static/styles.css?v=23", "/static/styles.css"),
+        ("/static/app.js?v=23", "/static/app.js"),
     ):
         r_ver = client.get(versioned)
         r_plain = client.get(plain)
@@ -459,8 +459,8 @@ def test_html_css_v16_cache_fixed_height_wcag_aa_and_hygiene(tmp_path: Path) -> 
         assert r_ver.headers.get("cache-control") == "no-cache"
         assert r_ver.content == r_plain.content
 
-    css = client.get("/static/styles.css?v=22").text
-    js = client.get("/static/app.js?v=22").text
+    css = client.get("/static/styles.css?v=23").text
+    js = client.get("/static/app.js?v=23").text
 
     # Balanced CSS braces & exact fixed-height locks for 0px layout shift
     assert css.count("{") == css.count("}")

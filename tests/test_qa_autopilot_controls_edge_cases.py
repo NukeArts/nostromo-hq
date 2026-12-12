@@ -300,7 +300,7 @@ def test_godel_probe1_stale_dashboard_poll_does_not_clobber_newer_autopilot_muta
     settings = _make_settings(tmp_path)
     client = TestClient(create_app(settings))
     app_js_path = tmp_path / "app.js"
-    app_js_path.write_text(client.get("/static/app.js?v=22").text, encoding="utf-8")
+    app_js_path.write_text(client.get("/static/app.js?v=23").text, encoding="utf-8")
 
     harness = (
         _DOM_HARNESS_PREAMBLE
@@ -739,7 +739,7 @@ def test_godel_probe5_notice_coexistence_non_json_errors_and_202_triggered_timer
     settings = _make_settings(tmp_path)
     client = TestClient(create_app(settings))
     app_js_path = tmp_path / "app.js"
-    app_js_path.write_text(client.get("/static/app.js?v=22").text, encoding="utf-8")
+    app_js_path.write_text(client.get("/static/app.js?v=23").text, encoding="utf-8")
 
     harness = (
         _DOM_HARNESS_PREAMBLE
@@ -944,7 +944,7 @@ def test_godel_probe6_mid_mutation_dashboard_poll_does_not_clobber_autopilot_sta
     settings = _make_settings(tmp_path)
     client = TestClient(create_app(settings))
     app_js_path = tmp_path / "app.js"
-    app_js_path.write_text(client.get("/static/app.js?v=22").text, encoding="utf-8")
+    app_js_path.write_text(client.get("/static/app.js?v=23").text, encoding="utf-8")
 
     harness = (
         _DOM_HARNESS_PREAMBLE
@@ -1251,7 +1251,7 @@ def test_godel_probe8_env_whitespace_tilde_and_409_drift_recovery(
     settings = _make_settings(tmp_path)
     client = TestClient(create_app(settings))
     app_js_path = tmp_path / "app.js"
-    app_js_path.write_text(client.get("/static/app.js?v=22").text, encoding="utf-8")
+    app_js_path.write_text(client.get("/static/app.js?v=23").text, encoding="utf-8")
 
     harness = (
         _DOM_HARNESS_PREAMBLE
@@ -1526,7 +1526,7 @@ def test_godel_probe10_failed_post_mid_mutation_poll_and_triggered_timer_cancell
     settings = _make_settings(tmp_path)
     client = TestClient(create_app(settings))
     app_js_path = tmp_path / "app.js"
-    app_js_path.write_text(client.get("/static/app.js?v=22").text, encoding="utf-8")
+    app_js_path.write_text(client.get("/static/app.js?v=23").text, encoding="utf-8")
 
     harness = (
         _DOM_HARNESS_PREAMBLE
@@ -1830,20 +1830,20 @@ def test_godel_probe11_e2e_contract_parity_no_cache_and_zero_host_state_leak(
 
     client = TestClient(create_app(settings))
 
-    # 1. Cache-Control: no-cache + ?v=22 asset parity over real HTTP routes
+    # 1. Cache-Control: no-cache + ?v=23 asset parity over real HTTP routes
     r_index = client.get("/")
     assert r_index.status_code == 200
     assert r_index.headers.get("cache-control") == "no-cache"
     html = r_index.text
-    assert "/static/styles.css?v=22" in html
-    assert "/static/app.js?v=22" in html
+    assert "/static/styles.css?v=23" in html
+    assert "/static/app.js?v=23" in html
 
-    r_css = client.get("/static/styles.css?v=22")
+    r_css = client.get("/static/styles.css?v=23")
     assert r_css.status_code == 200
     assert r_css.headers.get("cache-control") == "no-cache"
     assert r_css.text.count("{") == r_css.text.count("}")
 
-    r_js = client.get("/static/app.js?v=22")
+    r_js = client.get("/static/app.js?v=23")
     assert r_js.status_code == 200
     assert r_js.headers.get("cache-control") == "no-cache"
     js_text = r_js.text

@@ -39,15 +39,15 @@ def test_qa_static_scoping_and_cache_revalidation_parity(tmp_path: Path) -> None
         )
     )
     html_resp = client.get("/")
-    css_resp = client.get("/static/styles.css?v=22")
-    js_resp = client.get("/static/app.js?v=22")
+    css_resp = client.get("/static/styles.css?v=23")
+    js_resp = client.get("/static/app.js?v=23")
 
     for resp in (html_resp, css_resp, js_resp):
         assert resp.status_code == 200
         assert resp.headers.get("cache-control") == "no-cache"
 
-    assert "/static/styles.css?v=22" in html_resp.text
-    assert "/static/app.js?v=22" in html_resp.text
+    assert "/static/styles.css?v=23" in html_resp.text
+    assert "/static/app.js?v=23" in html_resp.text
     assert "?v=19" not in html_resp.text
 
     css = css_resp.text
@@ -75,7 +75,7 @@ def test_qa_godel_adversarial_probes_node_dom(tmp_path: Path) -> None:
             )
         )
     )
-    js = client.get("/static/app.js?v=22").text
+    js = client.get("/static/app.js?v=23").text
     node_bin = _find_node_binary()
     assert node_bin is not None, "Node runtime required for QA behavioral tests"
 

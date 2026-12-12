@@ -510,7 +510,7 @@ def test_api_agents_and_dashboard_parity_and_tickets_offline_isolation(
 
 
 # ---------------------------------------------------------------------------
-# AC-6 & DES-1..DES-8: HTML, CSS, WCAG AA Contrast, Security & ?v=22 Parity
+# AC-6 & DES-1..DES-8: HTML, CSS, WCAG AA Contrast, Security & ?v=23 Parity
 # ---------------------------------------------------------------------------
 
 
@@ -532,12 +532,12 @@ class _AssetParser(HTMLParser):
 
 
 def test_static_v19_parity_css_wcag_aa_contrast_and_security_hygiene(tmp_path: Path) -> None:
-    """AC-6 & DES-1..DES-8: ?v=22 parity, zero stale ?v=18 in src/, WCAG AA >= 4.5:1, safe DOM."""
+    """AC-6 & DES-1..DES-8: ?v=23 parity, zero stale ?v=18 in src/, WCAG AA >= 4.5:1, safe DOM."""
     client = _make_client(tmp_path)
     root_resp = client.get("/")
-    css_resp = client.get("/static/styles.css?v=22")
+    css_resp = client.get("/static/styles.css?v=23")
     css_raw_resp = client.get("/static/styles.css")
-    js_resp = client.get("/static/app.js?v=22")
+    js_resp = client.get("/static/app.js?v=23")
     js_raw_resp = client.get("/static/app.js")
 
     for resp in (root_resp, css_resp, js_resp):
@@ -549,8 +549,8 @@ def test_static_v19_parity_css_wcag_aa_contrast_and_security_hygiene(tmp_path: P
 
     parser = _AssetParser()
     parser.feed(root_resp.text)
-    assert parser.stylesheets == ["/static/styles.css?v=22"]
-    assert parser.scripts == ["/static/app.js?v=22"]
+    assert parser.stylesheets == ["/static/styles.css?v=23"]
+    assert parser.scripts == ["/static/app.js?v=23"]
     assert parser.native_titles == []
 
     # Zero stale ?v=18 references anywhere in src/
@@ -626,7 +626,7 @@ def test_runtime_currently_running_strip_ticker_jump_multicrew_and_xss(tmp_path:
     assert node_bin is not None, "Node.js runtime is required for DOM runtime tests"
 
     client = _make_client(tmp_path)
-    app_js = client.get("/static/app.js?v=22").text
+    app_js = client.get("/static/app.js?v=23").text
     app_js_file = tmp_path / "app_v19.js"
     app_js_file.write_text(app_js, encoding="utf-8")
 
