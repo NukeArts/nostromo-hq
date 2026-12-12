@@ -31,6 +31,8 @@ DEFAULT_DATA_ROOT = Path.home() / ".local" / "share"
 DEFAULT_WORKTREE_ROOT = Path.home() / ".local" / "share" / "nostromo-worktrees"
 DEFAULT_SYSTEMD_USER_DIR = Path.home() / ".config" / "systemd" / "user"
 DEFAULT_PROTECTED_PROJECTS: tuple[str, ...] = ("nostromo-hq", "nostromo-tickets", "host-pulse")
+DEFAULT_METRICS_HISTORY_DB = Path.home() / ".local" / "share" / "nostromo-hq" / "metrics_history.db"
+DEFAULT_METRICS_SAMPLE_INTERVAL_SEC = 30.0
 
 
 class DashboardSettings(BaseModel):
@@ -61,6 +63,10 @@ class DashboardSettings(BaseModel):
     worktree_root: Path = Field(default_factory=lambda: DEFAULT_WORKTREE_ROOT)
     systemd_user_dir: Path = Field(default_factory=lambda: DEFAULT_SYSTEMD_USER_DIR)
     protected_projects: tuple[str, ...] = DEFAULT_PROTECTED_PROJECTS
+    metrics_history_db: Path = Field(default_factory=lambda: DEFAULT_METRICS_HISTORY_DB)
+    metrics_sample_interval_sec: float = Field(
+        default=DEFAULT_METRICS_SAMPLE_INTERVAL_SEC, ge=0.0, le=3600.0
+    )
     subprocess_timeout: float = Field(default=DEFAULT_SUBPROCESS_TIMEOUT, gt=0.0, le=5.0)
 
     @classmethod
@@ -170,6 +176,22 @@ class DashboardSettings(BaseModel):
         raw_agy_bin = os.environ.get("NOSTROMO_HQ_AGY_BIN")
         agy_bin = raw_agy_bin.strip() if raw_agy_bin and raw_agy_bin.strip() else None
 
+        raw_metrics_db = os.environ.get("NOSTROMO_HQ_METRICS_DB")
+        metrics_history_db = (
+            Path(raw_metrics_db.strip()).expanduser()
+            if raw_metrics_db and raw_metrics_db.strip()
+            else DEFAULT_METRICS_HISTORY_DB
+        )
+        raw_interval = os.environ.get("NOSTROMO_HQ_METRICS_SAMPLE_INTERVAL_SEC")
+        metrics_sample_interval_sec = DEFAULT_METRICS_SAMPLE_INTERVAL_SEC
+        if raw_interval and raw_interval.strip():
+            try:
+                parsed_interval = float(raw_interval.strip())
+                if 0.0 <= parsed_interval <= 3600.0:
+                    metrics_sample_interval_sec = parsed_interval
+            except ValueError:
+                pass
+
         return cls(
             host=resolved_host,
             port=resolved_port,
@@ -187,4 +209,6 @@ class DashboardSettings(BaseModel):
             uber_agent_chat_file=uber_agent_chat_file,
             uber_agent_uploads_dir=uber_agent_uploads_dir,
             agy_bin=agy_bin,
+            metrics_history_db=metrics_history_db,
+            metrics_sample_interval_sec=metrics_sample_interval_sec,
         )

@@ -11,6 +11,7 @@ from nostromo_hq.collectors.containers import collect_containers
 from nostromo_hq.collectors.crew import CrewManager, parse_crew_log
 from nostromo_hq.collectors.metadata import collect_app_commit
 from nostromo_hq.collectors.metrics import collect_metrics
+from nostromo_hq.collectors.metrics_history import MetricsHistoryStore
 from nostromo_hq.collectors.project_archive import (
     ProjectArchiveError,
     archive_project,
@@ -44,6 +45,7 @@ from nostromo_hq.collectors.workspaces import (
 __all__ = [
     "AutopilotControlError",
     "CrewManager",
+    "MetricsHistoryStore",
     "ProjectArchiveError",
     "ProjectOverviewError",
     "TicketsServiceError",

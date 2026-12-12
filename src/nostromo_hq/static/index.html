@@ -354,7 +354,21 @@
             <h2 id="panel-metrics-title" class="panel-title">Host &amp; Agent Metrics</h2>
             <span id="metrics-source" class="panel-meta mono">host-pulse</span>
           </div>
-          <span id="metrics-status-badge" class="badge badge-neutral">Loading</span>
+          <div class="metrics-header-right">
+            <div
+              id="metrics-window-switch"
+              class="metrics-window-switch"
+              role="group"
+              aria-label="Metrics history window"
+            >
+              <button type="button" class="metrics-window-btn" data-metrics-window="15m" aria-pressed="false">15m</button>
+              <button type="button" class="metrics-window-btn is-active" data-metrics-window="1h" aria-pressed="true">1h</button>
+              <button type="button" class="metrics-window-btn" data-metrics-window="6h" aria-pressed="false">6h</button>
+              <button type="button" class="metrics-window-btn" data-metrics-window="24h" aria-pressed="false">24h</button>
+              <button type="button" class="metrics-window-btn" data-metrics-window="7d" aria-pressed="false">7d</button>
+            </div>
+            <span id="metrics-status-badge" class="badge badge-neutral">Loading</span>
+          </div>
         </div>
         <div id="metrics-notice" class="alert-banner hidden" role="status"></div>
         <div id="metrics-body" class="panel-body">

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import hashlib
 import logging
 import mimetypes
@@ -20,6 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from nostromo_hq.collectors import (
     AutopilotControlError,
     CrewManager,
+    MetricsHistoryStore,
     ProjectArchiveError,
     ProjectOverviewError,
     TicketsServiceError,
@@ -64,6 +67,8 @@ from nostromo_hq.models import (
     CrewStartRequest,
     DashboardPayload,
     HealthResponse,
+    MetricsHistoryPayload,
+    MetricsHistoryWindow,
     MetricsPayload,
     ProjectArchiveActionResponse,
     ProjectOverview,
@@ -160,12 +165,38 @@ def create_app(
     resolved_settings = settings or DashboardSettings.from_env()
     crew_manager = CrewManager(resolved_settings)
     uber_agent_manager = UberAgentManager(resolved_settings, runner=uber_agent_runner)
+    metrics_history = MetricsHistoryStore(
+        resolved_settings.metrics_history_db,
+        min_record_gap_sec=15.0,
+    )
+
+    async def _metrics_sampler_loop() -> None:
+        interval = resolved_settings.metrics_sample_interval_sec
+        if interval <= 0:
+            return
+        while True:
+            await asyncio.sleep(interval)
+            try:
+                snap = await asyncio.to_thread(collect_metrics, resolved_settings)
+                if snap.status == "ok":
+                    metrics_history.record(snap)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning("Background metrics history sampler error: %s", exc)
 
     @asynccontextmanager
     async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        sampler_task: asyncio.Task[None] | None = None
+        if resolved_settings.metrics_sample_interval_sec > 0:
+            sampler_task = asyncio.create_task(_metrics_sampler_loop())
         try:
             yield
         finally:
+            if sampler_task is not None:
+                sampler_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await sampler_task
             await uber_agent_manager.shutdown()
 
     app = FastAPI(
@@ -179,6 +210,7 @@ def create_app(
     app.state.settings = resolved_settings
     app.state.crew_manager = crew_manager
     app.state.uber_agent_manager = uber_agent_manager
+    app.state.metrics_history = metrics_history
 
     @app.middleware("http")
     async def _no_stale_static_cache(
@@ -214,7 +246,16 @@ def create_app(
 
     @app.get("/api/metrics", response_model=MetricsPayload)
     def get_metrics() -> MetricsPayload:
-        return collect_metrics(resolved_settings)
+        payload = collect_metrics(resolved_settings)
+        if payload.status == "ok":
+            metrics_history.record(payload)
+        return payload
+
+    @app.get("/api/metrics/history", response_model=MetricsHistoryPayload)
+    def get_metrics_history(
+        window: MetricsHistoryWindow = "1h",
+    ) -> MetricsHistoryPayload:
+        return metrics_history.query(window)
 
     @app.get("/api/workspaces", response_model=WorkspacesPayload)
     def get_workspaces() -> WorkspacesPayload:
@@ -646,6 +687,8 @@ def create_app(
 
             git_commit = commit_future.result()
             metrics = metrics_future.result()
+            if metrics.status == "ok":
+                metrics_history.record(metrics)
             workspaces = workspaces_future.result()
             telemetry = telemetry_future.result()
             workloads = workloads_future.result()

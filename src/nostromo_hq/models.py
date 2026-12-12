@@ -202,6 +202,40 @@ class MetricsPayload(BaseModel):
     hardware: HardwareHealthSnapshot | None = None
 
 
+MetricsHistoryWindow = Literal["15m", "1h", "6h", "24h", "7d"]
+
+
+class MetricsHistoryPoint(BaseModel):
+    """Downsampled historical health metrics point preserving peaks."""
+
+    ts: float
+    load_1m: float | None = None
+    load_1m_max: float | None = None
+    host_mem_pct: float | None = None
+    cgroup_mem_pct: float | None = None
+    cpu_temp_c: float | None = None
+    cpu_temp_max_c: float | None = None
+    nvme_temp_c: float | None = None
+    swap_used_mib: float | None = None
+    psi_cpu: float | None = None
+    psi_mem: float | None = None
+    psi_io: float | None = None
+    net_rx_kbps: float | None = None
+    net_tx_kbps: float | None = None
+
+
+class MetricsHistoryPayload(BaseModel):
+    """Response model for GET /api/metrics/history."""
+
+    window: MetricsHistoryWindow
+    resolution_sec: int
+    sample_count: int = 0
+    peak_load_1m: float | None = None
+    peak_cpu_temp_c: float | None = None
+    peak_host_mem_pct: float | None = None
+    points: list[MetricsHistoryPoint] = Field(default_factory=list)
+
+
 class LastCommit(BaseModel):
     """Summary metadata for the most recent Git commit."""
 

@@ -95,6 +95,9 @@
     bossBumpingTicketIds: new Set(),
     workloadsViewMode: "resources",
     crewElapsedTimerId: null,
+    metricsHistoryWindow: "1h",
+    metricsHistory: null,
+    latestMetrics: null,
     bossReopenedSuppressedRuns: Object.create(null),
     bossLaunchingTicketIds: new Set(),
     bossCrewLaunchSeq: 0,
@@ -321,6 +324,7 @@
 
     metricsSource: document.getElementById("metrics-source"),
     metricsStatusBadge: document.getElementById("metrics-status-badge"),
+    metricsWindowSwitch: document.getElementById("metrics-window-switch"),
     metricsNotice: document.getElementById("metrics-notice"),
     metricsBody: document.getElementById("metrics-body"),
 
@@ -3664,7 +3668,59 @@
     return row;
   }
 
+  function loadSavedMetricsWindow() {
+    const allowed = new Set(["15m", "1h", "6h", "24h", "7d"]);
+    try {
+      const saved =
+        typeof window !== "undefined" && window.localStorage
+          ? window.localStorage.getItem("nostromo_hq_metrics_window")
+          : null;
+      if (saved && allowed.has(saved)) {
+        return saved;
+      }
+    } catch {
+      // Ignore storage failures
+    }
+    return "1h";
+  }
+
+  function syncMetricsWindowButtons(activeWindow) {
+    if (!els.metricsWindowSwitch || typeof els.metricsWindowSwitch.querySelectorAll !== "function") {
+      return;
+    }
+    const btns = els.metricsWindowSwitch.querySelectorAll("[data-metrics-window]");
+    for (const btn of btns) {
+      const w = btn.getAttribute("data-metrics-window");
+      const isAct = w === activeWindow;
+      btn.classList.toggle("is-active", isAct);
+      btn.setAttribute("aria-pressed", String(isAct));
+    }
+  }
+
+  async function fetchMetricsHistory(windowKey = null) {
+    const win = windowKey || state.metricsHistoryWindow || "1h";
+    state.metricsHistoryWindow = win;
+    syncMetricsWindowButtons(win);
+    try {
+      const resp = await fetch(`/api/metrics/history?window=${encodeURIComponent(win)}`, {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+      });
+      if (!resp.ok) return;
+      const payload = await resp.json();
+      if (payload && payload.window === state.metricsHistoryWindow) {
+        state.metricsHistory = payload;
+        if (state.latestMetrics) {
+          renderMetrics(state.latestMetrics);
+        }
+      }
+    } catch {
+      // Degrade silently to in-memory sparkline
+    }
+  }
+
   function renderMetrics(metrics) {
+    state.latestMetrics = metrics;
     const statusInfo = collectorStatusMeta(metrics.status);
     setBadge(els.metricsStatusBadge, statusInfo.label, statusInfo.variant);
     els.metricsSource.textContent = metrics.source ? "host-pulse" : "host-pulse (unavailable)";
@@ -3739,7 +3795,27 @@
       )
     );
     cpuCard.appendChild(cpuDetails);
-    cpuCard.appendChild(createCpuSparkline(state.cpuLoadHistory, cpuUtilPct, cpu.cpu_count));
+    const histPoints =
+      state.metricsHistory && Array.isArray(state.metricsHistory.points)
+        ? state.metricsHistory.points
+            .map((p) => (p.load_1m_max !== null && p.load_1m_max !== undefined ? p.load_1m_max : p.load_1m))
+            .filter((v) => typeof v === "number" && Number.isFinite(v))
+        : [];
+    const sparkSamples = histPoints.length >= 2 ? histPoints : state.cpuLoadHistory;
+    cpuCard.appendChild(createCpuSparkline(sparkSamples, cpuUtilPct, cpu.cpu_count));
+    if (
+      state.metricsHistory &&
+      state.metricsHistory.sample_count > 0 &&
+      state.metricsHistory.peak_load_1m !== null
+    ) {
+      cpuCard.appendChild(
+        el(
+          "div",
+          "metrics-history-peak-note mono",
+          `${state.metricsHistory.window} window · Peak load ${Number(state.metricsHistory.peak_load_1m).toFixed(2)} (${state.metricsHistory.sample_count} samples)`
+        )
+      );
+    }
     const perCoreList =
       metrics.hardware && Array.isArray(metrics.hardware.per_core_cpu)
         ? metrics.hardware.per_core_cpu
@@ -3960,6 +4036,19 @@
         addThermal("NVMe SSD", hw.nvme_temp_c, 55, 70);
         addThermal("Chipset", hw.chipset_temp_c, 65, 80);
         tempCard.appendChild(rows);
+        if (
+          state.metricsHistory &&
+          state.metricsHistory.peak_cpu_temp_c !== null &&
+          state.metricsHistory.peak_cpu_temp_c !== undefined
+        ) {
+          tempCard.appendChild(
+            el(
+              "div",
+              "metrics-history-peak-note mono",
+              `${state.metricsHistory.window} peak CPU: ${Number(state.metricsHistory.peak_cpu_temp_c).toFixed(1)}°C`
+            )
+          );
+        }
         grid.appendChild(tempCard);
       }
 
@@ -18183,6 +18272,32 @@
           closeArchivedProjectsModal();
         }
       });
+    }
+    state.metricsHistoryWindow = loadSavedMetricsWindow();
+    syncMetricsWindowButtons(state.metricsHistoryWindow);
+    if (els.metricsWindowSwitch && typeof els.metricsWindowSwitch.querySelectorAll === "function") {
+      const winBtns = els.metricsWindowSwitch.querySelectorAll("[data-metrics-window]");
+      for (const btn of winBtns) {
+        btn.addEventListener("click", () => {
+          const w = btn.getAttribute("data-metrics-window");
+          if (!w) return;
+          try {
+            if (typeof window !== "undefined" && window.localStorage) {
+              window.localStorage.setItem("nostromo_hq_metrics_window", w);
+            }
+          } catch {
+            // Ignore storage errors
+          }
+          void fetchMetricsHistory(w);
+        });
+      }
+      if (
+        typeof window !== "undefined" &&
+        window.location &&
+        /^https?:$/i.test(String(window.location.protocol || ""))
+      ) {
+        void fetchMetricsHistory(state.metricsHistoryWindow);
+      }
     }
     if (els.projectModalViewBoss) {
       els.projectModalViewBoss.addEventListener("click", () => {
