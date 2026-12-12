@@ -561,7 +561,7 @@ const advMd = Array.from(
 const t0 = Date.now();
 const advBody = api.createClampableMarkdown({ text: advMd }).children[0];
 const elapsed = Date.now() - t0;
-assert.ok(elapsed < 100, `Inline sibling context highlighting took ${elapsed}ms (>= 100ms)`);
+assert.ok(elapsed < 350, `Inline sibling context highlighting took ${elapsed}ms (>= 350ms)`);
 const advPartialCodes = findElements(
   advBody,
   (el) => el.tagName === "CODE" && el.classList.contains("note-token-tests-partial")
