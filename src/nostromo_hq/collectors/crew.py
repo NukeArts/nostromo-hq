@@ -25,6 +25,7 @@ from nostromo_hq.models import (
     CrewSource,
     CrewStageStep,
     CrewStartRequest,
+    StageTimingInfo,
 )
 
 logger = logging.getLogger(__name__)
@@ -101,6 +102,36 @@ def _parse_port(value: Any) -> int | None:
     parsed = _parse_int_strict(value)
     if parsed is None or parsed < 1 or parsed > 65535:
         return None
+    return parsed
+
+
+def _parse_non_negative_int(value: Any) -> int | None:
+    """Return a non-negative integer strictly rejecting booleans and invalid types."""
+    parsed = _parse_int_strict(value)
+    if parsed is None or parsed < 0:
+        return None
+    return parsed
+
+
+def _parse_stage_timings(raw_timings: Any) -> list[StageTimingInfo]:
+    """Parse structured stage_timings list from crew-state JSON gracefully."""
+    if not isinstance(raw_timings, list):
+        return []
+    parsed: list[StageTimingInfo] = []
+    for item in raw_timings:
+        if not isinstance(item, dict):
+            continue
+        stage = _parse_optional_str(item.get("stage"))
+        if not stage:
+            continue
+        parsed.append(
+            StageTimingInfo(
+                stage=stage,
+                started_at=_parse_optional_str(item.get("started_at")),
+                finished_at=_parse_optional_str(item.get("finished_at")),
+                duration_sec=_parse_non_negative_int(item.get("duration_sec")),
+            )
+        )
     return parsed
 
 
@@ -1344,7 +1375,13 @@ def _merge_memory_and_state_run(mem: CrewRunInfo, state: CrewRunInfo) -> CrewRun
         max_cycles=state.max_cycles or mem.max_cycles,
         active_roles=merged_roles,
         current_stage=merged_current_stage,
-        stage_started_at=mem.stage_started_at or state.stage_started_at,
+        stage_started_at=state.stage_started_at or mem.stage_started_at,
+        stage_timings=state.stage_timings if state.stage_timings else mem.stage_timings,
+        total_duration_sec=(
+            state.total_duration_sec
+            if state.total_duration_sec is not None
+            else mem.total_duration_sec
+        ),
         stage_history=merged_stage_history,
         friction_summary=merged_friction,
         failure_reason=merged_failure_reason,
@@ -1485,6 +1522,9 @@ class CrewManager:
             raw_skip_ui = payload.get("skip_ui")
             skip_ui = raw_skip_ui if isinstance(raw_skip_ui, bool) else False
             ticket_id = _parse_positive_int(payload.get("ticket_id"))
+            stage_started_at = _parse_optional_str(payload.get("stage_started_at"))
+            stage_timings = _parse_stage_timings(payload.get("stage_timings"))
+            total_duration_sec = _parse_non_negative_int(payload.get("total_duration_sec"))
 
             friction_summary: str | None = None
             failure_reason: str | None = None
@@ -1557,7 +1597,11 @@ class CrewManager:
                     max_cycles=max_cycles,
                     active_roles=active_roles,
                     current_stage=current_stage,
-                    stage_started_at=updated_at or started_at if current_stage else None,
+                    stage_started_at=(
+                        stage_started_at or (updated_at or started_at if current_stage else None)
+                    ),
+                    stage_timings=stage_timings,
+                    total_duration_sec=total_duration_sec,
                     stage_history=stage_history,
                     friction_summary=friction_summary,
                     failure_reason=failure_reason,

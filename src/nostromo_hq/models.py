@@ -335,6 +335,29 @@ class ProcessWorkload(BaseModel):
     elapsed_seconds: int
     cpu_percent: float
     mem_percent: float
+    display_label: str = ""
+    process_count: int = 1
+
+
+class AgentResourceUsage(BaseModel):
+    """Aggregated process-tree CPU/RAM and live reasoning ticker for a crew or service group."""
+
+    group_key: str
+    label: str
+    role: str | None = None
+    crew_id: str | None = None
+    ticket_key: str | None = None
+    project: str | None = None
+    stage: str | None = None
+    pid: int | None = None
+    cpu_percent: float = 0.0
+    rss_mib: float = 0.0
+    mem_percent: float = 0.0
+    process_count: int = 0
+    child_tags: list[str] = Field(default_factory=list)
+    reasoning_ticker: str | None = None
+    current_action: str | None = None
+    reasoning_updated_at: str | None = None
 
 
 class ContainerWorkload(BaseModel):
@@ -385,6 +408,8 @@ class WorkloadsPayload(BaseModel):
     podman_error: str | None = None
     processes: list[ProcessWorkload] = Field(default_factory=list)
     containers: list[ContainerWorkload] = Field(default_factory=list)
+    agent_resources: list[AgentResourceUsage] = Field(default_factory=list)
+    host_memory_total_mib: float | None = None
 
 
 class AgentArtifact(BaseModel):
@@ -464,6 +489,7 @@ class TicketSummary(BaseModel):
     title: str
     description: str = ""
     status: str
+    priority: int = 0
     branch: str | None = None
     commit_hash: str | None = None
     created_at: str
@@ -541,6 +567,15 @@ class CrewStageStep(BaseModel):
     finished_at: str | None = None
 
 
+class StageTimingInfo(BaseModel):
+    """Structured per-stage timing record written by nostromo-crew."""
+
+    stage: str
+    started_at: str | None = None
+    finished_at: str | None = None
+    duration_sec: int | None = None
+
+
 class CrewStartRequest(BaseModel):
     """Request payload for POST /api/tickets/{ticket_id}/start-crew."""
 
@@ -569,6 +604,8 @@ class CrewRunInfo(BaseModel):
     active_roles: list[str] = Field(default_factory=list)
     current_stage: str | None = None
     stage_started_at: str | None = None
+    stage_timings: list[StageTimingInfo] = Field(default_factory=list)
+    total_duration_sec: int | None = None
     stage_history: list[CrewStageStep] = Field(default_factory=list)
     friction_summary: str | None = None
     failure_reason: str | None = None

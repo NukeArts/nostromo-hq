@@ -400,6 +400,22 @@
               </div>
             </div>
             <div class="workload-controls" role="group" aria-label="Workload viewport controls">
+              <div class="workload-view-switch" role="group" aria-label="Workload view mode">
+                <button
+                  type="button"
+                  id="workloads-view-resources"
+                  class="workload-ctrl-btn workload-view-btn is-active"
+                  aria-pressed="true"
+                  data-tooltip="Per-crew CPU, RAM, and live reasoning summary"
+                >Resources</button>
+                <button
+                  type="button"
+                  id="workloads-view-commands"
+                  class="workload-ctrl-btn workload-view-btn"
+                  aria-pressed="false"
+                  data-tooltip="Inspect grouped pytest, chromium, and podman commands"
+                >Commands</button>
+              </div>
               <button
                 type="button"
                 id="workloads-freeze-btn"
@@ -687,6 +703,7 @@
                       data-tooltip="Open this ticket in nostromo-tickets (:8081)"
                     >Open in Tickets ↗</button>
                     <span id="boss-ticket-status" class="badge badge-neutral">—</span>
+                    <span id="boss-ticket-duration" class="boss-ticket-duration mono hidden"></span>
                     <span class="boss-ticket-meta-pair mono">
                       <span id="boss-ticket-project" class="meta-inline mono">—</span>
                       <span class="meta-sep" aria-hidden="true">·</span>
@@ -720,6 +737,7 @@
                     </label>
                   </div>
                   <div class="boss-crew-status-group">
+                    <button type="button" id="boss-bump-ticket-btn" class="btn-secondary boss-bump-ticket-btn hidden">Bump ↑</button>
                     <span id="boss-crew-meta" class="boss-crew-meta mono hidden"></span>
                     <span id="boss-crew-status-badge" class="badge badge-neutral">Ready</span>
                   </div>

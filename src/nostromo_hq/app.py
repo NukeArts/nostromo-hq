@@ -24,6 +24,8 @@ from nostromo_hq.collectors import (
     TicketsServiceError,
     UberAgentError,
     UberAgentManager,
+    bump_ticket,
+    collect_agent_resources,
     collect_agents,
     collect_app_commit,
     collect_autopilot_status,
@@ -40,6 +42,7 @@ from nostromo_hq.collectors import (
     resolve_project_download,
     set_autopilot_enabled,
     trigger_autopilot_sweep,
+    unbump_ticket,
     update_ticket_status,
 )
 from nostromo_hq.collectors.telemetry import DEFAULT_LIMIT, MAX_LIMIT
@@ -320,7 +323,13 @@ def create_app(
 
     @app.get("/api/workloads", response_model=WorkloadsPayload)
     def get_workloads() -> WorkloadsPayload:
-        return collect_workloads(resolved_settings)
+        payload = collect_workloads(resolved_settings)
+        if payload.processes_status == "ok" and not payload.agent_resources:
+            crew = crew_manager.list_runs()
+            resources, host_total_mib = collect_agent_resources(resolved_settings, crew.runs)
+            payload.agent_resources = resources
+            payload.host_memory_total_mib = host_total_mib
+        return payload
 
     @app.get("/api/containers", response_model=ContainersSnapshot)
     def get_containers() -> ContainersSnapshot:
@@ -361,6 +370,26 @@ def create_app(
     ) -> TicketDetailProxy:
         try:
             return update_ticket_status(resolved_settings, ticket_id, payload)
+        except TicketsServiceError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.post(
+        "/api/tickets/{ticket_id}/bump",
+        response_model=TicketDetailProxy,
+    )
+    def post_ticket_bump(ticket_id: str) -> TicketDetailProxy:
+        try:
+            return bump_ticket(resolved_settings, ticket_id)
+        except TicketsServiceError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.post(
+        "/api/tickets/{ticket_id}/unbump",
+        response_model=TicketDetailProxy,
+    )
+    def post_ticket_unbump(ticket_id: str) -> TicketDetailProxy:
+        try:
+            return unbump_ticket(resolved_settings, ticket_id)
         except TicketsServiceError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
@@ -572,6 +601,10 @@ def create_app(
             )
 
         crew = crew_manager.list_runs()
+        if workloads.processes_status == "ok" and not workloads.agent_resources:
+            resources, host_total_mib = collect_agent_resources(resolved_settings, crew.runs)
+            workloads.agent_resources = resources
+            workloads.host_memory_total_mib = host_total_mib
         agents = collect_agents(
             resolved_settings,
             workspaces=workspaces,

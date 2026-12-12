@@ -267,6 +267,7 @@ html[data-theme="light"] .dark-tooltip {
 .tab-badge {
   font-size: 0.68rem;
   padding: 1px 7px;
+  border-radius: 4px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -321,7 +322,7 @@ html[data-theme="light"] .dark-tooltip {
   padding: 0 4px 0 10px;
   background-color: var(--bg-input);
   border: 1px solid var(--border-subtle);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
@@ -341,7 +342,7 @@ html[data-theme="light"] .dark-tooltip {
   padding: 0 6px 0 0;
   background: transparent;
   border: none;
-  border-radius: 999px;
+  border-radius: 4px;
   color: var(--text-primary);
   font-family: inherit;
   font-size: 0.8rem;
@@ -400,7 +401,7 @@ html[data-theme="light"] .dark-tooltip {
   background-size: 10px 6px;
   background-repeat: no-repeat;
   border: none;
-  border-radius: 999px;
+  border-radius: 4px;
   min-height: 30px;
   padding: 0 20px 0 6px;
   color: var(--text-secondary);
@@ -664,7 +665,7 @@ html[data-theme="light"] .dark-tooltip {
   display: inline-flex;
   align-items: center;
   padding: 2px 9px;
-  border-radius: 999px;
+  border-radius: 5px;
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -3250,7 +3251,7 @@ details[open] > summary .disclosure-summary-cue::after {
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: 5px;
   background-color: var(--info-bg);
   border: 1px solid var(--info-border);
   color: var(--info-text);
@@ -3632,8 +3633,16 @@ details[open] > summary .disclosure-summary-cue::after {
   letter-spacing: 0.01em;
   white-space: pre-line;
   overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
   animation: nostromoTooltipIn 90ms ease-out;
+}
+
+.nostromo-tooltip.hidden {
+  display: none;
 }
 
 .nostromo-tooltip.is-compact-hint {
@@ -4535,7 +4544,7 @@ details[open] > summary .disclosure-summary-cue::after {
   align-items: center;
   gap: 5px;
   padding: 2px 9px;
-  border-radius: 999px;
+  border-radius: 5px;
   border: 1px solid transparent;
   font-size: 0.72rem;
   font-weight: 600;
@@ -7351,7 +7360,7 @@ body.has-open-modal {
   gap: 6px;
   min-height: 34px;
   padding: 0 11px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background-color: var(--bg-input);
   border: 1px solid var(--border-subtle);
   color: var(--text-primary);
@@ -8509,4 +8518,233 @@ body.has-open-modal {
   border: 1px solid var(--border-subtle);
   font-size: 0.94rem;
   line-height: 1.62;
+}
+
+/* Batch 1: Agent KPI tooltips, Boss Bump button, TKT-0058 timers & TKT-0063 Workloads Resources */
+.kpi-card[data-tooltip] {
+  cursor: help;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.kpi-card[data-tooltip]:hover,
+.kpi-card[data-tooltip]:focus-visible {
+  border-color: var(--border-strong);
+  background-color: var(--bg-hover);
+}
+
+.boss-ticket-duration {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.boss-ticket-duration.is-live {
+  color: var(--info-text);
+  border-color: var(--info-border);
+  background-color: var(--info-bg);
+}
+
+.boss-bump-ticket-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.boss-bump-ticket-btn.is-bumped {
+  border-color: var(--accent);
+  color: var(--info-text);
+  background-color: var(--info-bg);
+}
+
+.boss-ticket-priority-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background-color: var(--info-bg);
+  border: 1px solid var(--info-border);
+  color: var(--info-text);
+  font-size: 0.68rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.crew-slot-elapsed {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.workload-view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+}
+
+.workload-view-btn {
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+}
+
+.workload-view-btn.is-active {
+  background-color: var(--bg-card);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.workload-resource-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 6px 9px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.workload-resource-row.is-services {
+  background-color: var(--bg-panel);
+  opacity: 0.92;
+}
+
+.workload-resource-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.workload-resource-ident {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.workload-resource-ticket {
+  border: none;
+  background: var(--info-bg);
+  color: var(--info-text);
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.workload-resource-ticket:hover {
+  text-decoration: underline;
+}
+
+.workload-resource-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workload-resource-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.workload-resource-ram-bar {
+  width: 56px;
+  height: 5px;
+  border-radius: 999px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.workload-resource-ram-fill {
+  height: 100%;
+  border-radius: 999px;
+  background-color: var(--accent);
+}
+
+.workload-resource-tag {
+  padding: 0 5px;
+  border-radius: 4px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 0.68rem;
+}
+
+.workload-reasoning-ticker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 16px;
+  min-height: 16px;
+  max-height: 16px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.workload-reasoning-action {
+  flex: 0 0 auto;
+  padding: 0 5px;
+  border-radius: 4px;
+  background-color: var(--bg-input);
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.workload-reasoning-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workload-cmd-copy-btn {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.workload-cmd-copy-btn:hover {
+  border-color: var(--accent);
+  color: var(--text-primary);
 }

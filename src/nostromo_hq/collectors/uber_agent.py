@@ -333,7 +333,7 @@ def _extract_nested_text(value: Any) -> str:
                     parts.append(text)
         return "".join(parts)
     if isinstance(value, dict):
-        for key in ("text", "text_delta", "content", "value"):
+        for key in ("response", "text", "text_delta", "content", "value"):
             nested = value.get(key)
             if isinstance(nested, str):
                 return nested
@@ -343,7 +343,7 @@ def _extract_nested_text(value: Any) -> str:
 def _extract_step_from_event(event: dict[str, Any]) -> UberAgentStep | None:
     """Extract a concise tool/step label from a stream-json step_update event."""
     containers: list[dict[str, Any]] = [event]
-    for key in ("step", "tool_call", "toolCall", "data", "payload"):
+    for key in ("step_update", "step", "tool_call", "toolCall", "data", "payload"):
         nested = event.get(key)
         if isinstance(nested, dict):
             containers.append(nested)
@@ -351,6 +351,13 @@ def _extract_step_from_event(event: dict[str, Any]) -> UberAgentStep | None:
                 sub = nested.get(subkey)
                 if isinstance(sub, dict):
                     containers.append(sub)
+
+    step_update_obj = event.get("step_update") if isinstance(event.get("step_update"), dict) else {}
+    step_type = (
+        str(step_update_obj.get("step_type") or event.get("step_type") or "").strip().lower()
+    )
+    if step_type in {"user_input", "agent_response"}:
+        return None
 
     tool_summary = ""
     tool_name = ""
@@ -373,6 +380,14 @@ def _extract_step_from_event(event: dict[str, Any]) -> UberAgentStep | None:
             candidate = _sanitize_inline_text(obj.get("status") or obj.get("state"), max_len=32)
             if candidate:
                 step_status = candidate
+
+    if (
+        not tool_summary
+        and not tool_name
+        and step_type
+        and step_type not in {"generic", "thinking"}
+    ):
+        tool_name = step_type.replace("_", " ").strip()
 
     label = tool_summary or tool_name
     if not label:
@@ -720,12 +735,18 @@ class UberAgentManager:
         result_text: str | None = None
         event_error: str | None = None
 
-        # Always capture conversation_id if present on init/result/system events.
+        # Always capture conversation_id if present on init/result/step_update/system events.
+        nested_step = event.get("step_update") if isinstance(event.get("step_update"), dict) else {}
+        nested_result = event.get("result") if isinstance(event.get("result"), dict) else {}
         raw_conv_id = (
             event.get("conversation_id")
             or event.get("conversationId")
             or event.get("session_id")
             or event.get("sessionId")
+            or nested_step.get("conversation_id")
+            or nested_step.get("conversationId")
+            or nested_result.get("conversation_id")
+            or nested_result.get("conversationId")
         )
         if isinstance(raw_conv_id, str) and raw_conv_id.strip():
             self._state.conversation_id = raw_conv_id.strip()
@@ -734,6 +755,27 @@ class UberAgentManager:
             return (None, None)
 
         if event_type in {"step_update", "tool_use", "tool_call", "tool_start"}:
+            # Handle agy stream-json nested step_update agent_response deltas!
+            step_type = str(nested_step.get("step_type") or "").strip().lower()
+            step_delta = ""
+            if isinstance(nested_step.get("text_delta"), str):
+                step_delta = nested_step["text_delta"]
+            elif isinstance(nested_step.get("delta"), str):
+                step_delta = nested_step["delta"]
+            elif step_type == "agent_response" and isinstance(nested_step.get("text"), str):
+                step_delta = nested_step["text"]
+
+            if step_delta:
+                self._state.partial_reply += step_delta
+                if not self._state.activity_ticker or self._state.activity_ticker == "Thinking…":
+                    self._state.activity_ticker = "Writing response…"
+                return (None, None)
+
+            if step_type == "thinking":
+                if not self._state.activity_ticker:
+                    self._state.activity_ticker = "Thinking…"
+                return (None, None)
+
             step = _extract_step_from_event(event)
             if step is not None:
                 self._state.activity_ticker = step.label
@@ -771,16 +813,26 @@ class UberAgentManager:
             return (None, None)
 
         if event_type in {"result", "turn_complete", "done"}:
-            if event.get("is_error") is True or str(event.get("status") or "").lower() == "error":
+            res_status = (
+                str(event.get("status") or nested_result.get("status") or "").strip().lower()
+            )
+            is_err = (
+                event.get("is_error") is True
+                or nested_result.get("is_error") is True
+                or res_status == "error"
+            )
+            if is_err:
                 raw_err = (
                     event.get("error")
+                    or nested_result.get("error")
                     or event.get("message")
+                    or nested_result.get("message")
                     or event.get("detail")
                     or event.get("result")
                 )
                 event_error = _extract_error_text(raw_err, "Uber Agent returned an error.")
             else:
-                for key in ("result", "text", "response", "content"):
+                for key in ("result", "response", "text", "content"):
                     extracted = _extract_nested_text(event.get(key))
                     if extracted:
                         result_text = extracted

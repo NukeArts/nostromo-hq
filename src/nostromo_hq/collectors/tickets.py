@@ -204,3 +204,47 @@ def update_ticket_status(
     except ValidationError as exc:
         logger.warning("Invalid ticket detail payload returned for %s: %s", safe_id, exc)
         raise TicketsServiceError(502, f"Invalid ticket detail payload: {exc}") from exc
+
+
+def _mutate_ticket_priority(
+    settings: DashboardSettings,
+    ticket_id: str,
+    action: str,
+) -> TicketDetailProxy:
+    """Proxy a ticket bump or unbump request to nostromo-tickets."""
+    base_url = settings.tickets_api_url.rstrip("/")
+    safe_id = _validate_ticket_id(ticket_id)
+    url = f"{base_url}/api/tickets/{safe_id}/{action}"
+    try:
+        data = _request_json(
+            url,
+            method="POST",
+            timeout=settings.subprocess_timeout,
+        )
+    except TicketsServiceError as exc:
+        if exc.status_code in (400, 404, 422):
+            raise
+        logger.warning(
+            "Upstream %s failed for ticket %s (%s): %s",
+            action,
+            safe_id,
+            exc.status_code,
+            exc.detail,
+        )
+        raise TicketsServiceError(502, exc.detail) from exc
+
+    try:
+        return TicketDetailProxy.model_validate(data)
+    except ValidationError as exc:
+        logger.warning("Invalid ticket detail payload returned for %s: %s", safe_id, exc)
+        raise TicketsServiceError(502, f"Invalid ticket detail payload: {exc}") from exc
+
+
+def bump_ticket(settings: DashboardSettings, ticket_id: str) -> TicketDetailProxy:
+    """Bump a ticket to #1 priority in nostromo-tickets."""
+    return _mutate_ticket_priority(settings, ticket_id, "bump")
+
+
+def unbump_ticket(settings: DashboardSettings, ticket_id: str) -> TicketDetailProxy:
+    """Clear a ticket's bumped priority in nostromo-tickets."""
+    return _mutate_ticket_priority(settings, ticket_id, "unbump")

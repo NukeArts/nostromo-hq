@@ -14,9 +14,11 @@ from nostromo_hq.collectors.metrics import collect_metrics
 from nostromo_hq.collectors.telemetry import collect_telemetry
 from nostromo_hq.collectors.tickets import (
     TicketsServiceError,
+    bump_ticket,
     collect_tickets_overview,
     fetch_ticket_detail,
     post_ticket_dialogue,
+    unbump_ticket,
     update_ticket_status,
 )
 from nostromo_hq.collectors.uber_agent import (
@@ -24,7 +26,7 @@ from nostromo_hq.collectors.uber_agent import (
     UberAgentManager,
     parse_upload_request_bytes,
 )
-from nostromo_hq.collectors.workloads import collect_workloads
+from nostromo_hq.collectors.workloads import collect_agent_resources, collect_workloads
 from nostromo_hq.collectors.workspaces import (
     ProjectOverviewError,
     collect_project_overview,
@@ -39,7 +41,9 @@ __all__ = [
     "TicketsServiceError",
     "UberAgentError",
     "UberAgentManager",
+    "bump_ticket",
     "collect_agents",
+    "collect_agent_resources",
     "collect_app_commit",
     "collect_autopilot_status",
     "collect_containers",
@@ -56,5 +60,6 @@ __all__ = [
     "resolve_project_download",
     "set_autopilot_enabled",
     "trigger_autopilot_sweep",
+    "unbump_ticket",
     "update_ticket_status",
 ]
