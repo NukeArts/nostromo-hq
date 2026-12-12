@@ -1,6 +1,12 @@
 """Data collectors for nostromo-hq."""
 
 from nostromo_hq.collectors.agents import collect_agents
+from nostromo_hq.collectors.autopilot import (
+    AutopilotControlError,
+    collect_autopilot_status,
+    set_autopilot_enabled,
+    trigger_autopilot_sweep,
+)
 from nostromo_hq.collectors.crew import CrewManager, parse_crew_log
 from nostromo_hq.collectors.metadata import collect_app_commit
 from nostromo_hq.collectors.metrics import collect_metrics
@@ -16,10 +22,12 @@ from nostromo_hq.collectors.workloads import collect_workloads
 from nostromo_hq.collectors.workspaces import collect_workspaces
 
 __all__ = [
+    "AutopilotControlError",
     "CrewManager",
     "TicketsServiceError",
     "collect_agents",
     "collect_app_commit",
+    "collect_autopilot_status",
     "collect_metrics",
     "collect_telemetry",
     "collect_tickets_overview",
@@ -28,5 +36,7 @@ __all__ = [
     "fetch_ticket_detail",
     "parse_crew_log",
     "post_ticket_dialogue",
+    "set_autopilot_enabled",
+    "trigger_autopilot_sweep",
     "update_ticket_status",
 ]

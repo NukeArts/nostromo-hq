@@ -50,6 +50,14 @@
     latestAgents: null,
     latestTickets: null,
     latestCrew: null,
+    latestAutopilot: null,
+    autopilotBusy: false,
+    autopilotBusyAction: null,
+    autopilotPendingEnabled: null,
+    autopilotError: null,
+    autopilotTriggeredFeedback: false,
+    autopilotTriggeredTimerId: null,
+    autopilotMutationSeq: 0,
     cpuLoadHistory: [],
     expandedNotes: new Set(),
     overviewTelemetryExpanded: false,
@@ -125,8 +133,29 @@
     overviewActiveCrewsBadge: document.getElementById("overview-active-crews-badge"),
     overviewActiveCrewsNotice: document.getElementById("overview-active-crews-notice"),
     overviewActiveCrewsGrid: document.getElementById("overview-active-crews-grid"),
+    overviewAutopilotControls: document.getElementById("overview-autopilot-controls"),
+    overviewAutopilotToggleWrap: document.getElementById("overview-autopilot-toggle-wrap"),
+    overviewAutopilotDot: document.getElementById("overview-autopilot-dot"),
+    overviewAutopilotLabel: document.getElementById("overview-autopilot-label"),
+    overviewAutopilotSwitch: document.getElementById("overview-autopilot-switch"),
+    overviewAutopilotMeta: document.getElementById("overview-autopilot-meta"),
+    overviewAutopilotSweepWrap: document.getElementById("overview-autopilot-sweep-wrap"),
+    overviewAutopilotSweepBtn: document.getElementById("overview-autopilot-sweep-btn"),
 
     bossActiveCrews: document.getElementById("boss-active-crews"),
+    bossActiveCrewsDot: document.getElementById("boss-active-crews-dot"),
+    bossActiveCrewsSummary: document.getElementById("boss-active-crews-summary"),
+    bossActiveCrewsBadge: document.getElementById("boss-active-crews-badge"),
+    bossActiveCrewsNotice: document.getElementById("boss-active-crews-notice"),
+    bossActiveCrewsGrid: document.getElementById("boss-active-crews-grid"),
+    bossAutopilotControls: document.getElementById("boss-autopilot-controls"),
+    bossAutopilotToggleWrap: document.getElementById("boss-autopilot-toggle-wrap"),
+    bossAutopilotDot: document.getElementById("boss-autopilot-dot"),
+    bossAutopilotLabel: document.getElementById("boss-autopilot-label"),
+    bossAutopilotSwitch: document.getElementById("boss-autopilot-switch"),
+    bossAutopilotMeta: document.getElementById("boss-autopilot-meta"),
+    bossAutopilotSweepWrap: document.getElementById("boss-autopilot-sweep-wrap"),
+    bossAutopilotSweepBtn: document.getElementById("boss-autopilot-sweep-btn"),
     bossTicketsPanel: document.getElementById("boss-tickets-panel"),
     bossTicketsSummary: document.getElementById("boss-tickets-summary"),
     bossTicketsStatusBadge: document.getElementById("boss-tickets-status-badge"),
@@ -8034,6 +8063,410 @@
     );
   }
 
+  function renderActiveCrewsNotices(crewPayload) {
+    const payload = crewPayload !== undefined ? crewPayload : state.latestCrew;
+    const hasCrewError = Boolean(
+      payload && (payload.error || (payload.status && payload.status !== "ok"))
+    );
+    const crewMessage = hasCrewError
+      ? payload.error || "Crew status collector is degraded."
+      : null;
+    const crewUnavailable = Boolean(payload && payload.status === "unavailable");
+    const autopilotMessage =
+      typeof state.autopilotError === "string" && state.autopilotError.trim()
+        ? state.autopilotError.trim()
+        : null;
+
+    let combinedMessage = null;
+    let isDanger = false;
+    if (crewMessage && autopilotMessage) {
+      combinedMessage = `${crewMessage} · Autopilot: ${autopilotMessage}`;
+      isDanger = true;
+    } else if (autopilotMessage) {
+      combinedMessage = autopilotMessage;
+      isDanger = true;
+    } else if (crewMessage) {
+      combinedMessage = crewMessage;
+      isDanger = crewUnavailable;
+    }
+
+    const targets = [
+      { node: els.overviewActiveCrewsNotice, extraClass: "overview-active-crews-alert" },
+      { node: els.bossActiveCrewsNotice, extraClass: "boss-active-crews-alert" },
+    ];
+    for (const { node, extraClass } of targets) {
+      if (!node) {
+        continue;
+      }
+      setNotice(node, combinedMessage, isDanger);
+      node.classList.add(extraClass);
+      node.setAttribute("role", autopilotMessage ? "alert" : "status");
+    }
+  }
+
+  function clearAutopilotTriggeredTimer() {
+    if (state.autopilotTriggeredTimerId !== null) {
+      window.clearTimeout(state.autopilotTriggeredTimerId);
+      state.autopilotTriggeredTimerId = null;
+    }
+    state.autopilotTriggeredFeedback = false;
+  }
+
+  function formatAutopilotTimeHHMM(isoString) {
+    if (!isoString || typeof isoString !== "string") {
+      return null;
+    }
+    const parsed = new Date(isoString);
+    if (Number.isNaN(parsed.getTime())) {
+      return null;
+    }
+    const hh = String(parsed.getHours()).padStart(2, "0");
+    const mm = String(parsed.getMinutes()).padStart(2, "0");
+    return `${hh}:${mm}`;
+  }
+
+  function buildAutopilotMetaTooltip(status) {
+    if (!status) {
+      return "Checking Autopilot status…";
+    }
+    const isPaused = Boolean(status.paused || !status.enabled);
+    const isSweeping = Boolean(status.sweep_running);
+    let stateLine = "State: Active";
+    if (isPaused && isSweeping) {
+      stateLine = "State: Paused (finishing active sweep)";
+    } else if (isPaused) {
+      stateLine = "State: Paused";
+    } else if (isSweeping) {
+      stateLine = "State: Sweeping";
+    }
+
+    const nextLine = status.next_run_at
+      ? `Next sweep: ${formatTimestamp(status.next_run_at)}`
+      : status.timer_active
+        ? "Next sweep: Not scheduled"
+        : "Next sweep: Timer inactive";
+    const lastLine = status.last_run_at
+      ? `Last sweep: ${formatTimestamp(status.last_run_at)}`
+      : "Last sweep: None recorded";
+    const timerLine = `Timer unit: ${status.timer_active ? "active" : "inactive"}`;
+    const noteLine = "Pausing suppresses future sweeps without stopping running crews.";
+
+    return [stateLine, nextLine, lastLine, timerLine, noteLine].join("\n");
+  }
+
+  function getAutopilotClusters() {
+    return [
+      {
+        scope: "overview",
+        controls: els.overviewAutopilotControls,
+        toggleWrap: els.overviewAutopilotToggleWrap,
+        dot: els.overviewAutopilotDot,
+        label: els.overviewAutopilotLabel,
+        switchEl: els.overviewAutopilotSwitch,
+        meta: els.overviewAutopilotMeta,
+        sweepWrap: els.overviewAutopilotSweepWrap,
+        sweepBtn: els.overviewAutopilotSweepBtn,
+      },
+      {
+        scope: "boss",
+        controls: els.bossAutopilotControls,
+        toggleWrap: els.bossAutopilotToggleWrap,
+        dot: els.bossAutopilotDot,
+        label: els.bossAutopilotLabel,
+        switchEl: els.bossAutopilotSwitch,
+        meta: els.bossAutopilotMeta,
+        sweepWrap: els.bossAutopilotSweepWrap,
+        sweepBtn: els.bossAutopilotSweepBtn,
+      },
+    ];
+  }
+
+  function computeAutopilotViewModel(status) {
+    if (!status) {
+      return {
+        stateKey: "loading",
+        switchChecked: false,
+        switchDisabled: true,
+        isBusy: false,
+        dotClass: "is-paused",
+        labelText: "Autopilot · Checking…",
+        metaText: "Checking…",
+        metaTooltip: "Checking Autopilot schedule…",
+        toggleTooltip: "Pausing suppresses future sweeps without stopping running crews",
+        sweepDisabled: true,
+        sweepText: "Sweep Now",
+        sweepTooltip: "Checking Autopilot status…",
+      };
+    }
+
+    const isPaused = Boolean(status.paused || !status.enabled);
+    const isSweeping = Boolean(status.sweep_running);
+    const nextHHMM = formatAutopilotTimeHHMM(status.next_run_at);
+    const metaTooltip = buildAutopilotMetaTooltip(status);
+
+    let stateKey = "active";
+    let switchChecked = !isPaused;
+    let switchDisabled = false;
+    let dotClass = "is-active";
+    let labelText = "Autopilot · Active";
+    let metaText = nextHHMM
+      ? `Next ${nextHHMM}`
+      : status.timer_active
+        ? "Timer active"
+        : "Timer off";
+    let toggleTooltip = "Pause future Autopilot sweeps (running crews continue)";
+    let sweepDisabled = false;
+    let sweepText = "Sweep Now";
+    let sweepTooltip = "Trigger an immediate Autopilot sweep";
+
+    if (state.autopilotBusy && state.autopilotBusyAction === "toggle") {
+      switchChecked =
+        state.autopilotPendingEnabled !== null
+          ? Boolean(state.autopilotPendingEnabled)
+          : Boolean(status.enabled);
+      switchDisabled = true;
+      stateKey = isPaused ? "paused" : isSweeping ? "sweeping" : "active";
+      dotClass = isPaused ? "is-paused" : isSweeping ? "is-sweeping" : "is-active";
+      labelText = isPaused
+        ? "Autopilot · Paused"
+        : isSweeping
+          ? "Autopilot · Sweeping"
+          : "Autopilot · Active";
+      metaText = "Updating…";
+      toggleTooltip = "Updating Autopilot state…";
+      sweepDisabled = true;
+      sweepText = "Sweep Now";
+      sweepTooltip = "Updating Autopilot state…";
+    } else if (state.autopilotBusy && state.autopilotBusyAction === "trigger") {
+      switchChecked = Boolean(status.enabled);
+      switchDisabled = true;
+      stateKey = "triggering";
+      dotClass = "is-sweeping";
+      labelText = "Autopilot · Active";
+      metaText = "Triggering…";
+      toggleTooltip = "Triggering Autopilot sweep…";
+      sweepDisabled = true;
+      sweepText = "Triggering…";
+      sweepTooltip = "Triggering Autopilot sweep…";
+    } else if (isPaused) {
+      stateKey = "paused";
+      switchChecked = false;
+      dotClass = "is-paused";
+      labelText = "Autopilot · Paused";
+      metaText = isSweeping ? "Finishing sweep…" : "Sweeps paused";
+      toggleTooltip = "Resume scheduled Autopilot sweeps";
+      sweepDisabled = true;
+      sweepText = "Sweep Now";
+      sweepTooltip = isSweeping
+        ? "Autopilot is paused while the active sweep finishes"
+        : "Resume Autopilot to trigger a sweep";
+    } else if (isSweeping) {
+      stateKey = "sweeping";
+      switchChecked = true;
+      dotClass = "is-sweeping";
+      labelText = "Autopilot · Sweeping";
+      metaText = "Sweeping…";
+      toggleTooltip = "Pause future Autopilot sweeps (current sweep will finish)";
+      sweepDisabled = true;
+      sweepText = "Sweeping…";
+      sweepTooltip = "Sweep already in progress";
+    } else if (state.autopilotTriggeredFeedback) {
+      stateKey = "active";
+      switchChecked = true;
+      dotClass = "is-sweeping";
+      labelText = "Autopilot · Active";
+      metaText = "Triggered";
+      sweepDisabled = false;
+      sweepText = "Sweep Now";
+      sweepTooltip = "Trigger an immediate Autopilot sweep";
+    }
+
+    return {
+      stateKey,
+      switchChecked,
+      switchDisabled,
+      isBusy: Boolean(state.autopilotBusy),
+      dotClass,
+      labelText,
+      metaText,
+      metaTooltip,
+      toggleTooltip,
+      sweepDisabled,
+      sweepText,
+      sweepTooltip,
+    };
+  }
+
+  function renderAutopilotControls(autopilotPayload) {
+    const status = autopilotPayload !== undefined ? autopilotPayload : state.latestAutopilot;
+    const vm = computeAutopilotViewModel(status);
+
+    for (const cluster of getAutopilotClusters()) {
+      if (cluster.controls) {
+        if (cluster.controls.dataset) {
+          cluster.controls.dataset.autopilotState = vm.stateKey;
+        }
+        cluster.controls.setAttribute("data-autopilot-state", vm.stateKey);
+      }
+      if (cluster.toggleWrap) {
+        cluster.toggleWrap.classList.toggle("is-paused", !vm.switchChecked);
+        cluster.toggleWrap.classList.toggle("is-busy", vm.isBusy);
+        cluster.toggleWrap.setAttribute("aria-busy", vm.isBusy ? "true" : "false");
+        setCustomTooltip(cluster.toggleWrap, vm.toggleTooltip);
+      }
+      if (cluster.dot) {
+        cluster.dot.className = `autopilot-dot ${vm.dotClass}`;
+      }
+      if (cluster.label) {
+        cluster.label.textContent = vm.labelText;
+      }
+      if (cluster.switchEl) {
+        cluster.switchEl.checked = vm.switchChecked;
+        cluster.switchEl.disabled = vm.switchDisabled;
+        cluster.switchEl.setAttribute("aria-checked", vm.switchChecked ? "true" : "false");
+        cluster.switchEl.setAttribute(
+          "aria-label",
+          vm.switchChecked ? "Pause Autopilot sweeps" : "Resume Autopilot sweeps"
+        );
+      }
+      if (cluster.meta) {
+        cluster.meta.textContent = vm.metaText;
+        setCustomTooltip(cluster.meta, vm.metaTooltip);
+      }
+      if (cluster.sweepBtn) {
+        cluster.sweepBtn.textContent = vm.sweepText;
+        cluster.sweepBtn.disabled = vm.sweepDisabled;
+        cluster.sweepBtn.setAttribute("aria-disabled", vm.sweepDisabled ? "true" : "false");
+        if (vm.sweepDisabled) {
+          setCustomTooltip(cluster.sweepBtn, null);
+        } else {
+          setCustomTooltip(cluster.sweepBtn, vm.sweepTooltip);
+        }
+      }
+      if (cluster.sweepWrap) {
+        cluster.sweepWrap.classList.toggle("is-disabled", vm.sweepDisabled);
+        if (vm.sweepDisabled) {
+          setCustomTooltip(cluster.sweepWrap, vm.sweepTooltip);
+        } else {
+          setCustomTooltip(cluster.sweepWrap, null);
+        }
+      }
+    }
+  }
+
+  async function extractApiErrorMessage(response, fallbackMessage) {
+    try {
+      const payload = await response.json();
+      if (payload && typeof payload.detail === "string" && payload.detail.trim()) {
+        return payload.detail.trim();
+      }
+    } catch {
+      // Ignore non-JSON error body
+    }
+    return `${fallbackMessage} (HTTP ${response.status})`;
+  }
+
+  async function handleAutopilotToggle(desiredEnabled) {
+    if (state.autopilotBusy || !state.latestAutopilot) {
+      renderAutopilotControls(state.latestAutopilot);
+      return;
+    }
+    const targetEnabled = Boolean(desiredEnabled);
+    clearAutopilotTriggeredTimer();
+    state.autopilotMutationSeq += 1;
+    state.autopilotBusy = true;
+    state.autopilotBusyAction = "toggle";
+    state.autopilotPendingEnabled = targetEnabled;
+    state.autopilotError = null;
+    renderAutopilotControls(state.latestAutopilot);
+    renderActiveCrewsNotices();
+
+    try {
+      const response = await fetch("/api/autopilot", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ enabled: targetEnabled }),
+      });
+      if (!response.ok) {
+        const errDetail = await extractApiErrorMessage(
+          response,
+          targetEnabled ? "Failed to resume Autopilot" : "Failed to pause Autopilot"
+        );
+        throw new Error(errDetail);
+      }
+      const updated = await response.json();
+      state.latestAutopilot = updated;
+      state.autopilotError = null;
+    } catch (err) {
+      state.autopilotError =
+        err instanceof Error ? err.message : "Failed to update Autopilot state";
+    } finally {
+      state.autopilotMutationSeq += 1;
+      state.autopilotBusy = false;
+      state.autopilotBusyAction = null;
+      state.autopilotPendingEnabled = null;
+      renderAutopilotControls(state.latestAutopilot);
+      renderActiveCrewsNotices();
+    }
+  }
+
+  async function handleAutopilotTrigger() {
+    if (
+      state.autopilotBusy ||
+      !state.latestAutopilot ||
+      state.latestAutopilot.paused ||
+      !state.latestAutopilot.enabled ||
+      state.latestAutopilot.sweep_running
+    ) {
+      return;
+    }
+
+    clearAutopilotTriggeredTimer();
+    state.autopilotMutationSeq += 1;
+    state.autopilotBusy = true;
+    state.autopilotBusyAction = "trigger";
+    state.autopilotError = null;
+    renderAutopilotControls(state.latestAutopilot);
+    renderActiveCrewsNotices();
+
+    try {
+      const response = await fetch("/api/autopilot/trigger", {
+        method: "POST",
+        headers: { Accept: "application/json" },
+      });
+      if (!response.ok) {
+        const errDetail = await extractApiErrorMessage(
+          response,
+          "Failed to trigger Autopilot sweep"
+        );
+        throw new Error(errDetail);
+      }
+      const updated = await response.json();
+      state.latestAutopilot = updated;
+      state.autopilotError = null;
+      if (!updated.sweep_running && updated.enabled && !updated.paused) {
+        state.autopilotTriggeredFeedback = true;
+        state.autopilotTriggeredTimerId = window.setTimeout(() => {
+          state.autopilotTriggeredTimerId = null;
+          state.autopilotTriggeredFeedback = false;
+          renderAutopilotControls(state.latestAutopilot);
+        }, 4000);
+      }
+    } catch (err) {
+      state.autopilotError =
+        err instanceof Error ? err.message : "Failed to trigger Autopilot sweep";
+    } finally {
+      state.autopilotMutationSeq += 1;
+      state.autopilotBusy = false;
+      state.autopilotBusyAction = null;
+      renderAutopilotControls(state.latestAutopilot);
+      renderActiveCrewsNotices();
+    }
+  }
+
   function renderOverviewActiveCrews(crewPayload) {
     if (!els.overviewActiveCrews || !els.overviewActiveCrewsGrid) {
       return;
@@ -8041,9 +8474,6 @@
     const payload = crewPayload || state.latestCrew;
     const maxSlots = getMaxConcurrentCrews();
     const liveRuns = getLiveCrewRuns();
-    const hasError = Boolean(
-      payload && (payload.error || (payload.status && payload.status !== "ok"))
-    );
 
     if (els.overviewActiveCrewsBadge) {
       if (liveRuns.length === 0) {
@@ -8055,17 +8485,7 @@
       }
     }
 
-    if (els.overviewActiveCrewsNotice) {
-      if (hasError) {
-        setNotice(
-          els.overviewActiveCrewsNotice,
-          payload.error || "Crew status collector is degraded.",
-          payload.status === "unavailable"
-        );
-      } else {
-        setNotice(els.overviewActiveCrewsNotice, null);
-      }
-    }
+    renderActiveCrewsNotices(payload);
 
     clearNode(els.overviewActiveCrewsGrid);
 
@@ -8109,104 +8529,134 @@
     });
   }
 
-  function renderBossActiveCrews(crewPayload) {
+  function ensureBossActiveCrewsStructure() {
     if (!els.bossActiveCrews) {
+      return false;
+    }
+    const hasAttachedGrid = Boolean(
+      els.bossActiveCrewsGrid && els.bossActiveCrewsGrid.parentNode === els.bossActiveCrews
+    );
+    if (hasAttachedGrid) {
+      return true;
+    }
+    if (els.bossActiveCrews.children && els.bossActiveCrews.children.length > 0 && els.bossActiveCrewsGrid) {
+      return true;
+    }
+
+    // Populate persistent structure once for minimal DOM test harnesses where #boss-active-crews starts empty.
+    const header = el("div", "boss-active-crews-header");
+    const left = el("div", "boss-active-crews-header-left active-crews-header-left");
+
+    const dot = els.bossActiveCrewsDot || el("span", "boss-active-crews-dot");
+    dot.id = "boss-active-crews-dot";
+    dot.className = "boss-active-crews-dot";
+    dot.setAttribute("aria-hidden", "true");
+    els.bossActiveCrewsDot = dot;
+    left.appendChild(dot);
+
+    const title = el("h2", "boss-active-crews-title", "Active Crews");
+    title.id = "boss-active-crews-title";
+    left.appendChild(title);
+
+    const summary = els.bossActiveCrewsSummary || el("span", "panel-meta mono");
+    summary.id = "boss-active-crews-summary";
+    summary.className = "panel-meta mono";
+    els.bossActiveCrewsSummary = summary;
+    left.appendChild(summary);
+
+    const badge = els.bossActiveCrewsBadge || el("span", "badge badge-neutral");
+    badge.id = "boss-active-crews-badge";
+    badge.className = "badge badge-neutral";
+    els.bossActiveCrewsBadge = badge;
+    left.appendChild(badge);
+
+    header.appendChild(left);
+    if (els.bossAutopilotControls && !els.bossAutopilotControls.parentNode) {
+      header.appendChild(els.bossAutopilotControls);
+    }
+    els.bossActiveCrews.appendChild(header);
+
+    const notice = els.bossActiveCrewsNotice || el("div", "alert-banner boss-active-crews-alert hidden");
+    notice.id = "boss-active-crews-notice";
+    notice.className = "alert-banner boss-active-crews-alert hidden";
+    notice.setAttribute("role", "status");
+    els.bossActiveCrewsNotice = notice;
+    els.bossActiveCrews.appendChild(notice);
+
+    const grid = els.bossActiveCrewsGrid || el("div", "boss-active-crews-grid hidden");
+    grid.id = "boss-active-crews-grid";
+    grid.className = "boss-active-crews-grid hidden";
+    els.bossActiveCrewsGrid = grid;
+    els.bossActiveCrews.appendChild(grid);
+
+    return true;
+  }
+
+  function renderBossActiveCrews(crewPayload) {
+    if (!ensureBossActiveCrewsStructure()) {
       return;
     }
     const payload = crewPayload || state.latestCrew;
     const maxSlots = getMaxConcurrentCrews();
     const liveRuns = getLiveCrewRuns();
-    const hasError = Boolean(
-      payload && (payload.error || (payload.status && payload.status !== "ok"))
-    );
-
-    clearNode(els.bossActiveCrews);
 
     if (liveRuns.length === 0) {
       els.bossActiveCrews.classList.add("is-idle");
-      const idleRow = el("div", "boss-active-crews-idle-row");
-      const dot = el("span", "boss-active-crews-dot");
-      dot.setAttribute("aria-hidden", "true");
-      idleRow.appendChild(dot);
-
-      const title = el("h2", "boss-active-crews-title", "Active Crews");
-      title.id = "boss-active-crews-title";
-      idleRow.appendChild(title);
-
-      const summary = el(
-        "span",
-        "panel-meta mono",
-        `0/${maxSlots} slots running`
-      );
-      summary.id = "boss-active-crews-summary";
-      idleRow.appendChild(summary);
-
-      const badge = el("span", "badge badge-neutral", "Ready");
-      badge.id = "boss-active-crews-badge";
-      idleRow.appendChild(badge);
-      els.bossActiveCrews.appendChild(idleRow);
+      if (els.bossActiveCrewsDot) {
+        els.bossActiveCrewsDot.classList.remove("hidden");
+      }
+      if (els.bossActiveCrewsSummary) {
+        els.bossActiveCrewsSummary.textContent = `0/${maxSlots} slots running`;
+      }
+      if (els.bossActiveCrewsBadge) {
+        els.bossActiveCrewsBadge.textContent = "Ready";
+        els.bossActiveCrewsBadge.className = "badge badge-neutral";
+      }
+      if (els.bossActiveCrewsGrid) {
+        clearNode(els.bossActiveCrewsGrid);
+        els.bossActiveCrewsGrid.classList.add("hidden");
+      }
     } else {
       els.bossActiveCrews.classList.remove("is-idle");
-
-      const header = el("div", "boss-active-crews-header");
-      const left = el("div", "boss-active-crews-header-left");
-      const title = el("h2", "boss-active-crews-title", "Active Crews");
-      title.id = "boss-active-crews-title";
-      left.appendChild(title);
-
-      const summary = el(
-        "span",
-        "panel-meta mono",
-        `${liveRuns.length}/${maxSlots} running`
-      );
-      summary.id = "boss-active-crews-summary";
-      left.appendChild(summary);
-      header.appendChild(left);
-
-      if (liveRuns.length >= maxSlots) {
-        const busyBadge = el("span", "badge badge-warn", `${liveRuns.length}/${maxSlots} busy`);
-        busyBadge.id = "boss-active-crews-badge";
-        header.appendChild(busyBadge);
-      } else {
-        const openMeta = el(
-          "span",
-          "panel-meta mono",
-          `${maxSlots - liveRuns.length} slot open`
-        );
-        openMeta.id = "boss-active-crews-badge";
-        header.appendChild(openMeta);
+      if (els.bossActiveCrewsDot) {
+        els.bossActiveCrewsDot.classList.add("hidden");
       }
-      els.bossActiveCrews.appendChild(header);
-
-      const grid = el("div", "boss-active-crews-grid");
-      if (liveRuns.length === 1 && maxSlots >= 2) {
-        const onlyRun = liveRuns[0];
-        const isSlot2 =
-          typeof onlyRun.crew_id === "string" && onlyRun.crew_id.trim().toLowerCase() === "crew 2";
-        if (isSlot2) {
-          grid.appendChild(buildOpenCrewSlotCard("Crew 1"));
-          grid.appendChild(buildActiveCrewSlotCard(onlyRun, "Crew 2"));
+      if (els.bossActiveCrewsSummary) {
+        els.bossActiveCrewsSummary.textContent = `${liveRuns.length}/${maxSlots} running`;
+      }
+      if (els.bossActiveCrewsBadge) {
+        if (liveRuns.length >= maxSlots) {
+          els.bossActiveCrewsBadge.textContent = `${liveRuns.length}/${maxSlots} busy`;
+          els.bossActiveCrewsBadge.className = "badge badge-warn";
         } else {
-          grid.appendChild(buildActiveCrewSlotCard(onlyRun, "Crew 1"));
-          grid.appendChild(buildOpenCrewSlotCard("Crew 2"));
+          els.bossActiveCrewsBadge.textContent = `${maxSlots - liveRuns.length} slot open`;
+          els.bossActiveCrewsBadge.className = "panel-meta mono";
         }
-      } else {
-        liveRuns.forEach((run, idx) => {
-          grid.appendChild(buildActiveCrewSlotCard(run, `Crew ${idx + 1}`));
-        });
       }
-      els.bossActiveCrews.appendChild(grid);
+
+      if (els.bossActiveCrewsGrid) {
+        clearNode(els.bossActiveCrewsGrid);
+        els.bossActiveCrewsGrid.classList.remove("hidden");
+        if (liveRuns.length === 1 && maxSlots >= 2) {
+          const onlyRun = liveRuns[0];
+          const isSlot2 =
+            typeof onlyRun.crew_id === "string" && onlyRun.crew_id.trim().toLowerCase() === "crew 2";
+          if (isSlot2) {
+            els.bossActiveCrewsGrid.appendChild(buildOpenCrewSlotCard("Crew 1"));
+            els.bossActiveCrewsGrid.appendChild(buildActiveCrewSlotCard(onlyRun, "Crew 2"));
+          } else {
+            els.bossActiveCrewsGrid.appendChild(buildActiveCrewSlotCard(onlyRun, "Crew 1"));
+            els.bossActiveCrewsGrid.appendChild(buildOpenCrewSlotCard("Crew 2"));
+          }
+        } else {
+          liveRuns.forEach((run, idx) => {
+            els.bossActiveCrewsGrid.appendChild(buildActiveCrewSlotCard(run, `Crew ${idx + 1}`));
+          });
+        }
+      }
     }
 
-    if (hasError) {
-      const alertEl = el(
-        "div",
-        `alert-banner boss-active-crews-alert${payload.status === "unavailable" ? " alert-danger" : ""}`,
-        payload.error || "Crew status collector is degraded."
-      );
-      alertEl.setAttribute("role", "status");
-      els.bossActiveCrews.appendChild(alertEl);
-    }
+    renderActiveCrewsNotices(payload);
   }
 
   function renderCrewRuns(crewPayload) {
@@ -9519,6 +9969,8 @@
     els.refreshBtn.classList.add("is-refreshing");
 
     const overviewSeqBeforeFetch = state.bossTicketsOverviewSeq;
+    const autopilotSeqBeforeFetch = state.autopilotMutationSeq;
+    const autopilotBusyBeforeFetch = state.autopilotBusy;
 
     try {
       const response = await fetch(`/api/dashboard${buildTelemetryQuery()}`, {
@@ -9540,6 +9992,17 @@
       }
 
       state.latestCrew = data.crew || null;
+      const autopilotFresh =
+        Boolean(data.autopilot) &&
+        !autopilotBusyBeforeFetch &&
+        !state.autopilotBusy &&
+        autopilotSeqBeforeFetch === state.autopilotMutationSeq;
+      if (autopilotFresh) {
+        state.latestAutopilot = data.autopilot;
+        if (data.autopilot.sweep_running || data.autopilot.paused) {
+          clearAutopilotTriggeredTimer();
+        }
+      }
 
       updateOverallHealth(data);
       renderMetrics(data.metrics);
@@ -9548,6 +10011,9 @@
       renderWorkloads(data.workloads);
       renderAgents(data.agents);
       renderCrewRuns(data.crew);
+      if (autopilotFresh) {
+        renderAutopilotControls(data.autopilot);
+      }
       if (ticketsFresh) {
         renderBossTicketsOverview(data.tickets);
       }
@@ -9831,6 +10297,19 @@
           state.bossCrewLogExpanded[ticketIdKey] = els.bossCrewLogDetails.open;
         }
       });
+    }
+
+    for (const cluster of getAutopilotClusters()) {
+      if (cluster.switchEl) {
+        cluster.switchEl.addEventListener("change", () => {
+          void handleAutopilotToggle(cluster.switchEl.checked);
+        });
+      }
+      if (cluster.sweepBtn) {
+        cluster.sweepBtn.addEventListener("click", () => {
+          void handleAutopilotTrigger();
+        });
+      }
     }
 
     els.refreshBtn.addEventListener("click", () => {

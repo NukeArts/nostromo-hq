@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 CollectorStatus = Literal["ok", "degraded", "unavailable"]
 UptimeSource = Literal["host-pulse", "/proc/uptime"]
@@ -479,6 +479,26 @@ class CrewRunsPayload(BaseModel):
     runs: list[CrewRunInfo] = Field(default_factory=list)
 
 
+class AutopilotStatus(BaseModel):
+    """Live status and schedule snapshot for nostromo-autopilot."""
+
+    enabled: bool
+    paused: bool
+    timer_active: bool
+    sweep_running: bool
+    next_run_at: str | None = None
+    last_run_at: str | None = None
+    pause_file: str
+
+
+class AutopilotToggleRequest(BaseModel):
+    """Request payload for POST /api/autopilot."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: StrictBool
+
+
 class DashboardPayload(BaseModel):
     """Unified dashboard snapshot returned by GET /api/dashboard."""
 
@@ -491,3 +511,4 @@ class DashboardPayload(BaseModel):
     agents: AgentsPayload
     tickets: TicketsOverviewPayload
     crew: CrewRunsPayload
+    autopilot: AutopilotStatus

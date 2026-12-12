@@ -521,18 +521,23 @@ def test_godel_probe2_exhaustive_checkbox_and_markdown_container_coverage(
     # 1. Exhaustive HTML <input> audit: every static <input> is wrapped in a styled .toggle-control
     parser = _CheckboxAndLabelAuditParser()
     parser.feed(html)
-    assert len(parser.inputs) == 1
-    input_attrs, ancestors = parser.inputs[0]
-    assert input_attrs.get("id") == "boss-crew-skip-ui"
-    assert input_attrs.get("type") == "checkbox"
-    assert input_attrs.get("role") == "switch"
-    label_ancestors = [
-        attrs
-        for tag, attrs in ancestors
-        if tag == "label" and attrs.get("for") == input_attrs["id"]
-    ]
-    assert len(label_ancestors) == 1
-    assert "toggle-control" in (label_ancestors[0].get("class") or "").split()
+    assert len(parser.inputs) == 3
+    input_ids = {attrs.get("id") for attrs, _ in parser.inputs}
+    assert input_ids == {
+        "overview-autopilot-switch",
+        "boss-autopilot-switch",
+        "boss-crew-skip-ui",
+    }
+    for input_attrs, ancestors in parser.inputs:
+        assert input_attrs.get("type") == "checkbox"
+        assert input_attrs.get("role") == "switch"
+        label_ancestors = [
+            attrs
+            for tag, attrs in ancestors
+            if tag == "label" and attrs.get("for") == input_attrs["id"]
+        ]
+        assert len(label_ancestors) == 1
+        assert "toggle-control" in (label_ancestors[0].get("class") or "").split()
 
     # 2. Exhaustive dynamic <input> creation audit in app.js:
     #    Only the single read-only .md-task-checkbox factory inside buildMarkdownList exists.

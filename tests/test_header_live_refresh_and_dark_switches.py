@@ -250,11 +250,16 @@ def test_html_unified_live_pill_ghost_refresh_dark_switch_and_accent_budget(
     # AC-5: Strict Accent Budget — only Start Crew and Send Message carry btn-primary
     assert parser.primary_buttons == ["boss-start-crew-btn", "boss-dialogue-submit-btn"]
 
-    # AC-4: Only checkbox in static HTML is #boss-crew-skip-ui with role="switch"
-    assert len(parser.checkboxes) == 1
-    skip_ui = parser.checkboxes[0]
-    assert skip_ui.get("id") == "boss-crew-skip-ui"
-    assert skip_ui.get("role") == "switch"
+    # AC-4: Every static checkbox in index.html is a styled dark CSS role="switch"
+    assert len(parser.checkboxes) == 3
+    checkbox_ids = {cb.get("id") for cb in parser.checkboxes}
+    assert checkbox_ids == {
+        "overview-autopilot-switch",
+        "boss-autopilot-switch",
+        "boss-crew-skip-ui",
+    }
+    for cb in parser.checkboxes:
+        assert cb.get("role") == "switch"
 
 
 def test_css_dark_switches_zero_raw_checkboxes_contrast_reduced_motion_and_mobile(

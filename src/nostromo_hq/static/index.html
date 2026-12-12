@@ -162,8 +162,58 @@
         aria-live="polite"
       >
         <div class="overview-active-crews-header">
-          <h2 id="overview-active-crews-title" class="panel-title overview-active-crews-title">Active Crews</h2>
-          <span id="overview-active-crews-badge" class="badge badge-neutral">Loading</span>
+          <div class="overview-active-crews-header-left active-crews-header-left">
+            <h2 id="overview-active-crews-title" class="panel-title overview-active-crews-title">Active Crews</h2>
+            <span id="overview-active-crews-badge" class="badge badge-neutral">Loading</span>
+          </div>
+          <div
+            id="overview-autopilot-controls"
+            class="autopilot-controls"
+            role="group"
+            aria-label="Autopilot controls"
+            data-autopilot-scope="overview"
+            data-autopilot-state="loading"
+          >
+            <label
+              id="overview-autopilot-toggle-wrap"
+              class="toggle-control autopilot-toggle is-paused"
+              for="overview-autopilot-switch"
+              data-tooltip="Pausing suppresses future sweeps without stopping running crews"
+            >
+              <span class="autopilot-toggle-ident">
+                <span id="overview-autopilot-dot" class="autopilot-dot is-paused" aria-hidden="true"></span>
+                <span id="overview-autopilot-label" class="autopilot-label">Autopilot · Checking…</span>
+              </span>
+              <input
+                type="checkbox"
+                id="overview-autopilot-switch"
+                class="autopilot-switch"
+                role="switch"
+                aria-checked="false"
+                aria-label="Toggle Autopilot sweeps"
+                disabled
+              >
+            </label>
+            <span
+              id="overview-autopilot-meta"
+              class="autopilot-meta mono"
+              tabindex="0"
+              data-tooltip="Checking Autopilot schedule…"
+            >Checking…</span>
+            <span
+              id="overview-autopilot-sweep-wrap"
+              class="autopilot-sweep-wrap is-disabled"
+              data-tooltip="Checking Autopilot status…"
+            >
+              <button
+                type="button"
+                id="overview-autopilot-sweep-btn"
+                class="btn-ghost autopilot-sweep-btn"
+                aria-disabled="true"
+                disabled
+              >Sweep Now</button>
+            </span>
+          </div>
         </div>
         <div id="overview-active-crews-notice" class="alert-banner overview-active-crews-alert hidden" role="status"></div>
         <div id="overview-active-crews-grid" class="overview-active-crews-grid">
@@ -358,12 +408,64 @@
           aria-labelledby="boss-active-crews-title"
           aria-live="polite"
         >
-          <div class="boss-active-crews-idle-row">
-            <span class="boss-active-crews-dot" aria-hidden="true"></span>
-            <h2 id="boss-active-crews-title" class="boss-active-crews-title">Active Crews</h2>
-            <span id="boss-active-crews-summary" class="panel-meta mono">Checking active crews…</span>
-            <span id="boss-active-crews-badge" class="badge badge-neutral">Loading</span>
+          <div class="boss-active-crews-header">
+            <div class="boss-active-crews-header-left active-crews-header-left">
+              <span id="boss-active-crews-dot" class="boss-active-crews-dot" aria-hidden="true"></span>
+              <h2 id="boss-active-crews-title" class="boss-active-crews-title">Active Crews</h2>
+              <span id="boss-active-crews-summary" class="panel-meta mono">Checking active crews…</span>
+              <span id="boss-active-crews-badge" class="badge badge-neutral">Loading</span>
+            </div>
+            <div
+              id="boss-autopilot-controls"
+              class="autopilot-controls"
+              role="group"
+              aria-label="Autopilot controls"
+              data-autopilot-scope="boss"
+              data-autopilot-state="loading"
+            >
+              <label
+                id="boss-autopilot-toggle-wrap"
+                class="toggle-control autopilot-toggle is-paused"
+                for="boss-autopilot-switch"
+                data-tooltip="Pausing suppresses future sweeps without stopping running crews"
+              >
+                <span class="autopilot-toggle-ident">
+                  <span id="boss-autopilot-dot" class="autopilot-dot is-paused" aria-hidden="true"></span>
+                  <span id="boss-autopilot-label" class="autopilot-label">Autopilot · Checking…</span>
+                </span>
+                <input
+                  type="checkbox"
+                  id="boss-autopilot-switch"
+                  class="autopilot-switch"
+                  role="switch"
+                  aria-checked="false"
+                  aria-label="Toggle Autopilot sweeps"
+                  disabled
+                >
+              </label>
+              <span
+                id="boss-autopilot-meta"
+                class="autopilot-meta mono"
+                tabindex="0"
+                data-tooltip="Checking Autopilot schedule…"
+              >Checking…</span>
+              <span
+                id="boss-autopilot-sweep-wrap"
+                class="autopilot-sweep-wrap is-disabled"
+                data-tooltip="Checking Autopilot status…"
+              >
+                <button
+                  type="button"
+                  id="boss-autopilot-sweep-btn"
+                  class="btn-ghost autopilot-sweep-btn"
+                  aria-disabled="true"
+                  disabled
+                >Sweep Now</button>
+              </span>
+            </div>
           </div>
+          <div id="boss-active-crews-notice" class="alert-banner boss-active-crews-alert hidden" role="status"></div>
+          <div id="boss-active-crews-grid" class="boss-active-crews-grid hidden"></div>
         </section>
 
         <section

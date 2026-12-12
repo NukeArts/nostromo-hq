@@ -158,7 +158,11 @@ def test_html_unique_ids_complete_form_inventory_and_no_shortcut_collisions(
     assert duplicates == set(), f"Duplicate element IDs found in index.html: {duplicates}"
 
     # All known dashboard form controls across Header, Overview, and Boss tabs must be present.
-    assert parser.form_control_ids["input"] == {"boss-crew-skip-ui"}
+    assert parser.form_control_ids["input"] == {
+        "overview-autopilot-switch",
+        "boss-autopilot-switch",
+        "boss-crew-skip-ui",
+    }
     assert parser.form_control_ids["select"] == {
         "refresh-interval",
         "filter-project",

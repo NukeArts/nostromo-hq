@@ -13,10 +13,12 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from nostromo_hq.collectors import (
+    AutopilotControlError,
     CrewManager,
     TicketsServiceError,
     collect_agents,
     collect_app_commit,
+    collect_autopilot_status,
     collect_metrics,
     collect_telemetry,
     collect_tickets_overview,
@@ -24,12 +26,16 @@ from nostromo_hq.collectors import (
     collect_workspaces,
     fetch_ticket_detail,
     post_ticket_dialogue,
+    set_autopilot_enabled,
+    trigger_autopilot_sweep,
     update_ticket_status,
 )
 from nostromo_hq.collectors.telemetry import DEFAULT_LIMIT, MAX_LIMIT
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import (
     AgentsPayload,
+    AutopilotStatus,
+    AutopilotToggleRequest,
     CrewRunInfo,
     CrewRunsPayload,
     CrewStartRequest,
@@ -174,6 +180,28 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
     def get_crew_runs() -> CrewRunsPayload:
         return crew_manager.list_runs()
 
+    @app.get("/api/autopilot", response_model=AutopilotStatus)
+    def get_autopilot() -> AutopilotStatus:
+        return collect_autopilot_status(resolved_settings)
+
+    @app.post("/api/autopilot", response_model=AutopilotStatus)
+    def update_autopilot(payload: AutopilotToggleRequest) -> AutopilotStatus:
+        try:
+            return set_autopilot_enabled(resolved_settings, payload.enabled)
+        except AutopilotControlError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.post(
+        "/api/autopilot/trigger",
+        response_model=AutopilotStatus,
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    def trigger_autopilot() -> AutopilotStatus:
+        try:
+            return trigger_autopilot_sweep(resolved_settings)
+        except AutopilotControlError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
     @app.post(
         "/api/tickets/{ticket_id}/start-crew",
         response_model=CrewRunInfo,
@@ -224,7 +252,7 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
         limit: int = Query(default=DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
     ) -> DashboardPayload:
         has_telemetry_filters = bool(project or role or status or crew)
-        with ThreadPoolExecutor(max_workers=7) as executor:
+        with ThreadPoolExecutor(max_workers=8) as executor:
             commit_future = executor.submit(collect_app_commit, resolved_settings)
             metrics_future = executor.submit(collect_metrics, resolved_settings)
             workspaces_future = executor.submit(collect_workspaces, resolved_settings)
@@ -244,6 +272,7 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
             )
             workloads_future = executor.submit(collect_workloads, resolved_settings)
             tickets_future = executor.submit(collect_tickets_overview, resolved_settings)
+            autopilot_future = executor.submit(collect_autopilot_status, resolved_settings)
 
             git_commit = commit_future.result()
             metrics = metrics_future.result()
@@ -251,6 +280,7 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
             telemetry = telemetry_future.result()
             workloads = workloads_future.result()
             tickets = tickets_future.result()
+            autopilot = autopilot_future.result()
             unfiltered_telemetry = (
                 unfiltered_telemetry_future.result()
                 if unfiltered_telemetry_future is not None
@@ -281,6 +311,7 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
             agents=agents,
             tickets=tickets,
             crew=crew,
+            autopilot=autopilot,
         )
 
     return app

@@ -221,6 +221,8 @@ def test_read_only_routes_only(tmp_path: Path) -> None:
     allowed_post_paths = {
         "/api/tickets/{ticket_id}/dialogue",
         "/api/tickets/{ticket_id}/start-crew",
+        "/api/autopilot",
+        "/api/autopilot/trigger",
     }
     allowed_patch_paths = {
         "/api/tickets/{ticket_id}/status",

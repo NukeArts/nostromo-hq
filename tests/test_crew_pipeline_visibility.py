@@ -14,6 +14,7 @@ from nostromo_hq.collectors.agents import collect_agents
 from nostromo_hq.collectors.crew import _read_log_for_parsing, parse_crew_log
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import (
+    AutopilotStatus,
     CrewRunInfo,
     CrewRunsPayload,
     CrewStageStep,
@@ -522,6 +523,16 @@ def test_api_dashboard_and_agents_wire_live_crew_state_atomically(
             source="http://127.0.0.1:8081",
             total=0,
             by_status={"open": 0, "in_progress": 0, "in_review": 0, "blocked": 0, "done": 0},
+        ),
+    )
+    monkeypatch.setattr(
+        "nostromo_hq.app.collect_autopilot_status",
+        lambda s: AutopilotStatus(
+            enabled=True,
+            paused=False,
+            timer_active=True,
+            sweep_running=False,
+            pause_file=str(s.autopilot_state_dir / "PAUSED"),
         ),
     )
 
