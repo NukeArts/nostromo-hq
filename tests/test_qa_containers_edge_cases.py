@@ -57,7 +57,7 @@ def _run_app_js_harness(tmp_path: Path, test_body_js: str) -> dict[str, Any]:
 
     app = create_app(DashboardSettings(workspace_dir=tmp_path))
     client = TestClient(app)
-    js_source = client.get("/static/app.js?v=26").text
+    js_source = client.get("/static/app.js?v=27").text
 
     marker = "  void refreshDashboard();\n})();"
     assert marker in js_source
@@ -663,7 +663,7 @@ console.log(
 
 
 # ---------------------------------------------------------------------------
-# GÖDEL Probe 5: Read-only route surface, zero docker invocation & ?v=26 parity
+# GÖDEL Probe 5: Read-only route surface, zero docker invocation & ?v=27 parity
 # ---------------------------------------------------------------------------
 
 
@@ -988,11 +988,11 @@ console.log(
 
 
 def test_qa_containers_mobile_css_polish_and_static_cache_control(tmp_path: Path) -> None:
-    """GÖDEL-8: Mobile CSS removes dangling middots, static ?v=26 uses no-cache, safe sinks."""
+    """GÖDEL-8: Mobile CSS removes dangling middots, static ?v=27 uses no-cache, safe sinks."""
     app = create_app(DashboardSettings(workspace_dir=tmp_path))
     client = TestClient(app)
 
-    for url in ("/", "/static/styles.css?v=26", "/static/app.js?v=26"):
+    for url in ("/", "/static/styles.css?v=27", "/static/app.js?v=27"):
         resp = client.get(url)
         assert resp.status_code == 200, f"Unexpected status for {url}"
         assert resp.headers.get("cache-control") == "no-cache", f"Missing no-cache on {url}"
@@ -1003,13 +1003,13 @@ def test_qa_containers_mobile_css_polish_and_static_cache_control(tmp_path: Path
     telemetry_pos = html.index("panel-telemetry")
     assert workloads_pos < containers_pos < telemetry_pos
 
-    css = client.get("/static/styles.css?v=26").text
+    css = client.get("/static/styles.css?v=27").text
     assert ".container-meta-group .container-ports::before" not in css
     assert ".container-meta-group .container-status::before" not in css
     assert "height: 204px;" in css
     assert "gap: 3px 12px;" in css
 
-    js = client.get("/static/app.js?v=26").text
+    js = client.get("/static/app.js?v=27").text
     start_idx = js.index("function truncateContainerTooltip(")
     end_idx = js.index("function agentStatusBadgeMeta(")
     containers_js = js[start_idx:end_idx]

@@ -50,6 +50,7 @@
     agentActiveView: Object.create(null),
     latestTelemetry: null,
     latestDashboardGeneratedAt: null,
+    latestWorkspaces: null,
     latestWorkloads: null,
     latestContainers: null,
     latestContainersSignature: null,
@@ -91,6 +92,7 @@
     bossTicketsOverviewSeq: 0,
     bossComposerMode: "write",
     bossTicketStatusFilter: "",
+    bossTicketProjectFilter: "",
     selectedBossTicketId: null,
     selectedBossTicketDetail: null,
     pendingDeepLinkTicketKey: null,
@@ -98,6 +100,13 @@
     bossMobileView: "list",
     bossMobileListScrollY: 0,
     bossDetailFetchError: null,
+    projectModalOpen: false,
+    projectModalProject: null,
+    projectModalData: null,
+    projectModalLoading: false,
+    projectModalError: null,
+    projectModalRequestSeq: 0,
+    projectModalTriggerEl: null,
     filters: {
       project: "",
       role: "",
@@ -278,6 +287,21 @@
 
     footerGitCommit: document.getElementById("footer-git-commit"),
     footerHostUptime: document.getElementById("footer-host-uptime"),
+
+    projectOverviewBackdrop: document.getElementById("project-overview-backdrop"),
+    projectOverviewModal: document.getElementById("project-overview-modal"),
+    projectModalTitle: document.getElementById("project-modal-title"),
+    projectModalServiceBadge: document.getElementById("project-modal-service-badge"),
+    projectModalOpenApp: document.getElementById("project-modal-open-app"),
+    projectModalClose: document.getElementById("project-modal-close"),
+    projectModalError: document.getElementById("project-modal-error"),
+    projectModalBody: document.getElementById("project-modal-body"),
+    projectModalDescription: document.getElementById("project-modal-description"),
+    projectModalGitBody: document.getElementById("project-modal-git-body"),
+    projectModalTicketsBody: document.getElementById("project-modal-tickets-body"),
+    projectModalViewBoss: document.getElementById("project-modal-view-boss"),
+    projectModalCrewStrip: document.getElementById("project-modal-crew-strip"),
+    projectModalDownloadsBody: document.getElementById("project-modal-downloads-body"),
   };
 
   function el(tag, className, textContent) {
@@ -3473,7 +3497,662 @@
     return panel;
   }
 
+  const WORKSPACE_BOARD_DOC_ORDER = [
+    "SPEC.md",
+    "DESIGN.md",
+    "DEV_HANDOFF.md",
+    "QA_REPORT.md",
+    "UI_GRADE.md",
+  ];
+
+  function isWorkspaceScreenshotPath(rawPath) {
+    const lower = String(rawPath || "").trim().toLowerCase();
+    return (
+      lower.startsWith("screenshots/") ||
+      lower.endsWith(".png") ||
+      lower.endsWith(".jpg") ||
+      lower.endsWith(".jpeg") ||
+      lower.endsWith(".webp")
+    );
+  }
+
+  function isWorkspaceDotfilePath(rawPath) {
+    const normalized = String(rawPath || "").trim();
+    if (!normalized) {
+      return true;
+    }
+    return normalized.split("/").some((segment) => segment.startsWith("."));
+  }
+
+  function classifyWorkspaceBoardFiles(files) {
+    const foundDocs = new Set();
+    let screenshotsCount = 0;
+    const list = Array.isArray(files) ? files : [];
+    for (const rawFile of list) {
+      const text = String(rawFile || "").trim();
+      if (!text) {
+        continue;
+      }
+      if (isWorkspaceDotfilePath(text)) {
+        continue;
+      }
+      if (isWorkspaceScreenshotPath(text)) {
+        screenshotsCount += 1;
+        continue;
+      }
+      const target = resolveBoardArtifactTarget(text);
+      if (target && target.filename) {
+        foundDocs.add(target.filename);
+      }
+    }
+    const docs = WORKSPACE_BOARD_DOC_ORDER.filter((doc) => foundDocs.has(doc));
+    return { docs, screenshotsCount };
+  }
+
+  function appendWorkspaceBoardChips(container, boardFiles, projectName) {
+    const { docs, screenshotsCount } = classifyWorkspaceBoardFiles(boardFiles);
+    if (docs.length === 0 && screenshotsCount === 0) {
+      container.appendChild(el("span", "panel-meta", "None"));
+      return;
+    }
+    for (const docName of docs) {
+      const chip = createArtifactJumpToken(docName, { project: projectName });
+      chip.classList.add("board-doc-chip");
+      container.appendChild(chip);
+    }
+    if (screenshotsCount > 0) {
+      container.appendChild(
+        el(
+          "span",
+          "board-screenshots-count mono",
+          `${screenshotsCount} screenshot${screenshotsCount === 1 ? "" : "s"}`
+        )
+      );
+    }
+  }
+
+  function computeProjectTicketCounts(projectName, ticketsPayload) {
+    if (
+      !projectName ||
+      !ticketsPayload ||
+      ticketsPayload.status === "unavailable" ||
+      !Array.isArray(ticketsPayload.tickets)
+    ) {
+      return null;
+    }
+    let open = 0;
+    let inProgress = 0;
+    let inReview = 0;
+    let blocked = 0;
+    let done = 0;
+    let total = 0;
+    for (const ticket of ticketsPayload.tickets) {
+      if (!ticket || ticket.project !== projectName) {
+        continue;
+      }
+      total += 1;
+      if (ticket.status === "open") {
+        open += 1;
+      } else if (ticket.status === "in_progress") {
+        inProgress += 1;
+      } else if (ticket.status === "in_review") {
+        inReview += 1;
+      } else if (ticket.status === "blocked") {
+        blocked += 1;
+      } else if (ticket.status === "done") {
+        done += 1;
+      }
+    }
+    return {
+      open,
+      in_progress: inProgress,
+      in_review: inReview,
+      active: inProgress + inReview,
+      blocked,
+      done,
+      total,
+    };
+  }
+
+  function buildWorkspaceTicketStatsRow(projectKey, ticketsPayload) {
+    const counts = computeProjectTicketCounts(projectKey, ticketsPayload);
+    if (!counts) {
+      return null;
+    }
+    const row = el("div", "workspace-ticket-stats mono");
+
+    const openBtn = el(
+      "button",
+      "workspace-ticket-link workspace-ticket-open",
+      `${counts.open} open`
+    );
+    openBtn.type = "button";
+    openBtn.setAttribute("data-project", projectKey);
+    openBtn.setAttribute("data-status", "open");
+    const openTip = `View open tickets for ${projectKey} in Boss`;
+    setCustomTooltip(openBtn, openTip, openTip);
+    openBtn.addEventListener("click", (event) => {
+      if (event && typeof event.stopPropagation === "function") {
+        event.stopPropagation();
+      }
+      hideDarkTooltip();
+      navigateToBossProjectFilter(projectKey, "open");
+    });
+    row.appendChild(openBtn);
+
+    if (counts.active > 0) {
+      row.appendChild(el("span", "workspace-ticket-sep", "·"));
+      const activeStatus =
+        counts.in_progress > 0 && counts.in_review === 0
+          ? "in_progress"
+          : counts.in_review > 0 && counts.in_progress === 0
+            ? "in_review"
+            : "";
+      const activeBtn = el(
+        "button",
+        "workspace-ticket-link workspace-ticket-active",
+        `${counts.active} active`
+      );
+      activeBtn.type = "button";
+      activeBtn.setAttribute("data-project", projectKey);
+      activeBtn.setAttribute("data-status", activeStatus);
+      const activeTip = `View active tickets for ${projectKey} in Boss`;
+      setCustomTooltip(activeBtn, activeTip, activeTip);
+      activeBtn.addEventListener("click", (event) => {
+        if (event && typeof event.stopPropagation === "function") {
+          event.stopPropagation();
+        }
+        hideDarkTooltip();
+        navigateToBossProjectFilter(projectKey, activeStatus);
+      });
+      row.appendChild(activeBtn);
+    }
+
+    if (counts.blocked > 0) {
+      row.appendChild(el("span", "workspace-ticket-sep", "·"));
+      const blockedBtn = el(
+        "button",
+        "workspace-ticket-link workspace-ticket-blocked",
+        `${counts.blocked} blocked`
+      );
+      blockedBtn.type = "button";
+      blockedBtn.setAttribute("data-project", projectKey);
+      blockedBtn.setAttribute("data-status", "blocked");
+      const blockedTip = `View blocked tickets for ${projectKey} in Boss`;
+      setCustomTooltip(blockedBtn, blockedTip, blockedTip);
+      blockedBtn.addEventListener("click", (event) => {
+        if (event && typeof event.stopPropagation === "function") {
+          event.stopPropagation();
+        }
+        hideDarkTooltip();
+        navigateToBossProjectFilter(projectKey, "blocked");
+      });
+      row.appendChild(blockedBtn);
+    }
+
+    return row;
+  }
+
+  function isSafeHttpUrl(rawUrl) {
+    if (typeof rawUrl !== "string") {
+      return false;
+    }
+    const trimmed = rawUrl.trim();
+    return /^https?:\/\//i.test(trimmed);
+  }
+
+  function isSafeProjectDownloadUrl(rawUrl) {
+    return typeof rawUrl === "string" && rawUrl.startsWith("/api/projects/");
+  }
+
+  function formatProjectCrewStage(rawStage) {
+    const cleaned = String(rawStage || "").trim();
+    if (!cleaned) {
+      return "Running";
+    }
+    const compact = formatCrewCompactStageLabel({
+      status: "running",
+      current_stage: cleaned,
+    });
+    if (compact && compact !== "Starting…") {
+      return compact;
+    }
+    return cleaned
+      .replace(/[_-]+/g, " ")
+      .replace(/\b\w/g, (ch) => ch.toUpperCase());
+  }
+
+  function renderProjectModalLoading(projectName) {
+    if (els.projectModalTitle) {
+      els.projectModalTitle.textContent = projectName;
+    }
+    if (els.projectModalServiceBadge) {
+      setBadge(els.projectModalServiceBadge, "Checking…", "neutral");
+    }
+    if (els.projectModalOpenApp) {
+      els.projectModalOpenApp.classList.add("hidden");
+      els.projectModalOpenApp.removeAttribute("href");
+    }
+    if (els.projectModalError) {
+      clearNode(els.projectModalError);
+      els.projectModalError.classList.add("hidden");
+    }
+    if (els.projectModalBody) {
+      els.projectModalBody.classList.remove("hidden");
+    }
+    if (els.projectModalDescription) {
+      els.projectModalDescription.textContent = "Loading project details…";
+      els.projectModalDescription.classList.add("is-muted");
+    }
+    if (els.projectModalGitBody) {
+      clearNode(els.projectModalGitBody);
+      els.projectModalGitBody.appendChild(
+        el("span", "project-modal-placeholder mono", "Checking repository…")
+      );
+    }
+    if (els.projectModalTicketsBody) {
+      clearNode(els.projectModalTicketsBody);
+      els.projectModalTicketsBody.appendChild(
+        el("span", "project-modal-placeholder mono", "Checking tickets…")
+      );
+    }
+    if (els.projectModalCrewStrip) {
+      clearNode(els.projectModalCrewStrip);
+      els.projectModalCrewStrip.classList.add("hidden");
+    }
+    if (els.projectModalDownloadsBody) {
+      clearNode(els.projectModalDownloadsBody);
+      els.projectModalDownloadsBody.appendChild(
+        el("p", "project-modal-downloads-empty", "Checking downloadable packages…")
+      );
+    }
+  }
+
+  function renderProjectModalError(projectName, message) {
+    if (els.projectModalServiceBadge) {
+      setBadge(els.projectModalServiceBadge, "Unavailable", "danger");
+    }
+    if (els.projectModalOpenApp) {
+      els.projectModalOpenApp.classList.add("hidden");
+      els.projectModalOpenApp.removeAttribute("href");
+    }
+    if (els.projectModalError) {
+      clearNode(els.projectModalError);
+      els.projectModalError.classList.remove("hidden");
+      const textSpan = el(
+        "span",
+        "project-modal-error-text",
+        message || "Failed to load project overview."
+      );
+      const retryBtn = el("button", "btn-secondary project-modal-retry-btn", "Retry");
+      retryBtn.type = "button";
+      retryBtn.addEventListener("click", () => {
+        void fetchProjectOverview(projectName);
+      });
+      els.projectModalError.appendChild(textSpan);
+      els.projectModalError.appendChild(retryBtn);
+    }
+    if (els.projectModalBody) {
+      els.projectModalBody.classList.add("hidden");
+    }
+    if (els.projectModalDescription) {
+      els.projectModalDescription.textContent = "Project details could not be loaded.";
+      els.projectModalDescription.classList.add("is-muted");
+    }
+    if (els.projectModalGitBody) {
+      clearNode(els.projectModalGitBody);
+    }
+    if (els.projectModalTicketsBody) {
+      clearNode(els.projectModalTicketsBody);
+    }
+    if (els.projectModalCrewStrip) {
+      clearNode(els.projectModalCrewStrip);
+      els.projectModalCrewStrip.classList.add("hidden");
+    }
+    if (els.projectModalDownloadsBody) {
+      clearNode(els.projectModalDownloadsBody);
+    }
+  }
+
+  function renderProjectModalData(overview) {
+    if (!overview) {
+      return;
+    }
+    if (els.projectModalError) {
+      clearNode(els.projectModalError);
+      els.projectModalError.classList.add("hidden");
+    }
+    if (els.projectModalBody) {
+      els.projectModalBody.classList.remove("hidden");
+    }
+    if (els.projectModalTitle) {
+      els.projectModalTitle.textContent = overview.name || "—";
+    }
+
+    const svc = overview.service || null;
+    if (els.projectModalServiceBadge) {
+      if (!svc) {
+        setBadge(els.projectModalServiceBadge, "CLI", "neutral");
+      } else if (svc.active) {
+        const label = svc.port ? `Running :${svc.port}` : "Running";
+        setBadge(els.projectModalServiceBadge, label, "ok");
+      } else {
+        setBadge(els.projectModalServiceBadge, "Stopped", "warn");
+      }
+    }
+
+    if (els.projectModalOpenApp) {
+      const liveUrl = svc && svc.active ? svc.lan_url || svc.local_url : null;
+      if (liveUrl && isSafeHttpUrl(liveUrl)) {
+        els.projectModalOpenApp.href = liveUrl;
+        els.projectModalOpenApp.rel = "noopener noreferrer";
+        els.projectModalOpenApp.target = "_blank";
+        els.projectModalOpenApp.classList.remove("hidden");
+        setCustomTooltip(
+          els.projectModalOpenApp,
+          `Open ${liveUrl} in new tab`,
+          `Open ${overview.name} app at ${liveUrl}`
+        );
+      } else {
+        els.projectModalOpenApp.classList.add("hidden");
+        els.projectModalOpenApp.removeAttribute("href");
+      }
+    }
+
+    if (els.projectModalDescription) {
+      const desc = typeof overview.description === "string" ? overview.description.trim() : "";
+      if (desc) {
+        els.projectModalDescription.textContent = desc;
+        els.projectModalDescription.classList.remove("is-muted");
+      } else {
+        els.projectModalDescription.textContent = "No project description found.";
+        els.projectModalDescription.classList.add("is-muted");
+      }
+    }
+
+    if (els.projectModalGitBody) {
+      clearNode(els.projectModalGitBody);
+      const git = overview.git || {};
+      if (!git.is_git_repo) {
+        els.projectModalGitBody.appendChild(
+          el("div", "project-modal-meta-muted", "Not a Git repository")
+        );
+      } else {
+        const topLine = el("div", "project-modal-git-line mono");
+        const branchText = git.branch || "HEAD unborn";
+        const branchEl = el("span", "project-modal-git-branch", branchText);
+        setCustomTooltip(branchEl, branchText);
+        topLine.appendChild(branchEl);
+        topLine.appendChild(el("span", "project-modal-meta-sep", "·"));
+        if (git.dirty) {
+          const dirtyCount = Number(git.dirty_files_count) || 0;
+          topLine.appendChild(
+            el("span", "project-modal-git-status is-dirty", `Dirty (${dirtyCount})`)
+          );
+        } else {
+          topLine.appendChild(el("span", "project-modal-git-status is-clean", "Clean"));
+        }
+        els.projectModalGitBody.appendChild(topLine);
+
+        if (git.last_commit) {
+          const commitLine = el("div", "project-modal-commit-line");
+          commitLine.appendChild(
+            el("span", "commit-sha mono", git.last_commit.short_sha || "")
+          );
+          const subj = el("span", "project-modal-commit-subject", git.last_commit.subject || "");
+          if (git.last_commit.subject) {
+            setCustomTooltip(subj, git.last_commit.subject);
+          }
+          commitLine.appendChild(subj);
+          els.projectModalGitBody.appendChild(commitLine);
+          if (git.last_commit.committed_at) {
+            els.projectModalGitBody.appendChild(
+              el(
+                "div",
+                "project-modal-meta-sub mono",
+                formatTimestamp(git.last_commit.committed_at)
+              )
+            );
+          }
+        } else {
+          els.projectModalGitBody.appendChild(
+            el("div", "project-modal-meta-muted", "No commits yet")
+          );
+        }
+      }
+    }
+
+    const tickets = overview.tickets || {};
+    if (els.projectModalTicketsBody) {
+      clearNode(els.projectModalTicketsBody);
+      const done = Number(tickets.done) || 0;
+      const open = Number(tickets.open) || 0;
+      const inProgress = Number(tickets.in_progress) || 0;
+      const inReview = Number(tickets.in_review) || 0;
+      const blocked = Number(tickets.blocked) || 0;
+      const active = inProgress + inReview;
+      const total = Number(tickets.total) || done + open + active + blocked;
+
+      const summaryParts = [`${done} Done`, `${open} Open`, `${active} Active`];
+      if (blocked > 0) {
+        summaryParts.push(`${blocked} Blocked`);
+      }
+      els.projectModalTicketsBody.appendChild(
+        el("div", "project-modal-tickets-summary mono", summaryParts.join(" · "))
+      );
+      els.projectModalTicketsBody.appendChild(
+        el(
+          "div",
+          "project-modal-meta-sub mono",
+          total > 0 ? `${total} total ticket${total === 1 ? "" : "s"}` : "No tickets tracked yet"
+        )
+      );
+    }
+
+    if (els.projectModalCrewStrip) {
+      clearNode(els.projectModalCrewStrip);
+      const activeCrew = tickets.active_crew || null;
+      if (activeCrew && activeCrew.ticket_key) {
+        els.projectModalCrewStrip.classList.remove("hidden");
+        const crewBtn = el("button", "project-modal-crew-btn");
+        crewBtn.type = "button";
+        crewBtn.setAttribute("data-ticket-key", activeCrew.ticket_key);
+        const crewLeft = el("span", "project-modal-crew-left");
+        const liveDot = el("span", "live-dot", "");
+        liveDot.setAttribute("aria-hidden", "true");
+        crewLeft.appendChild(liveDot);
+        const actorLabel = activeCrew.crew_id ? `${activeCrew.crew_id} · ` : "Active Crew · ";
+        crewLeft.appendChild(
+          el("span", "project-modal-crew-ident mono", `${actorLabel}${activeCrew.ticket_key}`)
+        );
+        crewLeft.appendChild(
+          el("span", "project-modal-crew-stage", formatProjectCrewStage(activeCrew.stage))
+        );
+        crewBtn.appendChild(crewLeft);
+        crewBtn.appendChild(el("span", "project-modal-crew-cta", "Open in Boss →"));
+        const crewTip = `Jump to ${activeCrew.ticket_key} in Boss tab`;
+        setCustomTooltip(crewBtn, crewTip, crewTip);
+        crewBtn.addEventListener("click", () => {
+          closeProjectOverviewModal({ restoreFocus: false });
+          void navigateToTicketKey(activeCrew.ticket_key);
+        });
+        els.projectModalCrewStrip.appendChild(crewBtn);
+      } else {
+        els.projectModalCrewStrip.classList.add("hidden");
+      }
+    }
+
+    if (els.projectModalDownloadsBody) {
+      clearNode(els.projectModalDownloadsBody);
+      const downloads = Array.isArray(overview.downloads) ? overview.downloads : [];
+      if (downloads.length === 0) {
+        els.projectModalDownloadsBody.appendChild(
+          el("p", "project-modal-downloads-empty", "No downloadable packages")
+        );
+      } else {
+        const ul = el("ul", "project-downloads-list");
+        for (const item of downloads) {
+          if (!item || !isSafeProjectDownloadUrl(item.download_url)) {
+            continue;
+          }
+          const li = el("li", "project-download-row");
+          const info = el("div", "project-download-info");
+          info.appendChild(el("span", "project-download-name mono", item.filename || item.id));
+          info.appendChild(
+            el(
+              "span",
+              "project-download-meta mono",
+              `${item.label || "Package"} · ${formatBytes(item.size_bytes)}`
+            )
+          );
+          li.appendChild(info);
+
+          const link = el("a", "btn-secondary project-download-link", "Download");
+          link.href = item.download_url;
+          if (item.filename) {
+            link.setAttribute("download", item.filename);
+          }
+          setCustomTooltip(
+            link,
+            `Download ${item.filename || "package"}`,
+            `Download ${item.filename || "package"}`
+          );
+          li.appendChild(link);
+          ul.appendChild(li);
+        }
+        if (ul.childNodes.length === 0) {
+          els.projectModalDownloadsBody.appendChild(
+            el("p", "project-modal-downloads-empty", "No downloadable packages")
+          );
+        } else {
+          els.projectModalDownloadsBody.appendChild(ul);
+        }
+      }
+    }
+  }
+
+  async function fetchProjectOverview(projectName) {
+    state.projectModalRequestSeq += 1;
+    const reqSeq = state.projectModalRequestSeq;
+    state.projectModalLoading = true;
+    state.projectModalError = null;
+    renderProjectModalLoading(projectName);
+
+    try {
+      const response = await fetch(`/api/projects/${encodeURIComponent(projectName)}`, {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        let detail = `HTTP ${response.status}`;
+        try {
+          const errPayload = await response.json();
+          if (errPayload && typeof errPayload.detail === "string" && errPayload.detail.trim()) {
+            detail = errPayload.detail.trim();
+          }
+        } catch (_parseErr) {
+          // Ignore non-JSON error payloads
+        }
+        throw new Error(detail);
+      }
+      const data = await response.json();
+      if (reqSeq !== state.projectModalRequestSeq || !state.projectModalOpen) {
+        return;
+      }
+      state.projectModalLoading = false;
+      state.projectModalData = data;
+      renderProjectModalData(data);
+    } catch (err) {
+      if (reqSeq !== state.projectModalRequestSeq || !state.projectModalOpen) {
+        return;
+      }
+      state.projectModalLoading = false;
+      const message = err instanceof Error ? err.message : "Failed to load project overview.";
+      state.projectModalError = message;
+      renderProjectModalError(projectName, message);
+    }
+  }
+
+  function openProjectOverviewModal(projectName, triggerEl = null) {
+    const trimmed = String(projectName || "").trim();
+    if (!trimmed || !els.projectOverviewBackdrop || !els.projectOverviewModal) {
+      return;
+    }
+    hideDarkTooltip();
+    state.projectModalOpen = true;
+    state.projectModalProject = trimmed;
+    state.projectModalData = null;
+    state.projectModalError = null;
+    state.projectModalTriggerEl = triggerEl || document.activeElement || null;
+
+    els.projectOverviewBackdrop.classList.remove("hidden");
+    els.projectOverviewBackdrop.setAttribute("aria-hidden", "false");
+    if (document.body && document.body.classList) {
+      document.body.classList.add("has-open-modal");
+    }
+
+    if (els.projectModalClose && typeof els.projectModalClose.focus === "function") {
+      els.projectModalClose.focus();
+    } else if (typeof els.projectOverviewModal.focus === "function") {
+      els.projectOverviewModal.focus();
+    }
+
+    void fetchProjectOverview(trimmed);
+  }
+
+  function closeProjectOverviewModal({ restoreFocus = true } = {}) {
+    if (!state.projectModalOpen) {
+      return;
+    }
+    const projectToRestore = state.projectModalProject;
+    const prevTrigger = state.projectModalTriggerEl;
+
+    state.projectModalOpen = false;
+    state.projectModalProject = null;
+    state.projectModalLoading = false;
+    state.projectModalError = null;
+    state.projectModalRequestSeq += 1;
+    state.projectModalTriggerEl = null;
+
+    hideDarkTooltip();
+    if (els.projectOverviewBackdrop) {
+      els.projectOverviewBackdrop.classList.add("hidden");
+      els.projectOverviewBackdrop.setAttribute("aria-hidden", "true");
+    }
+    if (document.body && document.body.classList) {
+      document.body.classList.remove("has-open-modal");
+    }
+
+    if (restoreFocus) {
+      if (
+        prevTrigger &&
+        prevTrigger.isConnected !== false &&
+        typeof prevTrigger.focus === "function"
+      ) {
+        prevTrigger.focus();
+      } else if (
+        projectToRestore &&
+        els.workspacesBody &&
+        typeof els.workspacesBody.querySelectorAll === "function"
+      ) {
+        const cards = els.workspacesBody.querySelectorAll(".workspace-card");
+        for (const card of cards) {
+          if (
+            card &&
+            typeof card.getAttribute === "function" &&
+            card.getAttribute("data-project") === projectToRestore &&
+            typeof card.focus === "function"
+          ) {
+            card.focus();
+            break;
+          }
+        }
+      }
+    }
+  }
+
   function renderWorkspaces(workspaces) {
+    state.latestWorkspaces = workspaces;
     const statusInfo = collectorStatusMeta(workspaces.status);
     setBadge(els.workspacesStatusBadge, statusInfo.label, statusInfo.variant);
     els.workspacesSummary.textContent = `${workspaces.total_projects} projects · ${workspaces.dirty_projects} dirty`;
@@ -3503,10 +4182,31 @@
         delete state.workspaceDirtyExpanded[projectKey];
       }
 
-      const card = el("article", "workspace-card");
+      const card = el("article", "workspace-card is-interactive");
+      card.setAttribute("role", "button");
+      card.setAttribute("tabindex", "0");
+      card.setAttribute("data-project", projectKey);
+      card.setAttribute("aria-label", `Inspect ${projectKey} project overview`);
+      card.addEventListener("click", () => {
+        openProjectOverviewModal(projectKey, card);
+      });
+      card.addEventListener("keydown", (event) => {
+        if (!event || event.target !== card) {
+          return;
+        }
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          openProjectOverviewModal(projectKey, card);
+        }
+      });
 
       const top = el("div", "workspace-top");
-      top.appendChild(el("div", "workspace-name mono", project.name));
+      const nameWrap = el("div", "workspace-name-wrap");
+      nameWrap.appendChild(el("div", "workspace-name mono", project.name));
+      const cue = el("span", "workspace-card-cue", "›");
+      cue.setAttribute("aria-hidden", "true");
+      nameWrap.appendChild(cue);
+      top.appendChild(nameWrap);
 
       const badges = el("div", "workspace-badges");
       let dirtyPanel = null;
@@ -3540,7 +4240,15 @@
             buildDirtyPillAriaLabel(dirtyCount, isExpanded)
           );
           dirtyPanel = buildWorkspaceDirtyPanel(panelId, dirtyCount, dirtyFiles, isExpanded);
-          dirtyBtn.addEventListener("click", () => {
+          dirtyPanel.addEventListener("click", (event) => {
+            if (event && typeof event.stopPropagation === "function") {
+              event.stopPropagation();
+            }
+          });
+          dirtyBtn.addEventListener("click", (event) => {
+            if (event && typeof event.stopPropagation === "function") {
+              event.stopPropagation();
+            }
             const nextExpanded = dirtyBtn.getAttribute("aria-expanded") !== "true";
             if (projectKey) {
               if (nextExpanded) {
@@ -3596,6 +4304,11 @@
       }
       card.appendChild(commitEl);
 
+      const ticketStatsRow = buildWorkspaceTicketStatsRow(projectKey, state.latestTickets);
+      if (ticketStatsRow) {
+        card.appendChild(ticketStatsRow);
+      }
+
       const boardFiles = Array.isArray(project.agent_board_files)
         ? project.agent_board_files
         : [];
@@ -3609,15 +4322,24 @@
           state.workspaceBoardExpanded[project.name] = details.open;
         });
         const summary = el("summary", "board-files-summary");
+        summary.addEventListener("click", (event) => {
+          if (event && typeof event.stopPropagation === "function") {
+            event.stopPropagation();
+          }
+        });
         summary.appendChild(el("span", "board-label", ".agent-board:"));
         summary.appendChild(el("span", "mono", summarizeBoardFiles(boardFiles)));
         details.appendChild(summary);
-        details.appendChild(el("div", "board-files-list mono", boardFiles.join(" · ")));
+        const docsPanel = el("div", "board-files-list board-docs-panel");
+        appendWorkspaceBoardChips(docsPanel, boardFiles, projectKey);
+        details.appendChild(docsPanel);
         boardRow.appendChild(details);
       } else {
         boardRow.appendChild(el("span", "board-label", ".agent-board:"));
         if (boardFiles.length > 0) {
-          boardRow.appendChild(el("span", "board-files-inline mono", boardFiles.join(" · ")));
+          const inlineDocs = el("div", "board-docs-inline");
+          appendWorkspaceBoardChips(inlineDocs, boardFiles, projectKey);
+          boardRow.appendChild(inlineDocs);
         } else {
           boardRow.appendChild(el("span", "panel-meta", "None"));
         }
@@ -9751,6 +10473,9 @@
     }
     const matched = findTicketInListForRun(run);
     if (matched) {
+      if (state.bossTicketProjectFilter && matched.project !== state.bossTicketProjectFilter) {
+        state.bossTicketProjectFilter = "";
+      }
       if (state.bossTicketStatusFilter && matched.status !== state.bossTicketStatusFilter) {
         state.bossTicketStatusFilter = "";
       }
@@ -11533,6 +12258,9 @@
     state.pendingDeepLinkTicketKey = null;
     const matched = findTicketByKeyInList(ticketKey);
     if (matched) {
+      if (state.bossTicketProjectFilter && matched.project !== state.bossTicketProjectFilter) {
+        state.bossTicketProjectFilter = "";
+      }
       if (state.bossTicketStatusFilter && matched.status !== state.bossTicketStatusFilter) {
         state.bossTicketStatusFilter = "";
       }
@@ -11651,17 +12379,98 @@
     }
   }
 
+  function navigateToBossProjectFilter(projectName, statusFilter = "") {
+    const trimmedProject = String(projectName || "").trim();
+    const trimmedStatus = String(statusFilter || "").trim();
+    closeProjectOverviewModal({ restoreFocus: false });
+    hideDarkTooltip();
+    state.bossTicketProjectFilter = trimmedProject;
+    state.bossTicketStatusFilter = trimmedStatus;
+    state.bossTicketsExpanded = false;
+    setActiveTab("boss", { updateHash: true });
+    if (state.latestTickets) {
+      renderBossTicketList(state.latestTickets);
+      const allTickets = Array.isArray(state.latestTickets.tickets)
+        ? state.latestTickets.tickets
+        : [];
+      const matching = allTickets.filter((t) => {
+        if (!t) {
+          return false;
+        }
+        if (trimmedProject && t.project !== trimmedProject) {
+          return false;
+        }
+        if (trimmedStatus && t.status !== trimmedStatus) {
+          return false;
+        }
+        return true;
+      });
+      const currentMatches = matching.some(
+        (t) => String(t.id) === String(state.selectedBossTicketId)
+      );
+      if (!currentMatches && matching.length > 0) {
+        void selectBossTicket(matching[0].id, {
+          openMobileDetail: false,
+          scrollToDetail: false,
+          ticketKey: matching[0].ticket_key || "",
+        });
+      }
+    }
+  }
+
   function renderBossTicketList(ticketsPayload) {
     if (!els.bossTicketList || !els.bossTicketsStatusBar) {
       return;
     }
 
     const allTickets = Array.isArray(ticketsPayload.tickets) ? ticketsPayload.tickets : [];
-    const byStatus = ticketsPayload.by_status || {};
+    const projectFilter = String(state.bossTicketProjectFilter || "").trim();
+    const baseTickets = projectFilter
+      ? allTickets.filter((t) => t && t.project === projectFilter)
+      : allTickets;
+
+    let totalCount = ticketsPayload.total || 0;
+    let byStatus = ticketsPayload.by_status || {};
+    if (projectFilter) {
+      totalCount = baseTickets.length;
+      const scopedCounts = {
+        open: 0,
+        in_progress: 0,
+        in_review: 0,
+        blocked: 0,
+        done: 0,
+      };
+      for (const ticket of baseTickets) {
+        if (ticket && Object.prototype.hasOwnProperty.call(scopedCounts, ticket.status)) {
+          scopedCounts[ticket.status] += 1;
+        }
+      }
+      byStatus = scopedCounts;
+    }
 
     clearNode(els.bossTicketsStatusBar);
+    if (projectFilter) {
+      const projectChip = el("button", "boss-project-filter-chip");
+      projectChip.type = "button";
+      projectChip.setAttribute("data-project-filter", projectFilter);
+      const clearTip = `Clear project filter (${projectFilter})`;
+      setCustomTooltip(projectChip, clearTip, clearTip);
+      projectChip.appendChild(
+        el("span", "boss-project-filter-label mono", `Project: ${projectFilter}`)
+      );
+      const clearIcon = el("span", "boss-project-filter-clear", "×");
+      clearIcon.setAttribute("aria-hidden", "true");
+      projectChip.appendChild(clearIcon);
+      projectChip.addEventListener("click", () => {
+        hideDarkTooltip();
+        state.bossTicketProjectFilter = "";
+        renderBossTicketList(ticketsPayload);
+      });
+      els.bossTicketsStatusBar.appendChild(projectChip);
+    }
+
     const statusChoices = [
-      { key: "", label: `All (${ticketsPayload.total || 0})` },
+      { key: "", label: `All (${totalCount})` },
       { key: "open", label: `${formatTicketStatusLabel("open")} (${byStatus.open || 0})` },
       {
         key: "in_progress",
@@ -11694,9 +12503,12 @@
       els.bossTicketsStatusBar.appendChild(btn);
     }
 
-    const filtered = state.bossTicketStatusFilter
+    const statusFiltered = state.bossTicketStatusFilter
       ? allTickets.filter((t) => t.status === state.bossTicketStatusFilter)
       : allTickets;
+    const filtered = projectFilter
+      ? statusFiltered.filter((t) => t && t.project === projectFilter)
+      : statusFiltered;
 
     clearNode(els.bossTicketList);
     if (els.bossTicketListDisclosure) {
@@ -11829,6 +12641,9 @@
     );
 
     renderBossTicketList(ticketsPayload);
+    if (!state.isRefreshing && state.latestWorkspaces) {
+      renderWorkspaces(state.latestWorkspaces);
+    }
     pruneAllStaleLaunchNotices();
     if (state.latestTelemetry) {
       renderOverviewTelemetryKpis(state.latestTelemetry);
@@ -12266,6 +13081,10 @@
   function handleGlobalKeydown(event) {
     if (event && event.key === "Escape") {
       hideDarkTooltip();
+      if (state && state.projectModalOpen) {
+        closeProjectOverviewModal({ restoreFocus: true });
+        return;
+      }
       if (
         state &&
         state.bossRerunDoneConfirmTicketId !== null &&
@@ -12274,6 +13093,9 @@
       ) {
         closeBossRerunDoneConfirm({ restoreFocus: true });
       }
+      return;
+    }
+    if (state && state.projectModalOpen) {
       return;
     }
     if (
@@ -12462,6 +13284,26 @@
     els.refreshBtn.addEventListener("click", () => {
       void refreshDashboard();
     });
+
+    if (els.projectOverviewBackdrop) {
+      els.projectOverviewBackdrop.addEventListener("click", (event) => {
+        if (event && event.target === els.projectOverviewBackdrop) {
+          closeProjectOverviewModal({ restoreFocus: true });
+        }
+      });
+    }
+    if (els.projectModalClose) {
+      els.projectModalClose.addEventListener("click", () => {
+        closeProjectOverviewModal({ restoreFocus: true });
+      });
+    }
+    if (els.projectModalViewBoss) {
+      els.projectModalViewBoss.addEventListener("click", () => {
+        if (state.projectModalProject) {
+          navigateToBossProjectFilter(state.projectModalProject, "");
+        }
+      });
+    }
 
     document.addEventListener("keydown", handleGlobalKeydown);
 

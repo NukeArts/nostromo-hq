@@ -194,6 +194,82 @@ class WorkspacesPayload(BaseModel):
     projects: list[WorkspaceProject] = Field(default_factory=list)
 
 
+class ProjectServiceStatus(BaseModel):
+    """Live systemd --user service status and URLs for a workspace project."""
+
+    service_name: str
+    active: bool = False
+    port: int | None = None
+    lan_url: str | None = None
+    local_url: str | None = None
+
+
+class ProjectLastCommit(BaseModel):
+    """Compact latest commit summary for the Project Overview drawer."""
+
+    short_sha: str
+    subject: str
+    committed_at: str
+    author: str | None = None
+
+
+class ProjectGitSummary(BaseModel):
+    """Compact Git status summary for the Project Overview drawer."""
+
+    is_git_repo: bool = True
+    branch: str | None = None
+    dirty: bool = False
+    dirty_files_count: int = 0
+    last_commit: ProjectLastCommit | None = None
+
+
+class ProjectActiveCrew(BaseModel):
+    """Active running crew info for a workspace project."""
+
+    crew_id: str | None = None
+    ticket_key: str
+    stage: str | None = None
+    title: str | None = None
+
+
+class ProjectTicketsSummary(BaseModel):
+    """Compact per-project ticket counts and active crew status."""
+
+    total: int = 0
+    open: int = 0
+    in_progress: int = 0
+    in_review: int = 0
+    blocked: int = 0
+    done: int = 0
+    active_crew: ProjectActiveCrew | None = None
+    active_crews: list[ProjectActiveCrew] = Field(default_factory=list)
+
+
+ProjectDownloadKind = Literal["extension_zip", "release_file"]
+
+
+class ProjectDownloadItem(BaseModel):
+    """Allowlisted downloadable deliverable for a workspace project."""
+
+    id: str
+    label: str
+    kind: ProjectDownloadKind
+    filename: str
+    size_bytes: int
+    download_url: str
+
+
+class ProjectOverview(BaseModel):
+    """Response model for GET /api/projects/{project_name}."""
+
+    name: str
+    description: str = ""
+    service: ProjectServiceStatus | None = None
+    git: ProjectGitSummary
+    tickets: ProjectTicketsSummary
+    downloads: list[ProjectDownloadItem] = Field(default_factory=list)
+
+
 class TelemetryRun(BaseModel):
     """Single parsed run record from runs.jsonl."""
 

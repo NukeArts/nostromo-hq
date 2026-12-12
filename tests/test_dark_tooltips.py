@@ -373,7 +373,7 @@ vm.runInContext(instrumented, sandbox);
 
 
 def test_static_html_zero_native_titles_portal_and_v13_cache_hygiene(tmp_path: Path) -> None:
-    """AC-1, AC-2, AC-4, AC-7: Zero HTML title attrs, single portal & ?v=26 cache parity."""
+    """AC-1, AC-2, AC-4, AC-7: Zero HTML title attrs, single portal & ?v=27 cache parity."""
     client = _make_client(tmp_path)
 
     root = client.get("/")
@@ -395,12 +395,12 @@ def test_static_html_zero_native_titles_portal_and_v13_cache_hygiene(tmp_path: P
         f"Native HTML title attributes found: {parser.title_attr_elements}"
     )
 
-    # Asset version parity (?v=26) + no-cache headers
-    assert parser.stylesheets == ["/static/styles.css?v=26"]
-    assert parser.scripts == ["/static/app.js?v=26"]
+    # Asset version parity (?v=27) + no-cache headers
+    assert parser.stylesheets == ["/static/styles.css?v=27"]
+    assert parser.scripts == ["/static/app.js?v=27"]
     for versioned, bare in (
-        ("/static/styles.css?v=26", "/static/styles.css"),
-        ("/static/app.js?v=26", "/static/app.js"),
+        ("/static/styles.css?v=27", "/static/styles.css"),
+        ("/static/app.js?v=27", "/static/app.js"),
     ):
         v_resp = client.get(versioned)
         b_resp = client.get(bare)
@@ -440,7 +440,7 @@ def test_static_html_zero_native_titles_portal_and_v13_cache_hygiene(tmp_path: P
 def test_css_dark_tooltip_tokens_wcag_aa_contrast_motion_and_balance(tmp_path: Path) -> None:
     """AC-2, AC-5, AC-6: Dark tokens, WCAG AA/AAA contrast, reduced motion & zero CLS."""
     client = _make_client(tmp_path)
-    css = client.get("/static/styles.css?v=26").text
+    css = client.get("/static/styles.css?v=27").text
 
     assert css.count("{") == css.count("}")
 
@@ -498,7 +498,7 @@ def test_css_dark_tooltip_tokens_wcag_aa_contrast_motion_and_balance(tmp_path: P
 def test_app_js_zero_native_title_writes_and_unsafe_html_sinks(tmp_path: Path) -> None:
     """AC-1, AC-2, AC-7, AC-8: Syntax check, zero .title writes, zero HTML sinks & zero ?v=12."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=26").text
+    js = client.get("/static/app.js?v=27").text
 
     # Node syntax check on app.js
     node_bin = _find_node_binary()
@@ -552,7 +552,7 @@ def test_runtime_all_migrated_sites_zero_native_titles_and_accessibility_contrac
 ) -> None:
     """AC-1, AC-4: All 14 migrated sites render via data-tooltip with 0 [title] nodes in DOM."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=26").text
+    js = client.get("/static/app.js?v=27").text
 
     body_js = r"""
 const hq = sandbox.__hq;
@@ -807,7 +807,7 @@ def test_runtime_aria_describedby_live_sync_focus_visible_dismissal_xss_and_clam
 ) -> None:
     """AC-2..AC-5: aria-describedby, live sync, :focus-visible, dismissals, XSS & bounds."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=26").text
+    js = client.get("/static/app.js?v=27").text
 
     body_js = r"""
 const hq = sandbox.__hq;
@@ -1064,7 +1064,7 @@ def test_runtime_pre_measurement_reset_shrink_to_fit_and_whitespace_guard(
 ) -> None:
     """AC-4, AC-5 (DEF-1 / UI-001): Reset left/top before measuring & ignore blank tooltips."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=26").text
+    js = client.get("/static/app.js?v=27").text
 
     body_js = r"""
 const hq = sandbox.__hq;

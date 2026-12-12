@@ -20,17 +20,24 @@ from nostromo_hq.collectors.tickets import (
     update_ticket_status,
 )
 from nostromo_hq.collectors.workloads import collect_workloads
-from nostromo_hq.collectors.workspaces import collect_workspaces
+from nostromo_hq.collectors.workspaces import (
+    ProjectOverviewError,
+    collect_project_overview,
+    collect_workspaces,
+    resolve_project_download,
+)
 
 __all__ = [
     "AutopilotControlError",
     "CrewManager",
+    "ProjectOverviewError",
     "TicketsServiceError",
     "collect_agents",
     "collect_app_commit",
     "collect_autopilot_status",
     "collect_containers",
     "collect_metrics",
+    "collect_project_overview",
     "collect_telemetry",
     "collect_tickets_overview",
     "collect_workloads",
@@ -38,6 +45,7 @@ __all__ = [
     "fetch_ticket_detail",
     "parse_crew_log",
     "post_ticket_dialogue",
+    "resolve_project_download",
     "set_autopilot_enabled",
     "trigger_autopilot_sweep",
     "update_ticket_status",

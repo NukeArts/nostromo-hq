@@ -477,7 +477,7 @@ def test_api_workspaces_and_dashboard_serialize_dirty_files(
 def test_workspace_dirty_pill_ui_interaction_caps_and_persistence(tmp_path: Path) -> None:
     """AC-3..AC-5: Interactive pill, dark tooltip, 15/50 caps, refresh persistence, cleanup."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=26").text
+    js = client.get("/static/app.js?v=27").text
 
     result = _run_workspaces_vm(
         js,
@@ -815,7 +815,7 @@ console.log(JSON.stringify({
 def test_workspace_dirty_files_xss_and_prototype_pollution_safety(tmp_path: Path) -> None:
     """AC-5 & AC-6: XSS payloads and __proto__/constructor project keys stay completely safe."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=26").text
+    js = client.get("/static/app.js?v=27").text
 
     result = _run_workspaces_vm(
         js,
@@ -894,7 +894,7 @@ console.log(JSON.stringify({
 
 
 def test_dirty_files_css_tokens_wcag_contrast_and_v24_parity(tmp_path: Path) -> None:
-    """AC-6 & DES-7/DES-8: ?v=26 parity, no-cache, CSS rules, no scroll traps, WCAG >= 4.5:1."""
+    """AC-6 & DES-7/DES-8: ?v=27 parity, no-cache, CSS rules, no scroll traps, WCAG >= 4.5:1."""
     client = _make_client(tmp_path)
 
     index_resp = client.get("/")
@@ -903,13 +903,13 @@ def test_dirty_files_css_tokens_wcag_contrast_and_v24_parity(tmp_path: Path) -> 
 
     parser = _AssetHtmlParser()
     parser.feed(index_resp.text)
-    assert parser.stylesheets == ["/static/styles.css?v=26"]
-    assert parser.scripts == ["/static/app.js?v=26"]
+    assert parser.stylesheets == ["/static/styles.css?v=27"]
+    assert parser.scripts == ["/static/app.js?v=27"]
     assert parser.title_attr_tags == []
 
     for versioned, plain in (
-        ("/static/styles.css?v=26", "/static/styles.css"),
-        ("/static/app.js?v=26", "/static/app.js"),
+        ("/static/styles.css?v=27", "/static/styles.css"),
+        ("/static/app.js?v=27", "/static/app.js"),
     ):
         v_resp = client.get(versioned)
         p_resp = client.get(plain)
@@ -918,7 +918,7 @@ def test_dirty_files_css_tokens_wcag_contrast_and_v24_parity(tmp_path: Path) -> 
         assert v_resp.headers.get("cache-control") == "no-cache"
         assert v_resp.text == p_resp.text
 
-    css = client.get("/static/styles.css?v=26").text
+    css = client.get("/static/styles.css?v=27").text
     assert css.count("{") == css.count("}")
 
     btn_rule = _extract_css_rule_block(css, ".workspace-badges .dirty-pill-btn")

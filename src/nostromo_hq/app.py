@@ -15,18 +15,21 @@ from fastapi.staticfiles import StaticFiles
 from nostromo_hq.collectors import (
     AutopilotControlError,
     CrewManager,
+    ProjectOverviewError,
     TicketsServiceError,
     collect_agents,
     collect_app_commit,
     collect_autopilot_status,
     collect_containers,
     collect_metrics,
+    collect_project_overview,
     collect_telemetry,
     collect_tickets_overview,
     collect_workloads,
     collect_workspaces,
     fetch_ticket_detail,
     post_ticket_dialogue,
+    resolve_project_download,
     set_autopilot_enabled,
     trigger_autopilot_sweep,
     update_ticket_status,
@@ -44,6 +47,7 @@ from nostromo_hq.models import (
     DashboardPayload,
     HealthResponse,
     MetricsPayload,
+    ProjectOverview,
     TelemetryPayload,
     TicketContextEntry,
     TicketDetailProxy,
@@ -118,6 +122,44 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
     @app.get("/api/workspaces", response_model=WorkspacesPayload)
     def get_workspaces() -> WorkspacesPayload:
         return collect_workspaces(resolved_settings)
+
+    @app.get("/api/projects/{project_name}", response_model=ProjectOverview)
+    def get_project_overview(project_name: str) -> ProjectOverview:
+        try:
+            return collect_project_overview(
+                resolved_settings,
+                project_name,
+                tickets_loader=lambda: collect_tickets_overview(resolved_settings),
+                crew_loader=crew_manager.list_runs,
+            )
+        except ProjectOverviewError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.get("/api/projects/{project_name}/download/{artifact_id:path}")
+    def download_project_artifact(project_name: str, artifact_id: str) -> Response:
+        try:
+            resolved = resolve_project_download(resolved_settings, project_name, artifact_id)
+        except ProjectOverviewError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+        headers = {
+            "Content-Disposition": f'attachment; filename="{resolved.filename}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        }
+        if resolved.content is not None:
+            return Response(
+                content=resolved.content,
+                media_type=resolved.media_type,
+                headers=headers,
+            )
+        if resolved.file_path is not None:
+            return FileResponse(
+                path=resolved.file_path,
+                media_type=resolved.media_type,
+                headers=headers,
+            )
+        raise HTTPException(status_code=404, detail="Requested download artifact not found.")
 
     @app.get("/api/telemetry", response_model=TelemetryPayload)
     def get_telemetry(

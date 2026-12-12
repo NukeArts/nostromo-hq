@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>nostromo-hq — Local Operational Dashboard</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b1017'/%3E%3Cpath d='M7 22V10h3.2l6.6 8.3V10H20v12h-3.1l-6.7-8.4V22H7zm15.2 0v-4.2H25V22h-2.8z' fill='%2358b8ff'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/static/styles.css?v=26">
+  <link rel="stylesheet" href="/static/styles.css?v=27">
 </head>
 <body>
   <div class="page-shell">
@@ -770,7 +770,76 @@
     </footer>
   </div>
 
+  <div
+    id="project-overview-backdrop"
+    class="project-modal-backdrop hidden"
+    aria-hidden="true"
+  >
+    <div
+      id="project-overview-modal"
+      class="project-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="project-modal-title"
+      tabindex="-1"
+    >
+      <div class="project-modal-header">
+        <div class="project-modal-title-group">
+          <h2 id="project-modal-title" class="project-modal-title mono">—</h2>
+          <span id="project-modal-service-badge" class="badge badge-neutral">Checking…</span>
+        </div>
+        <div class="project-modal-header-actions">
+          <a
+            id="project-modal-open-app"
+            class="btn-primary project-modal-open-app hidden"
+            href="#"
+            target="_blank"
+            rel="noopener noreferrer"
+          >Open App ↗</a>
+          <button
+            type="button"
+            id="project-modal-close"
+            class="btn-icon-ghost project-modal-close-btn"
+            aria-label="Close project overview"
+            data-tooltip="Close (Esc)"
+          >×</button>
+        </div>
+      </div>
+
+      <div id="project-modal-error" class="alert-banner alert-danger project-modal-error hidden" role="alert"></div>
+
+      <div id="project-modal-body" class="project-modal-body">
+        <section class="project-modal-section project-modal-about-section" aria-label="About project">
+          <p id="project-modal-description" class="project-modal-description">Loading project details…</p>
+        </section>
+
+        <section class="project-modal-status-grid" aria-label="Project status">
+          <div class="project-modal-meta-card" id="project-modal-git-card">
+            <div class="project-modal-meta-heading">Git</div>
+            <div id="project-modal-git-body" class="project-modal-meta-body"></div>
+          </div>
+          <div class="project-modal-meta-card" id="project-modal-tickets-card">
+            <div class="project-modal-meta-heading-row">
+              <span class="project-modal-meta-heading">Tickets</span>
+              <button type="button" id="project-modal-view-boss" class="project-modal-boss-link">View in Boss →</button>
+            </div>
+            <div id="project-modal-tickets-body" class="project-modal-meta-body"></div>
+          </div>
+        </section>
+
+        <div id="project-modal-crew-strip" class="project-modal-crew-strip hidden"></div>
+
+        <section class="project-modal-section project-modal-downloads-section" aria-labelledby="project-modal-downloads-heading">
+          <div class="project-modal-section-header">
+            <h3 id="project-modal-downloads-heading" class="project-modal-section-title">Downloads</h3>
+          </div>
+          <div id="project-modal-downloads-body" class="project-modal-downloads-body"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
   <div id="nostromo-tooltip" class="nostromo-tooltip hidden" role="tooltip"></div>
-  <script src="/static/app.js?v=26" defer></script>
+  <script src="/static/app.js?v=27" defer></script>
 </body>
 </html>

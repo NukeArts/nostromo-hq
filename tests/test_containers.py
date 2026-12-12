@@ -541,7 +541,7 @@ def test_api_containers_is_strictly_read_only(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# AC-2, AC-3, DES-1..DES-8: HTML placement, CSS tokens, WCAG AA, ?v=26 parity
+# AC-2, AC-3, DES-1..DES-8: HTML placement, CSS tokens, WCAG AA, ?v=27 parity
 # ---------------------------------------------------------------------------
 
 
@@ -556,11 +556,11 @@ def test_overview_html_css_contrast_and_v26_asset_parity(tmp_path: Path) -> None
     parser = _OverviewHtmlParser()
     parser.feed(index_resp.text)
 
-    # Asset cache-bust parity (?v=26)
-    assert parser.stylesheets == ["/static/styles.css?v=26"]
-    assert parser.scripts == ["/static/app.js?v=26"]
-    css_v26 = client.get("/static/styles.css?v=26")
-    js_v26 = client.get("/static/app.js?v=26")
+    # Asset cache-bust parity (?v=27)
+    assert parser.stylesheets == ["/static/styles.css?v=27"]
+    assert parser.scripts == ["/static/app.js?v=27"]
+    css_v26 = client.get("/static/styles.css?v=27")
+    js_v26 = client.get("/static/app.js?v=27")
     assert css_v26.status_code == 200
     assert js_v26.status_code == 200
     assert css_v26.headers.get("cache-control") == "no-cache"
@@ -630,7 +630,7 @@ def test_js_containers_rendering_states_xss_and_scroll_preservation(tmp_path: Pa
 
     app = create_app(DashboardSettings(workspace_dir=tmp_path))
     client = TestClient(app)
-    js_source = client.get("/static/app.js?v=26").text
+    js_source = client.get("/static/app.js?v=27").text
 
     # Expose internal helpers at the end of the IIFE for deterministic runtime verification.
     marker = "  void refreshDashboard();\n})();"

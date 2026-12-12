@@ -450,7 +450,7 @@ def test_frontend_payload_paradoxes_partial_truncation_and_inconsistent_counts(
 ) -> None:
     """GÖDEL Probe 3: Omitted/partial/malformed dirty_files and inconsistent counts stay sound."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=26").text
+    js = client.get("/static/app.js?v=27").text
 
     result = _run_workspaces_vm(
         js,
@@ -648,7 +648,7 @@ def test_frontend_prototype_keys_board_coexistence_and_transient_empty_poll(
 ) -> None:
     """GÖDEL Probe 4: Prototype keys, .agent-board coexistence, collapse, empty poll."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=26").text
+    js = client.get("/static/app.js?v=27").text
 
     result = _run_workspaces_vm(
         js,

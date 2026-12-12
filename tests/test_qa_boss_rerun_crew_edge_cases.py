@@ -352,7 +352,7 @@ def test_qa_node_dom_godel_midflight_poll_done_failed_cli_dismiss_and_reopen(
         )
     )
     app_js_path = tmp_path / "app.js"
-    app_js_path.write_text(client.get("/static/app.js?v=26").text, encoding="utf-8")
+    app_js_path.write_text(client.get("/static/app.js?v=27").text, encoding="utf-8")
 
     harness = r"""
 const fs = require("fs");
