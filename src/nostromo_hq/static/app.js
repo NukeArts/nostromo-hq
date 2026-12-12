@@ -147,6 +147,7 @@
     bossTicketBranchRow: document.getElementById("boss-ticket-branch-row"),
     bossStartCrewBtn: document.getElementById("boss-start-crew-btn"),
     bossReopenTicketBtn: document.getElementById("boss-reopen-ticket-btn"),
+    bossCrewSkipToggle: document.getElementById("boss-crew-skip-toggle"),
     bossCrewSkipUi: document.getElementById("boss-crew-skip-ui"),
     bossCrewMeta: document.getElementById("boss-crew-meta"),
     bossCrewStatusBadge: document.getElementById("boss-crew-status-badge"),
@@ -3112,15 +3113,18 @@
         : [];
       if (activeCrews.length >= 2) {
         const title = activeCrews
-          .map((crew) =>
-            [
+          .map((crew) => {
+            const rawStage = crew.stage && String(crew.stage).trim();
+            const stageLabel =
+              rawStage && rawStage.toUpperCase() === "RESEARCH" ? "Research" : rawStage;
+            return [
               crew.crew_id && String(crew.crew_id).trim(),
               String(crew.ticket_key).trim(),
-              crew.stage && String(crew.stage).trim(),
+              stageLabel,
             ]
               .filter(Boolean)
-              .join(" · ")
-          )
+              .join(" · ");
+          })
           .filter(Boolean)
           .join("\n");
         return {
@@ -3133,6 +3137,8 @@
 
       const soleCrew = activeCrews.length === 1 ? activeCrews[0] : null;
       const activeStage = (soleCrew && soleCrew.stage) || agent.active_stage;
+      const normalizedActiveStage =
+        typeof activeStage === "string" ? activeStage.trim().toUpperCase() : "";
       const activeTicketKey = (soleCrew && soleCrew.ticket_key) || agent.active_ticket_key;
       const activeCrewId =
         soleCrew && soleCrew.crew_id ? String(soleCrew.crew_id).trim() : "";
@@ -3142,14 +3148,17 @@
         label = `Running · C${soleCrew.cycle}`;
       } else if (agent.active_cycle !== null && agent.active_cycle !== undefined) {
         label = `Running · C${agent.active_cycle}`;
-      } else if (activeStage === "BOSS-PLAN") {
+      } else if (normalizedActiveStage === "RESEARCH") {
+        label = "Running · Research";
+      } else if (normalizedActiveStage === "BOSS-PLAN") {
         label = "Running · Plan";
-      } else if (activeStage === "BOSS-SHIP") {
+      } else if (normalizedActiveStage === "BOSS-SHIP") {
         label = "Running · Ship";
-      } else if (activeStage === "UI-DESIGNER") {
+      } else if (normalizedActiveStage === "UI-DESIGNER") {
         label = "Running · Design";
       }
-      const title = [activeCrewId, activeTicketKey, activeStage].filter(Boolean).join(" · ");
+      const displayStage = normalizedActiveStage === "RESEARCH" ? "Research" : activeStage;
+      const title = [activeCrewId, activeTicketKey, displayStage].filter(Boolean).join(" · ");
       return { label, variant: "info", isLive: true, title };
     }
     const runs = Array.isArray(agent.runs) ? agent.runs.filter(Boolean) : [];
@@ -3224,13 +3233,17 @@
       const crewItems = activeCrews
         .map((crew) => {
           let stageToken = "";
+          const stageUpper =
+            typeof crew.stage === "string" ? crew.stage.trim().toUpperCase() : "";
           if (crew.cycle !== null && crew.cycle !== undefined) {
             stageToken = `C${crew.cycle}`;
-          } else if (crew.stage === "BOSS-PLAN") {
+          } else if (stageUpper === "RESEARCH") {
+            stageToken = "Research";
+          } else if (stageUpper === "BOSS-PLAN") {
             stageToken = "Plan";
-          } else if (crew.stage === "BOSS-SHIP") {
+          } else if (stageUpper === "BOSS-SHIP") {
             stageToken = "Ship";
-          } else if (crew.stage === "UI-DESIGNER") {
+          } else if (stageUpper === "UI-DESIGNER") {
             stageToken = "Design";
           } else if (crew.stage) {
             stageToken = String(crew.stage).trim();
@@ -3259,14 +3272,22 @@
       parts.push(String(sole.ticket_key).trim());
       const soleStage = sole.stage || agent.active_stage;
       if (soleStage) {
-        parts.push(String(soleStage));
+        parts.push(
+          String(soleStage).trim().toUpperCase() === "RESEARCH"
+            ? "Research"
+            : String(soleStage)
+        );
       }
     } else {
       if (agent && agent.active_ticket_key) {
         parts.push(String(agent.active_ticket_key));
       }
       if (agent && agent.active_stage) {
-        parts.push(String(agent.active_stage));
+        parts.push(
+          String(agent.active_stage).trim().toUpperCase() === "RESEARCH"
+            ? "Research"
+            : String(agent.active_stage)
+        );
       }
     }
     if (activeCount > 0) {
@@ -4344,6 +4365,9 @@
       cycle !== null ? (maxCycles !== null ? ` · C${cycle}/${maxCycles}` : ` · C${cycle}`) : "";
 
     if (normalizedRole === "boss") {
+      if (rawStage === "RESEARCH") {
+        return "Boss · Research";
+      }
       if (rawStage === "BOSS-PLAN") {
         return "Boss · Plan";
       }
@@ -4748,13 +4772,17 @@
         const crewSegments = activeCrews
           .map((crew) => {
             let stageToken = "";
+            const stageUpper =
+              typeof crew.stage === "string" ? crew.stage.trim().toUpperCase() : "";
             if (crew.cycle !== null && crew.cycle !== undefined) {
               stageToken = `C${crew.cycle}`;
-            } else if (crew.stage === "BOSS-PLAN") {
+            } else if (stageUpper === "RESEARCH") {
+              stageToken = "Research";
+            } else if (stageUpper === "BOSS-PLAN") {
               stageToken = "Plan";
-            } else if (crew.stage === "BOSS-SHIP") {
+            } else if (stageUpper === "BOSS-SHIP") {
               stageToken = "Ship";
-            } else if (crew.stage === "UI-DESIGNER") {
+            } else if (stageUpper === "UI-DESIGNER") {
               stageToken = "Design";
             } else if (crew.stage) {
               stageToken = String(crew.stage).trim();
@@ -5824,6 +5852,36 @@
     }
   }
 
+  function isResearchProject(project) {
+    return typeof project === "string" && project.trim().toLowerCase() === "research";
+  }
+
+  function isResearchRun(run) {
+    if (!run || typeof run !== "object") {
+      return false;
+    }
+    if (isResearchProject(run.project)) {
+      return true;
+    }
+    const stage =
+      typeof run.current_stage === "string" ? run.current_stage.trim().toUpperCase() : "";
+    if (stage === "RESEARCH") {
+      return true;
+    }
+    if (
+      Array.isArray(run.stage_history) &&
+      run.stage_history.some(
+        (step) =>
+          step &&
+          typeof step.stage === "string" &&
+          step.stage.trim().toUpperCase() === "RESEARCH"
+      )
+    ) {
+      return true;
+    }
+    return false;
+  }
+
   function inferRolesAndCycleFromStage(run) {
     const roles = Array.isArray(run && run.active_roles) ? run.active_roles.slice() : [];
     const stage = String((run && run.current_stage) || "").trim().toUpperCase();
@@ -5841,9 +5899,11 @@
       if (stage === "UI-DESIGNER") {
         roles.push("ui-designer");
       }
-      if (stage === "BOSS-PLAN" || stage === "BOSS-SHIP") {
+      if (stage === "BOSS-PLAN" || stage === "BOSS-SHIP" || stage === "RESEARCH") {
         roles.push("boss");
       }
+    } else if (roles.length === 0 && isResearchRun(run)) {
+      roles.push("boss");
     }
     if ((cycle === null || cycle === undefined) && stage) {
       const m = stage.match(/-C([1-9]\d*)\b/);
@@ -5859,6 +5919,9 @@
       return "Starting…";
     }
     const { roles, stage, cycle } = inferRolesAndCycleFromStage(run);
+    if (stage === "RESEARCH" || isResearchRun(run)) {
+      return "Research";
+    }
     const maxCycles = run.max_cycles || 3;
     const cycleSuffix = cycle !== null && cycle !== undefined ? ` · C${cycle}/${maxCycles}` : "";
 
@@ -5896,6 +5959,9 @@
       return "Running";
     }
     const { roles, stage, cycle } = inferRolesAndCycleFromStage(run);
+    if (stage === "RESEARCH" || isResearchRun(run)) {
+      return "Research";
+    }
     const cSuffix = cycle !== null && cycle !== undefined ? ` C${cycle}` : "";
     const hasQa = roles.includes("qa");
     const hasUi = roles.includes("ui-grader");
@@ -5944,6 +6010,9 @@
     if (!run) {
       return "";
     }
+    if (isResearchRun(run)) {
+      return "read-only";
+    }
     const mode = run.worktree ? "worktree" : "direct";
     if (run.ui_port) {
       return `${mode} · :${run.ui_port}`;
@@ -5954,6 +6023,9 @@
   function formatCrewOriginPortMeta(run) {
     if (!run) {
       return "";
+    }
+    if (isResearchRun(run)) {
+      return [formatCrewSourceLabel(run.source), "read-only"].filter(Boolean).join(" · ");
     }
     const parts = [
       formatCrewSourceLabel(run.source),
@@ -5966,11 +6038,17 @@
     if (!run) {
       return "";
     }
+    const research = isResearchRun(run);
+    const stageText =
+      research &&
+      (!run.current_stage || String(run.current_stage).trim().toUpperCase() === "RESEARCH")
+        ? "Research"
+        : run.current_stage;
     const lines = [];
     const head = [
       run.crew_id,
       formatCrewSourceLabel(run.source),
-      run.current_stage,
+      stageText,
       run.pid ? `PID ${run.pid}` : null,
     ]
       .filter(Boolean)
@@ -5978,11 +6056,15 @@
     if (head) {
       lines.push(head);
     }
-    if (run.worktree) {
-      lines.push(`Worktree: ${run.worktree}`);
-    }
-    if (run.branch) {
-      lines.push(`Branch: ${run.branch}`);
+    if (research) {
+      lines.push("Read-only research mode (no repository or worktree modifications)");
+    } else {
+      if (run.worktree) {
+        lines.push(`Worktree: ${run.worktree}`);
+      }
+      if (run.branch) {
+        lines.push(`Branch: ${run.branch}`);
+      }
     }
     return lines.join("\n");
   }
@@ -5992,6 +6074,13 @@
       return "";
     }
     const lines = [];
+    if (isResearchRun(run)) {
+      lines.push("Read-only research mode (no repository or worktree modifications)");
+      if (run.pid) {
+        lines.push(`PID ${run.pid}`);
+      }
+      return lines.join("\n");
+    }
     if (run.worktree) {
       lines.push(`Worktree: ${run.worktree}`);
     } else {
@@ -6035,6 +6124,64 @@
       ticketRun && Array.isArray(ticketRun.stage_history) ? ticketRun.stage_history : [];
     const maxCycles = (ticketRun && ticketRun.max_cycles) || 3;
     const isRunActive = Boolean(ticketRun && ticketRun.status === "running");
+
+    if (ticketRun && isResearchRun(ticketRun)) {
+      let researchEntry = null;
+      for (let i = history.length - 1; i >= 0; i -= 1) {
+        const item = history[i];
+        if (
+          item &&
+          ((typeof item.stage === "string" && item.stage.trim().toUpperCase() === "RESEARCH") ||
+            item.step === "boss")
+        ) {
+          researchEntry = item;
+          break;
+        }
+      }
+      const researchEntries = researchEntry ? [researchEntry] : [];
+      const researchStep = {
+        key: "research",
+        title: "Research",
+        state: "pending",
+        sub: "Pending",
+        entries: researchEntries,
+      };
+      const reportStep = {
+        key: "report",
+        title: "Report",
+        state: "pending",
+        sub: "Pending",
+        entries: [],
+      };
+      if (isRunActive) {
+        researchStep.state = "active";
+        researchStep.sub = "read-only";
+      } else if (ticketRun.status === "succeeded") {
+        researchStep.state = "passed";
+        researchStep.sub = "Done";
+        reportStep.state = "passed";
+        reportStep.sub = "Attached";
+      } else if (
+        ticketRun.status === "failed" ||
+        (researchEntry && researchEntry.status === "failed")
+      ) {
+        const resolvedExit =
+          researchEntry && researchEntry.exit_code !== null && researchEntry.exit_code !== undefined
+            ? researchEntry.exit_code
+            : ticketRun.exit_code;
+        researchStep.state = "failed";
+        researchStep.sub =
+          resolvedExit !== null && resolvedExit !== undefined ? `Exit ${resolvedExit}` : "Failed";
+        reportStep.state = "skipped";
+        reportStep.sub = "Skipped";
+      } else if (researchEntry && (researchEntry.status === "passed" || researchEntry.status === "completed")) {
+        researchStep.state = "passed";
+        researchStep.sub = "Done";
+        reportStep.state = "passed";
+        reportStep.sub = "Attached";
+      }
+      return [researchStep, reportStep];
+    }
 
     const latestByStep = (stepName) => {
       for (let i = history.length - 1; i >= 0; i -= 1) {
@@ -6222,10 +6369,13 @@
     clearNode(els.bossCrewStepperList);
     if (!ticketRun) {
       els.bossCrewStepper.classList.add("hidden");
+      els.bossCrewStepperList.classList.remove("is-research");
       return;
     }
 
+    const researchMode = isResearchRun(ticketRun);
     els.bossCrewStepper.classList.remove("hidden");
+    els.bossCrewStepperList.classList.toggle("is-research", researchMode);
     const steps = computeCrewPipelineSteps(ticketRun);
     for (const step of steps) {
       const li = el("li", `crew-step is-${step.state}`);
@@ -7367,11 +7517,30 @@
     setCustomTooltip(els.bossReopenTicketBtn, "");
   }
 
+  function setBossCrewSkipToggleVisibility(visible) {
+    const toggleEl =
+      els.bossCrewSkipToggle ||
+      (els.bossCrewSkipUi && typeof els.bossCrewSkipUi.closest === "function"
+        ? els.bossCrewSkipUi.closest(".boss-crew-skip-toggle")
+        : null);
+    if (!toggleEl) {
+      return;
+    }
+    if (visible) {
+      toggleEl.classList.remove("hidden");
+      toggleEl.hidden = false;
+    } else {
+      toggleEl.classList.add("hidden");
+      toggleEl.hidden = true;
+    }
+  }
+
   function renderBossCrewControls(detail) {
     if (!els.bossStartCrewBtn || !els.bossCrewStatusBadge) {
       return;
     }
     if (!detail) {
+      setBossCrewSkipToggleVisibility(true);
       setBossStartCrewButtonVariant(false);
       els.bossStartCrewBtn.disabled = true;
       els.bossStartCrewBtn.textContent = "Start Crew";
@@ -7390,6 +7559,9 @@
 
     syncBossCrewNotice(detail);
 
+    const isResearch = isResearchProject(detail.project);
+    setBossCrewSkipToggleVisibility(!isResearch);
+
     const ticketIdKey = String(detail.id);
     const isReopening = state.bossReopeningTicketIds.has(ticketIdKey);
     const ticketRun = getEffectiveTicketRun(detail);
@@ -7402,7 +7574,7 @@
     if (isThisRunning) {
       setBossStartCrewButtonVariant(false);
       els.bossStartCrewBtn.disabled = true;
-      els.bossStartCrewBtn.textContent = "Crew Running…";
+      els.bossStartCrewBtn.textContent = isResearch ? "Research Running…" : "Crew Running…";
       const badgeLabel = formatSelectedHeaderCrewBadgeLabel(ticketRun);
       els.bossCrewStatusBadge.textContent = badgeLabel;
       els.bossCrewStatusBadge.className = "badge badge-info is-live-running";
@@ -7413,7 +7585,11 @@
       els.bossStartCrewBtn.disabled = true;
       els.bossStartCrewBtn.textContent = "Completed";
       if (ticketRun && ticketRun.status === "succeeded") {
-        setBadge(els.bossCrewStatusBadge, "Shipped (exit 0)", "ok");
+        setBadge(
+          els.bossCrewStatusBadge,
+          isResearch ? "Research Done (exit 0)" : "Shipped (exit 0)",
+          "ok"
+        );
       } else {
         setBadge(els.bossCrewStatusBadge, "Ticket Done", "ok");
       }
@@ -7433,7 +7609,12 @@
     } else {
       setBossStartCrewButtonVariant(false);
       els.bossStartCrewBtn.disabled = isReopening;
-      els.bossStartCrewBtn.textContent = "Start Crew";
+      if (isResearch) {
+        els.bossStartCrewBtn.textContent =
+          ticketRun && ticketRun.status === "failed" ? "Rerun Research" : "Start Research";
+      } else {
+        els.bossStartCrewBtn.textContent = "Start Crew";
+      }
       if (ticketRun && ticketRun.status === "failed") {
         setBadge(
           els.bossCrewStatusBadge,
@@ -8436,10 +8617,13 @@
         state.bossTicketRequestSeq += 1;
         state.selectedBossTicketDetail = updatedDetail;
         const resolvedKey = updatedDetail.ticket_key || ticketKey;
+        const isResearch = isResearchProject(updatedDetail.project || detail.project);
         setBossCrewNotice(
           ticketIdKey,
           {
-            message: `Reopened ${resolvedKey} to Open — ready for autopilot or Start Crew.`,
+            message: isResearch
+              ? `Reopened ${resolvedKey} to Open — ready for autopilot or Start Research.`
+              : `Reopened ${resolvedKey} to Open — ready for autopilot or Start Crew.`,
             isDanger: false,
             variant: "ok",
             isLaunchNotice: false,
@@ -8450,10 +8634,21 @@
         );
         renderBossTicketDetail(updatedDetail);
         if (shouldMoveFocus) {
-          const focusTarget =
-            els.bossStartCrewBtn && !els.bossStartCrewBtn.disabled
-              ? els.bossStartCrewBtn
-              : els.bossCrewSkipUi;
+          let focusTarget = null;
+          if (els.bossStartCrewBtn && !els.bossStartCrewBtn.disabled) {
+            focusTarget = els.bossStartCrewBtn;
+          } else if (!isResearch && els.bossCrewSkipUi) {
+            focusTarget = els.bossCrewSkipUi;
+          } else if (els.bossTicketTitle) {
+            if (
+              typeof els.bossTicketTitle.setAttribute === "function" &&
+              (typeof els.bossTicketTitle.hasAttribute !== "function" ||
+                !els.bossTicketTitle.hasAttribute("tabindex"))
+            ) {
+              els.bossTicketTitle.setAttribute("tabindex", "-1");
+            }
+            focusTarget = els.bossTicketTitle;
+          }
           if (focusTarget && typeof focusTarget.focus === "function") {
             focusTarget.focus();
           }
@@ -8493,6 +8688,7 @@
       return;
     }
     const detail = state.selectedBossTicketDetail;
+    const isResearch = isResearchProject(detail.project);
     const ticketIdKey = String(detail.id);
     if (state.bossReopeningTicketIds.has(ticketIdKey)) {
       return;
@@ -8503,12 +8699,17 @@
     syncBossCrewNotice(detail);
     setBossStartCrewButtonVariant(false);
     els.bossStartCrewBtn.disabled = true;
-    els.bossStartCrewBtn.textContent = "Starting…";
+    els.bossStartCrewBtn.textContent = isResearch ? "Starting Research…" : "Starting…";
     if (els.bossReopenTicketBtn) {
       els.bossReopenTicketBtn.disabled = true;
     }
 
     try {
+      const requestPayload = isResearch
+        ? {}
+        : {
+            skip_ui: Boolean(els.bossCrewSkipUi && els.bossCrewSkipUi.checked),
+          };
       const response = await fetch(
         `/api/tickets/${encodeURIComponent(ticketIdKey)}/start-crew`,
         {
@@ -8517,9 +8718,7 @@
             "Content-Type": "application/json",
             Accept: "application/json",
           },
-          body: JSON.stringify({
-            skip_ui: Boolean(els.bossCrewSkipUi && els.bossCrewSkipUi.checked),
-          }),
+          body: JSON.stringify(requestPayload),
         }
       );
       let body = null;
@@ -8532,7 +8731,9 @@
         const errMsg =
           body && typeof body.detail === "string"
             ? body.detail
-            : `Failed to start crew (HTTP ${response.status})`;
+            : isResearch
+              ? `Failed to start research (HTTP ${response.status})`
+              : `Failed to start crew (HTTP ${response.status})`;
         throw new Error(errMsg);
       }
 
@@ -8550,7 +8751,9 @@
 
       clearBossCrewNoticeTimer(ticketIdKey);
       state.bossCrewNotices[ticketIdKey] = {
-        message: `Launched nostromo-crew for ${body.ticket_key} (PID ${body.pid ?? "?"}). Output refreshes automatically.`,
+        message: isResearch
+          ? `Launched read-only research for ${body.ticket_key} (PID ${body.pid ?? "?"}). Output refreshes automatically.`
+          : `Launched nostromo-crew for ${body.ticket_key} (PID ${body.pid ?? "?"}). Output refreshes automatically.`,
         isDanger: false,
         variant: "warn",
         isLaunchNotice: true,

@@ -13,7 +13,7 @@ Probes unstated invariants, boundary paradoxes, and blind spots outside the Deve
    focused #filter-crew, and Agent-tab Run History identical-timestamp parallel-crew note expand
    isolation across live re-renders.
 6. Dynamic CSS token extraction from styles.css for WCAG AA contrast (>= 4.5:1), unboxed ellipsis
-   rules, desktop single-row & mobile 2x2 filter-bar layout CSS, and ?v=21 cache-bust parity.
+   rules, desktop single-row & mobile 2x2 filter-bar layout CSS, and ?v=22 cache-bust parity.
 """
 
 from __future__ import annotations
@@ -1083,7 +1083,7 @@ def test_godel_probes4_and_5_frontend_adversarial_payloads_polling_and_agent_not
 
 
 # ---------------------------------------------------------------------------
-# GÖDEL Probe 6: Dynamic CSS Token WCAG AA Audit, Responsive Layout & ?v=21 Parity
+# GÖDEL Probe 6: Dynamic CSS Token WCAG AA Audit, Responsive Layout & ?v=22 Parity
 # ---------------------------------------------------------------------------
 
 
@@ -1172,10 +1172,10 @@ def test_godel_probe6_dynamic_css_token_contrast_layout_and_asset_parity(tmp_pat
     assert "min-height: 36px;" in mobile_css
     assert "grid-column: 1 / -1;" in mobile_css
 
-    # Static asset hygiene & ?v=21 parity
+    # Static asset hygiene & ?v=22 parity
     assert css.count("{") == css.count("}")
-    assert 'href="/static/styles.css?v=21"' in html
-    assert 'src="/static/app.js?v=21"' in html
+    assert 'href="/static/styles.css?v=22"' in html
+    assert 'src="/static/app.js?v=22"' in html
     assert 'for="filter-crew"' in html
     assert 'id="filter-crew"' in html
     assert re.search(r"\btitle\s*=", html) is None
@@ -1188,7 +1188,7 @@ def test_godel_probe6_dynamic_css_token_contrast_layout_and_asset_parity(tmp_pat
             assert "?v=15" not in src_file.read_text(encoding="utf-8")
 
     client = TestClient(create_app(_make_settings_from_lines(tmp_path, [])))
-    for endpoint in ("/", "/static/styles.css?v=21", "/static/app.js?v=21"):
+    for endpoint in ("/", "/static/styles.css?v=22", "/static/app.js?v=22"):
         r = client.get(endpoint)
         assert r.status_code == 200
         assert r.headers.get("cache-control") == "no-cache"

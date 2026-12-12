@@ -2521,6 +2521,10 @@ details[open] > summary .disclosure-summary-cue::after {
   gap: 14px;
 }
 
+.crew-stepper-list.is-research {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .crew-step {
   position: relative;
   min-width: 0;
@@ -4602,6 +4606,15 @@ details[open] > summary .disclosure-summary-cue::after {
 
   .crew-step:last-child {
     grid-column: span 2;
+  }
+
+  .crew-stepper-list.is-research {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .crew-stepper-list.is-research .crew-step:last-child {
+    grid-column: auto;
   }
 
   .crew-step:not(:last-child)::after {

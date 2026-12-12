@@ -351,7 +351,7 @@ def _run_node_scenario(tmp_path: Path, scenario_js: str) -> None:
     node_bin = _find_node_binary()
     assert node_bin is not None, "Node.js binary is required for QA adversarial DOM tests"
     client = _make_client(tmp_path)
-    app_js = client.get("/static/app.js?v=21").text
+    app_js = client.get("/static/app.js?v=22").text
     app_js_path = tmp_path / "app.js"
     app_js_path.write_text(app_js, encoding="utf-8")
 
@@ -858,7 +858,7 @@ def test_godel_dirty_payloads_case_variants_and_8_step_interleaving(
     node_bin = _find_node_binary()
     assert node_bin is not None, "Node.js binary is required"
     client = _make_client(tmp_path)
-    app_js = client.get("/static/app.js?v=21").text
+    app_js = client.get("/static/app.js?v=22").text
 
     # Extract deriveBossDialogueTriageState and its constants to test on adversarial inputs
     fn_match = re.search(
@@ -1033,8 +1033,8 @@ def test_godel_backend_dialogue_proxy_accepts_user_and_boss_and_static_hygiene(
 
     # Verify static assets have zero stale ?v=20 and zero alarm animation keyframes on triage pill
     html = client.get("/").text
-    css = client.get("/static/styles.css?v=21").text
-    js = client.get("/static/app.js?v=21").text
+    css = client.get("/static/styles.css?v=22").text
+    js = client.get("/static/app.js?v=22").text
     assert "?v=20" not in html
     assert "?v=20" not in css
     assert "?v=20" not in js

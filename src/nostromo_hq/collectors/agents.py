@@ -218,7 +218,7 @@ _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
 _NON_WS_CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 _ROLE_STAGE_PREFIXES: dict[AgentRole, tuple[str, ...]] = {
-    "boss": ("BOSS-",),
+    "boss": ("BOSS-", "RESEARCH"),
     "ui-designer": ("UI-DESIGNER",),
     "dev": ("DEV-",),
     "qa": ("QA-",),
@@ -282,6 +282,8 @@ def _build_tickets_by_key(tickets: TicketsOverviewPayload | None) -> dict[str, T
 def _token_matches_role(token: str, role: AgentRole) -> bool:
     """Return True when a crew stage token belongs to the given agent role."""
     upper = token.upper()
+    if role == "boss":
+        return upper.startswith("BOSS-") or upper == "RESEARCH"
     if role == "ui-designer":
         return upper == "UI-DESIGNER"
     return upper.startswith(_ROLE_STAGE_PREFIXES[role])

@@ -112,6 +112,11 @@ def _parse_optional_str(value: Any) -> str | None:
     return cleaned if cleaned else None
 
 
+def _is_research_project(project: str | None) -> bool:
+    """Return True when project targets the virtual read-only 'research' project."""
+    return isinstance(project, str) and project.strip().lower() == "research"
+
+
 def _normalize_source(value: Any) -> CrewSource:
     """Normalize crew launch source to ui | autopilot | cli (unknown -> cli)."""
     if isinstance(value, str):
@@ -230,6 +235,7 @@ def _synthesize_stage_history(
     finished_at: str | None,
     exit_code: int | None,
     skip_ui: bool = False,
+    is_research: bool = False,
 ) -> list[CrewStageStep]:
     """Synthesize CrewStageStep history from persistent crew-state JSON fields."""
     stage_raw = (current_stage or "").strip().upper()
@@ -243,6 +249,18 @@ def _synthesize_stage_history(
     )
 
     if stage_raw == "DONE" or (not stage_raw and status == "succeeded"):
+        if is_research:
+            return [
+                CrewStageStep(
+                    stage="RESEARCH",
+                    role="boss",
+                    step="boss",
+                    status="passed" if status != "failed" else "failed",
+                    started_at=started_at,
+                    finished_at=terminal_ts,
+                    exit_code=exit_code,
+                )
+            ]
         cycle = current_cycle or 1
         steps: list[CrewStageStep] = [
             CrewStageStep(
@@ -323,9 +341,10 @@ def _synthesize_stage_history(
     history: list[CrewStageStep] = []
 
     if primary_step == "boss":
+        boss_stage = classified_tokens[0][0]
         history.append(
             CrewStageStep(
-                stage="BOSS-PLAN",
+                stage=boss_stage,
                 role="boss",
                 step="boss",
                 status=step_status,
@@ -530,10 +549,15 @@ def _scan_proc_for_crews(proc_root: Path) -> list[CrewRunInfo]:
             ui_port: int | None = None
             max_cycles = 3
             skip_ui = False
+            is_research = False
 
             i = 0
             while i < len(args):
                 tok = args[i]
+                if tok == "--research":
+                    is_research = True
+                    i += 1
+                    continue
                 if tok == "--ticket" and i + 1 < len(args):
                     ticket_key = _parse_optional_str(args[i + 1])
                     i += 2
@@ -608,6 +632,29 @@ def _scan_proc_for_crews(proc_root: Path) -> list[CrewRunInfo]:
             except OSError:
                 started_at = _now_iso()
 
+            if is_research:
+                project_name = "research"
+                max_cycles = 1
+                ui_port = None
+                skip_ui = False
+
+            current_stage = "RESEARCH" if is_research else None
+            active_roles = ["boss"] if is_research else []
+            stage_started_at = started_at if is_research else None
+            stage_history = (
+                [
+                    CrewStageStep(
+                        stage="RESEARCH",
+                        role="boss",
+                        step="boss",
+                        status="running",
+                        started_at=started_at,
+                    )
+                ]
+                if is_research
+                else []
+            )
+
             is_wrapper = Path(argv[0]).name == "uv"
             info = CrewRunInfo(
                 ticket_id=None,
@@ -619,6 +666,10 @@ def _scan_proc_for_crews(proc_root: Path) -> list[CrewRunInfo]:
                 skip_ui=skip_ui,
                 command=shlex.join(argv),
                 max_cycles=max_cycles,
+                active_roles=active_roles,
+                current_stage=current_stage,
+                stage_started_at=stage_started_at,
+                stage_history=stage_history,
                 crew_id=crew_id,
                 source=source,
                 ui_port=ui_port,
@@ -757,7 +808,7 @@ def _read_log_for_parsing(log_path: Path) -> str:
 
 def _classify_stage(stage: str) -> tuple[str, CrewPipelineStep, int | None] | None:
     """Map an exact nostromo-crew stage token to (role, pipeline_step, cycle)."""
-    if stage == "BOSS-PLAN":
+    if stage in {"BOSS-PLAN", "RESEARCH"}:
         return ("boss", "boss", None)
     if stage == "UI-DESIGNER":
         return ("ui-designer", "design", None)
@@ -1196,6 +1247,28 @@ class _TrackedCrewRun:
             max_cycles=self.max_cycles,
             command=self.command,
         )
+        active_roles = parsed.active_roles
+        current_stage = parsed.current_stage
+        stage_started_at = parsed.stage_started_at
+        stage_history = parsed.stage_history
+        if (
+            _is_research_project(self.project)
+            and self.status == "running"
+            and current_stage is None
+        ):
+            current_stage = "RESEARCH"
+            active_roles = ["boss"]
+            stage_started_at = self.started_at
+            if not stage_history:
+                stage_history = [
+                    CrewStageStep(
+                        stage="RESEARCH",
+                        role="boss",
+                        step="boss",
+                        status="running",
+                        started_at=self.started_at,
+                    )
+                ]
         return CrewRunInfo(
             ticket_id=self.ticket_id,
             ticket_key=self.ticket_key,
@@ -1211,10 +1284,10 @@ class _TrackedCrewRun:
             command=self.command,
             current_cycle=parsed.current_cycle,
             max_cycles=parsed.max_cycles,
-            active_roles=parsed.active_roles,
-            current_stage=parsed.current_stage,
-            stage_started_at=parsed.stage_started_at,
-            stage_history=parsed.stage_history,
+            active_roles=active_roles,
+            current_stage=current_stage,
+            stage_started_at=stage_started_at,
+            stage_history=stage_history,
             friction_summary=parsed.friction_summary,
             crew_id=self.crew_id,
             source=self.source,
@@ -1389,6 +1462,9 @@ class CrewManager:
                 or _infer_project_from_worktree(worktree)
                 or "unknown"
             )
+            is_research = _is_research_project(project)
+            if is_research:
+                project = "research"
             source = _normalize_source(payload.get("source"))
             crew_id = _parse_optional_str(payload.get("crew_id"))
             ui_port = _parse_port(payload.get("ui_port"))
@@ -1404,7 +1480,7 @@ class CrewManager:
             exit_code = _parse_int_strict(payload.get("exit_code"))
             current_stage = _parse_optional_str(payload.get("current_stage"))
             current_cycle = _parse_positive_int(payload.get("current_cycle"))
-            max_cycles = _parse_positive_int(payload.get("max_cycles")) or 3
+            max_cycles = _parse_positive_int(payload.get("max_cycles")) or (1 if is_research else 3)
             active_roles = _normalize_active_roles(payload.get("active_roles"))
             raw_skip_ui = payload.get("skip_ui")
             skip_ui = raw_skip_ui if isinstance(raw_skip_ui, bool) else False
@@ -1460,6 +1536,7 @@ class CrewManager:
                 finished_at=finished_at,
                 exit_code=exit_code,
                 skip_ui=skip_ui,
+                is_research=is_research,
             )
 
             discovered.append(
@@ -1593,7 +1670,10 @@ class CrewManager:
         if not ticket.ticket_key or ticket.ticket_key.startswith("-"):
             raise TicketsServiceError(400, f"Invalid ticket key: {ticket.ticket_key!r}")
 
-        project_dir = _resolve_project_dir(self._settings.workspace_dir, ticket.project)
+        is_research = _is_research_project(ticket.project)
+        project_dir: Path | None = None
+        if not is_research:
+            project_dir = _resolve_project_dir(self._settings.workspace_dir, ticket.project)
         crew_bin = resolve_crew_bin(self._settings)
         if not crew_bin:
             raise TicketsServiceError(
@@ -1624,7 +1704,8 @@ class CrewManager:
                     f"All {MAX_CONCURRENT_CREWS} crew slots are busy: {busy_summary}.",
                 )
 
-            crew_id, ui_port = _select_next_slot_and_port(live_runs)
+            crew_id, allocated_port = _select_next_slot_and_port(live_runs)
+            ui_port: int | None = None if is_research else allocated_port
 
             log_dir = self._settings.crew_log_dir.expanduser()
             try:
@@ -1638,23 +1719,46 @@ class CrewManager:
             stamp = datetime.now().astimezone().strftime("%Y%m%d-%H%M%S")
             log_path = log_dir / f"{ticket.ticket_key}-{stamp}.log"
 
-            cmd = [
-                crew_bin,
-                str(project_dir),
-                "--ticket",
-                ticket.ticket_key,
-                "--max-cycles",
-                str(payload.max_cycles),
-                "--worktree",
-                "--ui-port",
-                str(ui_port),
-                "--crew-id",
-                crew_id,
-                "--source",
-                "ui",
-            ]
-            if payload.skip_ui:
-                cmd.append("--skip-ui")
+            if is_research:
+                cmd = [
+                    crew_bin,
+                    "--research",
+                    "--ticket",
+                    ticket.ticket_key,
+                    "--crew-id",
+                    crew_id,
+                    "--source",
+                    "ui",
+                ]
+                spawn_cwd = str(log_dir)
+                effective_project = "research"
+                effective_skip_ui = False
+                effective_max_cycles = 1
+                effective_branch: str | None = None
+            else:
+                assert project_dir is not None
+                cmd = [
+                    crew_bin,
+                    str(project_dir),
+                    "--ticket",
+                    ticket.ticket_key,
+                    "--max-cycles",
+                    str(payload.max_cycles),
+                    "--worktree",
+                    "--ui-port",
+                    str(ui_port),
+                    "--crew-id",
+                    crew_id,
+                    "--source",
+                    "ui",
+                ]
+                if payload.skip_ui:
+                    cmd.append("--skip-ui")
+                spawn_cwd = str(project_dir)
+                effective_project = ticket.project
+                effective_skip_ui = payload.skip_ui
+                effective_max_cycles = payload.max_cycles
+                effective_branch = ticket.branch
 
             try:
                 log_handle = log_path.open("w", encoding="utf-8")
@@ -1667,7 +1771,7 @@ class CrewManager:
             try:
                 proc = subprocess.Popen(
                     cmd,
-                    cwd=str(project_dir),
+                    cwd=spawn_cwd,
                     stdout=log_handle,
                     stderr=subprocess.STDOUT,
                     start_new_session=True,
@@ -1683,29 +1787,31 @@ class CrewManager:
             tracked = _TrackedCrewRun(
                 ticket_id=ticket.id,
                 ticket_key=ticket.ticket_key,
-                project=ticket.project,
+                project=effective_project,
                 started_at=_now_iso(),
-                skip_ui=payload.skip_ui,
+                skip_ui=effective_skip_ui,
                 log_path=log_path,
                 command=shlex.join(cmd),
                 process=proc,
-                max_cycles=payload.max_cycles,
+                max_cycles=effective_max_cycles,
                 crew_id=crew_id,
                 source="ui",
+                worktree=None,
                 ui_port=ui_port,
                 title=ticket.title,
-                branch=ticket.branch,
+                branch=effective_branch,
             )
             self._runs.insert(0, tracked)
             if len(self._runs) > MAX_TRACKED_RUNS:
                 del self._runs[MAX_TRACKED_RUNS:]
 
+            port_desc = f"port={ui_port}" if ui_port is not None else "read-only"
             logger.info(
-                "Launched nostromo-crew (%s, port=%d) for %s in %s (PID %s, log=%s)",
+                "Launched nostromo-crew (%s, %s) for %s in %s (PID %s, log=%s)",
                 crew_id,
-                ui_port,
+                port_desc,
                 ticket.ticket_key,
-                project_dir,
+                spawn_cwd,
                 getattr(proc, "pid", None),
                 log_path,
             )

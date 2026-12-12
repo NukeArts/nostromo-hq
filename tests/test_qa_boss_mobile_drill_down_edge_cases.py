@@ -463,7 +463,7 @@ def test_qa_godel_back_button_listener_not_duplicated_across_renders_and_polls(
 ) -> None:
     """GÖDEL Probe 1 (Defect 1): #boss-mobile-back-btn must bind click ONCE, never per render."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=21").text
+    js = client.get("/static/app.js?v=22").text
 
     script = (
         _COMPLETE_DOM_PREAMBLE
@@ -532,7 +532,7 @@ def test_qa_godel_mobile_switch_to_503_ticket_does_not_show_stale_detail_or_dupl
 ) -> None:
     """GÖDEL Probe 2 (Defect 2): 503 mobile switch hides stale detail & avoids duplicate errors."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=21").text
+    js = client.get("/static/app.js?v=22").text
 
     script = (
         _COMPLETE_DOM_PREAMBLE
@@ -603,7 +603,7 @@ def test_qa_godel_full_render_probes_crew_retap_unicode_safety_and_desktop_bound
 ) -> None:
     """GÖDEL Probe 3: Full render across Crew re-tap, unicode/XSS, recovery & 768/1440px."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=21").text
+    js = client.get("/static/app.js?v=22").text
 
     script = (
         _COMPLETE_DOM_PREAMBLE
@@ -717,8 +717,8 @@ def test_qa_godel_css_breakpoint_isolation_and_hygiene_contracts(tmp_path: Path)
     """GÖDEL Probe 4: Verify data-mobile-view rules stay inside @media (max-width: 767px)."""
     client = _make_client(tmp_path)
     html = client.get("/").text
-    css = client.get("/static/styles.css?v=21").text
-    js = client.get("/static/app.js?v=21").text
+    css = client.get("/static/styles.css?v=22").text
+    js = client.get("/static/app.js?v=22").text
 
     # Extract @media (max-width: 767px) block and verify ZERO data-mobile-view rules leak outside it
     match = re.search(r"@media\s*\(max-width:\s*767px\)\s*\{", css)
@@ -747,14 +747,14 @@ def test_qa_godel_css_breakpoint_isolation_and_hygiene_contracts(tmp_path: Path)
     for sink in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"):
         assert sink not in js
     assert f"?v={12}" not in html
-    assert "/static/styles.css?v=21" in html
-    assert "/static/app.js?v=21" in html
+    assert "/static/styles.css?v=22" in html
+    assert "/static/app.js?v=22" in html
 
 
 def test_qa_godel_async_fetch_race_and_slow_fetch_back_escape(tmp_path: Path) -> None:
     """GÖDEL Probe 5 (Cycle 2): Out-of-order fetch races & Back escape during pending fetch."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=21").text
+    js = client.get("/static/app.js?v=22").text
 
     script = (
         _COMPLETE_DOM_PREAMBLE
@@ -854,7 +854,7 @@ def test_qa_godel_same_ticket_503_in_detail_and_degraded_list_notice_preserved(
 ) -> None:
     """GÖDEL Probe 6 (Cycle 2): Same-ticket 503 in detail & degraded list warning restore."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=21").text
+    js = client.get("/static/app.js?v=22").text
 
     script = (
         _COMPLETE_DOM_PREAMBLE
@@ -932,7 +932,7 @@ def test_qa_godel_matchmedia_fallback_viewport_rotation_and_empty_list_race(
 ) -> None:
     """GÖDEL Probe 7 (Cycle 2): matchMedia-less fallback, rotation 390->768px & empty list."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=21").text
+    js = client.get("/static/app.js?v=22").text
 
     script = (
         _COMPLETE_DOM_PREAMBLE
@@ -1015,7 +1015,7 @@ def test_qa_godel_c3_mid_fetch_viewport_rotation_and_stale_200_post_render_scrol
 ) -> None:
     """GÖDEL Probe 8 (Cycle 3): Mid-fetch rotation 390<->768px & stale 200 race never re-scroll."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=21").text
+    js = client.get("/static/app.js?v=22").text
 
     script = (
         _COMPLETE_DOM_PREAMBLE
@@ -1118,7 +1118,7 @@ def test_qa_godel_c3_reduced_motion_post_render_scroll_missing_api_and_copy(
     """GÖDEL Probe 9 (Cycle 3): Reduced motion on post-render scroll, missing API & empty copy."""
     client = _make_client(tmp_path)
     html = client.get("/").text
-    js = client.get("/static/app.js?v=21").text
+    js = client.get("/static/app.js?v=22").text
 
     # Device-agnostic empty state copy (no desktop-only "on the left" wording on mobile)
     assert "on the left" not in html.lower()
@@ -1173,7 +1173,7 @@ def test_qa_godel_c3_layout_scroll_clamp_simulation_and_poll_stability(
 ) -> None:
     """GÖDEL Probe 10 (Cycle 3): Faithful UI-001 layout-height clamp model & poll stability."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=21").text
+    js = client.get("/static/app.js?v=22").text
 
     script = (
         _COMPLETE_DOM_PREAMBLE

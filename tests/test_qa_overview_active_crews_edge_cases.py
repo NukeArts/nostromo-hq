@@ -885,22 +885,22 @@ def test_overview_slot_pinning_collision_and_out_of_range_crew_ids() -> None:
 
 
 # ---------------------------------------------------------------------------
-# GÖDEL Probe 6: Static ?v=21 cache-control parity
+# GÖDEL Probe 6: Static ?v=22 cache-control parity
 # ---------------------------------------------------------------------------
 
 
 def test_static_v16_cache_control_headers_and_zero_legacy_v15_refs(tmp_path: Path) -> None:
-    """GÖDEL Probe 6: /, styles.css?v=21, and app.js?v=21 serve 200 with Cache-Control: no-cache."""
+    """GÖDEL Probe 6: /, styles.css?v=22, and app.js?v=22 serve 200 with Cache-Control: no-cache."""
     client = TestClient(create_app(_make_settings(tmp_path)))
-    for path in ("/", "/static/styles.css?v=21", "/static/app.js?v=21"):
+    for path in ("/", "/static/styles.css?v=22", "/static/app.js?v=22"):
         resp = client.get(path)
         assert resp.status_code == 200, f"Expected 200 for {path}, got {resp.status_code}"
         cc = resp.headers.get("cache-control", "").lower()
         assert "no-cache" in cc or "no-store" in cc, f"Missing no-cache on {path}: {cc!r}"
 
     html = client.get("/").text
-    assert "/static/styles.css?v=21" in html
-    assert "/static/app.js?v=21" in html
+    assert "/static/styles.css?v=22" in html
+    assert "/static/app.js?v=22" in html
     assert "?v=15" not in html
 
 

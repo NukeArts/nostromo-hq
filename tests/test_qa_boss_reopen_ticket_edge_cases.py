@@ -80,7 +80,7 @@ def _run_node_harness(
         pytest.skip("Node.js runtime not available")
     client = _make_client(tmp_path)
     app_js_path = tmp_path / "app.js"
-    app_js_path.write_text(client.get("/static/app.js?v=21").text, encoding="utf-8")
+    app_js_path.write_text(client.get("/static/app.js?v=22").text, encoding="utf-8")
     script_path = tmp_path / script_name
     script_path.write_text(body, encoding="utf-8")
     return subprocess.run(
