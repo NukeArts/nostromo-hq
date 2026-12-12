@@ -9974,6 +9974,32 @@
 
         modeToggle.appendChild(renderedModeBtn);
         modeToggle.appendChild(rawModeBtn);
+
+        const reportTextSizeBtn = el(
+          "button",
+          `btn-ghost text-size-btn js-text-size-toggle${state.textSize === "large" ? " is-active" : ""}`,
+          state.textSize === "large" ? "A−" : "A+"
+        );
+        reportTextSizeBtn.type = "button";
+        reportTextSizeBtn.setAttribute("aria-pressed", String(state.textSize === "large"));
+        reportTextSizeBtn.setAttribute(
+          "aria-label",
+          state.textSize === "large"
+            ? "Use standard reading text size"
+            : "Use larger reading text size"
+        );
+        reportTextSizeBtn.setAttribute(
+          "data-tooltip",
+          state.textSize === "large"
+            ? "Switch back to standard reading size"
+            : "Enlarge reading text"
+        );
+        reportTextSizeBtn.addEventListener("click", () => {
+          if (typeof toggleHqTextSize === "function") {
+            toggleHqTextSize();
+          }
+        });
+        artifactHeaderActions.appendChild(reportTextSizeBtn);
         artifactHeaderActions.appendChild(modeToggle);
 
         const applyPreviewMode = (nextMode) => {
@@ -19752,18 +19778,30 @@
         document.documentElement.removeAttribute("data-text-size");
       }
     }
-    if (els.textSizeToggleBtn) {
-      els.textSizeToggleBtn.textContent = isLarge ? "A−" : "A+";
-      els.textSizeToggleBtn.classList.toggle("is-active", isLarge);
-      els.textSizeToggleBtn.setAttribute("aria-pressed", String(isLarge));
-      els.textSizeToggleBtn.setAttribute(
-        "aria-label",
-        isLarge ? "Use standard reading text size" : "Use larger reading text size"
-      );
-      els.textSizeToggleBtn.setAttribute(
-        "data-tooltip",
-        isLarge ? "Switch back to standard Markdown size" : "Enlarge Markdown reading text"
-      );
+    const syncBtn = (btn) => {
+      if (!btn) return;
+      btn.textContent = isLarge ? "A−" : "A+";
+      if (btn.classList) {
+        btn.classList.toggle("is-active", isLarge);
+      }
+      if (typeof btn.setAttribute === "function") {
+        btn.setAttribute("aria-pressed", String(isLarge));
+        btn.setAttribute(
+          "aria-label",
+          isLarge ? "Use standard reading text size" : "Use larger reading text size"
+        );
+        btn.setAttribute(
+          "data-tooltip",
+          isLarge ? "Switch back to standard reading size" : "Enlarge reading text"
+        );
+      }
+    };
+    syncBtn(els.textSizeToggleBtn);
+    if (typeof document.querySelectorAll === "function") {
+      const toggles = document.querySelectorAll(".js-text-size-toggle");
+      for (const btn of toggles) {
+        syncBtn(btn);
+      }
     }
   }
 
@@ -20047,7 +20085,12 @@
     if (els.themeToggleBtn) {
       els.themeToggleBtn.addEventListener("click", toggleHqTheme);
     }
-    if (els.textSizeToggleBtn) {
+    if (typeof document.querySelectorAll === "function") {
+      const textToggles = document.querySelectorAll(".js-text-size-toggle");
+      for (const btn of textToggles) {
+        btn.addEventListener("click", toggleHqTextSize);
+      }
+    } else if (els.textSizeToggleBtn) {
       els.textSizeToggleBtn.addEventListener("click", toggleHqTextSize);
     }
     if (els.boardLightboxBackdrop) {

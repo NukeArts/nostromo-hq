@@ -202,6 +202,67 @@ html[data-theme="light"] .note-token-ticket.note-token-link:focus-visible {
   border-color: var(--accent);
 }
 
+html[data-theme="light"] .workspace-badges .dirty-pill-btn:hover,
+html[data-theme="light"] .workspace-badges .dirty-pill-btn:active {
+  color: #713f12;
+  background-color: #fef08a;
+  border-color: #d97706;
+}
+
+html[data-theme="light"] .boss-project-filter-chip:hover,
+html[data-theme="light"] .project-modal-crew-btn:hover {
+  background-color: #dbeafe;
+  color: #1e3a8a;
+}
+
+html[data-theme="light"] .boss-rerun-done-confirm-btn,
+html[data-theme="light"] .crew-friction-jump-btn {
+  color: #78350f;
+  background-color: #fef3c7;
+  border-color: #d97706;
+}
+
+html[data-theme="light"] .boss-rerun-done-confirm-btn:hover:not(:disabled),
+html[data-theme="light"] .crew-friction-jump-btn:hover {
+  color: #451a03;
+  background-color: #fde68a;
+}
+
+html[data-theme="light"] .boss-rerun-done-confirm-btn:disabled {
+  color: #92400e;
+  background-color: #fef9c3;
+}
+
+html[data-theme="light"] .boss-rerun-done-cancel-btn {
+  color: var(--text-primary);
+  background-color: var(--bg-panel);
+  border-color: var(--border-strong);
+}
+
+html[data-theme="light"] .crew-friction-rerun-btn {
+  color: #991b1b;
+  background-color: #fee2e2;
+  border-color: #ef4444;
+}
+
+html[data-theme="light"] .crew-friction-rerun-btn:disabled {
+  color: #b91c1c;
+  background-color: #fef2f2;
+}
+
+html[data-theme="light"] .crew-friction-dismiss-btn {
+  color: #991b1b;
+}
+
+html[data-theme="light"] .boss-dialogue-msg.is-spotlight-target {
+  background-color: #fefce8;
+}
+
+html[data-theme="light"] .agent-running-strip {
+  background-color: var(--info-bg);
+  border-color: var(--info-border);
+}
+
 .mono {
   font-family: var(--font-mono);
 }
@@ -588,6 +649,11 @@ html[data-theme="light"] .note-token-ticket.note-token-link:focus-visible {
 .toggle-control input[type="checkbox"]:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+html[data-theme="light"] .toggle-control input[type="checkbox"] {
+  background-color: var(--bg-input);
+  border-color: var(--border-strong);
 }
 
 .select-control select,
@@ -4298,6 +4364,46 @@ details[open] > summary .disclosure-summary-cue::after {
   text-decoration: underline;
 }
 
+html[data-theme="light"] .crew-friction.is-danger {
+  background-color: #fef2f2;
+  border-color: #fca5a5;
+}
+
+html[data-theme="light"] .crew-friction.is-warn {
+  background-color: #fffbeb;
+  border-color: #fcd34d;
+}
+
+html[data-theme="light"] .crew-friction.is-danger .md-inline-code,
+html[data-theme="light"] .crew-friction.is-danger .note-token-ticket,
+html[data-theme="light"] .crew-friction.is-danger .note-token-sha {
+  color: var(--text-primary);
+  background-color: #ffffff;
+  border-color: #fecaca;
+}
+
+html[data-theme="light"] .crew-friction.is-warn .md-inline-code,
+html[data-theme="light"] .crew-friction.is-warn .note-token-ticket,
+html[data-theme="light"] .crew-friction.is-warn .note-token-sha {
+  color: var(--text-primary);
+  background-color: #ffffff;
+  border-color: #fde68a;
+}
+
+html[data-theme="light"] .crew-friction .btn-text-toggle {
+  color: var(--info-text);
+}
+
+html[data-theme="light"] .crew-friction.is-danger .btn-text-toggle:hover {
+  color: #0c4a6e;
+  background-color: #fee2e2;
+}
+
+html[data-theme="light"] .crew-friction.is-warn .btn-text-toggle:hover {
+  color: #0c4a6e;
+  background-color: #fef3c7;
+}
+
 .crew-friction .btn-text-toggle:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -5399,12 +5505,12 @@ details[open] > summary .disclosure-summary-cue::after {
 .md-preview code,
 .md-preview .md-inline-code {
   font-family: var(--font-mono);
-  font-size: 0.88em;
-  background-color: var(--bg-hover);
-  border: none;
+  font-size: 0.87em;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
   border-radius: 4px;
-  padding: 1.5px 5px;
-  color: var(--info-text);
+  padding: 1px 5px;
+  color: var(--text-primary);
 }
 
 .md-preview .md-code-block {
@@ -5558,8 +5664,25 @@ details[open] > summary .disclosure-summary-cue::after {
 
 html[data-text-size="large"] .md-prose,
 html[data-text-size="large"] .md-preview {
+  font-size: 1.1rem;
+  line-height: 1.72;
+}
+
+html[data-text-size="large"] .md-prose .md-table,
+html[data-text-size="large"] .md-preview .md-table {
+  font-size: 0.98rem;
+}
+
+html[data-text-size="large"] #boss-dialogue-thread .boss-dialogue-msg-body,
+html[data-text-size="large"] #boss-dialogue-modal-thread .boss-dialogue-msg-body {
   font-size: 1.06rem;
   line-height: 1.68;
+}
+
+.text-size-btn {
+  min-height: 28px;
+  padding: 2px 8px;
+  line-height: 1.2;
 }
 
 .md-prose > :first-child {

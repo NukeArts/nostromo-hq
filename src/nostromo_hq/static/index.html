@@ -98,15 +98,6 @@
 
         <button
           type="button"
-          id="text-size-toggle-btn"
-          class="btn-icon-ghost text-size-btn"
-          aria-pressed="false"
-          aria-label="Toggle larger reading text"
-          data-tooltip="Toggle larger Markdown reading text"
-        >A+</button>
-
-        <button
-          type="button"
           id="theme-toggle-btn"
           class="btn-icon-ghost theme-toggle-btn"
           aria-pressed="false"
@@ -759,6 +750,7 @@
                     </span>
                   </div>
                   <div class="boss-dialogue-mode-group" role="group" aria-label="Dialogue timeline filter">
+                    <button type="button" id="text-size-toggle-btn" class="btn-ghost text-size-btn js-text-size-toggle" aria-pressed="false" aria-label="Toggle larger reading text" data-tooltip="Toggle larger reading text">A+</button>
                     <button type="button" id="boss-dialogue-mode-chat" class="artifact-project-btn is-active" aria-pressed="true">Author Dialogue</button>
                     <button type="button" id="boss-dialogue-mode-all" class="artifact-project-btn" aria-pressed="false">Full Timeline</button>
                   </div>
@@ -1091,6 +1083,13 @@
             <div class="project-modal-docs-tabs" role="group" aria-label="Project documentation">
               <button
                 type="button"
+                class="btn-ghost text-size-btn js-text-size-toggle"
+                aria-pressed="false"
+                aria-label="Toggle larger reading text"
+                data-tooltip="Toggle larger reading text"
+              >A+</button>
+              <button
+                type="button"
                 id="project-modal-tab-readme"
                 class="artifact-project-btn is-active"
                 aria-pressed="true"
@@ -1228,6 +1227,13 @@
           <h2 id="boss-dialogue-modal-title" class="boss-dialogue-modal-title">—</h2>
         </div>
         <div class="boss-dialogue-modal-header-controls">
+          <button
+            type="button"
+            class="btn-ghost text-size-btn js-text-size-toggle"
+            aria-pressed="false"
+            aria-label="Toggle larger reading text"
+            data-tooltip="Toggle larger reading text"
+          >A+</button>
           <div class="boss-dialogue-mode-group" role="group" aria-label="Expanded dialogue timeline filter">
             <button
               type="button"

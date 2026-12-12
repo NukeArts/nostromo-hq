@@ -110,3 +110,27 @@ def test_app_js_registers_all_five_draggable_resizable_modals() -> None:
         "#board-screenshot-lightbox .board-lightbox-dialog",
     ):
         assert selector in js
+
+
+def test_contextual_text_size_toggle_and_light_theme_contrast_overrides() -> None:
+    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    css = (STATIC_DIR / "styles.css").read_text(encoding="utf-8")
+    js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+
+    # A+ button removed from global header bar and placed contextually in reading surfaces
+    header_section = html.split('<div class="header-controls"', 1)[1].split("</header>", 1)[0]
+    assert "text-size-toggle-btn" not in header_section
+    assert "js-text-size-toggle" not in header_section
+    assert html.count("js-text-size-toggle") >= 3
+    assert "reportTextSizeBtn" in js
+
+    # Key Light Theme contrast overrides present
+    for selector in (
+        'html[data-theme="light"] .note-token-artifact',
+        'html[data-theme="light"] .workspace-badges .dirty-pill-btn:hover',
+        'html[data-theme="light"] .crew-friction-jump-btn',
+        'html[data-theme="light"] .crew-friction-rerun-btn',
+        'html[data-theme="light"] .boss-dialogue-msg.is-spotlight-target',
+        'html[data-theme="light"] .agent-running-strip',
+    ):
+        assert selector in css
