@@ -153,6 +153,19 @@
       crew: "",
       status: "",
     },
+    theme: "dark",
+    textSize: "normal",
+    projectModalHistoryPushed: false,
+    bossMobileDetailHistoryPushed: false,
+    ignoringOverlayPopstate: false,
+    boardLightbox: {
+      open: false,
+      project: "",
+      items: [],
+      index: 0,
+      triggerEl: null,
+      historyPushed: false,
+    },
   };
 
   const els = {
@@ -162,8 +175,22 @@
     liveRefreshToggle: document.getElementById("live-refresh-toggle"),
     liveRefreshLabel: document.getElementById("live-refresh-label"),
     refreshInterval: document.getElementById("refresh-interval"),
+    textSizeToggleBtn: document.getElementById("text-size-toggle-btn"),
+    themeToggleBtn: document.getElementById("theme-toggle-btn"),
+    themeIconSun: document.getElementById("theme-icon-sun"),
+    themeIconMoon: document.getElementById("theme-icon-moon"),
     refreshBtn: document.getElementById("refresh-btn"),
     globalErrorBanner: document.getElementById("global-error-banner"),
+    boardLightbox: document.getElementById("board-screenshot-lightbox"),
+    boardLightboxBackdrop: document.getElementById("board-lightbox-backdrop"),
+    boardLightboxTitle: document.getElementById("board-lightbox-title"),
+    boardLightboxCounter: document.getElementById("board-lightbox-counter"),
+    boardLightboxPrev: document.getElementById("board-lightbox-prev"),
+    boardLightboxNext: document.getElementById("board-lightbox-next"),
+    boardLightboxOpenRaw: document.getElementById("board-lightbox-open-raw"),
+    boardLightboxClose: document.getElementById("board-lightbox-close"),
+    boardLightboxImg: document.getElementById("board-lightbox-img"),
+    boardLightboxStrip: document.getElementById("board-lightbox-strip"),
 
     tabButtons: Array.from(document.querySelectorAll(".tab-btn[data-tab]")),
     tabPanels: {
@@ -4482,6 +4509,24 @@
     state.projectModalError = null;
     state.projectModalTriggerEl = triggerEl || document.activeElement || null;
 
+    if (
+      !state.projectModalHistoryPushed &&
+      typeof window !== "undefined" &&
+      window.history &&
+      typeof window.history.pushState === "function"
+    ) {
+      try {
+        const prevState =
+          window.history.state && typeof window.history.state === "object"
+            ? window.history.state
+            : {};
+        window.history.pushState({ ...prevState, __hqProjectModal: true }, "");
+        state.projectModalHistoryPushed = true;
+      } catch (_histErr) {
+        state.projectModalHistoryPushed = false;
+      }
+    }
+
     els.projectOverviewBackdrop.classList.remove("hidden");
     els.projectOverviewBackdrop.setAttribute("aria-hidden", "false");
     if (document.body && document.body.classList) {
@@ -4500,7 +4545,7 @@
     }
   }
 
-  function closeProjectOverviewModal({ restoreFocus = true } = {}) {
+  function closeProjectOverviewModal({ restoreFocus = true, fromPopstate = false } = {}) {
     if (!state.projectModalOpen) {
       return;
     }
@@ -4513,6 +4558,27 @@
     state.projectModalError = null;
     state.projectModalRequestSeq += 1;
     state.projectModalTriggerEl = null;
+
+    if (state.projectModalHistoryPushed) {
+      state.projectModalHistoryPushed = false;
+      if (
+        !fromPopstate &&
+        typeof window !== "undefined" &&
+        window.history &&
+        window.history.state &&
+        typeof window.history.state === "object" &&
+        window.history.state.__hqProjectModal
+      ) {
+        if (typeof window.history.back === "function") {
+          state.ignoringOverlayPopstate = true;
+          try {
+            window.history.back();
+          } catch (_backErr) {
+            state.ignoringOverlayPopstate = false;
+          }
+        }
+      }
+    }
 
     hideDarkTooltip();
     if (els.projectOverviewBackdrop) {
@@ -6496,19 +6562,19 @@
       const activeCrewId =
         soleCrew && soleCrew.crew_id ? String(soleCrew.crew_id).trim() : "";
 
-      let label = "Running";
+      let label = activeCrewId || "Running";
       if (soleCrew && soleCrew.cycle !== null && soleCrew.cycle !== undefined) {
-        label = `Running · C${soleCrew.cycle}`;
+        label = activeCrewId ? `${activeCrewId} · C${soleCrew.cycle}` : `Running · C${soleCrew.cycle}`;
       } else if (agent.active_cycle !== null && agent.active_cycle !== undefined) {
-        label = `Running · C${agent.active_cycle}`;
+        label = activeCrewId ? `${activeCrewId} · C${agent.active_cycle}` : `Running · C${agent.active_cycle}`;
       } else if (normalizedActiveStage === "RESEARCH") {
-        label = "Running · Research";
+        label = activeCrewId ? `${activeCrewId} · Research` : "Running · Research";
       } else if (normalizedActiveStage === "BOSS-PLAN") {
-        label = "Running · Plan";
+        label = activeCrewId ? `${activeCrewId} · Plan` : "Running · Plan";
       } else if (normalizedActiveStage === "BOSS-SHIP") {
-        label = "Running · Ship";
+        label = activeCrewId ? `${activeCrewId} · Ship` : "Running · Ship";
       } else if (normalizedActiveStage === "UI-DESIGNER") {
-        label = "Running · Design";
+        label = activeCrewId ? `${activeCrewId} · Design` : "Running · Design";
       }
       const displayStage = normalizedActiveStage === "RESEARCH" ? "Research" : activeStage;
       const title = [activeCrewId, activeTicketKey, displayStage].filter(Boolean).join(" · ");
@@ -8971,12 +9037,62 @@
         details.appendChild(summary);
 
         const filesList = el("ul", "board-files-list artifact-screenshots-list mono");
-        for (const filePath of relatedFiles) {
-          filesList.appendChild(el("li", "", String(filePath)));
-        }
+        const projectName = String(activeArtifact.project || "").trim();
+        const galleryItems = relatedFiles.map((filePath) => {
+          const rawPath = String(filePath);
+          const relName = rawPath.replace(/^screenshots\//, "");
+          const encodedRel = relName
+            .split("/")
+            .filter(Boolean)
+            .map((seg) => encodeURIComponent(seg))
+            .join("/");
+          const isImage = Boolean(projectName && encodedRel && /\.(png|jpe?g|webp|gif)$/i.test(relName));
+          const url = isImage
+            ? `/api/projects/${encodeURIComponent(projectName)}/screenshots/${encodedRel}`
+            : "";
+          return {
+            filePath: rawPath,
+            label: relName || rawPath,
+            url,
+          };
+        });
+
+        const imageItems = galleryItems.filter((item) => Boolean(item.url));
+
+        galleryItems.forEach((item) => {
+          const li = el("li", "", item.filePath);
+          if (item.url) {
+            const imgIdx = imageItems.indexOf(item);
+            if (li.classList && typeof li.classList.add === "function") {
+              li.classList.add("is-clickable");
+            }
+            if (typeof li.setAttribute === "function") {
+              li.setAttribute("role", "button");
+              li.setAttribute("tabindex", "0");
+            }
+            if (typeof li.addEventListener === "function") {
+              li.addEventListener("click", () => {
+                openBoardScreenshotLightbox(projectName, imageItems, imgIdx >= 0 ? imgIdx : 0, li);
+              });
+            }
+          }
+          filesList.appendChild(li);
+        });
         details.appendChild(filesList);
 
         screenshotsRow.appendChild(details);
+        if (imageItems.length > 0) {
+          const galleryBtn = el(
+            "button",
+            "artifact-screenshots-gallery-btn",
+            `View Gallery (${imageItems.length})`
+          );
+          galleryBtn.type = "button";
+          galleryBtn.addEventListener("click", () => {
+            openBoardScreenshotLightbox(projectName, imageItems, 0, galleryBtn);
+          });
+          screenshotsRow.appendChild(galleryBtn);
+        }
         nodes.push(screenshotsRow);
       }
       return nodes;
@@ -13520,13 +13636,60 @@
 
   function setBossMobileView(
     view,
-    { scroll = false, restoreScroll = false, focusReturn = false, ticketKey = "" } = {}
+    {
+      scroll = false,
+      restoreScroll = false,
+      focusReturn = false,
+      ticketKey = "",
+      fromPopstate = false,
+    } = {}
   ) {
     const nextView = view === "detail" ? "detail" : "list";
     const prevView = state.bossMobileView;
 
     if (nextView === "detail" && prevView === "list") {
       state.bossMobileListScrollY = getWindowScrollY();
+      const curHash =
+        typeof window !== "undefined" && window.location ? String(window.location.hash || "") : "";
+      const isDeepLinkHash = BOSS_TICKET_HASH_RE.test(curHash.replace(/^#/, ""));
+      if (
+        isMobileBossViewport() &&
+        !isDeepLinkHash &&
+        !(state.uberAgent && state.uberAgent.open) &&
+        !state.bossMobileDetailHistoryPushed &&
+        typeof window !== "undefined" &&
+        window.history &&
+        typeof window.history.pushState === "function"
+      ) {
+        try {
+          const prevState =
+            window.history.state && typeof window.history.state === "object"
+              ? window.history.state
+              : {};
+          window.history.pushState({ ...prevState, __hqBossMobileDetail: true }, "");
+          state.bossMobileDetailHistoryPushed = true;
+        } catch (_histErr) {
+          state.bossMobileDetailHistoryPushed = false;
+        }
+      }
+    } else if (nextView === "list" && prevView === "detail" && state.bossMobileDetailHistoryPushed) {
+      state.bossMobileDetailHistoryPushed = false;
+      if (
+        !fromPopstate &&
+        typeof window !== "undefined" &&
+        window.history &&
+        window.history.state &&
+        typeof window.history.state === "object" &&
+        window.history.state.__hqBossMobileDetail &&
+        typeof window.history.back === "function"
+      ) {
+        state.ignoringOverlayPopstate = true;
+        try {
+          window.history.back();
+        } catch (_backErr) {
+          state.ignoringOverlayPopstate = false;
+        }
+      }
     }
 
     state.bossMobileView = nextView;
@@ -16220,22 +16383,42 @@
     return { tab: "overview", ticketKey: null };
   }
 
-  function syncUrlHash(nextHash) {
+  function syncUrlHash(nextHash, { push = false } = {}) {
     if (
       typeof window !== "undefined" &&
       window.location &&
       window.history &&
-      typeof window.history.replaceState === "function" &&
       window.location.hash !== nextHash
     ) {
       if (state.uberAgent && state.uberAgent.open) {
         state.uberAgent.navigatedWhileOpen = true;
       }
-      window.history.replaceState(null, "", nextHash);
+      if (
+        push &&
+        !(state.uberAgent && state.uberAgent.open) &&
+        typeof window.history.pushState === "function"
+      ) {
+        try {
+          const prevState =
+            window.history.state && typeof window.history.state === "object"
+              ? window.history.state
+              : {};
+          window.history.pushState({ ...prevState, __hqTab: nextHash }, "", nextHash);
+          return;
+        } catch (_pushErr) {
+          // fallback to replaceState
+        }
+      }
+      if (typeof window.history.replaceState === "function") {
+        window.history.replaceState(null, "", nextHash);
+      }
     }
   }
 
-  function setActiveTab(tabId, { focusTab = false, updateHash = true } = {}) {
+  function setActiveTab(
+    tabId,
+    { focusTab = false, updateHash = true, pushHistory = false } = {}
+  ) {
     hideDarkTooltip();
     const resolved = VALID_TABS.has(tabId) ? tabId : "overview";
     const prevTab = state.activeTab;
@@ -16379,7 +16562,7 @@
     }
 
     if (updateHash) {
-      syncUrlHash(`#${resolved}`);
+      syncUrlHash(`#${resolved}`, { push: Boolean(pushHistory && isTabSwitch) });
     }
   }
 
@@ -16680,6 +16863,10 @@
 
     if (event && event.key === "Escape") {
       hideDarkTooltip();
+      if (state && state.boardLightbox && state.boardLightbox.open) {
+        closeBoardScreenshotLightbox({ restoreFocus: true });
+        return;
+      }
       if (state && state.uberAgent && state.uberAgent.lightboxOpen) {
         closeUberLightbox({ restoreFocus: true });
         return;
@@ -16703,6 +16890,14 @@
         typeof closeBossRerunDoneConfirm === "function"
       ) {
         closeBossRerunDoneConfirm({ restoreFocus: true });
+      }
+      return;
+    }
+    if (state && state.boardLightbox && state.boardLightbox.open) {
+      if (event && event.key === "ArrowLeft") {
+        stepBoardScreenshotLightbox(-1);
+      } else if (event && event.key === "ArrowRight") {
+        stepBoardScreenshotLightbox(1);
       }
       return;
     }
@@ -16738,7 +16933,7 @@
     initDarkTooltipController();
     els.tabButtons.forEach((btn, idx) => {
       btn.addEventListener("click", () => {
-        setActiveTab(btn.dataset.tab || "overview");
+        setActiveTab(btn.dataset.tab || "overview", { pushHistory: true });
       });
 
       btn.addEventListener("keydown", (event) => {
@@ -16756,7 +16951,10 @@
         if (nextIdx !== null) {
           event.preventDefault();
           const targetTab = els.tabButtons[nextIdx];
-          setActiveTab(targetTab.dataset.tab || "overview", { focusTab: true });
+          setActiveTab(targetTab.dataset.tab || "overview", {
+            focusTab: true,
+            pushHistory: true,
+          });
         }
       });
     });
@@ -16985,6 +17183,376 @@
     });
 
     bindUberAgentEvents();
+    bindThemeTextSizeAndLightboxEvents();
+  }
+
+  /* ========================================================================
+     Pragmatic Theme Switcher (TKT-0066), Reading Size (TKT-0069),
+     Screenshot Lightbox (TKT-0071), and Android Back Swipe (TKT-0079)
+     ======================================================================== */
+  const HQ_THEME_STORAGE_KEY = "nostromo-hq-theme";
+  const HQ_TEXT_SIZE_STORAGE_KEY = "nostromo-hq-text-size";
+
+  function readSavedHqTheme() {
+    try {
+      const saved = window.localStorage.getItem(HQ_THEME_STORAGE_KEY);
+      if (saved === "light" || saved === "dark") {
+        return saved;
+      }
+    } catch (_err) {
+      // ignore storage errors
+    }
+    const attr =
+      document.documentElement && typeof document.documentElement.getAttribute === "function"
+        ? document.documentElement.getAttribute("data-theme")
+        : null;
+    return attr === "light" ? "light" : "dark";
+  }
+
+  function applyHqTheme(theme) {
+    const normalized = theme === "light" ? "light" : "dark";
+    state.theme = normalized;
+    if (document.documentElement && typeof document.documentElement.setAttribute === "function") {
+      document.documentElement.setAttribute("data-theme", normalized);
+    }
+    if (typeof document.querySelector === "function") {
+      const cs = document.querySelector('meta[name="color-scheme"]');
+      if (cs) {
+        cs.setAttribute("content", normalized);
+      }
+      const tc = document.querySelector('meta[name="theme-color"]');
+      if (tc) {
+        tc.setAttribute("content", normalized === "light" ? "#f5f7fb" : "#0b1017");
+      }
+    }
+    const isLight = normalized === "light";
+    if (els.themeToggleBtn) {
+      const label = isLight ? "Switch to dark theme" : "Switch to light theme";
+      els.themeToggleBtn.setAttribute("aria-label", label);
+      els.themeToggleBtn.setAttribute("aria-pressed", String(isLight));
+      els.themeToggleBtn.setAttribute("data-tooltip", label);
+    }
+    if (els.themeIconSun) {
+      els.themeIconSun.classList.toggle("hidden", isLight);
+    }
+    if (els.themeIconMoon) {
+      els.themeIconMoon.classList.toggle("hidden", !isLight);
+    }
+  }
+
+  function toggleHqTheme() {
+    const next = state.theme === "light" ? "dark" : "light";
+    applyHqTheme(next);
+    try {
+      window.localStorage.setItem(HQ_THEME_STORAGE_KEY, next);
+    } catch (_err) {
+      // ignore storage errors
+    }
+    hideDarkTooltip();
+  }
+
+  function readSavedHqTextSize() {
+    try {
+      const saved = window.localStorage.getItem(HQ_TEXT_SIZE_STORAGE_KEY);
+      if (saved === "large") {
+        return "large";
+      }
+    } catch (_err) {
+      // ignore storage errors
+    }
+    return "normal";
+  }
+
+  function applyHqTextSize(size) {
+    const normalized = size === "large" ? "large" : "normal";
+    state.textSize = normalized;
+    const isLarge = normalized === "large";
+    if (document.documentElement) {
+      if (isLarge && typeof document.documentElement.setAttribute === "function") {
+        document.documentElement.setAttribute("data-text-size", "large");
+      } else if (!isLarge && typeof document.documentElement.removeAttribute === "function") {
+        document.documentElement.removeAttribute("data-text-size");
+      }
+    }
+    if (els.textSizeToggleBtn) {
+      els.textSizeToggleBtn.textContent = isLarge ? "A−" : "A+";
+      els.textSizeToggleBtn.classList.toggle("is-active", isLarge);
+      els.textSizeToggleBtn.setAttribute("aria-pressed", String(isLarge));
+      els.textSizeToggleBtn.setAttribute(
+        "aria-label",
+        isLarge ? "Use standard reading text size" : "Use larger reading text size"
+      );
+      els.textSizeToggleBtn.setAttribute(
+        "data-tooltip",
+        isLarge ? "Switch back to standard Markdown size" : "Enlarge Markdown reading text"
+      );
+    }
+  }
+
+  function toggleHqTextSize() {
+    const next = state.textSize === "large" ? "normal" : "large";
+    applyHqTextSize(next);
+    try {
+      window.localStorage.setItem(HQ_TEXT_SIZE_STORAGE_KEY, next);
+    } catch (_err) {
+      // ignore storage errors
+    }
+    hideDarkTooltip();
+  }
+
+  function renderBoardScreenshotLightbox() {
+    const lb = state.boardLightbox;
+    if (!lb || !lb.open || !lb.items.length) {
+      return;
+    }
+    const item = lb.items[lb.index];
+    if (!item) {
+      return;
+    }
+    if (els.boardLightboxTitle) {
+      els.boardLightboxTitle.textContent = lb.project ? `${lb.project} · ${item.label}` : item.label;
+    }
+    if (els.boardLightboxCounter) {
+      els.boardLightboxCounter.textContent = `${lb.index + 1} / ${lb.items.length}`;
+    }
+    if (els.boardLightboxImg) {
+      els.boardLightboxImg.src = item.url;
+      els.boardLightboxImg.alt = item.label;
+    }
+    if (els.boardLightboxOpenRaw) {
+      els.boardLightboxOpenRaw.dataset.rawUrl = item.url;
+    }
+    const multi = lb.items.length > 1;
+    if (els.boardLightboxPrev) {
+      els.boardLightboxPrev.disabled = !multi;
+    }
+    if (els.boardLightboxNext) {
+      els.boardLightboxNext.disabled = !multi;
+    }
+    if (els.boardLightboxStrip) {
+      clearChildren(els.boardLightboxStrip);
+      lb.items.forEach((thumbItem, idx) => {
+        const thumbBtn = el(
+          "button",
+          `board-lightbox-thumb${idx === lb.index ? " is-active" : ""}`
+        );
+        thumbBtn.type = "button";
+        thumbBtn.setAttribute("aria-label", `Show ${thumbItem.label}`);
+        const thumbImg = el("img", "board-lightbox-thumb-img");
+        thumbImg.src = thumbItem.url;
+        thumbImg.alt = thumbItem.label;
+        thumbImg.loading = "lazy";
+        const thumbName = el("span", "board-lightbox-thumb-name mono", thumbItem.label);
+        thumbBtn.appendChild(thumbImg);
+        thumbBtn.appendChild(thumbName);
+        thumbBtn.addEventListener("click", () => {
+          lb.index = idx;
+          renderBoardScreenshotLightbox();
+        });
+        els.boardLightboxStrip.appendChild(thumbBtn);
+      });
+    }
+  }
+
+  function openBoardScreenshotLightbox(projectName, items, index, triggerEl = null) {
+    if (!els.boardLightbox || !Array.isArray(items) || items.length === 0) {
+      return;
+    }
+    hideDarkTooltip();
+    const validItems = items.filter((it) => it && it.url);
+    if (validItems.length === 0) {
+      return;
+    }
+    const safeIdx = Math.max(0, Math.min(Number(index) || 0, validItems.length - 1));
+    state.boardLightbox.open = true;
+    state.boardLightbox.project = String(projectName || "");
+    state.boardLightbox.items = validItems;
+    state.boardLightbox.index = safeIdx;
+    state.boardLightbox.triggerEl = triggerEl || document.activeElement || null;
+
+    if (
+      !state.boardLightbox.historyPushed &&
+      typeof window !== "undefined" &&
+      window.history &&
+      typeof window.history.pushState === "function"
+    ) {
+      try {
+        const prevState =
+          window.history.state && typeof window.history.state === "object"
+            ? window.history.state
+            : {};
+        window.history.pushState({ ...prevState, __hqScreenshotLightbox: true }, "");
+        state.boardLightbox.historyPushed = true;
+      } catch (_histErr) {
+        state.boardLightbox.historyPushed = false;
+      }
+    }
+
+    renderBoardScreenshotLightbox();
+    els.boardLightbox.classList.remove("hidden");
+    els.boardLightbox.setAttribute("aria-hidden", "false");
+    if (els.boardLightboxClose && typeof els.boardLightboxClose.focus === "function") {
+      els.boardLightboxClose.focus();
+    }
+  }
+
+  function stepBoardScreenshotLightbox(delta) {
+    const lb = state.boardLightbox;
+    if (!lb || !lb.open || lb.items.length <= 1) {
+      return;
+    }
+    lb.index = (lb.index + delta + lb.items.length) % lb.items.length;
+    renderBoardScreenshotLightbox();
+  }
+
+  function closeBoardScreenshotLightbox({ restoreFocus = true, fromPopstate = false } = {}) {
+    if (!state.boardLightbox || !state.boardLightbox.open) {
+      return;
+    }
+    const prevTrigger = state.boardLightbox.triggerEl;
+    state.boardLightbox.open = false;
+    state.boardLightbox.triggerEl = null;
+
+    if (els.boardLightbox) {
+      els.boardLightbox.classList.add("hidden");
+      els.boardLightbox.setAttribute("aria-hidden", "true");
+    }
+
+    if (state.boardLightbox.historyPushed) {
+      state.boardLightbox.historyPushed = false;
+      if (
+        !fromPopstate &&
+        typeof window !== "undefined" &&
+        window.history &&
+        window.history.state &&
+        typeof window.history.state === "object" &&
+        window.history.state.__hqScreenshotLightbox &&
+        typeof window.history.back === "function"
+      ) {
+        state.ignoringOverlayPopstate = true;
+        try {
+          window.history.back();
+        } catch (_backErr) {
+          state.ignoringOverlayPopstate = false;
+        }
+      }
+    }
+
+    if (restoreFocus && prevTrigger && prevTrigger.isConnected !== false && typeof prevTrigger.focus === "function") {
+      prevTrigger.focus();
+    }
+  }
+
+  function bindThemeTextSizeAndLightboxEvents() {
+    applyHqTheme(readSavedHqTheme());
+    applyHqTextSize(readSavedHqTextSize());
+
+    if (els.themeToggleBtn) {
+      els.themeToggleBtn.addEventListener("click", toggleHqTheme);
+    }
+    if (els.textSizeToggleBtn) {
+      els.textSizeToggleBtn.addEventListener("click", toggleHqTextSize);
+    }
+    if (els.boardLightboxBackdrop) {
+      els.boardLightboxBackdrop.addEventListener("click", () => {
+        closeBoardScreenshotLightbox({ restoreFocus: true });
+      });
+    }
+    if (els.boardLightboxClose) {
+      els.boardLightboxClose.addEventListener("click", () => {
+        closeBoardScreenshotLightbox({ restoreFocus: true });
+      });
+    }
+    if (els.boardLightboxPrev) {
+      els.boardLightboxPrev.addEventListener("click", () => stepBoardScreenshotLightbox(-1));
+    }
+    if (els.boardLightboxNext) {
+      els.boardLightboxNext.addEventListener("click", () => stepBoardScreenshotLightbox(1));
+    }
+    if (els.boardLightboxOpenRaw) {
+      els.boardLightboxOpenRaw.addEventListener("click", () => {
+        const rawUrl = els.boardLightboxOpenRaw.dataset ? els.boardLightboxOpenRaw.dataset.rawUrl : "";
+        if (rawUrl && typeof window !== "undefined" && typeof window.open === "function") {
+          window.open(rawUrl, "_blank", "noopener,noreferrer");
+        }
+      });
+    }
+
+    // Unified SPA popstate handler for Android Back swipe across overlays, mobile detail, and tabs
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("popstate", (event) => {
+        if (state.ignoringOverlayPopstate) {
+          state.ignoringOverlayPopstate = false;
+          return;
+        }
+        const evState = event && event.state && typeof event.state === "object" ? event.state : {};
+        if (state.boardLightbox && state.boardLightbox.open && !evState.__hqScreenshotLightbox) {
+          closeBoardScreenshotLightbox({ restoreFocus: true, fromPopstate: true });
+          return;
+        }
+        if (state.projectModalOpen && !evState.__hqProjectModal) {
+          closeProjectOverviewModal({ restoreFocus: true, fromPopstate: true });
+          return;
+        }
+        if (
+          state.bossMobileView === "detail" &&
+          isMobileBossViewport() &&
+          !evState.__hqBossMobileDetail &&
+          !(state.uberAgent && state.uberAgent.open)
+        ) {
+          setBossMobileView("list", { restoreScroll: true, focusReturn: true, fromPopstate: true });
+          return;
+        }
+        if (!(state.uberAgent && state.uberAgent.open)) {
+          const route = parseHashRoute();
+          if (route.tab !== state.activeTab) {
+            setActiveTab(route.tab, { updateHash: false });
+          }
+        }
+      });
+    }
+
+    // Mobile in-content swipe-right on Boss ticket detail to return to ticket list
+    if (els.bossDialogueDetail && typeof els.bossDialogueDetail.addEventListener === "function") {
+      let sx = 0;
+      let sy = 0;
+      let ignoreSwipe = false;
+      els.bossDialogueDetail.addEventListener(
+        "touchstart",
+        (ev) => {
+          if (
+            !isMobileBossViewport() ||
+            state.bossMobileView !== "detail" ||
+            !ev ||
+            !ev.touches ||
+            ev.touches.length !== 1
+          ) {
+            ignoreSwipe = true;
+            return;
+          }
+          const t = ev.touches[0];
+          sx = t.clientX;
+          sy = t.clientY;
+          ignoreSwipe = isInsideHorizontalUberScroller(ev.target);
+        },
+        { passive: true }
+      );
+      els.bossDialogueDetail.addEventListener(
+        "touchend",
+        (ev) => {
+          if (ignoreSwipe || !ev || !ev.changedTouches || ev.changedTouches.length !== 1) {
+            return;
+          }
+          const t = ev.changedTouches[0];
+          const dx = t.clientX - sx;
+          const dy = t.clientY - sy;
+          if (dx >= 72 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+            setBossMobileView("list", { restoreScroll: true, focusReturn: true });
+          }
+        },
+        { passive: true }
+      );
+    }
   }
 
   /* ========================================================================

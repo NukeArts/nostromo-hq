@@ -1377,7 +1377,7 @@ async function flush() {
   await flush();
 
   const bossTabBadge = byId["tab-status-boss"];
-  assert.strictEqual(bossTabBadge.textContent, "Running · Research");
+  assert.strictEqual(bossTabBadge.textContent, "Crew 1 · Research");
   assert.strictEqual(bossTabBadge.classList.contains("is-live-running"), true);
   assert.strictEqual(byId["tab-status-dev"].classList.contains("is-live-running"), false);
   const bossCoreText = byId["boss-agent-core"].textContent;

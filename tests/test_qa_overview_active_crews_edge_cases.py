@@ -1101,8 +1101,8 @@ def test_malformed_and_whitespace_active_crews_ticket_keys_do_not_inflate_runnin
     """GÖDEL Probe 7 (Cycle 2): Blank/non-string ticket_key entries are filtered out cleanly."""
     res = _run_node(APP_JS_PATH.read_text(encoding="utf-8"), _MALFORMED_TICKET_KEY_HARNESS)
 
-    assert res["mixedMeta"]["label"] == "Running · C1"
-    assert res["mixedBadges"] == ["Running · C1"]
+    assert res["mixedMeta"]["label"] == "Crew 1 · C1"
+    assert res["mixedBadges"] == ["Crew 1 · C1"]
     assert "Crew 1 · TKT-0025" in str(res["mixedRenderedCtx"])
     assert "12345" not in str(res["mixedRenderedCtx"])
 

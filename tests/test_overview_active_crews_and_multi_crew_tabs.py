@@ -1273,7 +1273,7 @@ const hq = sandbox.__hq;
     artifacts: [],
   };
   hq.renderAgentView(singleDev);
-  assert.strictEqual(byId.get("tab-status-dev").textContent, "Running · C2");
+  assert.strictEqual(byId.get("tab-status-dev").textContent, "Crew 2 · C2");
   assert.strictEqual(
     byId.get("tab-status-dev").getAttribute("data-tooltip"),
     "Crew 2 · TKT-0025 · DEV-C2"

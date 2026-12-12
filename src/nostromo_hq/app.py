@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import mimetypes
 import re
 import threading
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -244,6 +245,61 @@ def create_app(
                 headers=headers,
             )
         raise HTTPException(status_code=404, detail="Requested download artifact not found.")
+
+    allowed_screenshot_exts = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+
+    @app.get("/api/projects/{project_name}/screenshots/{filename:path}")
+    def get_project_screenshot(project_name: str, filename: str) -> FileResponse:
+        clean_project = project_name.strip()
+        if (
+            not clean_project
+            or "/" in clean_project
+            or "\\" in clean_project
+            or clean_project in {".", ".."}
+            or clean_project.startswith(".")
+        ):
+            raise HTTPException(status_code=400, detail="Invalid project name.")
+
+        clean_rel = filename.strip().lstrip("/")
+        if clean_rel.startswith("screenshots/"):
+            clean_rel = clean_rel[len("screenshots/") :]
+        if not clean_rel or "\\" in clean_rel or ".." in Path(clean_rel).parts:
+            raise HTTPException(status_code=400, detail="Invalid screenshot path.")
+
+        workspace_root = resolved_settings.workspace_dir.resolve()
+        screenshots_dir = (
+            workspace_root / clean_project / ".agent-board" / "screenshots"
+        ).resolve()
+        try:
+            screenshots_dir.relative_to(workspace_root)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid project scope.") from exc
+
+        if not screenshots_dir.is_dir():
+            raise HTTPException(status_code=404, detail="Screenshots directory not found.")
+
+        candidate = (screenshots_dir / clean_rel).resolve()
+        try:
+            candidate.relative_to(screenshots_dir)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid screenshot path.") from exc
+
+        if (
+            not candidate.is_file()
+            or candidate.name.startswith(".")
+            or candidate.suffix.lower() not in allowed_screenshot_exts
+        ):
+            raise HTTPException(status_code=404, detail="Screenshot not found.")
+
+        media_type = mimetypes.guess_type(candidate.name)[0] or "application/octet-stream"
+        return FileResponse(
+            path=candidate,
+            media_type=media_type,
+            headers={
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "no-cache",
+            },
+        )
 
     @app.get("/api/telemetry", response_model=TelemetryPayload)
     def get_telemetry(
