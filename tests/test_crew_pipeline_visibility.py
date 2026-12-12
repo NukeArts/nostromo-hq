@@ -15,6 +15,7 @@ from nostromo_hq.collectors.crew import _read_log_for_parsing, parse_crew_log
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import (
     AutopilotStatus,
+    ContainersSnapshot,
     CrewRunInfo,
     CrewRunsPayload,
     CrewStageStep,
@@ -517,6 +518,10 @@ def test_api_dashboard_and_agents_wire_live_crew_state_atomically(
         lambda _s: WorkloadsPayload(status="ok", user="agent"),
     )
     monkeypatch.setattr(
+        "nostromo_hq.app.collect_containers",
+        lambda _s: ContainersSnapshot(available=True),
+    )
+    monkeypatch.setattr(
         "nostromo_hq.app.collect_tickets_overview",
         lambda _s: TicketsOverviewPayload(
             status="ok",
@@ -609,12 +614,12 @@ def test_frontend_stepper_friction_live_badges_collapsed_log_and_wcag_aa(tmp_pat
         )
     )
     html = client.get("/").text
-    css = client.get("/static/styles.css?v=25").text
-    js = client.get("/static/app.js?v=25").text
+    css = client.get("/static/styles.css?v=26").text
+    js = client.get("/static/app.js?v=26").text
 
     # 1. HTML structure: stepper + friction spotlight directly after crew bar, before log box
-    assert "/static/styles.css?v=25" in html
-    assert "/static/app.js?v=25" in html
+    assert "/static/styles.css?v=26" in html
+    assert "/static/app.js?v=26" in html
     assert html.index('class="boss-crew-bar"') < html.index('id="boss-crew-stepper"')
     assert html.index('id="boss-crew-stepper"') < html.index('id="boss-crew-friction"')
     assert html.index('id="boss-crew-friction"') < html.index('id="boss-crew-log-box"')
@@ -750,6 +755,6 @@ def test_cycle2_edge_cases_abort_vs_escalation_oversized_lines_and_failed_verify
             )
         )
     )
-    js = client.get("/static/app.js?v=25").text
+    js = client.get("/static/app.js?v=26").text
     assert 'verifyStep.state = isRunActive ? "active" : "passed";' not in js
     assert 'verifyStep.state = "failed";\n          verifyStep.sub = `${cTag} fail`;' in js

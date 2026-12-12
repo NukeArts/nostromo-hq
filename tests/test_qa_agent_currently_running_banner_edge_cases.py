@@ -447,7 +447,7 @@ def _run_node_harness(tmp_path: Path, test_body_js: str) -> str:
     assert node_bin is not None, "Node.js binary is required for DOM runtime tests"
 
     client = TestClient(create_app(_make_settings(tmp_path)))
-    app_js = client.get("/static/app.js?v=25").text
+    app_js = client.get("/static/app.js?v=26").text
     app_js_file = tmp_path / "app_v19.js"
     app_js_file.write_text(app_js, encoding="utf-8")
 
@@ -1205,18 +1205,18 @@ def test_godel_runtime_jump_to_boss_ticket_id_fallback_desktop_mobile_and_boss_s
 
 
 # ---------------------------------------------------------------------------
-# GÖDEL Probe 7: Exhaustive CSS Contrast, Touch Targets, Reduced Motion & ?v=25 Hygiene
+# GÖDEL Probe 7: Exhaustive CSS Contrast, Touch Targets, Reduced Motion & ?v=26 Hygiene
 # ---------------------------------------------------------------------------
 
 
 def test_godel_static_css_v19_contrast_reduced_motion_and_touch_target_contracts(
     tmp_path: Path,
 ) -> None:
-    """Verify full contrast matrix (hover/focus), touch heights, reduced motion & ?v=25."""
+    """Verify full contrast matrix (hover/focus), touch heights, reduced motion & ?v=26."""
     client = TestClient(create_app(_make_settings(tmp_path)))
-    css_v19 = client.get("/static/styles.css?v=25")
+    css_v19 = client.get("/static/styles.css?v=26")
     css_raw = client.get("/static/styles.css")
-    js_v19 = client.get("/static/app.js?v=25")
+    js_v19 = client.get("/static/app.js?v=26")
     js_raw = client.get("/static/app.js")
     root = client.get("/")
 
@@ -1226,8 +1226,8 @@ def test_godel_static_css_v19_contrast_reduced_motion_and_touch_target_contracts
 
     assert css_v19.content == css_raw.content
     assert js_v19.content == js_raw.content
-    assert "/static/styles.css?v=25" in root.text
-    assert "/static/app.js?v=25" in root.text
+    assert "/static/styles.css?v=26" in root.text
+    assert "/static/app.js?v=26" in root.text
 
     for src_file in SRC_DIR.rglob("*"):
         if src_file.is_file() and src_file.suffix in {".py", ".html", ".js", ".css"}:

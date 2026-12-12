@@ -7,6 +7,7 @@ from nostromo_hq.collectors.autopilot import (
     set_autopilot_enabled,
     trigger_autopilot_sweep,
 )
+from nostromo_hq.collectors.containers import collect_containers
 from nostromo_hq.collectors.crew import CrewManager, parse_crew_log
 from nostromo_hq.collectors.metadata import collect_app_commit
 from nostromo_hq.collectors.metrics import collect_metrics
@@ -28,6 +29,7 @@ __all__ = [
     "collect_agents",
     "collect_app_commit",
     "collect_autopilot_status",
+    "collect_containers",
     "collect_metrics",
     "collect_telemetry",
     "collect_tickets_overview",

@@ -26,6 +26,7 @@ from nostromo_hq.config import DEFAULT_AUTOPILOT_STATE_DIR, DashboardSettings
 from nostromo_hq.models import (
     AutopilotStatus,
     AutopilotToggleRequest,
+    ContainersSnapshot,
     MetricsPayload,
     TicketsOverviewPayload,
     WorkloadsPayload,
@@ -322,6 +323,9 @@ def test_ac2_read_api_and_dashboard_integration(
         "nostromo_hq.app.collect_workloads", lambda _s: WorkloadsPayload(status="ok", user="agent")
     )
     monkeypatch.setattr(
+        "nostromo_hq.app.collect_containers", lambda _s: ContainersSnapshot(available=True)
+    )
+    monkeypatch.setattr(
         "nostromo_hq.app.collect_tickets_overview",
         lambda _s: TicketsOverviewPayload(status="ok", source="http://127.0.0.1:8081"),
     )
@@ -507,6 +511,9 @@ def test_ac5_graceful_degradation_without_systemctl(
         "nostromo_hq.app.collect_workloads", lambda _s: WorkloadsPayload(status="ok", user="agent")
     )
     monkeypatch.setattr(
+        "nostromo_hq.app.collect_containers", lambda _s: ContainersSnapshot(available=True)
+    )
+    monkeypatch.setattr(
         "nostromo_hq.app.collect_tickets_overview",
         lambda _s: TicketsOverviewPayload(status="ok", source="http://127.0.0.1:8081"),
     )
@@ -555,7 +562,7 @@ def test_ac5_graceful_degradation_without_systemctl(
 
 
 # ---------------------------------------------------------------------------
-# AC-6, AC-7 & DES-1..DES-8: Static HTML, CSS, WCAG AA, Security & ?v=25 Parity
+# AC-6, AC-7 & DES-1..DES-8: Static HTML, CSS, WCAG AA, Security & ?v=26 Parity
 # ---------------------------------------------------------------------------
 
 
@@ -611,14 +618,14 @@ class _AutopilotHtmlAuditParser(HTMLParser):
 def test_ac7_static_html_css_wcag_aa_accent_budget_and_v22_parity(
     tmp_path: Path,
 ) -> None:
-    """AC-7 & DES-1..DES-8: ?v=25 parity, WCAG AA >= 4.5:1, 1-CTA budget, zero title/innerHTML."""
+    """AC-7 & DES-1..DES-8: ?v=26 parity, WCAG AA >= 4.5:1, 1-CTA budget, zero title/innerHTML."""
     settings = _make_settings(tmp_path)
     client = TestClient(create_app(settings))
 
     root_resp = client.get("/")
-    css_resp = client.get("/static/styles.css?v=25")
+    css_resp = client.get("/static/styles.css?v=26")
     css_raw = client.get("/static/styles.css")
-    js_resp = client.get("/static/app.js?v=25")
+    js_resp = client.get("/static/app.js?v=26")
     js_raw = client.get("/static/app.js")
 
     for resp in (root_resp, css_resp, js_resp):
@@ -637,8 +644,8 @@ def test_ac7_static_html_css_wcag_aa_accent_budget_and_v22_parity(
 
     parser = _AutopilotHtmlAuditParser()
     parser.feed(html)
-    assert parser.stylesheets == ["/static/styles.css?v=25"]
-    assert parser.scripts == ["/static/app.js?v=25"]
+    assert parser.stylesheets == ["/static/styles.css?v=26"]
+    assert parser.scripts == ["/static/app.js?v=26"]
     assert len(parser.all_ids) == len(set(parser.all_ids)), "Duplicate HTML IDs found"
     assert parser.title_attrs == [], f"Native title attributes forbidden: {parser.title_attrs}"
 
@@ -733,7 +740,7 @@ def test_ac6_node_dom_autopilot_sync_state_matrix_guards_and_focus_retention(
     settings = _make_settings(tmp_path)
     client = TestClient(create_app(settings))
     app_js_path = tmp_path / "app.js"
-    app_js_path.write_text(client.get("/static/app.js?v=25").text, encoding="utf-8")
+    app_js_path.write_text(client.get("/static/app.js?v=26").text, encoding="utf-8")
 
     harness = r"""
 const fs = require("fs");

@@ -480,7 +480,7 @@ def test_ac3_and_godel_pre_cycle_fallback_and_multi_crew_isolation(
 
 
 # ---------------------------------------------------------------------------
-# AC-4 & AC-6: Static HTML, CSS, Cache-Busting (?v=25), & Hygiene Contracts
+# AC-4 & AC-6: Static HTML, CSS, Cache-Busting (?v=26), & Hygiene Contracts
 # ---------------------------------------------------------------------------
 
 
@@ -488,7 +488,7 @@ def test_ac4_ac6_html_tab_order_css_mobile_rules_and_v14_cache_hygiene(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """AC-4 & AC-6: 6-tab pipeline order, zero native titles, ?v=25 parity, balanced CSS."""
+    """AC-4 & AC-6: 6-tab pipeline order, zero native titles, ?v=26 parity, balanced CSS."""
     client = _make_client(tmp_path, monkeypatch)
 
     index_resp = client.get("/")
@@ -499,8 +499,8 @@ def test_ac4_ac6_html_tab_order_css_mobile_rules_and_v14_cache_hygiene(
     parser = _AssetAndTabParser()
     parser.feed(html)
 
-    assert parser.stylesheets == ["/static/styles.css?v=25"]
-    assert parser.scripts == ["/static/app.js?v=25"]
+    assert parser.stylesheets == ["/static/styles.css?v=26"]
+    assert parser.scripts == ["/static/app.js?v=26"]
     assert "?v=13" not in html
     assert parser.elements_with_title == []
 
@@ -543,8 +543,8 @@ def test_ac4_ac6_html_tab_order_css_mobile_rules_and_v14_cache_hygiene(
 
     # Asset byte parity & Cache-Control: no-cache
     for versioned, unversioned in (
-        ("/static/styles.css?v=25", "/static/styles.css"),
-        ("/static/app.js?v=25", "/static/app.js"),
+        ("/static/styles.css?v=26", "/static/styles.css"),
+        ("/static/app.js?v=26", "/static/app.js"),
     ):
         v_resp = client.get(versioned)
         u_resp = client.get(unversioned)
@@ -553,8 +553,8 @@ def test_ac4_ac6_html_tab_order_css_mobile_rules_and_v14_cache_hygiene(
         assert v_resp.headers.get("cache-control") == "no-cache"
         assert v_resp.content == u_resp.content
 
-    css = client.get("/static/styles.css?v=25").text
-    js = client.get("/static/app.js?v=25").text
+    css = client.get("/static/styles.css?v=26").text
+    js = client.get("/static/app.js?v=26").text
 
     # Zero stale ?v=13 across static assets, zero innerHTML, zero native title assignments
     assert "?v=13" not in css
@@ -600,7 +600,7 @@ def test_ac4_ac5_frontend_ui_designer_panel_telemetry_links_keyboard_and_scroll(
     assert node_bin is not None, "Node.js runtime is required"
 
     client = _make_client(tmp_path, monkeypatch)
-    js_src = client.get("/static/app.js?v=25").text
+    js_src = client.get("/static/app.js?v=26").text
     app_js_file = tmp_path / "app_runtime.js"
     app_js_file.write_text(js_src, encoding="utf-8")
 

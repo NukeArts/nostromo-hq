@@ -600,7 +600,7 @@ def test_state_files_proc_fallback_and_agents_research_visibility(
 
 
 # ---------------------------------------------------------------------------
-# AC-4: Static HTML, CSS, Security, WCAG AA Contrast & ?v=25 Cache Parity
+# AC-4: Static HTML, CSS, Security, WCAG AA Contrast & ?v=26 Cache Parity
 # ---------------------------------------------------------------------------
 
 
@@ -625,7 +625,7 @@ class _AssetParser(HTMLParser):
 
 
 def test_static_assets_v22_security_css_and_wcag_aa(tmp_path: Path) -> None:
-    """AC-4 & DES-4..DES-8: ?v=25 parity, #boss-crew-skip-toggle, 2-step CSS, zero XSS/titles."""
+    """AC-4 & DES-4..DES-8: ?v=26 parity, #boss-crew-skip-toggle, 2-step CSS, zero XSS/titles."""
     settings = _make_settings(tmp_path)
     client = TestClient(create_app(settings=settings))
 
@@ -637,15 +637,15 @@ def test_static_assets_v22_security_css_and_wcag_aa(tmp_path: Path) -> None:
 
     parser = _AssetParser()
     parser.feed(html)
-    assert parser.stylesheets == ["/static/styles.css?v=25"]
-    assert parser.scripts == ["/static/app.js?v=25"]
+    assert parser.stylesheets == ["/static/styles.css?v=26"]
+    assert parser.scripts == ["/static/app.js?v=26"]
     assert "boss-crew-skip-toggle" in parser.ids
     assert "boss-crew-skip-ui" in parser.ids
     assert parser.native_titles == []
 
     for versioned, raw in (
-        ("/static/styles.css?v=25", "/static/styles.css"),
-        ("/static/app.js?v=25", "/static/app.js"),
+        ("/static/styles.css?v=26", "/static/styles.css"),
+        ("/static/app.js?v=26", "/static/app.js"),
     ):
         v_resp = client.get(versioned)
         r_resp = client.get(raw)
@@ -654,8 +654,8 @@ def test_static_assets_v22_security_css_and_wcag_aa(tmp_path: Path) -> None:
         assert v_resp.content == r_resp.content
         assert "no-cache" in v_resp.headers.get("cache-control", "").lower()
 
-    css = client.get("/static/styles.css?v=25").text
-    js = client.get("/static/app.js?v=25").text
+    css = client.get("/static/styles.css?v=26").text
+    js = client.get("/static/app.js?v=26").text
 
     # Zero unsafe DOM sinks or native title assignments
     for forbidden in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"):
@@ -700,7 +700,7 @@ def test_node_vm_research_dispatch_cta_cards_badges_stepper_and_reopen(tmp_path:
     settings = _make_settings(tmp_path)
     client = TestClient(create_app(settings=settings))
     app_js_path = tmp_path / "app.js"
-    app_js_path.write_text(client.get("/static/app.js?v=25").text, encoding="utf-8")
+    app_js_path.write_text(client.get("/static/app.js?v=26").text, encoding="utf-8")
 
     harness = r"""
 const fs = require("fs");

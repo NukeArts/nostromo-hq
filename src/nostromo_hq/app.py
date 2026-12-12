@@ -19,6 +19,7 @@ from nostromo_hq.collectors import (
     collect_agents,
     collect_app_commit,
     collect_autopilot_status,
+    collect_containers,
     collect_metrics,
     collect_telemetry,
     collect_tickets_overview,
@@ -36,6 +37,7 @@ from nostromo_hq.models import (
     AgentsPayload,
     AutopilotStatus,
     AutopilotToggleRequest,
+    ContainersSnapshot,
     CrewRunInfo,
     CrewRunsPayload,
     CrewStartRequest,
@@ -137,6 +139,10 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
     @app.get("/api/workloads", response_model=WorkloadsPayload)
     def get_workloads() -> WorkloadsPayload:
         return collect_workloads(resolved_settings)
+
+    @app.get("/api/containers", response_model=ContainersSnapshot)
+    def get_containers() -> ContainersSnapshot:
+        return collect_containers(resolved_settings)
 
     @app.get("/api/tickets", response_model=TicketsOverviewPayload)
     def get_tickets_overview() -> TicketsOverviewPayload:
@@ -252,7 +258,7 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
         limit: int = Query(default=DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
     ) -> DashboardPayload:
         has_telemetry_filters = bool(project or role or status or crew)
-        with ThreadPoolExecutor(max_workers=8) as executor:
+        with ThreadPoolExecutor(max_workers=9) as executor:
             commit_future = executor.submit(collect_app_commit, resolved_settings)
             metrics_future = executor.submit(collect_metrics, resolved_settings)
             workspaces_future = executor.submit(collect_workspaces, resolved_settings)
@@ -271,6 +277,7 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
                 else None
             )
             workloads_future = executor.submit(collect_workloads, resolved_settings)
+            containers_future = executor.submit(collect_containers, resolved_settings)
             tickets_future = executor.submit(collect_tickets_overview, resolved_settings)
             autopilot_future = executor.submit(collect_autopilot_status, resolved_settings)
 
@@ -279,6 +286,7 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
             workspaces = workspaces_future.result()
             telemetry = telemetry_future.result()
             workloads = workloads_future.result()
+            containers = containers_future.result()
             tickets = tickets_future.result()
             autopilot = autopilot_future.result()
             unfiltered_telemetry = (
@@ -312,6 +320,7 @@ def create_app(settings: DashboardSettings | None = None) -> FastAPI:
             tickets=tickets,
             crew=crew,
             autopilot=autopilot,
+            containers=containers,
         )
 
     return app

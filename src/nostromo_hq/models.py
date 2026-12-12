@@ -267,6 +267,28 @@ class ContainerWorkload(BaseModel):
     created: str
 
 
+class ContainerInfo(BaseModel):
+    """Normalized rootless Podman container entry for GET /api/containers."""
+
+    id: str
+    name: str
+    image: str
+    state: str
+    status_text: str = ""
+    ports: list[str] = Field(default_factory=list)
+    created_at: str = ""
+
+
+class ContainersSnapshot(BaseModel):
+    """Response model for GET /api/containers and dashboard.containers."""
+
+    available: bool
+    error: str | None = None
+    running_count: int = 0
+    total_count: int = 0
+    containers: list[ContainerInfo] = Field(default_factory=list)
+
+
 class WorkloadsPayload(BaseModel):
     """Response model for GET /api/workloads."""
 
@@ -521,3 +543,6 @@ class DashboardPayload(BaseModel):
     tickets: TicketsOverviewPayload
     crew: CrewRunsPayload
     autopilot: AutopilotStatus
+    containers: ContainersSnapshot = Field(
+        default_factory=lambda: ContainersSnapshot(available=True)
+    )

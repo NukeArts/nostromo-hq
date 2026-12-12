@@ -750,7 +750,7 @@ def _run_node_harness(tmp_path: Path, js_path: Path, body_script: str) -> dict:
 
 
 def test_static_v24_cache_busting_security_hygiene_and_wcag_aa_contrast(tmp_path: Path) -> None:
-    """AC-4, AC-5, DES-1..DES-3, DES-8: ?v=25 parity, zero innerHTML/title, CSS & WCAG AA."""
+    """AC-4, AC-5, DES-1..DES-3, DES-8: ?v=26 parity, zero innerHTML/title, CSS & WCAG AA."""
     client = _make_client(tmp_path)
     root = client.get("/")
     assert root.status_code == 200
@@ -758,14 +758,14 @@ def test_static_v24_cache_busting_security_hygiene_and_wcag_aa_contrast(tmp_path
 
     parser = _HtmlAuditParser()
     parser.feed(root.text)
-    assert parser.stylesheets == ["/static/styles.css?v=25"]
-    assert parser.scripts == ["/static/app.js?v=25"]
+    assert parser.stylesheets == ["/static/styles.css?v=26"]
+    assert parser.scripts == ["/static/app.js?v=26"]
     assert parser.title_attrs == []
     assert "?v=23" not in root.text
 
     for versioned, bare in (
-        ("/static/styles.css?v=25", "/static/styles.css"),
-        ("/static/app.js?v=25", "/static/app.js"),
+        ("/static/styles.css?v=26", "/static/styles.css"),
+        ("/static/app.js?v=26", "/static/app.js"),
     ):
         r_v = client.get(versioned)
         r_b = client.get(bare)
@@ -773,8 +773,8 @@ def test_static_v24_cache_busting_security_hygiene_and_wcag_aa_contrast(tmp_path
         assert r_v.headers.get("cache-control") == "no-cache"
         assert r_v.text == r_b.text
 
-    css = client.get("/static/styles.css?v=25").text
-    js = client.get("/static/app.js?v=25").text
+    css = client.get("/static/styles.css?v=26").text
+    js = client.get("/static/app.js?v=26").text
 
     # Zero unsafe innerHTML sinks & zero native title="..." assignments
     assert "innerHTML" not in js

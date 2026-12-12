@@ -70,12 +70,12 @@ class _SpotlightHtmlParser(HTMLParser):
 
 
 # ---------------------------------------------------------------------------
-# AC-4 & DES-1..DES-8: Static HTML, CSS, WCAG AA Contrast, Security & ?v=25 Parity
+# AC-4 & DES-1..DES-8: Static HTML, CSS, WCAG AA Contrast, Security & ?v=26 Parity
 # ---------------------------------------------------------------------------
 
 
 def test_static_html_css_wcag_aa_and_v20_parity(tmp_path: Path) -> None:
-    """Verify HTML consolidation, spotlight CSS, WCAG AA >= 4.5:1, XSS hygiene & ?v=25 parity."""
+    """Verify HTML consolidation, spotlight CSS, WCAG AA >= 4.5:1, XSS hygiene & ?v=26 parity."""
     client = TestClient(
         create_app(
             DashboardSettings(
@@ -86,9 +86,9 @@ def test_static_html_css_wcag_aa_and_v20_parity(tmp_path: Path) -> None:
         )
     )
     html_resp = client.get("/")
-    css_v20 = client.get("/static/styles.css?v=25")
+    css_v20 = client.get("/static/styles.css?v=26")
     css_plain = client.get("/static/styles.css")
-    js_v20 = client.get("/static/app.js?v=25")
+    js_v20 = client.get("/static/app.js?v=26")
     js_plain = client.get("/static/app.js")
 
     for resp in (html_resp, css_v20, css_plain, js_v20, js_plain):
@@ -107,8 +107,8 @@ def test_static_html_css_wcag_aa_and_v20_parity(tmp_path: Path) -> None:
     parser = _SpotlightHtmlParser()
     parser.feed(html)
     assert len(parser.all_ids) == len(set(parser.all_ids))
-    assert parser.stylesheets == ["/static/styles.css?v=25"]
-    assert parser.scripts == ["/static/app.js?v=25"]
+    assert parser.stylesheets == ["/static/styles.css?v=26"]
+    assert parser.scripts == ["/static/app.js?v=26"]
     assert parser.native_titles == []
 
     # Consolidated inside existing #boss-crew-friction directly below #boss-crew-stepper
@@ -196,7 +196,7 @@ def test_frontend_node_dom_fix_loop_spotlight_and_one_click_jump(tmp_path: Path)
             )
         )
     )
-    js = client.get("/static/app.js?v=25").text
+    js = client.get("/static/app.js?v=26").text
     node_bin = _find_node_binary()
     assert node_bin is not None, "Node runtime required for behavioral frontend tests"
 

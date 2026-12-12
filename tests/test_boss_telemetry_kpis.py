@@ -511,12 +511,12 @@ def test_telemetry_truncation_and_filter_invariance_via_api(tmp_path: Path) -> N
 
 
 # ---------------------------------------------------------------------------
-# AC-6 & DES-1..DES-8: HTML Structure, CSS Scoping, WCAG AA Contrast, ?v=25
+# AC-6 & DES-1..DES-8: HTML Structure, CSS Scoping, WCAG AA Contrast, ?v=26
 # ---------------------------------------------------------------------------
 
 
 class _TelemetryKpiAuditParser(HTMLParser):
-    """Audit #telemetry-kpis markup, labels, badges, native titles, and ?v=25 assets."""
+    """Audit #telemetry-kpis markup, labels, badges, native titles, and ?v=26 assets."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -578,8 +578,8 @@ def test_static_html_css_wcag_and_v18_parity(tmp_path: Path) -> None:
     client = TestClient(app)
 
     index_resp = client.get("/")
-    css_resp = client.get("/static/styles.css?v=25")
-    js_resp = client.get("/static/app.js?v=25")
+    css_resp = client.get("/static/styles.css?v=26")
+    js_resp = client.get("/static/app.js?v=26")
     css_plain = client.get("/static/styles.css")
     js_plain = client.get("/static/app.js")
 
@@ -592,8 +592,8 @@ def test_static_html_css_wcag_and_v18_parity(tmp_path: Path) -> None:
     parser = _TelemetryKpiAuditParser()
     parser.feed(index_resp.text)
 
-    assert parser.stylesheets == ["/static/styles.css?v=25"]
-    assert parser.scripts == ["/static/app.js?v=25"]
+    assert parser.stylesheets == ["/static/styles.css?v=26"]
+    assert parser.scripts == ["/static/app.js?v=26"]
     assert parser.title_attrs == []
     assert parser.card_ids == [
         "kpi-card-shipped",

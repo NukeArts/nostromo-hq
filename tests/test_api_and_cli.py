@@ -15,6 +15,7 @@ from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import (
     CgroupMetrics,
+    ContainersSnapshot,
     CpuMetrics,
     DiskMetrics,
     MemoryMetrics,
@@ -148,6 +149,10 @@ def test_unified_dashboard_and_individual_endpoints(
         lambda _settings: WorkloadsPayload(status="ok", user="agent"),
     )
     monkeypatch.setattr(
+        "nostromo_hq.app.collect_containers",
+        lambda _settings: ContainersSnapshot(available=True),
+    )
+    monkeypatch.setattr(
         "nostromo_hq.app.collect_tickets_overview",
         lambda _settings: TicketsOverviewPayload(
             status="ok",
@@ -175,6 +180,7 @@ def test_unified_dashboard_and_individual_endpoints(
     workspaces = client.get("/api/workspaces")
     telemetry = client.get("/api/telemetry?role=dev")
     workloads = client.get("/api/workloads")
+    containers = client.get("/api/containers")
     agents = client.get("/api/agents")
     dashboard = client.get("/api/dashboard")
 
@@ -183,6 +189,7 @@ def test_unified_dashboard_and_individual_endpoints(
     assert workspaces.status_code == 200
     assert telemetry.status_code == 200
     assert workloads.status_code == 200
+    assert containers.status_code == 200
     assert agents.status_code == 200
     assert dashboard.status_code == 200
 
@@ -196,6 +203,7 @@ def test_unified_dashboard_and_individual_endpoints(
     assert dash_json["workspaces"] == workspaces.json()
     assert dash_json["telemetry"] == telemetry.json()
     assert dash_json["workloads"] == workloads.json()
+    assert dash_json["containers"] == containers.json()
     assert dash_json["agents"] == agents.json()
     assert [item["role"] for item in dash_json["agents"]["agents"]] == [
         "boss",
