@@ -180,6 +180,13 @@
     themeIconSun: document.getElementById("theme-icon-sun"),
     themeIconMoon: document.getElementById("theme-icon-moon"),
     refreshBtn: document.getElementById("refresh-btn"),
+    ticketsNavBtn: document.getElementById("tickets-nav-btn"),
+    bossOpenTicketsBtn: document.getElementById("boss-open-tickets-btn"),
+    projectModalVersionBadge: document.getElementById("project-modal-version-badge"),
+    projectModalDocsSection: document.getElementById("project-modal-docs-section"),
+    projectModalTabReadme: document.getElementById("project-modal-tab-readme"),
+    projectModalTabChangelog: document.getElementById("project-modal-tab-changelog"),
+    projectModalDocsBody: document.getElementById("project-modal-docs-body"),
     globalErrorBanner: document.getElementById("global-error-banner"),
     boardLightbox: document.getElementById("board-screenshot-lightbox"),
     boardLightboxBackdrop: document.getElementById("board-lightbox-backdrop"),
@@ -4252,6 +4259,18 @@
     if (els.projectModalTitle) {
       els.projectModalTitle.textContent = overview.name || "—";
     }
+    if (els.projectModalVersionBadge) {
+      const ver = typeof overview.version === "string" ? overview.version.trim() : "";
+      if (ver) {
+        els.projectModalVersionBadge.textContent = ver;
+        els.projectModalVersionBadge.classList.remove("hidden");
+      } else {
+        els.projectModalVersionBadge.textContent = "";
+        els.projectModalVersionBadge.classList.add("hidden");
+      }
+    }
+
+    renderProjectModalDocs(overview, "readme");
 
     const svc = overview.service || null;
     if (els.projectModalServiceBadge) {
@@ -13829,7 +13848,29 @@
     const top = el("div", "crew-slot-top");
     const ident = el("div", "crew-slot-ident");
     ident.appendChild(el("span", "badge badge-info is-live-running", slotLabel));
-    ident.appendChild(el("span", "crew-slot-key mono", run.ticket_key || "—"));
+    const ticketKeySpan = el("span", "crew-slot-key mono", run.ticket_key || "—");
+    if (run.ticket_key) {
+      if (ticketKeySpan.classList && typeof ticketKeySpan.classList.add === "function") {
+        ticketKeySpan.classList.add("is-ticket-link");
+      }
+      setCustomTooltip(
+        ticketKeySpan,
+        `Open ${run.ticket_key} in nostromo-tickets (:8081)`,
+        `Open ${run.ticket_key} in nostromo-tickets`
+      );
+      if (typeof ticketKeySpan.addEventListener === "function") {
+        ticketKeySpan.addEventListener("click", (evt) => {
+          if (evt && typeof evt.stopPropagation === "function") {
+            evt.stopPropagation();
+          }
+          if (evt && typeof evt.preventDefault === "function") {
+            evt.preventDefault();
+          }
+          openTicketInTracker(run.ticket_key);
+        });
+      }
+    }
+    ident.appendChild(ticketKeySpan);
     ident.appendChild(el("span", "crew-slot-project mono", run.project || "—"));
     top.appendChild(ident);
     top.appendChild(el("span", "badge badge-neutral crew-slot-origin", originLabel));
@@ -15282,6 +15323,16 @@
     }
 
     els.bossTicketKey.textContent = detail.ticket_key;
+    if (els.bossOpenTicketsBtn) {
+      if (detail.ticket_key) {
+        if (els.bossOpenTicketsBtn.dataset) {
+          els.bossOpenTicketsBtn.dataset.ticketKey = detail.ticket_key;
+        }
+        els.bossOpenTicketsBtn.classList.remove("hidden");
+      } else {
+        els.bossOpenTicketsBtn.classList.add("hidden");
+      }
+    }
     els.bossTicketProject.textContent = detail.project;
     els.bossTicketType.textContent = formatTicketTypeLabel(detail.type);
     setBadge(
@@ -17443,9 +17494,89 @@
     }
   }
 
+  function buildTicketsBaseUrl() {
+    const loc = typeof window !== "undefined" && window.location ? window.location : null;
+    const proto = loc && loc.protocol === "https:" ? "https:" : "http:";
+    const host = (loc && loc.hostname) || "localhost";
+    return `${proto}//${host}:8081`;
+  }
+
+  function openTicketInTracker(ticketKey) {
+    const base = buildTicketsBaseUrl();
+    const cleaned = typeof ticketKey === "string" ? ticketKey.trim() : "";
+    const url = cleaned ? `${base}/#${encodeURIComponent(cleaned)}` : `${base}/`;
+    if (typeof window !== "undefined" && typeof window.open === "function") {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+  }
+
+  function renderProjectModalDocs(overview, activeDoc = "readme") {
+    if (!els.projectModalDocsSection || !els.projectModalDocsBody) {
+      return;
+    }
+    const readme =
+      overview && typeof overview.readme_markdown === "string"
+        ? overview.readme_markdown.trim()
+        : "";
+    const changelog =
+      overview && typeof overview.changelog_markdown === "string"
+        ? overview.changelog_markdown.trim()
+        : "";
+    if (!readme && !changelog) {
+      els.projectModalDocsSection.classList.add("hidden");
+      clearNode(els.projectModalDocsBody);
+      return;
+    }
+    const tab =
+      activeDoc === "changelog" && changelog ? "changelog" : readme ? "readme" : "changelog";
+    els.projectModalDocsSection.classList.remove("hidden");
+    if (els.projectModalTabReadme) {
+      els.projectModalTabReadme.classList.toggle("hidden", !readme);
+      els.projectModalTabReadme.classList.toggle("is-active", tab === "readme");
+      els.projectModalTabReadme.setAttribute("aria-pressed", String(tab === "readme"));
+    }
+    if (els.projectModalTabChangelog) {
+      els.projectModalTabChangelog.classList.toggle("hidden", !changelog);
+      els.projectModalTabChangelog.classList.toggle("is-active", tab === "changelog");
+      els.projectModalTabChangelog.setAttribute("aria-pressed", String(tab === "changelog"));
+    }
+    const md = tab === "changelog" ? changelog : readme;
+    applyClampToMarkdownElement(els.projectModalDocsBody, null, {
+      text: md,
+      fallback: "No documentation.",
+      maxLines: 99999,
+      maxChars: 999999,
+    });
+    els.projectModalDocsBody.scrollTop = 0;
+  }
+
   function bindThemeTextSizeAndLightboxEvents() {
     applyHqTheme(readSavedHqTheme());
     applyHqTextSize(readSavedHqTextSize());
+
+    if (els.ticketsNavBtn) {
+      els.ticketsNavBtn.addEventListener("click", () => openTicketInTracker(""));
+    }
+    if (els.bossOpenTicketsBtn) {
+      els.bossOpenTicketsBtn.addEventListener("click", () => {
+        const key = els.bossOpenTicketsBtn.dataset ? els.bossOpenTicketsBtn.dataset.ticketKey : "";
+        openTicketInTracker(key);
+      });
+    }
+    if (els.projectModalTabReadme) {
+      els.projectModalTabReadme.addEventListener("click", () => {
+        if (state.projectModalData) {
+          renderProjectModalDocs(state.projectModalData, "readme");
+        }
+      });
+    }
+    if (els.projectModalTabChangelog) {
+      els.projectModalTabChangelog.addEventListener("click", () => {
+        if (state.projectModalData) {
+          renderProjectModalDocs(state.projectModalData, "changelog");
+        }
+      });
+    }
 
     if (els.themeToggleBtn) {
       els.themeToggleBtn.addEventListener("click", toggleHqTheme);

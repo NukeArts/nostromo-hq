@@ -131,3 +131,36 @@ def test_polish_batch_ui_hooks_and_crew_cycle_disambiguation() -> None:
     # Crew+Cycle tab badge disambiguation
     assert "`${activeCrewId} · C${soleCrew.cycle}`" in js
     assert "innerHTML" not in js
+
+    # Bidirectional Tickets links & Project README/CHANGELOG/Version viewer
+    assert 'id="tickets-nav-btn"' in html
+    assert 'id="boss-open-tickets-btn"' in html
+    assert 'id="project-modal-version-badge"' in html
+    assert 'id="project-modal-docs-section"' in html
+    assert 'id="project-modal-tab-readme"' in html
+    assert 'id="project-modal-tab-changelog"' in html
+    assert "openTicketInTracker" in js
+
+
+def test_project_overview_includes_version_readme_and_changelog(tmp_path: Path) -> None:
+    """GET /api/projects/{name} returns SemVer VERSION, README.md, and CHANGELOG.md."""
+    ws_root = tmp_path / "workspace"
+    proj = ws_root / "firewall-form-2"
+    proj.mkdir(parents=True)
+    (proj / "VERSION").write_text("0.1.0\n", encoding="utf-8")
+    (proj / "README.md").write_text("# firewall-form-2\n\nModernized app.\n", encoding="utf-8")
+    (proj / "CHANGELOG.md").write_text("# Changelog\n\n## [v0.1.0]\n", encoding="utf-8")
+
+    settings = DashboardSettings(
+        workspace_dir=ws_root,
+        telemetry_file=tmp_path / "telemetry.jsonl",
+        crew_state_dir=tmp_path / "crew-state",
+    )
+    app = create_app(settings=settings)
+    with TestClient(app) as client:
+        resp = client.get("/api/projects/firewall-form-2")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["version"] == "v0.1.0"
+        assert "Modernized app." in body["readme_markdown"]
+        assert "## [v0.1.0]" in body["changelog_markdown"]

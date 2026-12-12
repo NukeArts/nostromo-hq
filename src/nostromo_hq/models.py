@@ -266,6 +266,9 @@ class ProjectOverview(BaseModel):
 
     name: str
     description: str = ""
+    version: str | None = None
+    readme_markdown: str | None = None
+    changelog_markdown: str | None = None
     service: ProjectServiceStatus | None = None
     git: ProjectGitSummary
     tickets: ProjectTicketsSummary

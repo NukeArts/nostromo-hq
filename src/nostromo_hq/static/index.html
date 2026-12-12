@@ -69,6 +69,16 @@
 
         <button
           type="button"
+          id="tickets-nav-btn"
+          class="btn-ghost tickets-nav-trigger"
+          aria-label="Open nostromo-tickets tracker"
+          data-tooltip="Open nostromo-tickets (:8081)"
+        >
+          <span>Tickets ↗</span>
+        </button>
+
+        <button
+          type="button"
           id="text-size-toggle-btn"
           class="btn-icon-ghost text-size-btn"
           aria-pressed="false"
@@ -669,6 +679,13 @@
                 <div class="boss-dialogue-header">
                   <div class="boss-dialogue-meta-group">
                     <span id="boss-ticket-key" class="badge badge-info mono">—</span>
+                    <button
+                      type="button"
+                      id="boss-open-tickets-btn"
+                      class="btn-ghost boss-open-tickets-btn hidden"
+                      aria-label="Open ticket in nostromo-tickets"
+                      data-tooltip="Open this ticket in nostromo-tickets (:8081)"
+                    >Open in Tickets ↗</button>
                     <span id="boss-ticket-status" class="badge badge-neutral">—</span>
                     <span class="boss-ticket-meta-pair mono">
                       <span id="boss-ticket-project" class="meta-inline mono">—</span>
@@ -923,6 +940,7 @@
       <div class="project-modal-header">
         <div class="project-modal-title-group">
           <h2 id="project-modal-title" class="project-modal-title mono">—</h2>
+          <span id="project-modal-version-badge" class="badge badge-info mono hidden"></span>
           <span id="project-modal-service-badge" class="badge badge-neutral">Checking…</span>
         </div>
         <div class="project-modal-header-actions">
@@ -971,6 +989,31 @@
             <h3 id="project-modal-downloads-heading" class="project-modal-section-title">Downloads</h3>
           </div>
           <div id="project-modal-downloads-body" class="project-modal-downloads-body"></div>
+        </section>
+
+        <section
+          id="project-modal-docs-section"
+          class="project-modal-section project-modal-docs-section hidden"
+          aria-labelledby="project-modal-docs-heading"
+        >
+          <div class="project-modal-section-header project-modal-docs-header">
+            <h3 id="project-modal-docs-heading" class="project-modal-section-title">Documentation</h3>
+            <div class="project-modal-docs-tabs" role="group" aria-label="Project documentation">
+              <button
+                type="button"
+                id="project-modal-tab-readme"
+                class="artifact-project-btn is-active"
+                aria-pressed="true"
+              >README.md</button>
+              <button
+                type="button"
+                id="project-modal-tab-changelog"
+                class="artifact-project-btn hidden"
+                aria-pressed="false"
+              >CHANGELOG.md</button>
+            </div>
+          </div>
+          <div id="project-modal-docs-body" class="project-modal-docs-body md-prose"></div>
         </section>
       </div>
     </div>

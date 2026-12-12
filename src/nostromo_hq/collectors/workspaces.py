@@ -871,6 +871,41 @@ def _summarize_project_tickets(
     )
 
 
+_MAX_PROJECT_DOC_BYTES = 65536
+
+
+def _read_optional_project_text(
+    project_dir: Path,
+    filename: str,
+    *,
+    max_bytes: int = _MAX_PROJECT_DOC_BYTES,
+) -> str | None:
+    """Safely read a top-level UTF-8 text file (VERSION, README.md, CHANGELOG.md)."""
+    candidate = project_dir / filename
+    if candidate.is_symlink() or not candidate.is_file():
+        return None
+    try:
+        resolved = candidate.resolve()
+        if not resolved.is_relative_to(project_dir.resolve()):
+            return None
+        raw = resolved.read_bytes()[:max_bytes]
+        text = raw.decode("utf-8", errors="replace").strip()
+        return text or None
+    except OSError:
+        return None
+
+
+def _extract_project_version(project_dir: Path) -> str | None:
+    """Read SemVer string from VERSION file (first line) if present."""
+    raw = _read_optional_project_text(project_dir, "VERSION", max_bytes=128)
+    if not raw:
+        return None
+    first_line = raw.splitlines()[0].strip()
+    if not first_line or len(first_line) > 32:
+        return None
+    return first_line if first_line.lower().startswith("v") else f"v{first_line}"
+
+
 def collect_project_overview(
     settings: DashboardSettings,
     project_name: str,
@@ -894,6 +929,9 @@ def collect_project_overview(
     )
 
     description = _extract_project_description(project_dir)
+    version = _extract_project_version(project_dir)
+    readme_markdown = _read_optional_project_text(project_dir, "README.md")
+    changelog_markdown = _read_optional_project_text(project_dir, "CHANGELOG.md")
     service = _collect_project_service(safe_name, settings.subprocess_timeout)
 
     is_git_repo = (project_dir / ".git").exists()
@@ -931,6 +969,9 @@ def collect_project_overview(
     return ProjectOverview(
         name=safe_name,
         description=description,
+        version=version,
+        readme_markdown=readme_markdown,
+        changelog_markdown=changelog_markdown,
         service=service,
         git=git_summary,
         tickets=tickets_summary,
