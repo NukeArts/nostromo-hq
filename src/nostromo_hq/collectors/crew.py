@@ -1622,7 +1622,12 @@ class CrewManager:
                 running_pids.add(proc_info.pid)
 
         running_runs = [r for r in merged if r.status == "running"]
-        terminal_runs = [r for r in merged if r.status != "running"]
+        running_ticket_keys = {r.ticket_key.upper() for r in running_runs}
+        terminal_runs = [
+            r
+            for r in merged
+            if r.status != "running" and r.ticket_key.upper() not in running_ticket_keys
+        ]
 
         # Running first: Crew 1, Crew 2, then newest started_at first
         running_runs.sort(key=lambda r: r.started_at or "", reverse=True)
@@ -1655,6 +1660,84 @@ class CrewManager:
             runs=infos,
         )
 
+    def _cleanup_stale_state_files_locked(self, target_key: str) -> None:
+        """Safely remove stale terminal or dead-PID crew-state JSON files for target_key."""
+        state_dir = self._settings.crew_state_dir.expanduser()
+        if not state_dir.is_dir():
+            return
+
+        try:
+            resolved_root = state_dir.resolve()
+            candidates = sorted(state_dir.iterdir(), key=lambda p: p.name)
+        except OSError as exc:
+            logger.warning(
+                "Failed to list crew state directory %s for cleanup: %s",
+                state_dir,
+                exc,
+            )
+            return
+
+        proc_root = self._effective_proc_root()
+        norm_target = target_key.strip().upper()
+
+        for path in candidates:
+            if path.name.startswith(".") or path.suffix != ".json":
+                continue
+            try:
+                if path.is_symlink():
+                    logger.warning(
+                        "Skipping symlinked crew state file during rerun cleanup: %s",
+                        path,
+                    )
+                    continue
+                resolved = path.resolve()
+                if not resolved.is_relative_to(resolved_root) or not resolved.is_file():
+                    logger.warning(
+                        "Skipping invalid crew state entry during rerun cleanup: %s",
+                        path,
+                    )
+                    continue
+                stat_info = resolved.stat()
+                if stat_info.st_size == 0 or stat_info.st_size > MAX_STATE_FILE_BYTES:
+                    continue
+                payload = json.loads(resolved.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                logger.warning(
+                    "Skipping malformed crew state file %s during rerun cleanup: %s",
+                    path,
+                    exc,
+                )
+                continue
+
+            if not isinstance(payload, dict):
+                continue
+
+            file_ticket_key = _parse_optional_str(payload.get("ticket_key"))
+            if not file_ticket_key or file_ticket_key.upper() != norm_target:
+                continue
+
+            raw_status = _parse_optional_str(payload.get("status"))
+            if raw_status not in {"running", "succeeded", "failed"}:
+                continue
+
+            pid = _parse_positive_int(payload.get("pid"))
+            if raw_status == "running" and _is_crew_pid_alive(pid, proc_root=proc_root):
+                continue
+
+            try:
+                path.unlink()
+                logger.info(
+                    "Removed stale crew state file %s for %s (status=%s, pid=%s)",
+                    path,
+                    norm_target,
+                    raw_status,
+                    pid,
+                )
+            except FileNotFoundError:
+                continue
+            except OSError as exc:
+                logger.warning("Failed to remove stale crew state file %s: %s", path, exc)
+
     def start_for_ticket(
         self,
         ticket_id: str,
@@ -1662,7 +1745,7 @@ class CrewManager:
     ) -> CrewRunInfo:
         """Validate ticket/workspace/slots and launch nostromo-crew in an isolated worktree."""
         ticket = fetch_ticket_detail(self._settings, ticket_id)
-        if ticket.status == "done":
+        if ticket.status == "done" and not payload.allow_done:
             raise TicketsServiceError(
                 409,
                 f"Ticket {ticket.ticket_key} is already done; reopen it before starting the crew.",
@@ -1717,7 +1800,28 @@ class CrewManager:
                 ) from exc
 
             stamp = datetime.now().astimezone().strftime("%Y%m%d-%H%M%S")
-            log_path = log_dir / f"{ticket.ticket_key}-{stamp}.log"
+            log_path: Path | None = None
+            log_handle = None
+            for attempt in range(1, 1000):
+                suffix = "" if attempt == 1 else f"-{attempt}"
+                candidate = log_dir / f"{ticket.ticket_key}-{stamp}{suffix}.log"
+                try:
+                    log_handle = candidate.open("x", encoding="utf-8")
+                    log_path = candidate
+                    break
+                except FileExistsError:
+                    continue
+                except OSError as exc:
+                    raise TicketsServiceError(
+                        500,
+                        f"Failed to open crew log file {candidate}: {exc}",
+                    ) from exc
+
+            if log_path is None or log_handle is None:
+                raise TicketsServiceError(
+                    500,
+                    f"Failed to allocate unique crew log file for {ticket.ticket_key} in {log_dir}",
+                )
 
             if is_research:
                 cmd = [
@@ -1760,13 +1864,7 @@ class CrewManager:
                 effective_max_cycles = payload.max_cycles
                 effective_branch = ticket.branch
 
-            try:
-                log_handle = log_path.open("w", encoding="utf-8")
-            except OSError as exc:
-                raise TicketsServiceError(
-                    500,
-                    f"Failed to open crew log file {log_path}: {exc}",
-                ) from exc
+            self._cleanup_stale_state_files_locked(target_key)
 
             try:
                 proc = subprocess.Popen(
@@ -1801,6 +1899,11 @@ class CrewManager:
                 title=ticket.title,
                 branch=effective_branch,
             )
+            self._runs = [
+                run
+                for run in self._runs
+                if not (run.ticket_key.upper() == target_key and run.status != "running")
+            ]
             self._runs.insert(0, tracked)
             if len(self._runs) > MAX_TRACKED_RUNS:
                 del self._runs[MAX_TRACKED_RUNS:]

@@ -142,8 +142,8 @@ def test_godel_probe1_adversarial_xss_and_malformed_markdown_across_all_4_surfac
     """GÖDEL Probe 1: XSS safety, depth/fence bounds & overflow containment on all 4 surfaces."""
     client = _make_client(tmp_path)
     html = client.get("/").text
-    css = client.get("/static/styles.css?v=24").text
-    js = client.get("/static/app.js?v=24").text
+    css = client.get("/static/styles.css?v=25").text
+    js = client.get("/static/app.js?v=25").text
 
     # 1. Zero unsafe HTML/script execution sinks or event-handler attributes anywhere in app.js.
     for sink in (
@@ -241,7 +241,7 @@ def test_godel_probe2_crew_notice_isolation_async_race_and_prototype_key_safety(
 ) -> None:
     """GÖDEL Probe 2 (DEF-1 Regression): Ticket-scoped crew notice & stale-detail race guard."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=24").text
+    js = client.get("/static/app.js?v=25").text
 
     # 1. All ticket-keyed maps and canonical enum maps use null prototypes so __proto__,
     #    constructor, and toString ticket IDs/enums cannot poison lookups or Object.prototype.
@@ -341,7 +341,7 @@ def test_godel_probe3_telemetry_note_parenthetical_verdict_splitting_and_redos_b
     assert tel_resp.status_code == 200
     assert tel_resp.json()["total_runs"] == 2
 
-    js = client.get("/static/app.js?v=24").text
+    js = client.get("/static/app.js?v=25").text
 
     # 1. Verify NOTE_TECH_TOKEN_RE executes in linear time on a 5KB adversarial string with
     #    repeated semicolons, dots, and technical tokens.
@@ -433,7 +433,7 @@ def test_godel_probe4_human_label_fallbacks_unknown_enums_and_filter_key_integri
 ) -> None:
     """GÖDEL Probe 4: Unknown snake_case/prototype enum labels & preserved API filter keys."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=24").text
+    js = client.get("/static/app.js?v=25").text
 
     label_fn = _extract_js_function(js, "formatHumanEnumLabel")
     assert "HUMAN_LABEL_ACRONYMS.has(word)" in label_fn
@@ -507,7 +507,7 @@ def test_godel_probe5_markdown_clamp_dom_state_fifo_safety_and_composer_invarian
 ) -> None:
     """GÖDEL Probe 5: Clamp cleanup, FIFO DOM-state safety, empty fallback & composer resets."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=24").text
+    js = client.get("/static/app.js?v=25").text
 
     # 1. applyClampToMarkdownElement strips prior clamp classes before rendering short/empty text
     #    and never leaks "(Empty file)" into empty ticket descriptions.
@@ -548,7 +548,7 @@ def test_godel_cycle2_probe6_behavioral_async_races_falsy_id_and_refresh_preview
 ) -> None:
     """GÖDEL Cycle 2 Probe 6: V8 proof of async races, falsy id=0 & same-ticket refresh."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=24").text
+    js = client.get("/static/app.js?v=25").text
 
     # Pure-Python structural invariants (always enforced even without Node.js).
     sync_fn = _extract_js_function(js, "syncBossCrewNotice")
@@ -877,7 +877,7 @@ def test_godel_cycle2_probe7_pathological_verdict_parens_digit_colons_and_branch
 ) -> None:
     """GÖDEL Cycle 2 Probe 7: Verdict parens, digit-colons, branch/UI-DEF chips & ReDoS."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=24").text
+    js = client.get("/static/app.js?v=25").text
 
     # 1. Cycle 2 NOTE_TECH_TOKEN_RE matches full branch names and UI-DEF-N in linear time (10KB).
     regex_match = re.search(r"const\s+NOTE_TECH_TOKEN_RE\s*=\s*\n?\s*/(.+)/g;", js)
@@ -1019,7 +1019,7 @@ def test_godel_cycle2_probe8_xss_inside_verdict_parens_and_chips_dom_isolation(
 ) -> None:
     """GÖDEL Cycle 2 Probe 8: XSS inside unwrapped verdict parens & chips stays literal text."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=24").text
+    js = client.get("/static/app.js?v=25").text
     node_bin = _find_node_binary()
     if node_bin is None:
         return

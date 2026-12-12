@@ -58,7 +58,7 @@ def _make_client(tmp_path: Path) -> TestClient:
 def _run_dialogue_node_probe(tmp_path: Path, script: str) -> None:
     client = _make_client(tmp_path)
     app_js_file = tmp_path / "app.js"
-    app_js_file.write_text(client.get("/static/app.js?v=24").text, encoding="utf-8")
+    app_js_file.write_text(client.get("/static/app.js?v=25").text, encoding="utf-8")
     node_bin = _find_node_binary()
     harness = _build_node_dialogue_harness(app_js_file, script)
     result = subprocess.run(
@@ -186,7 +186,7 @@ process.stdout.write("OK\n");
 def test_qa_scoped_dialogue_list_css_preserves_task_item_indentation(tmp_path: Path) -> None:
     """GÖDEL Probe 3: Scoped `#boss-dialogue-thread` `li` MUST NOT break `.md-task-item`."""
     client = _make_client(tmp_path)
-    css = client.get("/static/styles.css?v=24").text
+    css = client.get("/static/styles.css?v=25").text
 
     li_block = _extract_css_rule_block(css, "#boss-dialogue-thread .boss-dialogue-msg-body li")
     uses_shorthand_margin = bool(re.search(r"(?:^|[;\s])margin\s*:", li_block))
@@ -601,7 +601,7 @@ process.stdout.write("OK\n");
     _run_dialogue_node_probe(tmp_path, script)
 
     client = _make_client(tmp_path)
-    css = client.get("/static/styles.css?v=24").text
+    css = client.get("/static/styles.css?v=25").text
     nested_task_rule = re.search(
         r"#boss-dialogue-thread\s+\.boss-dialogue-msg-body\s+li\.md-task-item\s*>\s*ul\s*,\s*"
         r"#boss-dialogue-thread\s+\.boss-dialogue-msg-body\s+li\.md-task-item\s*>\s*ol\s*\{([^}]*)\}",

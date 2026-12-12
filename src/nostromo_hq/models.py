@@ -443,6 +443,7 @@ class CrewStartRequest(BaseModel):
 
     skip_ui: bool = False
     max_cycles: int = Field(default=3, ge=1, le=5)
+    allow_done: bool = False
 
 
 class CrewRunInfo(BaseModel):
