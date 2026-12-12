@@ -162,6 +162,13 @@ class LastCommit(BaseModel):
     author: str
 
 
+class DirtyFileEntry(BaseModel):
+    """Single dirty file entry parsed from git status --porcelain."""
+
+    status: str
+    path: str
+
+
 class WorkspaceProject(BaseModel):
     """Git and agent-board summary for a single workspace directory."""
 
@@ -171,6 +178,7 @@ class WorkspaceProject(BaseModel):
     branch: str | None = None
     dirty: bool = False
     dirty_files_count: int = 0
+    dirty_files: list[DirtyFileEntry] = Field(default_factory=list)
     last_commit: LastCommit | None = None
     agent_board_files: list[str] = Field(default_factory=list)
 

@@ -1169,6 +1169,50 @@ body {
   text-overflow: ellipsis;
 }
 
+.workspace-badges .dirty-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  font-family: inherit;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  overflow: visible;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.workspace-badges .dirty-pill-btn:hover {
+  background-color: #473610;
+  border-color: rgba(250, 204, 21, 0.78);
+  color: #fef08a;
+}
+
+.workspace-badges .dirty-pill-btn:active {
+  background-color: #523e13;
+  border-color: rgba(250, 204, 21, 0.92);
+  color: #fef08a;
+}
+
+.workspace-badges .dirty-pill-btn.is-expanded,
+.workspace-badges .dirty-pill-btn[aria-expanded="true"] {
+  background-color: #4a3811;
+  border-color: rgba(234, 179, 8, 0.88);
+  color: var(--warn-text);
+}
+
+.workspace-badges .dirty-pill-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.dirty-pill-chevron {
+  font-size: 0.72rem;
+  line-height: 1;
+  opacity: 0.9;
+  flex: 0 0 auto;
+}
+
 .workspace-commit {
   font-size: 0.82rem;
   color: var(--text-secondary);
@@ -1275,6 +1319,113 @@ body {
   font-size: 0.74rem;
   line-height: 1.5;
   overflow-wrap: anywhere;
+}
+
+.workspace-dirty-panel {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-left: 2px solid var(--warn-border);
+  border-radius: var(--radius-sm);
+  min-width: 0;
+  overflow-y: visible;
+}
+
+.workspace-dirty-header {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(40, 54, 73, 0.65);
+}
+
+.workspace-dirty-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: visible;
+}
+
+.workspace-dirty-item {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.workspace-dirty-status {
+  display: inline-block;
+  width: 32px;
+  border-radius: 3px;
+  padding: 1px 4px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  font-family: var(--font-mono);
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.workspace-dirty-status.is-modified {
+  color: var(--warn-text);
+  background-color: var(--warn-bg);
+  border-color: var(--warn-border);
+}
+
+.workspace-dirty-status.is-added {
+  color: var(--ok-text);
+  background-color: var(--ok-bg);
+  border-color: var(--ok-border);
+}
+
+.workspace-dirty-status.is-deleted {
+  color: var(--danger-text);
+  background-color: var(--danger-bg);
+  border-color: var(--danger-border);
+}
+
+.workspace-dirty-status.is-renamed {
+  color: var(--info-text);
+  background-color: var(--info-bg);
+  border-color: var(--info-border);
+}
+
+.workspace-dirty-status.is-untracked {
+  color: var(--neutral-text);
+  background-color: var(--neutral-bg);
+  border-color: var(--neutral-border);
+}
+
+.workspace-dirty-path {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.workspace-dirty-more,
+.workspace-dirty-empty {
+  margin-top: 6px;
+  padding-top: 4px;
+  border-top: 1px dashed rgba(40, 54, 73, 0.75);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.workspace-dirty-empty {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
 }
 
 .artifact-screenshots-row {
@@ -4742,6 +4893,19 @@ details[open] > summary .disclosure-summary-cue::after {
 
   .panel {
     padding: 12px;
+  }
+
+  .workspace-badges .dirty-pill-btn {
+    min-height: 34px;
+    padding: 6px 11px;
+  }
+
+  .workspace-dirty-panel {
+    padding: 7px 9px;
+  }
+
+  .workspace-dirty-item {
+    gap: 6px;
   }
 
   .metrics-grid {

@@ -7,9 +7,11 @@ import subprocess
 from pathlib import Path
 
 from nostromo_hq.config import DashboardSettings
-from nostromo_hq.models import LastCommit, WorkspaceProject, WorkspacesPayload
+from nostromo_hq.models import DirtyFileEntry, LastCommit, WorkspaceProject, WorkspacesPayload
 
 logger = logging.getLogger(__name__)
+
+MAX_DIRTY_FILES = 50
 
 
 def _run_git(
@@ -46,14 +48,32 @@ def _list_agent_board_files(project_dir: Path) -> list[str]:
     return files
 
 
+def _parse_porcelain_line(line: str) -> DirtyFileEntry | None:
+    """Parse a single `git status --porcelain` line into a DirtyFileEntry."""
+    if not line.strip():
+        return None
+    if len(line) >= 4 and line[2] == " ":
+        status = line[:2].strip() or "?"
+        path = line[3:]
+        if path.strip():
+            return DirtyFileEntry(status=status, path=path)
+        return None
+    stripped = line.strip()
+    parts = stripped.split(None, 1)
+    if len(parts) == 2 and parts[1].strip():
+        return DirtyFileEntry(status=parts[0], path=parts[1])
+    return DirtyFileEntry(status="?", path=stripped)
+
+
 def _inspect_git_repo(
     project_dir: Path,
     timeout: float,
-) -> tuple[str | None, bool, int, LastCommit | None, str | None]:
-    """Collect branch, dirty count, and last commit for a git repository."""
+) -> tuple[str | None, bool, int, list[DirtyFileEntry], LastCommit | None, str | None]:
+    """Collect branch, dirty files, and last commit for a git repository."""
     branch: str | None = None
     dirty = False
     dirty_files_count = 0
+    dirty_files: list[DirtyFileEntry] = []
     last_commit: LastCommit | None = None
     error: str | None = None
 
@@ -71,6 +91,12 @@ def _inspect_git_repo(
             porcelain_lines = [line for line in status_proc.stdout.splitlines() if line.strip()]
             dirty_files_count = len(porcelain_lines)
             dirty = dirty_files_count > 0
+            for line in porcelain_lines:
+                if len(dirty_files) >= MAX_DIRTY_FILES:
+                    break
+                entry = _parse_porcelain_line(line)
+                if entry is not None:
+                    dirty_files.append(entry)
         else:
             error = f"git status failed in {project_dir.name}: {status_proc.stderr.strip()}"
 
@@ -95,7 +121,7 @@ def _inspect_git_repo(
         error = f"Failed to run git for {project_dir.name}: {exc}"
         logger.warning("%s", error)
 
-    return branch, dirty, dirty_files_count, last_commit, error
+    return branch, dirty, dirty_files_count, dirty_files, last_commit, error
 
 
 def collect_workspaces(settings: DashboardSettings) -> WorkspacesPayload:
@@ -134,11 +160,12 @@ def collect_workspaces(settings: DashboardSettings) -> WorkspacesPayload:
         branch: str | None = None
         dirty = False
         dirty_files_count = 0
+        dirty_files: list[DirtyFileEntry] = []
         last_commit: LastCommit | None = None
 
         if is_git_repo:
-            branch, dirty, dirty_files_count, last_commit, repo_err = _inspect_git_repo(
-                child, settings.subprocess_timeout
+            branch, dirty, dirty_files_count, dirty_files, last_commit, repo_err = (
+                _inspect_git_repo(child, settings.subprocess_timeout)
             )
             if repo_err:
                 warnings.append(repo_err)
@@ -151,6 +178,7 @@ def collect_workspaces(settings: DashboardSettings) -> WorkspacesPayload:
                 branch=branch,
                 dirty=dirty,
                 dirty_files_count=dirty_files_count,
+                dirty_files=dirty_files,
                 last_commit=last_commit,
                 agent_board_files=agent_board_files,
             )

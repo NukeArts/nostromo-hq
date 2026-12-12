@@ -30,6 +30,8 @@
   const TELEMETRY_WINDOW_24H_MS = 24 * 60 * 60 * 1000;
   const TELEMETRY_FUTURE_SKEW_MS = 5 * 60 * 1000;
   const TELEMETRY_TICKET_KEY_RE = /\bTKT-\d+\b/i;
+  const UI_MAX_DIRTY_FILES = 15;
+  const TOOLTIP_MAX_DIRTY_FILES = 5;
 
   let clampDomSeq = 0;
 
@@ -64,6 +66,7 @@
     agentRunsExpanded: Object.create(null),
     workloadsExpanded: Object.create(null),
     workspaceBoardExpanded: Object.create(null),
+    workspaceDirtyExpanded: Object.create(null),
     artifactScreenshotsExpanded: Object.create(null),
     bossTicketsExpanded: false,
     bossAgentCoreExpanded: false,
@@ -2943,6 +2946,113 @@
     els.metricsBody.appendChild(grid);
   }
 
+  function normalizeDirtyFiles(project) {
+    if (!project || !Array.isArray(project.dirty_files)) {
+      return [];
+    }
+    const entries = [];
+    for (const entry of project.dirty_files) {
+      if (!entry || typeof entry !== "object") {
+        continue;
+      }
+      const rawPath =
+        entry.path === null || entry.path === undefined ? "" : String(entry.path);
+      if (!rawPath) {
+        continue;
+      }
+      const rawStatus =
+        entry.status === null || entry.status === undefined
+          ? "?"
+          : String(entry.status).trim() || "?";
+      entries.push({ status: rawStatus, path: rawPath });
+    }
+    return entries;
+  }
+
+  function dirtyStatusToneClass(status) {
+    const code = String(status || "").trim().toUpperCase();
+    if (!code || code === "??") {
+      return "is-untracked";
+    }
+    if (code.includes("R") || code.includes("C")) {
+      return "is-renamed";
+    }
+    if (code.includes("M") || code.includes("U") || code.includes("T")) {
+      return "is-modified";
+    }
+    if (code.includes("D")) {
+      return "is-deleted";
+    }
+    if (code.includes("A")) {
+      return "is-added";
+    }
+    return "is-untracked";
+  }
+
+  function buildDirtyPillTooltip(dirtyCount, dirtyFiles, isExpanded) {
+    const lines = [];
+    if (dirtyFiles.length > 0) {
+      const preview = dirtyFiles.slice(0, TOOLTIP_MAX_DIRTY_FILES);
+      for (const entry of preview) {
+        lines.push(`${entry.status} ${entry.path}`);
+      }
+      const remaining = Math.max(0, dirtyCount - preview.length);
+      if (remaining > 0) {
+        lines.push(`… +${remaining} more`);
+      }
+    } else {
+      lines.push(`Dirty files (${dirtyCount})`);
+    }
+    lines.push(isExpanded ? "Click to hide" : "Click to inspect");
+    return lines.join("\n");
+  }
+
+  function buildDirtyPillAriaLabel(dirtyCount, isExpanded) {
+    return `Dirty (${dirtyCount}) — ${isExpanded ? "hide" : "inspect"} dirty files`;
+  }
+
+  function buildWorkspaceDirtyPanel(panelId, dirtyCount, dirtyFiles, isExpanded) {
+    const panel = el(
+      "div",
+      isExpanded ? "workspace-dirty-panel" : "workspace-dirty-panel hidden"
+    );
+    panel.id = panelId;
+    panel.setAttribute("role", "region");
+    panel.setAttribute("aria-label", `Dirty files (${dirtyCount})`);
+
+    panel.appendChild(el("div", "workspace-dirty-header", `Dirty files (${dirtyCount})`));
+
+    if (dirtyFiles.length === 0) {
+      panel.appendChild(
+        el("div", "workspace-dirty-empty", "File-level details unavailable.")
+      );
+      return panel;
+    }
+
+    const visibleEntries = dirtyFiles.slice(0, UI_MAX_DIRTY_FILES);
+    const ul = el("ul", "workspace-dirty-list");
+    for (const entry of visibleEntries) {
+      const li = el("li", "workspace-dirty-item");
+      const statusEl = el(
+        "span",
+        `workspace-dirty-status ${dirtyStatusToneClass(entry.status)}`,
+        entry.status
+      );
+      const pathEl = el("span", "workspace-dirty-path", entry.path);
+      li.appendChild(statusEl);
+      li.appendChild(pathEl);
+      ul.appendChild(li);
+    }
+    panel.appendChild(ul);
+
+    const remaining = Math.max(0, dirtyCount - visibleEntries.length);
+    if (remaining > 0) {
+      panel.appendChild(el("div", "workspace-dirty-more", `… +${remaining} more`));
+    }
+
+    return panel;
+  }
+
   function renderWorkspaces(workspaces) {
     const statusInfo = collectorStatusMeta(workspaces.status);
     setBadge(els.workspacesStatusBadge, statusInfo.label, statusInfo.variant);
@@ -2962,13 +3072,24 @@
     }
 
     const list = el("div", "workspace-list");
-    for (const project of workspaces.projects) {
+    for (let projectIndex = 0; projectIndex < workspaces.projects.length; projectIndex += 1) {
+      const project = workspaces.projects[projectIndex];
+      const projectKey = String(project.name || "");
+      const rawDirtyCount = Number(project.dirty_files_count);
+      const dirtyCount =
+        Number.isFinite(rawDirtyCount) && rawDirtyCount > 0 ? Math.floor(rawDirtyCount) : 0;
+      const isInteractiveDirty = Boolean(project.is_git_repo && project.dirty && dirtyCount > 0);
+      if (!isInteractiveDirty && projectKey && state.workspaceDirtyExpanded[projectKey]) {
+        delete state.workspaceDirtyExpanded[projectKey];
+      }
+
       const card = el("article", "workspace-card");
 
       const top = el("div", "workspace-top");
       top.appendChild(el("div", "workspace-name mono", project.name));
 
       const badges = el("div", "workspace-badges");
+      let dirtyPanel = null;
       if (project.is_git_repo) {
         const branchLabel = project.branch ? project.branch : "HEAD unborn";
         const branchBadge = el("span", "badge badge-info mono", branchLabel);
@@ -2976,10 +3097,52 @@
           setCustomTooltip(branchBadge, project.branch);
         }
         badges.appendChild(branchBadge);
-        if (project.dirty) {
-          badges.appendChild(
-            el("span", "badge badge-warn", `Dirty (${project.dirty_files_count})`)
+        if (isInteractiveDirty) {
+          const dirtyFiles = normalizeDirtyFiles(project);
+          const panelId = `workspace-dirty-panel-${projectIndex}`;
+          const isExpanded = Boolean(projectKey && state.workspaceDirtyExpanded[projectKey]);
+          const dirtyBtn = el(
+            "button",
+            isExpanded
+              ? "badge badge-warn dirty-pill-btn is-expanded"
+              : "badge badge-warn dirty-pill-btn"
           );
+          dirtyBtn.type = "button";
+          dirtyBtn.setAttribute("aria-expanded", isExpanded ? "true" : "false");
+          dirtyBtn.setAttribute("aria-controls", panelId);
+          dirtyBtn.appendChild(el("span", "dirty-pill-label", `Dirty (${dirtyCount})`));
+          const chevron = el("span", "dirty-pill-chevron", isExpanded ? "▾" : "▸");
+          chevron.setAttribute("aria-hidden", "true");
+          dirtyBtn.appendChild(chevron);
+          setCustomTooltip(
+            dirtyBtn,
+            buildDirtyPillTooltip(dirtyCount, dirtyFiles, isExpanded),
+            buildDirtyPillAriaLabel(dirtyCount, isExpanded)
+          );
+          dirtyPanel = buildWorkspaceDirtyPanel(panelId, dirtyCount, dirtyFiles, isExpanded);
+          dirtyBtn.addEventListener("click", () => {
+            const nextExpanded = dirtyBtn.getAttribute("aria-expanded") !== "true";
+            if (projectKey) {
+              if (nextExpanded) {
+                state.workspaceDirtyExpanded[projectKey] = true;
+              } else {
+                delete state.workspaceDirtyExpanded[projectKey];
+              }
+            }
+            dirtyBtn.setAttribute("aria-expanded", nextExpanded ? "true" : "false");
+            dirtyBtn.classList.toggle("is-expanded", nextExpanded);
+            chevron.textContent = nextExpanded ? "▾" : "▸";
+            dirtyPanel.classList.toggle("hidden", !nextExpanded);
+            hideDarkTooltip();
+            setCustomTooltip(
+              dirtyBtn,
+              buildDirtyPillTooltip(dirtyCount, dirtyFiles, nextExpanded),
+              buildDirtyPillAriaLabel(dirtyCount, nextExpanded)
+            );
+          });
+          badges.appendChild(dirtyBtn);
+        } else if (project.dirty) {
+          badges.appendChild(el("span", "badge badge-warn", `Dirty (${dirtyCount})`));
         } else {
           badges.appendChild(el("span", "badge badge-ok", "Clean"));
         }
@@ -3040,6 +3203,9 @@
         }
       }
       card.appendChild(boardRow);
+      if (dirtyPanel) {
+        card.appendChild(dirtyPanel);
+      }
 
       list.appendChild(card);
     }

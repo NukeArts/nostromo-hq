@@ -406,7 +406,7 @@ def test_patch_ticket_status_api_endpoint_contract(
 
 
 # ---------------------------------------------------------------------------
-# AC-2 & AC-4: Static HTML, CSS, WCAG AA Contrast, Security & ?v=23 Parity
+# AC-2 & AC-4: Static HTML, CSS, WCAG AA Contrast, Security & ?v=24 Parity
 # ---------------------------------------------------------------------------
 
 
@@ -468,7 +468,7 @@ class _ReopenHtmlParser(HTMLParser):
 
 
 def test_static_html_css_reopen_button_contract_contrast_and_v17_parity(tmp_path: Path) -> None:
-    """AC-2, AC-4, DES-1..DES-8: HTML markup, accent budget, WCAG AA tokens, security & ?v=23."""
+    """AC-2, AC-4, DES-1..DES-8: HTML markup, accent budget, WCAG AA tokens, security & ?v=24."""
     client = _make_client(tmp_path)
     index_resp = client.get("/")
     assert index_resp.status_code == 200
@@ -479,8 +479,8 @@ def test_static_html_css_reopen_button_contract_contrast_and_v17_parity(tmp_path
     parser.feed(html)
 
     assert len(parser.all_ids) == len(set(parser.all_ids)), "Duplicate element IDs in index.html"
-    assert parser.stylesheets == ["/static/styles.css?v=23"]
-    assert parser.scripts == ["/static/app.js?v=23"]
+    assert parser.stylesheets == ["/static/styles.css?v=24"]
+    assert parser.scripts == ["/static/app.js?v=24"]
     assert parser.native_title_elements == [], (
         f"Native title attrs found: {parser.native_title_elements}"
     )
@@ -510,9 +510,9 @@ def test_static_html_css_reopen_button_contract_contrast_and_v17_parity(tmp_path
         "boss-crew-skip-toggle",
     ]
 
-    # Cache-Control: no-cache and byte parity for ?v=23 static assets
-    css_resp = client.get("/static/styles.css?v=23")
-    js_resp = client.get("/static/app.js?v=23")
+    # Cache-Control: no-cache and byte parity for ?v=24 static assets
+    css_resp = client.get("/static/styles.css?v=24")
+    js_resp = client.get("/static/app.js?v=24")
     assert css_resp.status_code == 200
     assert js_resp.status_code == 200
     assert css_resp.headers.get("cache-control") == "no-cache"
@@ -585,7 +585,7 @@ def test_node_dom_reopen_ticket_visibility_races_cleanup_and_error_recovery(
 
     client = _make_client(tmp_path)
     app_js_path = tmp_path / "app.js"
-    app_js_path.write_text(client.get("/static/app.js?v=23").text, encoding="utf-8")
+    app_js_path.write_text(client.get("/static/app.js?v=24").text, encoding="utf-8")
 
     harness = r"""
 const fs = require("fs");

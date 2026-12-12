@@ -415,7 +415,7 @@ const api = sandbox.__dialogueApi;
 def test_scoped_dialogue_css_global_contracts_and_wcag_aa_contrast(tmp_path: Path) -> None:
     """AC-1, AC-3.2, AC-4.3 & DES-1..DES-8: Scoped CSS, global preservation, and WCAG AA."""
     client = _make_client(tmp_path)
-    css = client.get("/static/styles.css?v=23").text
+    css = client.get("/static/styles.css?v=24").text
 
     # 1. Scoped #boss-dialogue-thread rules
     thread_block = _extract_css_rule_block(css, "#boss-dialogue-thread")
@@ -614,7 +614,7 @@ def test_scoped_dialogue_css_global_contracts_and_wcag_aa_contrast(tmp_path: Pat
 
 
 def test_static_v23_parity_security_and_node_syntax_check(tmp_path: Path) -> None:
-    """AC-4 & AC-5: ?v=23 asset parity, no-cache headers, zero unsafe sinks, node --check."""
+    """AC-4 & AC-5: ?v=24 asset parity, no-cache headers, zero unsafe sinks, node --check."""
     client = _make_client(tmp_path)
     root_resp = client.get("/")
     assert root_resp.status_code == 200
@@ -626,13 +626,13 @@ def test_static_v23_parity_security_and_node_syntax_check(tmp_path: Path) -> Non
 
     parser = _HtmlAuditParser()
     parser.feed(html)
-    assert parser.stylesheets == ["/static/styles.css?v=23"]
-    assert parser.scripts == ["/static/app.js?v=23"]
+    assert parser.stylesheets == ["/static/styles.css?v=24"]
+    assert parser.scripts == ["/static/app.js?v=24"]
     assert parser.title_attrs == [], f"Native HTML title attributes found: {parser.title_attrs}"
 
     for versioned, plain in (
-        ("/static/styles.css?v=23", "/static/styles.css"),
-        ("/static/app.js?v=23", "/static/app.js"),
+        ("/static/styles.css?v=24", "/static/styles.css"),
+        ("/static/app.js?v=24", "/static/app.js"),
     ):
         r_ver = client.get(versioned)
         r_plain = client.get(plain)
@@ -642,8 +642,8 @@ def test_static_v23_parity_security_and_node_syntax_check(tmp_path: Path) -> Non
         assert r_plain.headers.get("cache-control") == "no-cache"
         assert r_ver.content == r_plain.content
 
-    css = client.get("/static/styles.css?v=23").text
-    js = client.get("/static/app.js?v=23").text
+    css = client.get("/static/styles.css?v=24").text
+    js = client.get("/static/app.js?v=24").text
 
     assert css.count("{") == css.count("}") and css.count("{") > 0
 
@@ -679,7 +679,7 @@ def test_node_dom_legacy_debricking_boundaries_and_markdown_preservation(tmp_pat
     """AC-2: Legacy >220-char de-bricking, exact boundaries, Markdown preservation & clamping."""
     client = _make_client(tmp_path)
     app_js_file = tmp_path / "app.js"
-    app_js_file.write_text(client.get("/static/app.js?v=23").text, encoding="utf-8")
+    app_js_file.write_text(client.get("/static/app.js?v=24").text, encoding="utf-8")
     node_bin = _find_node_binary()
 
     script = r"""
@@ -866,7 +866,7 @@ def test_node_dom_bare_technical_tokens_exclusions_xss_and_redos(tmp_path: Path)
     """AC-3 & AC-4: All 6 bare token classes, boundary exclusions, no double-wrap, XSS & ReDoS."""
     client = _make_client(tmp_path)
     app_js_file = tmp_path / "app.js"
-    app_js_file.write_text(client.get("/static/app.js?v=23").text, encoding="utf-8")
+    app_js_file.write_text(client.get("/static/app.js?v=24").text, encoding="utf-8")
     node_bin = _find_node_binary()
 
     script = r"""
