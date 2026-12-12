@@ -768,7 +768,7 @@ findOne(
 ).click();
 findOne(
   containers["ui-grader"],
-  (n) => n.tagName === "BUTTON" && n.textContent.includes("active workloads")
+  (n) => n.tagName === "BUTTON" && n.classList.contains("workload-freeze-btn")
 ).click();
 
 // Fire 3 simulated 15s polling refreshes.

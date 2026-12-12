@@ -554,19 +554,22 @@ def test_cycle2_adversarial_long_branch_prototype_name_and_workload_containment(
     assert "overflow: hidden;" in badge_pill_block
     assert "text-overflow: ellipsis;" in badge_pill_block
 
-    # Hover tooltips expose full truncated branch and container names via dark-mode data-tooltip.
+    # Hover tooltips expose branch and clamped container names via dark-mode data-tooltip.
     ws_fn = _extract_js_function(js, "renderWorkspaces")
     assert "setCustomTooltip(branchBadge, project.branch);" in ws_fn
     container_fn = _extract_js_function(js, "createWorkloadContainerItem")
-    assert "setCustomTooltip(nameBadge, displayName);" in container_fn
+    assert (
+        "setCustomTooltip(identNode, truncateWorkloadTooltip(displayName, tipLimit));"
+        in container_fn
+    )
 
-    # Workload command box clamps cleanly at 4 lines without the old max-height glyph slice.
+    # Workload command box truncates on 1 line with click-to-expand & overflow-wrap: anywhere.
     cmd_box_block = _extract_css_rule_block(css, ".workload-command")
     assert "line-height: 1.45;" in cmd_box_block
     assert "max-height:" not in cmd_box_block
     assert "overflow-y: auto;" not in cmd_box_block
     cmd_text_block = _extract_css_rule_block(css, ".workload-command-text")
-    assert "-webkit-line-clamp: 4;" in cmd_text_block
+    assert "text-overflow: ellipsis;" in cmd_text_block
     assert "overflow: hidden;" in cmd_text_block
     assert "overflow-wrap: anywhere;" in cmd_text_block
     cmd_fn = _extract_js_function(js, "createWorkloadCommandBox")

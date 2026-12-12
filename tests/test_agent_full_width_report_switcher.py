@@ -697,7 +697,7 @@ const afterAutoRefresh = {
   uiGrader: inspectRole("ui-grader"),
 };
 
-// Inside QA Run History, click "Show all N runs" and "Show all N active workloads"
+// Inside QA Run History, click "Show all N runs" and toggle workload Freeze button
 const qaRunsBtn = findOne(
   containers.qa,
   (n) => n.tagName === "BUTTON" && n.textContent === "Show all 10 runs"
@@ -707,7 +707,7 @@ const qaAfterExpandRuns = inspectRole("qa");
 
 const qaWlBtn = findOne(
   containers.qa,
-  (n) => n.tagName === "BUTTON" && n.textContent.includes("active workloads")
+  (n) => n.tagName === "BUTTON" && n.classList.contains("workload-freeze-btn")
 );
 qaWlBtn.click();
 const qaAfterExpandWorkloads = inspectRole("qa");

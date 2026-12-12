@@ -299,12 +299,12 @@ def test_app_js_clamping_collision_safe_persistence_and_limits(tmp_path: Path) -
     assert resp.headers.get("cache-control") == "no-cache"
     js = resp.text
 
-    # Required constants from DESIGN.md.
+    # Required constants from DESIGN.md (workloads migrated to bounded 20-item ring buffer).
     for const_decl in (
         "const DEFAULT_OVERVIEW_TELEMETRY_LIMIT = 8;",
         "const DEFAULT_AGENT_RUNS_LIMIT = 5;",
-        "const DEFAULT_OVERVIEW_WORKLOADS_LIMIT = 4;",
-        "const DEFAULT_AGENT_WORKLOADS_LIMIT = 3;",
+        "const WORKLOAD_RETENTION_MS = 60 * 1000;",
+        "const WORKLOAD_RING_BUFFER_MAX = 20;",
         "const DEFAULT_BOSS_TICKETS_LIMIT = 8;",
         "const DEFAULT_BOSS_DIALOGUE_LIMIT = 5;",
         "const MAX_EXPANDED_NOTES = 200;",
@@ -380,7 +380,7 @@ def test_app_js_agent_deduplication_badge_discipline_and_idle_workloads(tmp_path
     assert "Earlier Runs" not in agent_fn
     assert "Latest run is shown in Latest Activity above" not in agent_fn
     assert "DEFAULT_AGENT_RUNS_LIMIT" in agent_fn
-    assert "DEFAULT_AGENT_WORKLOADS_LIMIT" in agent_fn
+    assert "agent-workloads-list" in agent_fn
     assert "workload-idle-strip" in agent_fn
 
     # Badge discipline in renderAgentView: no redundant Available badge in Artifact Preview header.
@@ -388,11 +388,12 @@ def test_app_js_agent_deduplication_badge_discipline_and_idle_workloads(tmp_path
     # Zero network calls inside renderAgentView.
     assert "fetch(" not in agent_fn
 
-    # Overview workloads uses compact idle strip and 4-item disclosure limit.
+    # Overview workloads uses fixed-height viewport, ring buffer, and compact idle strip.
     wl_fn = _extract_js_function(js, "renderWorkloads")
-    assert 'classList.toggle("is-idle", isIdle)' in wl_fn
-    assert "workload-idle-strip" in wl_fn
-    assert "DEFAULT_OVERVIEW_WORKLOADS_LIMIT" in wl_fn
+    wl_vp_fn = _extract_js_function(js, "renderOverviewWorkloadsViewport")
+    assert "syncWorkloadBuffer(" in wl_fn
+    assert 'classList.toggle("is-idle", isIdle)' in wl_vp_fn
+    assert "Idle — no active workloads" in wl_vp_fn
     assert "fetch(" not in wl_fn
 
     # Overview telemetry uses 8-item disclosure limit and client-side re-render.
@@ -429,13 +430,14 @@ def test_cycle2_mobile_badge_containment_workload_clamp_and_state_soundness(
     assert "overflow: hidden;" in badge_item_block
     assert "text-overflow: ellipsis;" in badge_item_block
 
-    # Non-blocking polish: workload commands clamp cleanly to 4 lines without sliced glyphs.
+    # Workload commands truncate on 1 line with in-viewport click-to-expand & micro-hint tooltip.
     cmd_text_block = _extract_css_rule_block(css, ".workload-command-text")
-    assert "-webkit-line-clamp: 4;" in cmd_text_block
+    assert "white-space: nowrap;" in cmd_text_block
+    assert "text-overflow: ellipsis;" in cmd_text_block
     assert "overflow: hidden;" in cmd_text_block
     cmd_fn = _extract_js_function(js, "createWorkloadCommandBox")
     assert "workload-command-text" in cmd_fn
-    assert "setCustomTooltip(box, commandStr);" in cmd_fn
+    assert '"Click to expand full command"' in cmd_fn
 
     # DEF-1: Shared bossCrewLogDetails tracks ticketId & programmaticOpen without state poisoning.
     crew_fn = _extract_js_function(js, "renderBossCrewControls")

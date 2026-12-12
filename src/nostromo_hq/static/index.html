@@ -292,7 +292,7 @@
       </section>
 
       <!-- Panel 4: Active Agent Workloads -->
-      <section class="panel panel-workloads is-idle" aria-labelledby="panel-workloads-title">
+      <section class="panel panel-workloads" aria-labelledby="panel-workloads-title">
         <div class="panel-header">
           <div class="panel-title-wrap">
             <h2 id="panel-workloads-title" class="panel-title">Active Agent Workloads</h2>
@@ -313,13 +313,35 @@
                 <span id="count-podman" class="counter-value mono">0</span>
               </div>
             </div>
+            <div class="workload-controls" role="group" aria-label="Workload viewport controls">
+              <button
+                type="button"
+                id="workloads-freeze-btn"
+                class="workload-ctrl-btn workload-freeze-btn"
+                aria-pressed="false"
+                data-tooltip="Freeze workload list to inspect commands"
+              >Freeze</button>
+              <button
+                type="button"
+                id="workloads-clear-btn"
+                class="workload-ctrl-btn workload-clear-btn"
+                disabled
+                aria-disabled="true"
+                data-tooltip="Clear recently exited workloads"
+              >Clear recent</button>
+            </div>
             <span id="workloads-status-badge" class="badge badge-neutral">Loading</span>
           </div>
         </div>
         <div id="workloads-notice" class="alert-banner hidden" role="status"></div>
 
         <div class="panel-body workloads-layout">
-          <div id="workloads-list" class="workloads-list">
+          <div
+            id="workloads-list"
+            class="workloads-list overview-workloads-list"
+            role="region"
+            aria-label="Live and recently exited workloads"
+          >
             <div class="workload-idle-strip">Checking active workloads…</div>
           </div>
         </div>

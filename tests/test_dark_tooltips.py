@@ -714,7 +714,11 @@ const branchBadge = allNodes.find(
 const subjectSpan = allNodes.find((n) => n.className.includes("commit-subject-text"));
 const roleBtn = allNodes.find((n) => n.tagName === "BUTTON" && n.className.includes("badge-link"));
 const workloadBox = allNodes.find((n) => n.className.includes("workload-command"));
-const containerBadge = allNodes.find((n) => n.textContent === "nostromo-worker-alpha");
+const containerBadge = allNodes.find(
+  (n) =>
+    n.className.includes("workload-item-ident") &&
+    n.textContent.includes("nostromo-worker-alpha")
+);
 const fileChip = allNodes.find((n) => n.className.includes("md-file-link"));
 const tabBadge = byId.get("tab-status-dev");
 const tabBadgeTooltipWhileLive = tabBadge ? tabBadge.getAttribute("data-tooltip") : null;
@@ -784,7 +788,7 @@ console.log(JSON.stringify({
     assert res["subjectTooltip"] == "Add sleek dark-mode tooltips across all views"
     assert res["roleBtnTooltip"] == "Open dev tab"
     assert res["roleBtnAriaLabel"] == "Open dev tab"
-    assert res["workloadBoxTooltip"] == "uv run pytest -q tests/test_dark_tooltips.py"
+    assert res["workloadBoxTooltip"] == "Click to expand full command"
     assert res["containerBadgeTooltip"] == "nostromo-worker-alpha"
     assert res["fileChipTooltip"] == (
         "/home/agent/workspace/nostromo-hq/src/nostromo_hq/static/styles.css"
