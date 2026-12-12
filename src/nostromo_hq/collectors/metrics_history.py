@@ -164,14 +164,27 @@ class MetricsHistoryStore:
             try:
                 with self._connect_unlocked() as conn:
                     count_row = conn.execute(
-                        "SELECT COUNT(*), MAX(load_1m), MAX(cpu_temp_c), MAX(host_mem_pct) "
-                        "FROM metrics_samples WHERE ts >= ?",
+                        "SELECT COUNT(*), MAX(load_1m), MAX(cpu_temp_c), MAX(host_mem_pct), "
+                        "MIN(ts), MAX(ts) FROM metrics_samples WHERE ts >= ?",
                         (start_ts,),
                     ).fetchone()
                     sample_count = int(count_row[0]) if count_row and count_row[0] else 0
                     peak_load = _round_opt(count_row[1], 2) if count_row else None
                     peak_temp = _round_opt(count_row[2], 1) if count_row else None
                     peak_mem = _round_opt(count_row[3], 1) if count_row else None
+                    if (
+                        count_row
+                        and sample_count > 1
+                        and count_row[4] is not None
+                        and count_row[5] is not None
+                    ):
+                        actual_span = max(0.0, float(count_row[5]) - float(count_row[4]))
+                        if actual_span > 0:
+                            span_buckets = max(1, MAX_DOWNSAMPLED_POINTS - 2)
+                            bucket_sec = min(
+                                bucket_sec,
+                                max(30, math.ceil(actual_span / span_buckets)),
+                            )
 
                     rows = conn.execute(
                         """
