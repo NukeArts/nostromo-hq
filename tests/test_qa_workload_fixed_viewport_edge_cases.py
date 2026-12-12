@@ -1,4 +1,4 @@
-"""Adversarial QA GÖDEL Check regression tests for TKT-0020 (Cycle 1)."""
+"""Adversarial QA GÖDEL Check regression tests for TKT-0020 (Cycles 1–2)."""
 
 from __future__ import annotations
 
@@ -426,3 +426,292 @@ def test_qa_godel_css_containment_disabled_contrast_cache_and_backend_scope_boun
     assert diff_stat.stdout.strip() == "", (
         f"Out-of-scope backend files were modified:\n{diff_stat.stdout}"
     )
+
+
+def test_qa_godel_cycle2_tooltip_micro_hints_truncation_boundaries_and_hidden_override(
+    tmp_path: Path,
+) -> None:
+    """Cycle 2 GÖDEL Probe A: Micro-hint tooltips, 160-char boundaries, XSS safety & .hidden win."""
+    client = _make_client(tmp_path)
+    css = client.get("/static/styles.css?v=25").text
+
+    # .hidden MUST use !important so .nostromo-tooltip's display: -webkit-box cannot leak
+    hidden_block = _extract_css_rule_block(css, ".hidden")
+    assert "display: none !important;" in hidden_block
+
+    tip_block = _extract_css_rule_block(css, ".nostromo-tooltip")
+    assert "max-width: min(320px, calc(100vw - 24px));" in tip_block
+    assert "display: -webkit-box;" in tip_block
+    assert "-webkit-line-clamp: 3;" in tip_block
+    assert "line-clamp: 3;" in tip_block
+    assert "overflow: hidden;" in tip_block
+    assert "max-height: calc(3 * 1.45em + 14px);" in tip_block
+
+    body_js = r"""
+// 1. 2,000+ char Chromium command & null command both get short micro-hint (never raw command)
+const hugeCmd = "/usr/bin/chromium " + "--arg=".padEnd(2000, "x");
+const pHuge = mkProc(7001, "chromium", hugeCmd);
+const pNull = {
+  pid: 7002,
+  category: "pytest",
+  command: null,
+  elapsed_seconds: 1,
+  cpu_percent: 0,
+  mem_percent: 0,
+};
+
+// Exact 160-char vs 161-char container meta boundary
+// metaText = `${displayName} · ${shortId} · ${statusText}`
+// shortId(12) + statusText(5) + separators(6) => overhead = 23
+const exactName = "a".repeat(160 - 23); // total metaText len = 160
+const overName = "b".repeat(161 - 23);  // total metaText len = 161
+const cExact = {
+  id: "123456789012ffff",
+  names: [exactName],
+  image: "img:exact",
+  status: "Up 1m",
+  state: "running",
+};
+const cOver = {
+  id: "123456789012eeee",
+  names: [overName],
+  image: "img:over",
+  status: "Up 1m",
+  state: "running",
+};
+
+hq.renderWorkloads(mkWorkloads([pHuge, pNull], [cExact, cOver]), fakeNowMs);
+const rows = workloadsList.querySelectorAll(".workload-row");
+assert.strictEqual(rows.length, 4);
+
+// Verify cmd micro-hint toggles cleanly on expand -> collapse and never leaks hugeCmd
+const hugeRow = rows.find((r) => r.textContent.includes("/usr/bin/chromium"));
+const hugeBtn = hugeRow.querySelector(".workload-cmd-btn");
+assert.strictEqual(hugeBtn.getAttribute("data-tooltip"), "Click to expand full command");
+assert.strictEqual(hugeBtn.getAttribute("title"), null);
+
+hugeBtn.click();
+const expandedRow = workloadsList.querySelector(".workload-row.is-expanded");
+const expandedBtn = expandedRow.querySelector(".workload-cmd-btn");
+assert.strictEqual(expandedBtn.getAttribute("data-tooltip"), "Click to collapse command");
+assert.strictEqual(expandedBtn.getAttribute("title"), null);
+
+expandedBtn.click();
+const collapsedRow = workloadsList
+  .querySelectorAll(".workload-row")
+  .find((r) => r.textContent.includes("/usr/bin/chromium"));
+assert.strictEqual(
+  collapsedRow.querySelector(".workload-cmd-btn").getAttribute("data-tooltip"),
+  "Click to expand full command"
+);
+
+// Null command also gets short micro-hint
+const nullRow = workloadsList
+  .querySelectorAll(".workload-row")
+  .find((r) => r.textContent.includes("(no command)"));
+assert.strictEqual(
+  nullRow.querySelector(".workload-cmd-btn").getAttribute("data-tooltip"),
+  "Click to expand full command"
+);
+
+// Exact 160-char meta stays verbatim; 161-char meta truncates cleanly to 160 chars with "..."
+const exactMeta = workloadsList
+  .querySelectorAll(".workload-row-meta")
+  .find((n) => n.textContent.startsWith("aaaa"));
+const overMeta = workloadsList
+  .querySelectorAll(".workload-row-meta")
+  .find((n) => n.textContent.startsWith("bbbb"));
+assert.strictEqual(exactMeta.getAttribute("data-tooltip").length, 160);
+assert.strictEqual(exactMeta.getAttribute("data-tooltip").endsWith("..."), false);
+assert.strictEqual(overMeta.getAttribute("data-tooltip").length, 160);
+assert.strictEqual(overMeta.getAttribute("data-tooltip").endsWith("..."), true);
+
+// 2. Agent live context tooltip truncation boundary (single-crew & multi-crew > 160 chars + XSS)
+const longCrews = [];
+for (let i = 1; i <= 6; i += 1) {
+  longCrews.push({
+    crew_id: `Crew ${i} <img src=x onerror=1>`,
+    ticket_key: `TKT-00${i}0`,
+    stage: "QA-VERIFY-LONG-STAGE",
+    cycle: i,
+  });
+}
+const qaMulti = {
+  ...mkAgent("qa", ["pytest"], [pNull], []),
+  is_running: true,
+  active_stage: "QA-VERIFY-LONG-STAGE",
+  active_crews: longCrews,
+};
+hq.renderAgentView(qaMulti);
+const qaContainer = byId.get("panel-tab-qa");
+const multiCtx = qaContainer.querySelector(".agent-live-context");
+assert.ok(multiCtx, "Multi-crew .agent-live-context must render");
+const multiTip = multiCtx.getAttribute("data-tooltip") || "";
+assert.strictEqual(multiTip.length, 160, "Multi-crew tooltip must truncate to 160 chars");
+assert.strictEqual(multiTip.endsWith("..."), true);
+assert.strictEqual(qaContainer.querySelectorAll("img").length, 0, "Zero XSS DOM injection");
+assert.strictEqual(qaContainer.querySelectorAll("[title]").length, 0, "Zero native title attrs");
+
+const qaSingleLong = {
+  ...mkAgent("qa", ["pytest"], [pNull], []),
+  is_running: true,
+  active_stage: "STAGE-" + "Z".repeat(200),
+  active_ticket_key: "TKT-0020",
+  active_crews: [
+    { crew_id: "Crew 2", ticket_key: "TKT-0020", stage: "STAGE-" + "Z".repeat(200), cycle: 2 },
+  ],
+};
+hq.renderAgentView(qaSingleLong);
+const singleCtx = qaContainer.querySelector(".agent-live-context");
+const singleTip = singleCtx.getAttribute("data-tooltip") || "";
+assert.strictEqual(singleTip.length, 160, "Single-crew tooltip must truncate to 160 chars");
+assert.strictEqual(singleTip.endsWith("..."), true);
+
+console.log(
+  JSON.stringify({ ok: true, multiTipLen: multiTip.length, singleTipLen: singleTip.length })
+);
+"""
+    out = _run_node(tmp_path, body_js)
+    assert out["ok"] is True
+    assert out["multiTipLen"] == 160
+    assert out["singleTipLen"] == 160
+
+
+def test_qa_godel_cycle2_frozen_at_ms_idempotency_agent_poll_and_resume_reset(
+    tmp_path: Path,
+) -> None:
+    """Cycle 2 GÖDEL Probe B: frozenAtMs idempotency, frozen Agent poll & re-freeze."""
+    body_js = r"""
+// 1. Overview double-freeze idempotency: second freeze call must NOT overwrite frozenAtMs
+const pOv = mkProc(7101, "pytest", "uv run pytest tests/test_frozen_idempotent.py");
+hq.renderWorkloads(mkWorkloads([pOv]), fakeNowMs);
+fakeNowMs += 2000;
+hq.renderWorkloads(mkWorkloads([]), fakeNowMs); // exits at tExitOv
+fakeNowMs += 5000; // 5s old
+const tFreezeOv = fakeNowMs;
+workloadsFreezeBtn.click();
+assert.strictEqual(hq.state.workloadScopes.overview.frozenAtMs, tFreezeOv);
+
+// Calling setWorkloadScopeFrozen(true) again 45s later must preserve original frozenAtMs
+fakeNowMs += 45000;
+hq.setWorkloadScopeFrozen("overview", true, fakeNowMs);
+assert.strictEqual(
+  hq.state.workloadScopes.overview.frozenAtMs,
+  tFreezeOv,
+  "Re-freezing an already frozen scope must not overwrite frozenAtMs"
+);
+
+// Expand frozen row at +90s (> 60s TTL) -> age MUST stay pinned at Exited · 5s ago
+fakeNowMs += 45000;
+workloadsList.querySelector(".workload-cmd-btn").click();
+assert.strictEqual(
+  workloadsList.querySelector("[data-workload-exited-at]").textContent,
+  "Exited · 5s ago",
+  "Manual expand while frozen > 60s must keep pinned frozenAtMs age"
+);
+
+// 2. Frozen Agent tab rebuilt by background poll after +90s stays pinned at frozenAtMs
+const pQa = mkProc(7102, "pytest", "uv run pytest tests/test_qa_frozen_poll.py");
+const qaLive = { ...mkAgent("qa", ["pytest"], [pQa], []), is_running: true };
+const qaIdle = { ...mkAgent("qa", ["pytest"], [], []), is_running: true };
+hq.renderAgentView(qaLive);
+fakeNowMs += 3000;
+hq.renderAgentView(qaIdle); // exits
+fakeNowMs += 8000; // 8s old
+const tFreezeQa = fakeNowMs;
+const qaContainer = byId.get("panel-tab-qa");
+qaContainer.querySelector(".workload-freeze-btn").click();
+assert.strictEqual(hq.state.workloadScopes.qa.frozenAtMs, tFreezeQa);
+
+// Advance +90s (> 60s TTL) and run background poll renderAgentView(qaIdle)
+fakeNowMs += 90000;
+hq.renderAgentView(qaIdle);
+assert.strictEqual(
+  qaContainer.querySelector("[data-workload-exited-at]").textContent,
+  "Exited · 8s ago",
+  "Frozen Agent tab background poll > 60s must keep exited age pinned at frozenAtMs"
+);
+
+// Resume clears frozenAtMs and prunes expired row; subsequent freeze captures new timestamp
+qaContainer.querySelector(".workload-freeze-btn").click();
+assert.strictEqual(hq.state.workloadScopes.qa.frozenAtMs, null);
+assert.strictEqual(qaContainer.querySelectorAll(".workload-row").length, 0);
+
+const pQa2 = mkProc(7103, "pytest", "uv run pytest tests/test_qa_refreeze.py");
+hq.renderAgentView({ ...mkAgent("qa", ["pytest"], [pQa2], []), is_running: true });
+fakeNowMs += 1000;
+hq.renderAgentView(qaIdle); // exits
+fakeNowMs += 3000; // 3s old
+const tRefreezeQa = fakeNowMs;
+qaContainer.querySelector(".workload-freeze-btn").click();
+assert.strictEqual(hq.state.workloadScopes.qa.frozenAtMs, tRefreezeQa);
+assert.strictEqual(
+  qaContainer.querySelector("[data-workload-exited-at]").textContent,
+  "Exited · 3s ago"
+);
+
+console.log(JSON.stringify({ ok: true, refreezeAt: tRefreezeQa }));
+"""
+    out = _run_node(tmp_path, body_js)
+    assert out["ok"] is True
+
+
+def test_qa_godel_cycle2_tab_switch_scroll_restore_boundaries_and_proto_tab(
+    tmp_path: Path,
+) -> None:
+    """Cycle 2 GÖDEL Probe C: setActiveTab scrollTop restore, zero-reset & prototype tab safety."""
+    body_js = r"""
+const procs = [];
+for (let i = 1; i <= 6; i += 1) {
+  procs.push(mkProc(7200 + i, "pytest", `uv run pytest tests/test_tab_scroll_${i}.py`));
+}
+hq.renderWorkloads(mkWorkloads(procs), fakeNowMs);
+const qaAgent = { ...mkAgent("qa", ["pytest"], procs, []), is_running: true };
+hq.renderAgentView(qaAgent);
+
+// 1. Scroll Overview to 72, switch to QA, simulate browser zeroing hidden scrollTop during poll
+workloadsList.scrollTop = 72;
+workloadsList.dispatchEvent("scroll");
+hq.setActiveTab("qa", { updateHash: false });
+workloadsList.scrollTop = 0; // simulates display:none resetting element scrollTop in browser
+hq.renderWorkloads(mkWorkloads(procs), fakeNowMs + 1000);
+workloadsList.scrollTop = 0; // browser still ignores scrollTop writes while display:none
+
+// Switch back to Overview -> setActiveTab MUST immediately restore 72
+hq.setActiveTab("overview", { updateHash: false });
+assert.strictEqual(workloadsList.scrollTop, 72, "setActiveTab must restore Overview scrollTop");
+
+// 2. Scroll QA bay to 48, switch to Overview, zero hidden scrollTop, switch back -> restores 48
+hq.setActiveTab("qa", { updateHash: false });
+const qaContainer = byId.get("panel-tab-qa");
+const qaList = qaContainer.querySelector(".agent-workloads-list");
+qaList.scrollTop = 48;
+qaList.dispatchEvent("scroll");
+hq.setActiveTab("overview", { updateHash: false });
+qaList.scrollTop = 0;
+hq.setActiveTab("qa", { updateHash: false });
+assert.strictEqual(qaList.scrollTop, 48, "setActiveTab must restore Agent tab scrollTop");
+
+// 3. Scroll Overview back to 0 -> switch away and back -> stays 0 (no snap back)
+hq.setActiveTab("overview", { updateHash: false });
+workloadsList.scrollTop = 0;
+workloadsList.dispatchEvent("scroll");
+hq.setActiveTab("qa", { updateHash: false });
+hq.setActiveTab("overview", { updateHash: false });
+assert.strictEqual(workloadsList.scrollTop, 0, "Zeroed scrollTop must stay 0 across tab bounce");
+
+// 4. Prototype-name tab IDs must safely fall back to overview without throwing or polluting
+for (const badTab of ["__proto__", "constructor", "toString", "hasOwnProperty"]) {
+  hq.setActiveTab(badTab, { updateHash: false });
+  assert.strictEqual(hq.state.activeTab, "overview");
+}
+assert.strictEqual(({}).scrollTop, undefined, "Object.prototype must stay unpolluted");
+
+console.log(
+  JSON.stringify({ ok: true, qaScroll: qaList.scrollTop, ovScroll: workloadsList.scrollTop })
+);
+"""
+    out = _run_node(tmp_path, body_js)
+    assert out["ok"] is True
+    assert out["qaScroll"] == 48
+    assert out["ovScroll"] == 0
