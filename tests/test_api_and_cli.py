@@ -240,12 +240,18 @@ def test_read_only_routes_only(tmp_path: Path) -> None:
         "/api/uber-agent/upload",
         "/api/uber-agent/stop",
         "/api/uber-agent/reset",
+        "/api/projects/{project_name}/design/refs",
+        "/api/projects/{project_name}/design/chat",
     }
     allowed_patch_paths = {
         "/api/tickets/{ticket_id}/status",
     }
+    allowed_put_paths = {
+        "/api/projects/{project_name}/design/brand",
+    }
     allowed_delete_paths = {
         "/api/projects/{project_name}/archive",
+        "/api/projects/{project_name}/design/refs/{filename:path}",
     }
 
     for route in app.routes:
@@ -259,6 +265,8 @@ def test_read_only_routes_only(tmp_path: Path) -> None:
                 assert mutating <= {"POST"}, f"Unexpected methods on {route.path}: {mutating}"
             elif route.path in allowed_patch_paths:
                 assert mutating <= {"PATCH"}, f"Unexpected methods on {route.path}: {mutating}"
+            elif route.path in allowed_put_paths:
+                assert mutating <= {"PUT"}, f"Unexpected methods on {route.path}: {mutating}"
             elif route.path in allowed_delete_paths:
                 assert mutating <= {"DELETE"}, f"Unexpected methods on {route.path}: {mutating}"
             else:

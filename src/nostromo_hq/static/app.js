@@ -190,6 +190,35 @@
     projectModalHistoryPushed: false,
     bossMobileDetailHistoryPushed: false,
     ignoringOverlayPopstate: false,
+    uiDesignerStudioProject: "",
+    designStudio: {
+      open: false,
+      project: null,
+      loading: false,
+      saving: false,
+      chatting: false,
+      uploading: false,
+      requestSeq: 0,
+      historyPushed: false,
+      triggerEl: null,
+      dirty: false,
+      modeChoice: "pragmatic-dark", // "pragmatic-dark" | "pragmatic-light" | "custom"
+      step: 1, // 1..4
+      mood: "dark-studio",
+      vibeNote: "",
+      customDefaultTheme: "dark",
+      exampleUrls: [],
+      refs: [],
+      messages: [],
+      proposal: null,
+      brandMarkdown: "",
+      brandEditedManually: false,
+      brandViewMode: "preview", // "preview" | "edit"
+      step3MobilePane: "chat", // "chat" | "brief"
+      createRestyleTicket: false,
+      alertText: "",
+      alertVariant: "danger",
+    },
     boardLightbox: {
       open: false,
       project: "",
@@ -455,6 +484,9 @@
     projectModalTicketsBody: document.getElementById("project-modal-tickets-body"),
     projectModalViewBoss: document.getElementById("project-modal-view-boss"),
     projectModalCrewStrip: document.getElementById("project-modal-crew-strip"),
+    projectModalDesignStrip: document.getElementById("project-modal-design-strip"),
+    projectModalDesignChip: document.getElementById("project-modal-design-chip"),
+    projectModalOpenDesignStudio: document.getElementById("project-modal-open-design-studio"),
     projectModalDownloadsBody: document.getElementById("project-modal-downloads-body"),
     projectModalArchiveSection: document.getElementById("project-modal-archive-section"),
     projectModalArchiveActions: document.getElementById("project-modal-archive-actions"),
@@ -465,6 +497,66 @@
     archivedProjectsCountBadge: document.getElementById("archived-projects-count-badge"),
     archivedProjectsError: document.getElementById("archived-projects-error"),
     archivedProjectsList: document.getElementById("archived-projects-list"),
+
+    dsBackdrop: document.getElementById("design-studio-backdrop"),
+    dsModal: document.getElementById("design-studio-modal"),
+    dsProjectNameChip: document.getElementById("ds-project-name-chip"),
+    dsUnsavedBadge: document.getElementById("ds-unsaved-badge"),
+    dsModalClose: document.getElementById("ds-modal-close"),
+    dsModeButtons: [
+      document.getElementById("ds-mode-pragmatic-dark"),
+      document.getElementById("ds-mode-pragmatic-light"),
+      document.getElementById("ds-mode-custom"),
+    ].filter(Boolean),
+    dsStepBar: document.getElementById("ds-step-bar"),
+    dsAlertBanner: document.getElementById("ds-alert-banner"),
+    dsAlertText: document.getElementById("ds-alert-text"),
+    dsAlertDismiss: document.getElementById("ds-alert-dismiss"),
+    dsStagePragmatic: document.getElementById("ds-stage-pragmatic"),
+    dsPragmaticPreviewLabel: document.getElementById("ds-pragmatic-preview-label"),
+    dsPragmaticMiniUi: document.getElementById("ds-pragmatic-mini-ui"),
+    dsPragmaticSwatches: document.getElementById("ds-pragmatic-swatches"),
+    dsPragmaticHeading: document.getElementById("ds-pragmatic-heading"),
+    dsPragmaticDesc: document.getElementById("ds-pragmatic-desc"),
+    dsPragmaticFileFact: document.getElementById("ds-pragmatic-file-fact"),
+    dsPragmaticRestyleSwitch: document.getElementById("ds-pragmatic-restyle-switch"),
+    dsStageStep1: document.getElementById("ds-stage-step-1"),
+    dsMoodGrid: document.getElementById("ds-mood-grid"),
+    dsVibeInput: document.getElementById("ds-vibe-input"),
+    dsCustomThemeLight: document.getElementById("ds-custom-theme-light"),
+    dsCustomThemeDark: document.getElementById("ds-custom-theme-dark"),
+    dsStageStep2: document.getElementById("ds-stage-step-2"),
+    dsUrlForm: document.getElementById("ds-url-form"),
+    dsUrlInput: document.getElementById("ds-url-input"),
+    dsUrlList: document.getElementById("ds-url-list"),
+    dsRefDropzone: document.getElementById("ds-ref-dropzone"),
+    dsRefFileInput: document.getElementById("ds-ref-file-input"),
+    dsRefGrid: document.getElementById("ds-ref-grid"),
+    dsStageStep3: document.getElementById("ds-stage-step-3"),
+    dsStep3Grid: document.getElementById("ds-step3-grid"),
+    dsStep3TabChat: document.getElementById("ds-step3-tab-chat"),
+    dsStep3TabBrief: document.getElementById("ds-step3-tab-brief"),
+    dsChatLog: document.getElementById("ds-chat-log"),
+    dsChatForm: document.getElementById("ds-chat-form"),
+    dsChatInput: document.getElementById("ds-chat-input"),
+    dsChatSendBtn: document.getElementById("ds-chat-send-btn"),
+    dsBriefThemeChip: document.getElementById("ds-brief-theme-chip"),
+    dsBriefSwatches: document.getElementById("ds-brief-swatches"),
+    dsBriefTypography: document.getElementById("ds-brief-typography"),
+    dsBriefMood: document.getElementById("ds-brief-mood"),
+    dsBriefRules: document.getElementById("ds-brief-rules"),
+    dsStageStep4: document.getElementById("ds-stage-step-4"),
+    dsStep4SummaryMeta: document.getElementById("ds-step4-summary-meta"),
+    dsBrandModePreview: document.getElementById("ds-brand-mode-preview"),
+    dsBrandModeEdit: document.getElementById("ds-brand-mode-edit"),
+    dsBrandPreviewBox: document.getElementById("ds-brand-preview-box"),
+    dsBrandEditTextarea: document.getElementById("ds-brand-edit-textarea"),
+    dsCustomRestyleSwitch: document.getElementById("ds-custom-restyle-switch"),
+    dsCustomRestyleSub: document.getElementById("ds-custom-restyle-sub"),
+    dsFooterBackBtn: document.getElementById("ds-footer-back-btn"),
+    dsFooterHint: document.getElementById("ds-footer-hint"),
+    dsFooterCancelBtn: document.getElementById("ds-footer-cancel-btn"),
+    dsFooterPrimaryBtn: document.getElementById("ds-footer-primary-btn"),
 
     uberAgentToggleBtn: document.getElementById("uber-agent-toggle-btn"),
     uberAgentTriggerDot: document.getElementById("uber-agent-trigger-dot"),
@@ -5175,6 +5267,15 @@
       clearNode(els.projectModalCrewStrip);
       els.projectModalCrewStrip.classList.add("hidden");
     }
+    if (els.projectModalDesignChip) {
+      const knownProject = findWorkspaceProjectRecord(projectName);
+      applyDesignModeChip(
+        els.projectModalDesignChip,
+        (knownProject && knownProject.design_mode) || "pragmatic",
+        (knownProject && knownProject.design_default_theme) || "dark"
+      );
+    }
+
     if (els.projectModalDownloadsBody) {
       clearNode(els.projectModalDownloadsBody);
       els.projectModalDownloadsBody.appendChild(
@@ -5224,6 +5325,15 @@
       clearNode(els.projectModalCrewStrip);
       els.projectModalCrewStrip.classList.add("hidden");
     }
+    if (els.projectModalDesignChip) {
+      const knownProject = findWorkspaceProjectRecord(projectName);
+      applyDesignModeChip(
+        els.projectModalDesignChip,
+        (knownProject && knownProject.design_mode) || "pragmatic",
+        (knownProject && knownProject.design_default_theme) || "dark"
+      );
+    }
+
     if (els.projectModalDownloadsBody) {
       clearNode(els.projectModalDownloadsBody);
     }
@@ -5407,6 +5517,14 @@
       } else {
         els.projectModalCrewStrip.classList.add("hidden");
       }
+    }
+
+    if (els.projectModalDesignChip) {
+      applyDesignModeChip(
+        els.projectModalDesignChip,
+        overview.design_mode || "pragmatic",
+        overview.design_default_theme || "dark"
+      );
     }
 
     if (els.projectModalDownloadsBody) {
@@ -6063,6 +6181,32 @@
         }
       }
       card.appendChild(boardRow);
+
+      const designStrip = el("div", "workspace-design-strip");
+      const designChip = el("span", "ds-mode-chip");
+      applyDesignModeChip(
+        designChip,
+        project.design_mode || "pragmatic",
+        project.design_default_theme || "dark"
+      );
+      designStrip.appendChild(designChip);
+      const studioBtn = el("button", "btn-ghost workspace-design-btn", "Design Studio");
+      studioBtn.type = "button";
+      studioBtn.setAttribute("data-ds-launch-project", projectKey);
+      setCustomTooltip(
+        studioBtn,
+        `Configure design mode & BRAND.md for ${projectKey}`,
+        `Open Design Studio for ${projectKey}`
+      );
+      studioBtn.addEventListener("click", (event) => {
+        if (event && typeof event.stopPropagation === "function") {
+          event.stopPropagation();
+        }
+        openDesignStudioModal(projectKey, studioBtn);
+      });
+      designStrip.appendChild(studioBtn);
+      card.appendChild(designStrip);
+
       if (dirtyPanel) {
         card.appendChild(dirtyPanel);
       }
@@ -6071,6 +6215,18 @@
     }
 
     swapChildren(els.workspacesBody, list);
+
+    const uiDesignerPanel = document.getElementById("panel-tab-ui-designer");
+    if (
+      uiDesignerPanel &&
+      typeof findDesignDirectChildByClass === "function" &&
+      typeof syncUiDesignerStudioLauncher === "function"
+    ) {
+      const subviewBar = findDesignDirectChildByClass(uiDesignerPanel, "agent-subview-bar");
+      if (subviewBar) {
+        syncUiDesignerStudioLauncher(subviewBar);
+      }
+    }
   }
 
   function syncSelectOptions(selectEl, values, defaultLabel, currentValue) {
@@ -10081,6 +10237,13 @@
       artifactPanel.hidden = !isReportView;
       activityPanel.className = `panel agent-activity-panel${!isReportView ? "" : " hidden"}`;
       activityPanel.hidden = isReportView;
+      if (
+        agent.role === "ui-designer" &&
+        subviewBar &&
+        typeof syncUiDesignerStudioLauncher === "function"
+      ) {
+        syncUiDesignerStudioLauncher(subviewBar);
+      }
     } else {
       subviewBar = el("div", "agent-subview-bar");
       const viewSwitcher = el("div", "agent-view-switcher");
@@ -10116,6 +10279,9 @@
       viewSwitcher.appendChild(reportViewBtn);
       viewSwitcher.appendChild(historyViewBtn);
       subviewBar.appendChild(viewSwitcher);
+      if (agent.role === "ui-designer" && typeof syncUiDesignerStudioLauncher === "function") {
+        syncUiDesignerStudioLauncher(subviewBar);
+      }
 
       // Primary View (Default): Full-Width .agent-board Document Preview
       artifactPanel = el(
@@ -19296,6 +19462,10 @@
         closeUberAgentDrawer({ restoreFocus: true });
         return;
       }
+      if (state && state.designStudio && state.designStudio.open) {
+        closeDesignStudioModal({ restoreFocus: true });
+        return;
+      }
       if (state && state.bossDialogueModalOpen) {
         closeBossDialogueModal({ restoreFocus: true });
         return;
@@ -19322,7 +19492,7 @@
       }
       return;
     }
-    if (state && (state.projectModalOpen || state.bossDialogueModalOpen)) {
+    if (state && (state.projectModalOpen || state.bossDialogueModalOpen || (state.designStudio && state.designStudio.open))) {
       return;
     }
     if (
@@ -20153,6 +20323,7 @@
     });
 
     bindUberAgentEvents();
+    bindDesignStudioEvents();
     bindThemeTextSizeAndLightboxEvents();
     if (typeof bindTimelineEvents === "function") {
       bindTimelineEvents();
@@ -20597,6 +20768,10 @@
         const evState = event && event.state && typeof event.state === "object" ? event.state : {};
         if (state.boardLightbox && state.boardLightbox.open && !evState.__hqScreenshotLightbox) {
           closeBoardScreenshotLightbox({ restoreFocus: true, fromPopstate: true });
+          return;
+        }
+        if (state.designStudio && state.designStudio.open && !evState.__hqDesignStudioModal) {
+          closeDesignStudioModal({ restoreFocus: true, fromPopstate: true });
           return;
         }
         if (state.projectModalOpen && !evState.__hqProjectModal) {
@@ -23035,6 +23210,1756 @@
     }
   }
 
+  /* ========================================================================
+     Project Design Studio Wizard (TKT-0055)
+     ======================================================================== */
+
+  const DS_MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+  const DS_ALLOWED_UPLOAD_MIMES = new Set(["image/png", "image/jpeg", "image/webp"]);
+  const DS_ALLOWED_UPLOAD_EXTS = /\.(png|jpe?g|webp)$/i;
+
+  const DS_PRAGMATIC_SWATCHES = {
+    dark: [
+      { label: "Canvas", hex: "#0B1017" },
+      { label: "Panel", hex: "#121A24" },
+      { label: "Ink", hex: "#EEF3F9" },
+      { label: "Accent", hex: "#1763B0" },
+    ],
+    light: [
+      { label: "Canvas", hex: "#F5F7FB" },
+      { label: "Panel", hex: "#FFFFFF" },
+      { label: "Ink", hex: "#0F172A" },
+      { label: "Accent", hex: "#1D5FA7" },
+    ],
+  };
+
+  const DS_MOOD_PRESETS = [
+    {
+      id: "crisp-light-editorial",
+      title: "Crisp Light Editorial",
+      note: "Airy off-white surfaces, sharp serif headlines, terracotta accent.",
+      defaultTheme: "light",
+      paletteHexes: ["#FAFAF8", "#FFFFFF", "#171717", "#B84A27"],
+      typography: "Newsreader / Inter (sharp serif headlines, clean sans body)",
+      moodSummary:
+        "Airy off-white editorial surface with high-contrast ink and warm vermilion accent.",
+      styleRules: [
+        "Generous whitespace with crisp 1px hairlines and minimal drop shadows",
+        "Reserve terracotta accent strictly for primary actions and active indicators",
+        "Use editorial serif for display headings and 15px readable sans for body copy",
+        "Keep WCAG AA >= 4.5:1 contrast across all text, badges, and controls",
+      ],
+    },
+    {
+      id: "warm-club-brand-shop",
+      title: "Warm Club / Brand Shop",
+      note: "Tactile cream parchment, deep espresso ink, heritage forest green.",
+      defaultTheme: "light",
+      paletteHexes: ["#F7F2EA", "#FFFDF9", "#1E1915", "#1F5E4B"],
+      typography: "Fraunces / Plus Jakarta Sans (warm expressive serif + geometric sans)",
+      moodSummary:
+        "Tactile cream parchment surfaces paired with deep espresso ink and forest green.",
+      styleRules: [
+        "Lead with warm cream canvas and soft paper cards with subtle warm borders",
+        "Pair deep forest green primary CTAs with quiet cream secondary controls",
+        "Keep card corners gently rounded (10px panel / 6px controls) and never crowded",
+        "Ensure crisp >= 4.5:1 contrast for body copy and muted captions",
+      ],
+    },
+    {
+      id: "bold-industrial",
+      title: "Bold Industrial",
+      note: "Utilitarian graphite chassis, tabular mono, safety orange focal cues.",
+      defaultTheme: "dark",
+      paletteHexes: ["#111315", "#1A1E22", "#F2F4F7", "#E86A17"],
+      typography: "Space Grotesk / JetBrains Mono (technical neo-grotesk + monospace)",
+      moodSummary:
+        "Utilitarian graphite chassis with high-visibility safety orange focal accents.",
+      styleRules: [
+        "Structure layouts with disciplined grid lines and tabular monospace numerals",
+        "Keep radii tight and machined (6px panels, 4px controls) with uniform strokes",
+        "Limit high-visibility orange strictly to one primary CTA and active focus state",
+        "Maintain clear luminance separation between canvas, cards, and interactive borders",
+      ],
+    },
+    {
+      id: "minimal-consumer-app",
+      title: "Minimal Consumer App",
+      note: "Calm neutral cards, quiet chrome, single confident cobalt CTA.",
+      defaultTheme: "light",
+      paletteHexes: ["#F6F8FB", "#FFFFFF", "#111827", "#2563EB"],
+      typography: "Inter / Inter (clean humanist sans with clear weight hierarchy)",
+      moodSummary:
+        "Calm, focused consumer interface with bright neutral cards and confident blue accent.",
+      styleRules: [
+        "Surface only 3-5 highest-signal actions per screen using progressive disclosure",
+        "Use soft neutral elevation and subtle borders instead of heavy visual chrome",
+        "Keep interactive tap targets >= 36px with obvious hover and keyboard focus rings",
+        "Use a single cobalt accent for primary actions and keep secondary buttons quiet",
+      ],
+    },
+    {
+      id: "playful-retro",
+      title: "Playful / Retro",
+      note: "Sunlit cream canvas, crisp ink outlines, punchy berry accent.",
+      defaultTheme: "light",
+      paletteHexes: ["#FFF9EC", "#FFFFFF", "#1E1B2E", "#D9386B"],
+      typography: "Outfit / DM Sans (friendly geometric display + crisp body sans)",
+      moodSummary:
+        "Cheerful sunlit cream canvas with bold ink outlines and punchy berry accents.",
+      styleRules: [
+        "Use tactile crisp borders and subtle offset depth without cluttering readability",
+        "Balance playful berry highlights with calm neutral reading surfaces",
+        "Keep badge counts disciplined (<= 3 chips per card) with matching rounded corners",
+        "Preserve WCAG AA >= 4.5:1 contrast on all buttons, pills, and form inputs",
+      ],
+    },
+    {
+      id: "dark-studio",
+      title: "Dark Studio",
+      note: "Deep obsidian creative canvas, slate elevation, electric iris accent.",
+      defaultTheme: "dark",
+      paletteHexes: ["#0D0F14", "#161A22", "#F1F5F9", "#7C6AF6"],
+      typography: "Sora / Inter (refined modern sans with crisp low-glare dark hierarchy)",
+      moodSummary:
+        "Deep obsidian studio canvas with subtle slate elevation and electric iris accent.",
+      styleRules: [
+        "Layer obsidian canvas, charcoal panels, and fine borders to avoid muddy dark surfaces",
+        "Use iris violet sparingly for primary CTA and active highlights",
+        "Keep primary text crisp off-white (#F1F5F9) and secondary text >= 4.5:1 readable",
+        "Keep all dialogs viewport-bounded with clean internal scroll and zero overflow",
+      ],
+    },
+  ];
+
+  function getDesignPresetById(id) {
+    for (const preset of DS_MOOD_PRESETS) {
+      if (preset.id === id) {
+        return preset;
+      }
+    }
+    return DS_MOOD_PRESETS[DS_MOOD_PRESETS.length - 1];
+  }
+
+  function formatDesignModeLabel(mode, defaultTheme) {
+    const normalizedMode = String(mode || "pragmatic").toLowerCase();
+    const normalizedTheme = String(defaultTheme || "dark").toLowerCase() === "light" ? "Light" : "Dark";
+    if (normalizedMode === "custom") {
+      return `Custom · ${normalizedTheme}`;
+    }
+    return `Pragmatic · ${normalizedTheme}`;
+  }
+
+  function applyDesignModeChip(chipEl, mode, defaultTheme) {
+    if (!chipEl) {
+      return;
+    }
+    const normalizedMode = String(mode || "pragmatic").toLowerCase();
+    const normalizedTheme = String(defaultTheme || "dark").toLowerCase() === "light" ? "light" : "dark";
+    chipEl.textContent = formatDesignModeLabel(normalizedMode, normalizedTheme);
+    chipEl.className = "ds-mode-chip";
+    if (normalizedMode === "custom") {
+      chipEl.classList.add("is-custom");
+    } else if (normalizedTheme === "light") {
+      chipEl.classList.add("is-pragmatic-light");
+    } else {
+      chipEl.classList.add("is-pragmatic");
+    }
+  }
+
+  function findDesignDirectChildByClass(parent, className) {
+    if (!parent || !parent.children) {
+      return null;
+    }
+    const children = Array.from(parent.children);
+    for (const child of children) {
+      if (child && child.classList && child.classList.contains(className)) {
+        return child;
+      }
+    }
+    return null;
+  }
+
+  function findWorkspaceProjectRecord(projectName) {
+    const projects =
+      state.latestWorkspaces && Array.isArray(state.latestWorkspaces.projects)
+        ? state.latestWorkspaces.projects
+        : [];
+    for (const proj of projects) {
+      if (proj && proj.name === projectName) {
+        return proj;
+      }
+    }
+    return null;
+  }
+
+  function syncUiDesignerStudioLauncher(subviewBar) {
+    if (!subviewBar) {
+      return;
+    }
+    const projects =
+      state.latestWorkspaces && Array.isArray(state.latestWorkspaces.projects)
+        ? state.latestWorkspaces.projects
+        : [];
+    let launcher = findDesignDirectChildByClass(subviewBar, "ds-subview-launcher");
+    let selectEl =
+      launcher && typeof launcher.querySelector === "function"
+        ? launcher.querySelector(".ds-subview-select")
+        : null;
+    let modeChip =
+      launcher && typeof launcher.querySelector === "function"
+        ? launcher.querySelector(".ds-mode-chip")
+        : null;
+    let openBtn =
+      launcher && typeof launcher.querySelector === "function"
+        ? launcher.querySelector(".ds-subview-open-btn")
+        : null;
+
+    if (!launcher) {
+      launcher = el("div", "ds-subview-launcher");
+      launcher.id = "ui-designer-studio-launcher";
+      launcher.setAttribute("role", "group");
+      launcher.setAttribute("aria-label", "Project Design Studio launcher");
+
+      selectEl = el("select", "ds-subview-select");
+      selectEl.id = "ui-designer-studio-project";
+      selectEl.setAttribute("aria-label", "Select project for Design Studio");
+      setCustomTooltip(selectEl, "Select project to configure in Design Studio");
+
+      modeChip = el("span", "ds-mode-chip");
+      modeChip.id = "ui-designer-studio-mode-chip";
+
+      openBtn = el("button", "btn-secondary ds-subview-open-btn", "Design Studio");
+      openBtn.type = "button";
+      openBtn.id = "ui-designer-studio-open-btn";
+      setCustomTooltip(openBtn, "Open Project Design Studio wizard");
+
+      selectEl.addEventListener("change", () => {
+        state.uiDesignerStudioProject = selectEl.value || "";
+        const rec = findWorkspaceProjectRecord(state.uiDesignerStudioProject);
+        applyDesignModeChip(
+          modeChip,
+          rec ? rec.design_mode : "pragmatic",
+          rec ? rec.design_default_theme : "dark"
+        );
+        openBtn.disabled = !state.uiDesignerStudioProject;
+      });
+
+      openBtn.addEventListener("click", () => {
+        const targetProject = state.uiDesignerStudioProject || (selectEl ? selectEl.value : "");
+        if (targetProject) {
+          openDesignStudioModal(targetProject, openBtn);
+        }
+      });
+
+      launcher.appendChild(selectEl);
+      launcher.appendChild(modeChip);
+      launcher.appendChild(openBtn);
+      subviewBar.appendChild(launcher);
+    }
+
+    if (!selectEl || !modeChip || !openBtn) {
+      return;
+    }
+
+    const projectNames = projects.map((p) => p.name).filter(Boolean);
+    if (!state.uiDesignerStudioProject || !projectNames.includes(state.uiDesignerStudioProject)) {
+      const selectedArtifact = state.selectedArtifactProject && state.selectedArtifactProject["ui-designer"];
+      if (selectedArtifact && projectNames.includes(selectedArtifact)) {
+        state.uiDesignerStudioProject = selectedArtifact;
+      } else {
+        state.uiDesignerStudioProject = projectNames[0] || "";
+      }
+    }
+
+    const currentOptionValues = Array.from(selectEl.options || []).map((o) => o.value);
+    const needsRebuild =
+      currentOptionValues.length !== projectNames.length ||
+      projectNames.some((name, idx) => currentOptionValues[idx] !== name);
+
+    if (needsRebuild) {
+      clearNode(selectEl);
+      if (projectNames.length === 0) {
+        const emptyOpt = el("option", "", "No projects");
+        emptyOpt.value = "";
+        selectEl.appendChild(emptyOpt);
+      } else {
+        for (const name of projectNames) {
+          const opt = el("option", "", name);
+          opt.value = name;
+          selectEl.appendChild(opt);
+        }
+      }
+    }
+    selectEl.value = state.uiDesignerStudioProject;
+    selectEl.disabled = projectNames.length === 0;
+    openBtn.disabled = !state.uiDesignerStudioProject;
+
+    const activeRec = findWorkspaceProjectRecord(state.uiDesignerStudioProject);
+    applyDesignModeChip(
+      modeChip,
+      activeRec ? activeRec.design_mode : "pragmatic",
+      activeRec ? activeRec.design_default_theme : "dark"
+    );
+  }
+
+  function isValidDesignExampleUrl(rawValue) {
+    const trimmed = String(rawValue || "").trim();
+    if (!trimmed || trimmed.length > 512 || /\s/.test(trimmed)) {
+      return false;
+    }
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        return false;
+      }
+      if (!parsed.hostname || parsed.username || parsed.password) {
+        return false;
+      }
+      return true;
+    } catch (_err) {
+      return false;
+    }
+  }
+
+  function normalizeDesignExampleUrl(rawValue) {
+    const trimmed = String(rawValue || "").trim();
+    if (!trimmed || trimmed.length > 512 || /\s/.test(trimmed)) {
+      return null;
+    }
+    let candidate = trimmed;
+    if (
+      !/^[a-zA-Z][a-zA-Z0-9+.-]*:(?:\/\/|[^0-9])/.test(trimmed) &&
+      /^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+(:[0-9]{1,5})?(\/.*)?$/.test(trimmed)
+    ) {
+      candidate = `${"https:"}//${trimmed}`;
+    }
+    return isValidDesignExampleUrl(candidate) ? candidate : null;
+  }
+
+  function syncDesignStudioBrandFrontmatterTheme(markdownText, theme) {
+    const text = String(markdownText || "");
+    if (!text.trim()) {
+      return text;
+    }
+    const safeTheme = theme === "light" ? "light" : "dark";
+    const match = text.match(/^---\s*\r?\n([\s\S]*?)\r?\n---\s*(?:\r?\n|$)/);
+    if (!match) {
+      return text;
+    }
+    const rawLines = match[1].split(/\r?\n/);
+    const body = text.slice(match[0].length);
+    let updatedTheme = false;
+    const nextLines = rawLines.map((line) => {
+      if (/^\s*(?:default_theme|theme)\s*:/i.test(line)) {
+        updatedTheme = true;
+        return `default_theme: ${safeTheme}`;
+      }
+      return line;
+    });
+    if (!updatedTheme) {
+      nextLines.push(`default_theme: ${safeTheme}`);
+    }
+    return `---\n${nextLines.join("\n")}\n---\n${body}`;
+  }
+
+  function splitBrandFrontmatterForPreview(markdownText) {
+    const text = String(markdownText || "");
+    const match = text.match(/^---\s*\r?\n([\s\S]*?)\r?\n---\s*(?:\r?\n|$)/);
+    if (!match) {
+      return { metaEntries: [], body: text };
+    }
+    const metaEntries = [];
+    for (const rawLine of match[1].split(/\r?\n/)) {
+      const trimmed = rawLine.trim();
+      if (!trimmed || trimmed.startsWith("#")) {
+        continue;
+      }
+      const colonIdx = trimmed.indexOf(":");
+      if (colonIdx <= 0) {
+        continue;
+      }
+      const key = trimmed.slice(0, colonIdx).trim();
+      const val = trimmed.slice(colonIdx + 1).trim().replace(/^["']|["']$/g, "");
+      if (key && val) {
+        metaEntries.push({ key, val });
+      }
+    }
+    return {
+      metaEntries,
+      body: text.slice(match[0].length).replace(/^\s+/, ""),
+    };
+  }
+
+  function buildSeedProposalFromStep1() {
+    const ds = state.designStudio;
+    const preset = getDesignPresetById(ds.mood);
+    const theme = ds.customDefaultTheme === "light" ? "light" : "dark";
+    const summary = ds.vibeNote.trim() || preset.moodSummary;
+    const swatchesLine = preset.paletteHexes.map((hx) => `\`${hx}\``).join(", ");
+    const rulesLines = preset.styleRules.map((rule) => `- ${rule}`);
+    const lines = [
+      "---",
+      "mode: custom",
+      `default_theme: ${theme}`,
+      "user_theme_switch: true",
+      `mood: ${preset.title}`,
+      "---",
+      "",
+      `# Brand Brief — ${ds.project || "project"}`,
+      "",
+      `> ${summary}`,
+      "",
+      "## Palette",
+      `- **Core Swatches:** ${swatchesLine}`,
+      `- **Default Lighting:** \`${theme}\``,
+      "",
+      "## Typography",
+      `- ${preset.typography}`,
+      "",
+      "## Style Rules",
+      ...rulesLines,
+    ];
+    if (ds.exampleUrls.length > 0) {
+      lines.push("", "## Inspiration URLs (Metadata Only)");
+      for (const url of ds.exampleUrls) {
+        lines.push(`- ${url}`);
+      }
+    }
+    if (ds.refs.length > 0) {
+      lines.push("", "## Reference Screenshots (`.design/refs/`)");
+      for (const ref of ds.refs) {
+        if (ref && ref.filename) {
+          lines.push(`- \`.design/refs/${ref.filename}\``);
+        }
+      }
+    }
+    return {
+      palette_hexes: [...preset.paletteHexes],
+      typography: preset.typography,
+      mood_summary: summary,
+      style_rules: [...preset.styleRules],
+      default_theme: theme,
+      brand_markdown: `${lines.join("\n")}\n`,
+    };
+  }
+
+  function ensureDesignProposalSeeded(forceReseed = false) {
+    const ds = state.designStudio;
+    if (forceReseed || !ds.proposal) {
+      const seeded = buildSeedProposalFromStep1();
+      ds.proposal = seeded;
+      if (!ds.brandEditedManually) {
+        ds.brandMarkdown = seeded.brand_markdown;
+      }
+    }
+  }
+
+  function setDesignStudioAlert(message, variant = "danger") {
+    const ds = state.designStudio;
+    ds.alertText = String(message || "").trim();
+    ds.alertVariant = variant;
+    renderDesignStudioAlert();
+  }
+
+  function renderDesignStudioAlert() {
+    if (!els.dsAlertBanner || !els.dsAlertText) {
+      return;
+    }
+    const ds = state.designStudio;
+    if (!ds.alertText) {
+      els.dsAlertBanner.classList.add("hidden");
+      els.dsAlertText.textContent = "";
+      return;
+    }
+    els.dsAlertText.textContent = ds.alertText;
+    els.dsAlertBanner.className = "ds-alert";
+    if (ds.alertVariant === "ok") {
+      els.dsAlertBanner.classList.add("is-ok");
+    } else if (ds.alertVariant === "warn") {
+      els.dsAlertBanner.classList.add("is-warn");
+    }
+    els.dsAlertBanner.classList.remove("hidden");
+  }
+
+  function renderDesignStudioPragmaticStage() {
+    const ds = state.designStudio;
+    const isLight = ds.modeChoice === "pragmatic-light";
+    if (els.dsPragmaticPreviewLabel) {
+      els.dsPragmaticPreviewLabel.textContent = isLight
+        ? "Pragmatic · Light Preview"
+        : "Pragmatic · Dark Preview";
+    }
+    if (els.dsPragmaticMiniUi) {
+      els.dsPragmaticMiniUi.classList.toggle("is-light", isLight);
+      els.dsPragmaticMiniUi.classList.toggle("is-dark", !isLight);
+    }
+    if (els.dsPragmaticHeading) {
+      els.dsPragmaticHeading.textContent = isLight
+        ? "Pragmatic · Light (Default)"
+        : "Pragmatic · Dark (Default)";
+    }
+    if (els.dsPragmaticDesc) {
+      els.dsPragmaticDesc.textContent = isLight
+        ? "Uses the shared Nostromo Pragmatic dual-theme tokens with Light as the initial default theme."
+        : "Uses the shared Nostromo Pragmatic dual-theme tokens with Dark as the initial default theme.";
+    }
+    if (els.dsPragmaticFileFact) {
+      clearNode(els.dsPragmaticFileFact);
+      if (isLight) {
+        els.dsPragmaticFileFact.appendChild(document.createTextNode("Writes minimal "));
+        els.dsPragmaticFileFact.appendChild(el("code", "mono", ".design/BRAND.md"));
+        els.dsPragmaticFileFact.appendChild(
+          document.createTextNode(" with mode: pragmatic & default_theme: light")
+        );
+      } else {
+        els.dsPragmaticFileFact.appendChild(document.createTextNode("Removes "));
+        els.dsPragmaticFileFact.appendChild(el("code", "mono", ".design/BRAND.md"));
+        els.dsPragmaticFileFact.appendChild(
+          document.createTextNode(" to restore default Pragmatic Dark")
+        );
+      }
+    }
+    if (els.dsPragmaticSwatches) {
+      clearNode(els.dsPragmaticSwatches);
+      const swatches = isLight ? DS_PRAGMATIC_SWATCHES.light : DS_PRAGMATIC_SWATCHES.dark;
+      for (const sw of swatches) {
+        const item = el("span", "ds-swatch-item mono");
+        const chip = el("span", "ds-swatch-chip");
+        chip.style.backgroundColor = sw.hex;
+        item.appendChild(chip);
+        item.appendChild(document.createTextNode(`${sw.label} ${sw.hex}`));
+        els.dsPragmaticSwatches.appendChild(item);
+      }
+    }
+    if (els.dsPragmaticRestyleSwitch) {
+      els.dsPragmaticRestyleSwitch.checked = Boolean(ds.createRestyleTicket);
+    }
+  }
+
+  function renderDesignStudioMoodGrid() {
+    if (!els.dsMoodGrid) {
+      return;
+    }
+    const ds = state.designStudio;
+    clearNode(els.dsMoodGrid);
+    for (const preset of DS_MOOD_PRESETS) {
+      const isSelected = ds.mood === preset.id;
+      const card = el("button", `ds-mood-card${isSelected ? " is-selected" : ""}`);
+      card.type = "button";
+      card.setAttribute("role", "radio");
+      card.setAttribute("aria-checked", String(isSelected));
+      card.setAttribute("data-ds-mood", preset.id);
+
+      const bar = el("div", "ds-mood-swatch-bar");
+      bar.setAttribute("aria-hidden", "true");
+      for (const hex of preset.paletteHexes) {
+        const seg = el("span", "");
+        seg.style.backgroundColor = hex;
+        bar.appendChild(seg);
+      }
+      card.appendChild(bar);
+      card.appendChild(el("span", "ds-mood-card-title", preset.title));
+      card.appendChild(el("span", "ds-mood-card-note", preset.note));
+
+      card.addEventListener("click", () => {
+        ds.mood = preset.id;
+        ds.customDefaultTheme = preset.defaultTheme;
+        ds.dirty = true;
+        if (ds.messages.length === 0) {
+          ensureDesignProposalSeeded(true);
+        }
+        renderDesignStudioModal();
+      });
+      els.dsMoodGrid.appendChild(card);
+    }
+
+    if (els.dsVibeInput && els.dsVibeInput.value !== ds.vibeNote) {
+      els.dsVibeInput.value = ds.vibeNote;
+    }
+    if (els.dsCustomThemeLight) {
+      const isLight = ds.customDefaultTheme === "light";
+      els.dsCustomThemeLight.classList.toggle("is-active", isLight);
+      els.dsCustomThemeLight.setAttribute("aria-checked", String(isLight));
+    }
+    if (els.dsCustomThemeDark) {
+      const isDark = ds.customDefaultTheme !== "light";
+      els.dsCustomThemeDark.classList.toggle("is-active", isDark);
+      els.dsCustomThemeDark.setAttribute("aria-checked", String(isDark));
+    }
+  }
+
+  function renderDesignStudioInspiration() {
+    const ds = state.designStudio;
+    if (els.dsUrlList) {
+      clearNode(els.dsUrlList);
+      if (ds.exampleUrls.length === 0) {
+        els.dsUrlList.appendChild(
+          el("div", "ds-empty-hint", "Add 1-5 http(s) inspiration URLs to guide the UI Designer.")
+        );
+      } else {
+        ds.exampleUrls.forEach((url, idx) => {
+          const row = el("div", "ds-url-item");
+          row.setAttribute("role", "listitem");
+          const textEl = el("span", "ds-url-text mono", url);
+          setCustomTooltip(textEl, url);
+          row.appendChild(textEl);
+          const rmBtn = el("button", "ds-remove-btn", "×");
+          rmBtn.type = "button";
+          rmBtn.setAttribute("aria-label", `Remove ${url}`);
+          setCustomTooltip(rmBtn, "Remove URL");
+          rmBtn.addEventListener("click", () => {
+            ds.exampleUrls.splice(idx, 1);
+            ds.dirty = true;
+            if (ds.messages.length === 0 && !ds.brandEditedManually) {
+              ensureDesignProposalSeeded(true);
+            }
+            renderDesignStudioInspiration();
+            renderDesignStudioHeader();
+          });
+          row.appendChild(rmBtn);
+          els.dsUrlList.appendChild(row);
+        });
+      }
+    }
+
+    if (els.dsRefGrid) {
+      clearNode(els.dsRefGrid);
+      if (ds.refs.length === 0) {
+        els.dsRefGrid.appendChild(
+          el("div", "ds-empty-hint", "No reference screenshots yet. Drop or pick PNG/JPEG/WebP.")
+        );
+      } else {
+        for (const ref of ds.refs) {
+          if (!ref || !ref.filename) {
+            continue;
+          }
+          const tile = el("div", "ds-ref-tile");
+          tile.setAttribute("role", "listitem");
+          const img = el("img", "ds-ref-thumb");
+          img.src = ref.url || `/api/projects/${encodeURIComponent(ds.project || "")}/design/refs/${encodeURIComponent(ref.filename)}`;
+          img.alt = ref.filename;
+          img.loading = "lazy";
+          tile.appendChild(img);
+
+          const cap = el("span", "ds-ref-caption mono", ref.filename);
+          setCustomTooltip(cap, ref.filename);
+          tile.appendChild(cap);
+
+          const rmBtn = el("button", "ds-ref-remove-btn", "×");
+          rmBtn.type = "button";
+          rmBtn.setAttribute("aria-label", `Delete ${ref.filename}`);
+          setCustomTooltip(rmBtn, `Remove ${ref.filename}`);
+          rmBtn.addEventListener("click", () => {
+            void deleteDesignStudioRef(ref.filename);
+          });
+          tile.appendChild(rmBtn);
+          els.dsRefGrid.appendChild(tile);
+        }
+      }
+    }
+  }
+
+  function renderDesignStudioChatAndBrief() {
+    const ds = state.designStudio;
+    ensureDesignProposalSeeded(false);
+
+    if (els.dsStep3Grid) {
+      els.dsStep3Grid.setAttribute("data-mobile-pane", ds.step3MobilePane || "chat");
+    }
+    if (els.dsStep3TabChat) {
+      const active = ds.step3MobilePane !== "brief";
+      els.dsStep3TabChat.classList.toggle("is-active", active);
+      els.dsStep3TabChat.setAttribute("aria-pressed", String(active));
+    }
+    if (els.dsStep3TabBrief) {
+      const active = ds.step3MobilePane === "brief";
+      els.dsStep3TabBrief.classList.toggle("is-active", active);
+      els.dsStep3TabBrief.setAttribute("aria-pressed", String(active));
+    }
+
+    if (els.dsChatLog) {
+      clearNode(els.dsChatLog);
+      if (ds.messages.length === 0) {
+        els.dsChatLog.appendChild(
+          el(
+            "div",
+            "ds-empty-hint",
+            "Pick a starter prompt above or ask the UI Designer to tune colors, fonts, or rules."
+          )
+        );
+      } else {
+        for (const msg of ds.messages) {
+          const bubble = el(
+            "div",
+            `ds-chat-bubble ${msg.role === "user" ? "is-user" : "is-assistant"}`,
+            msg.content || ""
+          );
+          els.dsChatLog.appendChild(bubble);
+        }
+      }
+      if (ds.chatting) {
+        els.dsChatLog.appendChild(
+          el("div", "ds-chat-bubble is-assistant", "UI Designer is tuning your brief…")
+        );
+      }
+      if (typeof els.dsChatLog.scrollTop === "number" && typeof els.dsChatLog.scrollHeight === "number") {
+        els.dsChatLog.scrollTop = els.dsChatLog.scrollHeight;
+      }
+    }
+
+    if (els.dsChatSendBtn) {
+      els.dsChatSendBtn.disabled = Boolean(ds.chatting);
+      els.dsChatSendBtn.textContent = ds.chatting ? "Tuning…" : "Ask";
+    }
+    if (els.dsChatInput) {
+      els.dsChatInput.disabled = Boolean(ds.chatting);
+    }
+
+    const prop = ds.proposal || buildSeedProposalFromStep1();
+    if (els.dsBriefThemeChip) {
+      els.dsBriefThemeChip.textContent =
+        prop.default_theme === "light" ? "Light Default" : "Dark Default";
+    }
+    if (els.dsBriefSwatches) {
+      clearNode(els.dsBriefSwatches);
+      const hexes = Array.isArray(prop.palette_hexes) ? prop.palette_hexes : [];
+      for (const hex of hexes) {
+        const item = el("span", "ds-swatch-item mono");
+        const chip = el("span", "ds-swatch-chip");
+        chip.style.backgroundColor = hex;
+        item.appendChild(chip);
+        item.appendChild(document.createTextNode(hex));
+        els.dsBriefSwatches.appendChild(item);
+      }
+    }
+    if (els.dsBriefTypography) {
+      els.dsBriefTypography.textContent = prop.typography || "—";
+    }
+    if (els.dsBriefMood) {
+      els.dsBriefMood.textContent = prop.mood_summary || "—";
+    }
+    if (els.dsBriefRules) {
+      clearNode(els.dsBriefRules);
+      const rules = Array.isArray(prop.style_rules) ? prop.style_rules : [];
+      for (const rule of rules) {
+        els.dsBriefRules.appendChild(el("li", "", rule));
+      }
+    }
+  }
+
+  function renderDesignStudioStep4() {
+    const ds = state.designStudio;
+    ensureDesignProposalSeeded(false);
+    const mdText = ds.brandMarkdown || (ds.proposal ? ds.proposal.brand_markdown : "");
+    const themeLabel = ds.customDefaultTheme === "light" ? "Light" : "Dark";
+    const refCount = ds.refs.length;
+
+    if (els.dsStep4SummaryMeta) {
+      els.dsStep4SummaryMeta.textContent = `Custom · ${themeLabel} · ${refCount} ref${refCount === 1 ? "" : "s"}`;
+    }
+    if (els.dsCustomRestyleSub) {
+      els.dsCustomRestyleSub.textContent = `Creates "Restyle ${ds.project || "project"} using .design/BRAND.md" in nostromo-tickets`;
+    }
+    if (els.dsCustomRestyleSwitch) {
+      els.dsCustomRestyleSwitch.checked = Boolean(ds.createRestyleTicket);
+    }
+
+    const isEdit = ds.brandViewMode === "edit";
+    if (els.dsBrandModePreview) {
+      els.dsBrandModePreview.classList.toggle("is-active", !isEdit);
+      els.dsBrandModePreview.setAttribute("aria-pressed", String(!isEdit));
+    }
+    if (els.dsBrandModeEdit) {
+      els.dsBrandModeEdit.classList.toggle("is-active", isEdit);
+      els.dsBrandModeEdit.setAttribute("aria-pressed", String(isEdit));
+    }
+    if (els.dsBrandPreviewBox) {
+      els.dsBrandPreviewBox.classList.toggle("hidden", isEdit);
+      if (!isEdit) {
+        clearNode(els.dsBrandPreviewBox);
+        const { metaEntries, body } = splitBrandFrontmatterForPreview(mdText);
+        if (metaEntries.length > 0) {
+          const strip = el("div", "ds-frontmatter-strip");
+          strip.setAttribute("aria-label", "Brand frontmatter metadata");
+          for (const entry of metaEntries) {
+            strip.appendChild(el("span", "ds-chip mono", `${entry.key}: ${entry.val}`));
+          }
+          els.dsBrandPreviewBox.appendChild(strip);
+        }
+        els.dsBrandPreviewBox.classList.add("md-prose");
+        els.dsBrandPreviewBox.appendChild(
+          renderMarkdownToFragment(body, "No BRAND.md draft yet.")
+        );
+      }
+    }
+    if (els.dsBrandEditTextarea) {
+      els.dsBrandEditTextarea.classList.toggle("hidden", !isEdit);
+      if (els.dsBrandEditTextarea.value !== mdText) {
+        els.dsBrandEditTextarea.value = mdText;
+      }
+    }
+  }
+
+  function renderDesignStudioHeader() {
+    const ds = state.designStudio;
+    if (els.dsProjectNameChip) {
+      els.dsProjectNameChip.textContent = ds.project || "—";
+    }
+    if (els.dsUnsavedBadge) {
+      els.dsUnsavedBadge.classList.toggle("hidden", !ds.dirty);
+    }
+  }
+
+  function renderDesignStudioModal() {
+    const ds = state.designStudio;
+    renderDesignStudioHeader();
+    renderDesignStudioAlert();
+
+    const isCustom = ds.modeChoice === "custom";
+    for (const btn of els.dsModeButtons) {
+      const active = btn.getAttribute("data-ds-mode") === ds.modeChoice;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-checked", String(active));
+    }
+
+    if (els.dsStepBar) {
+      els.dsStepBar.classList.toggle("hidden", !isCustom);
+      const stepBtns =
+        typeof els.dsStepBar.querySelectorAll === "function"
+          ? els.dsStepBar.querySelectorAll(".ds-step-btn")
+          : [];
+      for (const btn of stepBtns) {
+        const stepNum = Number(btn.getAttribute("data-ds-step"));
+        const isActive = stepNum === ds.step;
+        btn.classList.toggle("is-active", isActive);
+        if (isActive) {
+          btn.setAttribute("aria-current", "step");
+        } else {
+          btn.removeAttribute("aria-current");
+        }
+      }
+    }
+
+    // Strictly 1 active stage visible at a time
+    if (els.dsStagePragmatic) {
+      els.dsStagePragmatic.classList.toggle("hidden", isCustom);
+    }
+    if (els.dsStageStep1) {
+      els.dsStageStep1.classList.toggle("hidden", !isCustom || ds.step !== 1);
+    }
+    if (els.dsStageStep2) {
+      els.dsStageStep2.classList.toggle("hidden", !isCustom || ds.step !== 2);
+    }
+    if (els.dsStageStep3) {
+      els.dsStageStep3.classList.toggle("hidden", !isCustom || ds.step !== 3);
+    }
+    if (els.dsStageStep4) {
+      els.dsStageStep4.classList.toggle("hidden", !isCustom || ds.step !== 4);
+    }
+
+    if (!isCustom) {
+      renderDesignStudioPragmaticStage();
+    } else if (ds.step === 1) {
+      renderDesignStudioMoodGrid();
+    } else if (ds.step === 2) {
+      renderDesignStudioInspiration();
+    } else if (ds.step === 3) {
+      renderDesignStudioChatAndBrief();
+    } else {
+      renderDesignStudioStep4();
+    }
+
+    // Footer buttons & single primary CTA
+    if (els.dsFooterBackBtn) {
+      els.dsFooterBackBtn.classList.toggle("hidden", !isCustom || ds.step <= 1);
+      els.dsFooterBackBtn.disabled = Boolean(ds.saving);
+    }
+    if (els.dsFooterHint) {
+      els.dsFooterHint.textContent = ds.loading
+        ? "Loading current design config…"
+        : `${ds.project || "project"}/.design/BRAND.md`;
+    }
+    if (els.dsFooterPrimaryBtn) {
+      els.dsFooterPrimaryBtn.disabled = Boolean(ds.saving || ds.loading);
+      if (ds.saving) {
+        els.dsFooterPrimaryBtn.textContent = "Saving…";
+      } else if (!isCustom) {
+        els.dsFooterPrimaryBtn.textContent = "Save Pragmatic Config";
+      } else if (ds.step < 4) {
+        els.dsFooterPrimaryBtn.textContent = "Next →";
+      } else {
+        els.dsFooterPrimaryBtn.textContent = "Save Brand Brief";
+      }
+    }
+  }
+
+  function applySavedDesignToDashboardState(designConfig) {
+    if (!designConfig || !designConfig.project) {
+      return;
+    }
+    const projName = designConfig.project;
+    const mode = designConfig.mode || "pragmatic";
+    const theme = designConfig.default_theme || "dark";
+
+    if (state.latestWorkspaces && Array.isArray(state.latestWorkspaces.projects)) {
+      let updated = false;
+      for (const proj of state.latestWorkspaces.projects) {
+        if (proj && proj.name === projName) {
+          proj.design_mode = mode;
+          proj.design_default_theme = theme;
+          updated = true;
+        }
+      }
+      if (updated) {
+        renderWorkspaces(state.latestWorkspaces);
+      }
+    }
+
+    if (state.projectModalOpen && state.projectModalProject === projName) {
+      if (state.projectModalData) {
+        state.projectModalData.design_mode = mode;
+        state.projectModalData.design_default_theme = theme;
+      }
+      if (els.projectModalDesignChip) {
+        applyDesignModeChip(els.projectModalDesignChip, mode, theme);
+      }
+    }
+
+    const uiDesignerPanel = document.getElementById("panel-tab-ui-designer");
+    if (
+      uiDesignerPanel &&
+      typeof findDesignDirectChildByClass === "function" &&
+      typeof syncUiDesignerStudioLauncher === "function"
+    ) {
+      const subviewBar = findDesignDirectChildByClass(uiDesignerPanel, "agent-subview-bar");
+      if (subviewBar) {
+        syncUiDesignerStudioLauncher(subviewBar);
+      }
+    }
+  }
+
+  async function fetchProjectDesignConfig(projectName) {
+    const ds = state.designStudio;
+    ds.requestSeq += 1;
+    const reqSeq = ds.requestSeq;
+    ds.loading = true;
+    renderDesignStudioModal();
+
+    try {
+      const response = await fetch(`/api/projects/${encodeURIComponent(projectName)}/design`, {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        let detail = `HTTP ${response.status}`;
+        try {
+          const errBody = await response.json();
+          if (errBody && typeof errBody.detail === "string") {
+            detail = errBody.detail;
+          }
+        } catch (_err) {
+          // Ignore non-JSON error
+        }
+        throw new Error(detail);
+      }
+      const data = await response.json();
+      if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== projectName) {
+        return;
+      }
+      ds.loading = false;
+      ds.refs = Array.isArray(data.refs) ? data.refs : [];
+      if (data.mode === "custom") {
+        ds.modeChoice = "custom";
+        ds.customDefaultTheme = data.default_theme === "light" ? "light" : "dark";
+        ds.brandMarkdown = typeof data.brand_markdown === "string" ? data.brand_markdown : "";
+        ds.brandEditedManually = Boolean(ds.brandMarkdown.trim());
+        ds.proposal = buildSeedProposalFromStep1();
+        if (ds.brandMarkdown.trim()) {
+          ds.proposal.brand_markdown = ds.brandMarkdown;
+          const foundHexes = ds.brandMarkdown.match(/#[0-9a-fA-F]{6}\b/g);
+          if (foundHexes && foundHexes.length >= 2) {
+            ds.proposal.palette_hexes = [...new Set(foundHexes.map((h) => h.toUpperCase()))].slice(0, 6);
+          }
+        }
+      } else {
+        ds.modeChoice = data.default_theme === "light" ? "pragmatic-light" : "pragmatic-dark";
+        ds.customDefaultTheme = data.default_theme === "light" ? "light" : "dark";
+        ds.brandMarkdown = "";
+        ds.brandEditedManually = false;
+        ds.proposal = buildSeedProposalFromStep1();
+      }
+      ds.dirty = false;
+      renderDesignStudioModal();
+    } catch (err) {
+      if (reqSeq !== ds.requestSeq || !ds.open) {
+        return;
+      }
+      ds.loading = false;
+      const msg = err instanceof Error ? err.message : "Failed to load project design configuration.";
+      setDesignStudioAlert(msg, "danger");
+      renderDesignStudioModal();
+    }
+  }
+
+  function openDesignStudioModal(projectName, triggerEl = null) {
+    const trimmed = String(projectName || "").trim();
+    if (!trimmed || !els.dsBackdrop || !els.dsModal) {
+      return;
+    }
+    hideDarkTooltip();
+    const ds = state.designStudio;
+    ds.open = true;
+    ds.project = trimmed;
+    ds.loading = true;
+    ds.saving = false;
+    ds.chatting = false;
+    ds.uploading = false;
+    ds.triggerEl = triggerEl || document.activeElement || null;
+    ds.dirty = false;
+    ds.step = 1;
+    ds.mood = "dark-studio";
+    ds.vibeNote = "";
+    ds.customDefaultTheme = "dark";
+    ds.exampleUrls = [];
+    ds.refs = [];
+    ds.messages = [];
+    ds.proposal = null;
+    ds.brandMarkdown = "";
+    ds.brandEditedManually = false;
+    ds.brandViewMode = "preview";
+    ds.step3MobilePane = "chat";
+    ds.createRestyleTicket = false;
+    ds.alertText = "";
+    ds.alertVariant = "danger";
+
+    const known = findWorkspaceProjectRecord(trimmed);
+    if (known && known.design_mode === "custom") {
+      ds.modeChoice = "custom";
+      ds.customDefaultTheme = known.design_default_theme === "light" ? "light" : "dark";
+    } else if (known && known.design_default_theme === "light") {
+      ds.modeChoice = "pragmatic-light";
+    } else {
+      ds.modeChoice = "pragmatic-dark";
+    }
+
+    if (
+      !ds.historyPushed &&
+      typeof window !== "undefined" &&
+      window.history &&
+      typeof window.history.pushState === "function"
+    ) {
+      try {
+        const prevState =
+          window.history.state && typeof window.history.state === "object"
+            ? window.history.state
+            : {};
+        window.history.pushState({ ...prevState, __hqDesignStudioModal: true }, "");
+        ds.historyPushed = true;
+      } catch (_histErr) {
+        ds.historyPushed = false;
+      }
+    }
+
+    els.dsBackdrop.classList.remove("hidden");
+    els.dsBackdrop.setAttribute("aria-hidden", "false");
+    if (document.body && document.body.classList) {
+      document.body.classList.add("has-open-modal");
+    }
+
+    renderDesignStudioModal();
+    if (els.dsModalClose && typeof els.dsModalClose.focus === "function") {
+      els.dsModalClose.focus();
+    } else if (typeof els.dsModal.focus === "function") {
+      els.dsModal.focus();
+    }
+
+    void fetchProjectDesignConfig(trimmed);
+  }
+
+  function closeDesignStudioModal({ restoreFocus = true, fromPopstate = false } = {}) {
+    const ds = state.designStudio;
+    if (!ds.open) {
+      return;
+    }
+    const prevTrigger = ds.triggerEl;
+    ds.open = false;
+    ds.loading = false;
+    ds.saving = false;
+    ds.chatting = false;
+    ds.requestSeq += 1;
+    ds.triggerEl = null;
+
+    if (ds.historyPushed) {
+      ds.historyPushed = false;
+      if (
+        !fromPopstate &&
+        typeof window !== "undefined" &&
+        window.history &&
+        window.history.state &&
+        typeof window.history.state === "object" &&
+        window.history.state.__hqDesignStudioModal
+      ) {
+        if (typeof window.history.back === "function") {
+          state.ignoringOverlayPopstate = true;
+          try {
+            window.history.back();
+          } catch (_backErr) {
+            state.ignoringOverlayPopstate = false;
+          }
+        }
+      }
+    }
+
+    hideDarkTooltip();
+    if (els.dsBackdrop) {
+      els.dsBackdrop.classList.add("hidden");
+      els.dsBackdrop.setAttribute("aria-hidden", "true");
+    }
+    if (document.body && document.body.classList && !state.projectModalOpen) {
+      document.body.classList.remove("has-open-modal");
+    }
+
+    if (
+      restoreFocus &&
+      prevTrigger &&
+      prevTrigger.isConnected !== false &&
+      typeof prevTrigger.focus === "function"
+    ) {
+      prevTrigger.focus();
+    }
+  }
+
+  async function uploadDesignStudioRefFiles(fileList) {
+    const ds = state.designStudio;
+    if (!ds.project || !fileList || fileList.length === 0) {
+      return;
+    }
+    const reqSeq = ds.requestSeq;
+    const targetProject = ds.project;
+    setDesignStudioAlert("");
+    ds.uploading = true;
+    for (const file of Array.from(fileList)) {
+      if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+        return;
+      }
+      if (!file) {
+        continue;
+      }
+      if (file.size > DS_MAX_UPLOAD_BYTES) {
+        setDesignStudioAlert(
+          `${file.name || "Image"} exceeds the 5 MiB limit.`,
+          "danger"
+        );
+        continue;
+      }
+      if (
+        file.type &&
+        !DS_ALLOWED_UPLOAD_MIMES.has(file.type.toLowerCase()) &&
+        !DS_ALLOWED_UPLOAD_EXTS.test(file.name || "")
+      ) {
+        setDesignStudioAlert(
+          `${file.name || "File"} must be PNG, JPEG, or WebP.`,
+          "danger"
+        );
+        continue;
+      }
+
+      try {
+        const formData = new FormData();
+        formData.append("file", file, file.name || "ref.png");
+        const response = await fetch(
+          `/api/projects/${encodeURIComponent(targetProject)}/design/refs`,
+          {
+            method: "POST",
+            body: formData,
+          }
+        );
+        if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+          return;
+        }
+        if (!response.ok) {
+          let detail = `Upload failed (HTTP ${response.status})`;
+          try {
+            const errJson = await response.json();
+            if (errJson && typeof errJson.detail === "string") {
+              detail = errJson.detail;
+            }
+          } catch (_err) {
+            // Ignore
+          }
+          throw new Error(detail);
+        }
+        const savedRef = await response.json();
+        if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+          return;
+        }
+        ds.refs.push(savedRef);
+        ds.dirty = true;
+        if (ds.messages.length === 0 && !ds.brandEditedManually) {
+          ensureDesignProposalSeeded(true);
+        }
+      } catch (err) {
+        if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+          return;
+        }
+        setDesignStudioAlert(
+          err instanceof Error ? err.message : "Failed to upload reference screenshot.",
+          "danger"
+        );
+      }
+    }
+    if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+      return;
+    }
+    ds.uploading = false;
+    renderDesignStudioInspiration();
+    renderDesignStudioHeader();
+  }
+
+  async function deleteDesignStudioRef(filename) {
+    const ds = state.designStudio;
+    if (!ds.project || !filename) {
+      return;
+    }
+    const reqSeq = ds.requestSeq;
+    const targetProject = ds.project;
+    setDesignStudioAlert("");
+    try {
+      const response = await fetch(
+        `/api/projects/${encodeURIComponent(targetProject)}/design/refs/${encodeURIComponent(filename)}`,
+        {
+          method: "DELETE",
+          headers: { Accept: "application/json" },
+        }
+      );
+      if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+        return;
+      }
+      if (!response.ok) {
+        let detail = `Delete failed (HTTP ${response.status})`;
+        try {
+          const errJson = await response.json();
+          if (errJson && typeof errJson.detail === "string") {
+            detail = errJson.detail;
+          }
+        } catch (_err) {
+          // Ignore
+        }
+        throw new Error(detail);
+      }
+      const data = await response.json();
+      if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+        return;
+      }
+      ds.refs = Array.isArray(data.refs)
+        ? data.refs
+        : ds.refs.filter((r) => r && r.filename !== filename);
+      ds.dirty = true;
+      renderDesignStudioInspiration();
+      renderDesignStudioHeader();
+    } catch (err) {
+      if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+        return;
+      }
+      setDesignStudioAlert(
+        err instanceof Error ? err.message : "Failed to remove reference screenshot.",
+        "danger"
+      );
+    }
+  }
+
+  async function sendDesignStudioChat(promptText) {
+    const ds = state.designStudio;
+    const trimmed = String(promptText || "").trim();
+    if (!ds.project || !trimmed || ds.chatting) {
+      return;
+    }
+    const reqSeq = ds.requestSeq;
+    const targetProject = ds.project;
+    setDesignStudioAlert("");
+    ds.messages.push({ role: "user", content: trimmed });
+    ds.chatting = true;
+    ds.dirty = true;
+    if (els.dsChatInput) {
+      els.dsChatInput.value = "";
+    }
+    renderDesignStudioChatAndBrief();
+    renderDesignStudioHeader();
+
+    try {
+      const preset = getDesignPresetById(ds.mood);
+      const response = await fetch(
+        `/api/projects/${encodeURIComponent(targetProject)}/design/chat`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({
+            mood: preset.title,
+            vibe_note: ds.vibeNote,
+            example_urls: ds.exampleUrls,
+            ref_filenames: ds.refs.map((r) => r.filename).filter(Boolean),
+            messages: ds.messages,
+            draft_brand: ds.brandMarkdown || (ds.proposal ? ds.proposal.brand_markdown : ""),
+            default_theme: ds.customDefaultTheme,
+          }),
+        }
+      );
+      if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+        return;
+      }
+      if (!response.ok) {
+        let detail = `Designer consultation failed (HTTP ${response.status})`;
+        try {
+          const errJson = await response.json();
+          if (errJson && typeof errJson.detail === "string") {
+            detail = errJson.detail;
+          }
+        } catch (_err) {
+          // Ignore
+        }
+        throw new Error(detail);
+      }
+      const data = await response.json();
+      if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+        return;
+      }
+      ds.chatting = false;
+      if (typeof data.reply === "string" && data.reply.trim()) {
+        ds.messages.push({ role: "assistant", content: data.reply.trim() });
+      }
+      if (data.proposal && typeof data.proposal === "object") {
+        ds.proposal = data.proposal;
+        if (data.proposal.default_theme === "light" || data.proposal.default_theme === "dark") {
+          ds.customDefaultTheme = data.proposal.default_theme;
+        }
+        if (typeof data.proposal.brand_markdown === "string" && data.proposal.brand_markdown.trim()) {
+          ds.brandMarkdown = data.proposal.brand_markdown;
+          ds.brandEditedManually = false;
+        }
+      }
+      if (data.used_fallback) {
+        setDesignStudioAlert(
+          "Designer returned plain text; structured brief fields were preserved automatically.",
+          "warn"
+        );
+      }
+      renderDesignStudioChatAndBrief();
+    } catch (err) {
+      if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+        return;
+      }
+      ds.chatting = false;
+      setDesignStudioAlert(
+        err instanceof Error ? err.message : "UI Designer consultation failed. Try again.",
+        "danger"
+      );
+      renderDesignStudioChatAndBrief();
+    }
+  }
+
+  async function saveDesignStudioBrand() {
+    const ds = state.designStudio;
+    if (!ds.project || ds.saving) {
+      return;
+    }
+    const reqSeq = ds.requestSeq;
+    const targetProject = ds.project;
+    setDesignStudioAlert("");
+
+    const isCustom = ds.modeChoice === "custom";
+    const mode = isCustom ? "custom" : "pragmatic";
+    const defaultTheme = isCustom
+      ? ds.customDefaultTheme
+      : ds.modeChoice === "pragmatic-light"
+        ? "light"
+        : "dark";
+
+    let brandMarkdown = "";
+    if (isCustom) {
+      ensureDesignProposalSeeded(false);
+      brandMarkdown =
+        (els.dsBrandEditTextarea && ds.brandViewMode === "edit"
+          ? els.dsBrandEditTextarea.value
+          : ds.brandMarkdown) ||
+        (ds.proposal ? ds.proposal.brand_markdown : "");
+      if (!brandMarkdown.trim()) {
+        setDesignStudioAlert("Brand brief Markdown cannot be empty.", "danger");
+        return;
+      }
+      ds.brandMarkdown = brandMarkdown;
+    }
+
+    ds.saving = true;
+    renderDesignStudioModal();
+
+    try {
+      const response = await fetch(
+        `/api/projects/${encodeURIComponent(targetProject)}/design/brand`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({
+            mode,
+            default_theme: defaultTheme,
+            brand_markdown: brandMarkdown,
+            create_restyle_ticket: Boolean(ds.createRestyleTicket),
+          }),
+        }
+      );
+      if (!response.ok) {
+        let detail = `Save failed (HTTP ${response.status})`;
+        try {
+          const errJson = await response.json();
+          if (errJson && typeof errJson.detail === "string") {
+            detail = errJson.detail;
+          }
+        } catch (_err) {
+          // Ignore
+        }
+        throw new Error(detail);
+      }
+      const data = await response.json();
+      if (data && data.design) {
+        applySavedDesignToDashboardState(data.design);
+      }
+      if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+        return;
+      }
+      ds.saving = false;
+      ds.dirty = false;
+      if (isCustom && data && data.design && typeof data.design.brand_markdown === "string") {
+        ds.brandMarkdown = data.design.brand_markdown;
+      }
+      if (data && data.ticket_error) {
+        setDesignStudioAlert(
+          `Saved design config, but restyle ticket could not be queued: ${data.ticket_error}`,
+          "warn"
+        );
+      } else if (data && data.created_ticket && data.created_ticket.ticket_key) {
+        setDesignStudioAlert(
+          `Saved design config and queued ${data.created_ticket.ticket_key}.`,
+          "ok"
+        );
+      } else {
+        setDesignStudioAlert(
+          isCustom
+            ? `Saved ${targetProject}/.design/BRAND.md.`
+            : defaultTheme === "light"
+              ? `Saved Pragmatic · Light default for ${targetProject}.`
+              : `Restored Pragmatic · Dark default for ${targetProject}.`,
+          "ok"
+        );
+      }
+      renderDesignStudioModal();
+    } catch (err) {
+      if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {
+        return;
+      }
+      ds.saving = false;
+      setDesignStudioAlert(
+        err instanceof Error ? err.message : "Failed to save design configuration.",
+        "danger"
+      );
+      renderDesignStudioModal();
+    }
+  }
+
+  function bindDesignStudioEvents() {
+    if (els.projectModalOpenDesignStudio) {
+      els.projectModalOpenDesignStudio.addEventListener("click", () => {
+        if (state.projectModalProject) {
+          openDesignStudioModal(state.projectModalProject, els.projectModalOpenDesignStudio);
+        }
+      });
+    }
+
+    if (els.dsModalClose) {
+      els.dsModalClose.addEventListener("click", () => {
+        closeDesignStudioModal({ restoreFocus: true });
+      });
+    }
+
+    if (els.dsFooterCancelBtn) {
+      els.dsFooterCancelBtn.addEventListener("click", () => {
+        closeDesignStudioModal({ restoreFocus: true });
+      });
+    }
+
+    if (els.dsBackdrop) {
+      els.dsBackdrop.addEventListener("click", (event) => {
+        if (event && event.target === els.dsBackdrop) {
+          closeDesignStudioModal({ restoreFocus: true });
+        }
+      });
+    }
+
+    if (els.dsAlertDismiss) {
+      els.dsAlertDismiss.addEventListener("click", () => {
+        setDesignStudioAlert("");
+      });
+    }
+
+    for (const btn of els.dsModeButtons) {
+      btn.addEventListener("click", () => {
+        const nextMode = btn.getAttribute("data-ds-mode");
+        if (!nextMode || state.designStudio.modeChoice === nextMode) {
+          return;
+        }
+        state.designStudio.modeChoice = nextMode;
+        state.designStudio.dirty = true;
+        setDesignStudioAlert("");
+        if (nextMode === "custom") {
+          ensureDesignProposalSeeded(false);
+        }
+        renderDesignStudioModal();
+      });
+    }
+
+    if (els.dsStepBar && typeof els.dsStepBar.querySelectorAll === "function") {
+      const stepBtns = els.dsStepBar.querySelectorAll(".ds-step-btn");
+      for (const btn of stepBtns) {
+        btn.addEventListener("click", () => {
+          const stepNum = Number(btn.getAttribute("data-ds-step"));
+          if (stepNum >= 1 && stepNum <= 4) {
+            state.designStudio.step = stepNum;
+            setDesignStudioAlert("");
+            renderDesignStudioModal();
+          }
+        });
+      }
+    }
+
+    if (els.dsVibeInput) {
+      els.dsVibeInput.addEventListener("input", () => {
+        state.designStudio.vibeNote = els.dsVibeInput.value || "";
+        state.designStudio.dirty = true;
+        if (state.designStudio.messages.length === 0 && !state.designStudio.brandEditedManually) {
+          ensureDesignProposalSeeded(true);
+        }
+        renderDesignStudioHeader();
+      });
+    }
+
+    if (els.dsCustomThemeLight) {
+      els.dsCustomThemeLight.addEventListener("click", () => {
+        state.designStudio.customDefaultTheme = "light";
+        state.designStudio.dirty = true;
+        if (state.designStudio.messages.length === 0 && !state.designStudio.brandEditedManually) {
+          ensureDesignProposalSeeded(true);
+        } else {
+          if (state.designStudio.brandMarkdown) {
+            state.designStudio.brandMarkdown = syncDesignStudioBrandFrontmatterTheme(
+              state.designStudio.brandMarkdown,
+              "light"
+            );
+          }
+          if (state.designStudio.proposal) {
+            state.designStudio.proposal.default_theme = "light";
+            state.designStudio.proposal.brand_markdown = syncDesignStudioBrandFrontmatterTheme(
+              state.designStudio.proposal.brand_markdown,
+              "light"
+            );
+          }
+        }
+        renderDesignStudioModal();
+      });
+    }
+
+    if (els.dsCustomThemeDark) {
+      els.dsCustomThemeDark.addEventListener("click", () => {
+        state.designStudio.customDefaultTheme = "dark";
+        state.designStudio.dirty = true;
+        if (state.designStudio.messages.length === 0 && !state.designStudio.brandEditedManually) {
+          ensureDesignProposalSeeded(true);
+        } else {
+          if (state.designStudio.brandMarkdown) {
+            state.designStudio.brandMarkdown = syncDesignStudioBrandFrontmatterTheme(
+              state.designStudio.brandMarkdown,
+              "dark"
+            );
+          }
+          if (state.designStudio.proposal) {
+            state.designStudio.proposal.default_theme = "dark";
+            state.designStudio.proposal.brand_markdown = syncDesignStudioBrandFrontmatterTheme(
+              state.designStudio.proposal.brand_markdown,
+              "dark"
+            );
+          }
+        }
+        renderDesignStudioModal();
+      });
+    }
+
+    if (els.dsUrlForm && els.dsUrlInput) {
+      els.dsUrlForm.addEventListener("submit", (event) => {
+        if (event && typeof event.preventDefault === "function") {
+          event.preventDefault();
+        }
+        const raw = (els.dsUrlInput.value || "").trim();
+        if (!raw) {
+          return;
+        }
+        const normalizedUrl = normalizeDesignExampleUrl(raw);
+        if (!normalizedUrl) {
+          setDesignStudioAlert("Enter a valid HTTP(S) inspiration URL (e.g. linear.app).", "danger");
+          return;
+        }
+        if (state.designStudio.exampleUrls.length >= 12) {
+          setDesignStudioAlert("Up to 12 example URLs are allowed.", "warn");
+          return;
+        }
+        if (!state.designStudio.exampleUrls.includes(normalizedUrl)) {
+          state.designStudio.exampleUrls.push(normalizedUrl);
+          state.designStudio.dirty = true;
+          if (state.designStudio.messages.length === 0 && !state.designStudio.brandEditedManually) {
+            ensureDesignProposalSeeded(true);
+          }
+        }
+        els.dsUrlInput.value = "";
+        setDesignStudioAlert("");
+        renderDesignStudioInspiration();
+        renderDesignStudioHeader();
+      });
+    }
+
+    if (els.dsRefDropzone && els.dsRefFileInput) {
+      els.dsRefDropzone.addEventListener("click", () => {
+        els.dsRefFileInput.click();
+      });
+      els.dsRefDropzone.addEventListener("keydown", (event) => {
+        if (event && (event.key === "Enter" || event.key === " ")) {
+          event.preventDefault();
+          els.dsRefFileInput.click();
+        }
+      });
+      els.dsRefDropzone.addEventListener("dragover", (event) => {
+        if (event && typeof event.preventDefault === "function") {
+          event.preventDefault();
+        }
+        els.dsRefDropzone.classList.add("is-dragover");
+      });
+      els.dsRefDropzone.addEventListener("dragleave", () => {
+        els.dsRefDropzone.classList.remove("is-dragover");
+      });
+      els.dsRefDropzone.addEventListener("drop", (event) => {
+        if (event && typeof event.preventDefault === "function") {
+          event.preventDefault();
+        }
+        els.dsRefDropzone.classList.remove("is-dragover");
+        const files = event && event.dataTransfer ? event.dataTransfer.files : null;
+        if (files && files.length > 0) {
+          void uploadDesignStudioRefFiles(files);
+        }
+      });
+      els.dsRefFileInput.addEventListener("change", () => {
+        if (els.dsRefFileInput.files && els.dsRefFileInput.files.length > 0) {
+          void uploadDesignStudioRefFiles(els.dsRefFileInput.files);
+          els.dsRefFileInput.value = "";
+        }
+      });
+    }
+
+    if (els.dsStageStep3 && typeof els.dsStageStep3.querySelectorAll === "function") {
+      const starterChips = els.dsStageStep3.querySelectorAll(".ds-starter-chip");
+      for (const chip of starterChips) {
+        chip.addEventListener("click", () => {
+          const prompt = chip.getAttribute("data-ds-prompt") || chip.textContent || "";
+          void sendDesignStudioChat(prompt);
+        });
+      }
+    }
+
+    if (els.dsChatForm && els.dsChatInput) {
+      els.dsChatForm.addEventListener("submit", (event) => {
+        if (event && typeof event.preventDefault === "function") {
+          event.preventDefault();
+        }
+        void sendDesignStudioChat(els.dsChatInput.value || "");
+      });
+    }
+
+    if (els.dsStep3TabChat) {
+      els.dsStep3TabChat.addEventListener("click", () => {
+        state.designStudio.step3MobilePane = "chat";
+        renderDesignStudioChatAndBrief();
+      });
+    }
+
+    if (els.dsStep3TabBrief) {
+      els.dsStep3TabBrief.addEventListener("click", () => {
+        state.designStudio.step3MobilePane = "brief";
+        renderDesignStudioChatAndBrief();
+      });
+    }
+
+    if (els.dsBrandModePreview) {
+      els.dsBrandModePreview.addEventListener("click", () => {
+        if (els.dsBrandEditTextarea && state.designStudio.brandViewMode === "edit") {
+          state.designStudio.brandMarkdown = els.dsBrandEditTextarea.value;
+        }
+        state.designStudio.brandViewMode = "preview";
+        renderDesignStudioStep4();
+      });
+    }
+
+    if (els.dsBrandModeEdit) {
+      els.dsBrandModeEdit.addEventListener("click", () => {
+        state.designStudio.brandViewMode = "edit";
+        renderDesignStudioStep4();
+      });
+    }
+
+    if (els.dsBrandEditTextarea) {
+      els.dsBrandEditTextarea.addEventListener("input", () => {
+        state.designStudio.brandMarkdown = els.dsBrandEditTextarea.value;
+        state.designStudio.brandEditedManually = true;
+        state.designStudio.dirty = true;
+        renderDesignStudioHeader();
+      });
+    }
+
+    if (els.dsPragmaticRestyleSwitch) {
+      els.dsPragmaticRestyleSwitch.addEventListener("change", () => {
+        state.designStudio.createRestyleTicket = Boolean(els.dsPragmaticRestyleSwitch.checked);
+      });
+    }
+
+    if (els.dsCustomRestyleSwitch) {
+      els.dsCustomRestyleSwitch.addEventListener("change", () => {
+        state.designStudio.createRestyleTicket = Boolean(els.dsCustomRestyleSwitch.checked);
+      });
+    }
+
+    if (els.dsFooterBackBtn) {
+      els.dsFooterBackBtn.addEventListener("click", () => {
+        if (state.designStudio.modeChoice === "custom" && state.designStudio.step > 1) {
+          state.designStudio.step -= 1;
+          setDesignStudioAlert("");
+          renderDesignStudioModal();
+        }
+      });
+    }
+
+    if (els.dsFooterPrimaryBtn) {
+      els.dsFooterPrimaryBtn.addEventListener("click", () => {
+        const ds = state.designStudio;
+        if (ds.modeChoice === "custom" && ds.step < 4) {
+          ds.step += 1;
+          setDesignStudioAlert("");
+          renderDesignStudioModal();
+        } else {
+          void saveDesignStudioBrand();
+        }
+      });
+    }
+  }
 
   setActiveTab(resolveInitialTabFromHash(), { updateHash: false });
   bindEvents();

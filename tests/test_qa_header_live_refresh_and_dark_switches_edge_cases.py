@@ -523,18 +523,23 @@ def test_godel_probe2_exhaustive_checkbox_and_markdown_container_coverage(
     parser = _CheckboxAndLabelAuditParser()
     parser.feed(html)
     checkbox_inputs = [
-        (attrs, ancestors) for attrs, ancestors in parser.inputs if attrs.get("type") != "file"
+        (attrs, ancestors) for attrs, ancestors in parser.inputs if attrs.get("type") == "checkbox"
     ]
     file_inputs = [
         (attrs, ancestors) for attrs, ancestors in parser.inputs if attrs.get("type") == "file"
     ]
-    assert [attrs.get("id") for attrs, _ in file_inputs] == ["uber-agent-file-input"]
-    assert len(checkbox_inputs) == 3
+    assert [attrs.get("id") for attrs, _ in file_inputs] == [
+        "ds-ref-file-input",
+        "uber-agent-file-input",
+    ]
+    assert len(checkbox_inputs) == 5
     input_ids = {attrs.get("id") for attrs, _ in checkbox_inputs}
     assert input_ids == {
         "overview-autopilot-switch",
         "boss-autopilot-switch",
         "boss-crew-skip-ui",
+        "ds-pragmatic-restyle-switch",
+        "ds-custom-restyle-switch",
     }
     for input_attrs, ancestors in checkbox_inputs:
         assert input_attrs.get("type") == "checkbox"

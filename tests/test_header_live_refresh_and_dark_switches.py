@@ -253,12 +253,14 @@ def test_html_unified_live_pill_ghost_refresh_dark_switch_and_accent_budget(
     assert parser.primary_buttons == ["boss-start-crew-btn", "boss-dialogue-submit-btn"]
 
     # AC-4: Every static checkbox in index.html is a styled dark CSS role="switch"
-    assert len(parser.checkboxes) == 3
+    assert len(parser.checkboxes) == 5
     checkbox_ids = {cb.get("id") for cb in parser.checkboxes}
     assert checkbox_ids == {
         "overview-autopilot-switch",
         "boss-autopilot-switch",
         "boss-crew-skip-ui",
+        "ds-pragmatic-restyle-switch",
+        "ds-custom-restyle-switch",
     }
     for cb in parser.checkboxes:
         assert cb.get("role") == "switch"

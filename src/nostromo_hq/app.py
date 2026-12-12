@@ -20,8 +20,11 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from nostromo_hq.collectors import (
+    DEFAULT_DESIGN_CHAT_TIMEOUT_SECONDS,
     AutopilotControlError,
     CrewManager,
+    DesignChatRunner,
+    DesignStudioError,
     MetricsHistoryStore,
     ProjectArchiveError,
     ProjectOverviewError,
@@ -43,15 +46,21 @@ from nostromo_hq.collectors import (
     collect_timeline,
     collect_workloads,
     collect_workspaces,
+    delete_project_design_ref,
     fetch_ticket_detail,
+    get_project_design,
     list_archived_projects,
     load_power_profile,
     parse_upload_request_bytes,
     permanently_delete_archived_project,
     post_ticket_dialogue,
+    resolve_project_design_ref,
     resolve_project_download,
     restore_project,
+    run_design_chat,
     save_power_profile,
+    save_project_brand,
+    save_project_design_ref,
     set_autopilot_enabled,
     trigger_autopilot_sweep,
     unbump_ticket,
@@ -75,6 +84,12 @@ from nostromo_hq.models import (
     CrewRunsPayload,
     CrewStartRequest,
     DashboardPayload,
+    DesignBrandSaveRequest,
+    DesignBrandSaveResponse,
+    DesignChatRequest,
+    DesignChatResponse,
+    DesignRefDeleteResponse,
+    DesignRefImage,
     HealthResponse,
     MetricsHistoryPayload,
     MetricsHistoryReport,
@@ -83,6 +98,7 @@ from nostromo_hq.models import (
     PowerProfileState,
     PowerProfileUpdate,
     ProjectArchiveActionResponse,
+    ProjectDesignConfig,
     ProjectOverview,
     ProjectPermanentDeleteRequest,
     ProjectRestoreRequest,
@@ -173,6 +189,8 @@ def create_app(
     settings: DashboardSettings | None = None,
     *,
     uber_agent_runner: UberAgentRunner | None = None,
+    design_chat_runner: DesignChatRunner | None = None,
+    design_chat_timeout_seconds: float = DEFAULT_DESIGN_CHAT_TIMEOUT_SECONDS,
 ) -> FastAPI:
     """Create and configure the nostromo-hq FastAPI application."""
     resolved_settings = settings or DashboardSettings.from_env()
@@ -398,6 +416,118 @@ def create_app(
                 headers=headers,
             )
         raise HTTPException(status_code=404, detail="Requested download artifact not found.")
+
+    @app.get("/api/projects/{project_name}/design", response_model=ProjectDesignConfig)
+    def get_project_design_config(project_name: str) -> ProjectDesignConfig:
+        try:
+            return get_project_design(resolved_settings, project_name)
+        except DesignStudioError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.get("/api/projects/{project_name}/design/refs/{filename:path}")
+    def get_project_design_ref(project_name: str, filename: str) -> FileResponse:
+        try:
+            file_path, media_type = resolve_project_design_ref(
+                resolved_settings,
+                project_name,
+                filename,
+            )
+        except DesignStudioError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        return FileResponse(
+            path=file_path,
+            media_type=media_type,
+            headers={
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "no-store",
+            },
+        )
+
+    @app.post(
+        "/api/projects/{project_name}/design/refs",
+        response_model=DesignRefImage,
+        status_code=status.HTTP_201_CREATED,
+    )
+    async def upload_project_design_ref(project_name: str, request: Request) -> DesignRefImage:
+        content_type = request.headers.get("content-type", "")
+        is_multipart = content_type.lower().startswith("multipart/form-data")
+        max_raw_bytes = MAX_UPLOAD_BYTES + (256 * 1024 if is_multipart else 0)
+
+        content_length_raw = request.headers.get("content-length")
+        if content_length_raw:
+            try:
+                if int(content_length_raw) > max_raw_bytes:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=(
+                            f"Uploaded image exceeds maximum size of "
+                            f"{MAX_UPLOAD_BYTES // (1024 * 1024)} MiB."
+                        ),
+                    )
+            except ValueError:
+                pass
+
+        chunks = bytearray()
+        async for chunk in request.stream():
+            if not chunk:
+                continue
+            chunks.extend(chunk)
+            if len(chunks) > max_raw_bytes:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=(
+                        f"Uploaded image exceeds maximum size of "
+                        f"{MAX_UPLOAD_BYTES // (1024 * 1024)} MiB."
+                    ),
+                )
+
+        filename_header = request.headers.get("x-upload-filename")
+        try:
+            return save_project_design_ref(
+                resolved_settings,
+                project_name,
+                bytes(chunks),
+                content_type=content_type,
+                filename_header=filename_header,
+            )
+        except DesignStudioError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.delete(
+        "/api/projects/{project_name}/design/refs/{filename:path}",
+        response_model=DesignRefDeleteResponse,
+    )
+    def remove_project_design_ref(project_name: str, filename: str) -> DesignRefDeleteResponse:
+        try:
+            return delete_project_design_ref(resolved_settings, project_name, filename)
+        except DesignStudioError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.post("/api/projects/{project_name}/design/chat", response_model=DesignChatResponse)
+    async def post_project_design_chat(
+        project_name: str,
+        payload: DesignChatRequest,
+    ) -> DesignChatResponse:
+        try:
+            return await run_design_chat(
+                resolved_settings,
+                project_name,
+                payload,
+                runner=design_chat_runner,
+                timeout_seconds=design_chat_timeout_seconds,
+            )
+        except DesignStudioError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.put("/api/projects/{project_name}/design/brand", response_model=DesignBrandSaveResponse)
+    def put_project_design_brand(
+        project_name: str,
+        payload: DesignBrandSaveRequest,
+    ) -> DesignBrandSaveResponse:
+        try:
+            return save_project_brand(resolved_settings, project_name, payload)
+        except DesignStudioError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
     allowed_screenshot_exts = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 

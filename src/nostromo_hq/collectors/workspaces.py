@@ -267,6 +267,10 @@ def collect_workspaces(settings: DashboardSettings) -> WorkspacesPayload:
             if repo_err:
                 warnings.append(repo_err)
 
+        from nostromo_hq.collectors.design_studio import summarize_project_design
+
+        design_mode, design_default_theme = summarize_project_design(child)
+
         projects.append(
             WorkspaceProject(
                 name=child.name,
@@ -278,6 +282,8 @@ def collect_workspaces(settings: DashboardSettings) -> WorkspacesPayload:
                 dirty_files=dirty_files,
                 last_commit=last_commit,
                 agent_board_files=agent_board_files,
+                design_mode=design_mode,
+                design_default_theme=design_default_theme,
             )
         )
 
@@ -979,6 +985,9 @@ def collect_project_overview(
         resolved_crew,
     )
     downloads = _collect_project_downloads(project_dir, safe_name)
+    from nostromo_hq.collectors.design_studio import summarize_project_design
+
+    design_mode, design_default_theme = summarize_project_design(project_dir)
 
     return ProjectOverview(
         name=safe_name,
@@ -991,6 +1000,8 @@ def collect_project_overview(
         git=git_summary,
         tickets=tickets_summary,
         downloads=downloads,
+        design_mode=design_mode,
+        design_default_theme=design_default_theme,
     )
 
 
