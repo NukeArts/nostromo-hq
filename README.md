@@ -4,6 +4,7 @@ Lightweight, read-only local operational dashboard for the `nostromo` host and a
 
 ## Features
 
+- **Active Crews & Activity Timeline** — live 2-slot crew monitor plus a compact ManicTime-style zoomable/pannable horizontal Activity Timeline (`GET /api/timeline`) showing System busy/idle gaps, color-coded per-crew stage bars, Cloud AI vs. Local compute split (read-only cached `transcript.jsonl` parsing), non-loopback network RX/TX transfer (`/proc/net/dev`), micro-tooltips, and click-to-jump to tickets in the Boss tab.
 - **Host & Cgroup Metrics** — live CPU, memory, root disk, and cgroup v2 limits via `host-pulse --format json`.
 - **Workspace Projects** — scans `~/workspace/*` for Git branch, clean/dirty state, last commit, and `.agent-board/` files.
 - **Agent Telemetry & Run History** — parses `~/.agent-telemetry/runs.jsonl` with summary stats and interactive filtering.
@@ -27,6 +28,10 @@ By default, the server binds to `http://127.0.0.1:8080`.
 | — | `NOSTROMO_HQ_HOST_PULSE_BIN` | auto (`PATH`, then `<workspace>/host-pulse/.venv/bin/host-pulse`) |
 | — | `NOSTROMO_HQ_WORKSPACE_DIR` | `~/workspace` |
 | — | `NOSTROMO_HQ_TELEMETRY_FILE` | `~/.agent-telemetry/runs.jsonl` |
+| — | `NOSTROMO_HQ_CREW_TIMELINE_FILE` | `~/.local/share/nostromo-hq/crew-timeline.jsonl` |
+| — | `NOSTROMO_HQ_TRANSCRIPTS_DIR` | `~/.gemini/antigravity-cli/brain` |
+| — | `NOSTROMO_HQ_PROC_NET_DEV_FILE` | `/proc/net/dev` |
+| — | `NOSTROMO_HQ_NET_COUNTERS_FILE` | `~/.local/share/nostromo-hq/net-counters.jsonl` |
 | — | `NOSTROMO_HQ_WORKLOAD_USER` | current OS user |
 
 ## Development
