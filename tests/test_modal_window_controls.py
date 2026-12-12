@@ -134,3 +134,27 @@ def test_contextual_text_size_toggle_and_light_theme_contrast_overrides() -> Non
         'html[data-theme="light"] .agent-running-strip',
     ):
         assert selector in css
+
+
+def test_metrics_report_interactive_time_series_charts() -> None:
+    css = (STATIC_DIR / "styles.css").read_text(encoding="utf-8")
+    js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+
+    marker = "/* Interactive Time-Series Charts inside Health Metrics Historical Report */"
+    assert marker in css
+    section = css.split(marker, 1)[1]
+    assert ".metrics-charts-grid" in section
+    assert ".metrics-chart-inspector" in section
+    assert ".metrics-chart-crosshair" in section
+    assert re.search(r"#[0-9a-fA-F]{3,8}\b", section) is None
+
+    assert "function buildMetricsReportChartsSection(" in js
+    for title in (
+        "CPU Load (1m)",
+        "Thermals (°C)",
+        "Memory Usage (%)",
+        "Bottleneck Queues (%)",
+        "LAN Throughput (KB/s)",
+    ):
+        assert title in js
+    assert "/api/metrics/history?window=" in js
