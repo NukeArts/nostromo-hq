@@ -1,0 +1,112 @@
+"""Tests for draggable/resizable/maximizable modal windows and project doc cleanup."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+STATIC_DIR = Path(__file__).resolve().parent.parent / "src" / "nostromo_hq" / "static"
+
+
+def _find_node_binary() -> str | None:
+    direct = shutil.which("node")
+    if direct:
+        return direct
+    for root in (
+        Path.home() / ".cache" / "uv",
+        Path("/usr/local/bin"),
+        Path("/usr/bin"),
+    ):
+        if root.exists():
+            matches = sorted(root.rglob("playwright/driver/node"))
+            for match in matches:
+                if match.is_file() and os.access(match, os.X_OK):
+                    return str(match)
+    return None
+
+
+def test_modal_window_styles_and_no_hex_colors() -> None:
+    css = (STATIC_DIR / "styles.css").read_text(encoding="utf-8")
+    marker = "/* Draggable, Resizable & Maximizable Modal Windows */"
+    assert marker in css
+    section = css.split(marker, 1)[1]
+    assert ".is-window-draggable" in section
+    assert ".is-window-floating" in section
+    assert ".is-window-maximized" in section
+    assert ".modal-window-max-btn" in section
+    for direction in ("n", "s", "e", "w", "ne", "nw", "se", "sw"):
+        assert f".modal-resize-{direction}" in section
+    # Zero hard-coded hex colors after Uber Agent section invariant
+    assert re.search(r"#[0-9a-fA-F]{3,8}\b", section) is None
+    # Docs header spacing separation and hidden preservation
+    assert ".project-modal-docs-section {" in css
+    assert ".project-modal-docs-section.hidden {" in css
+
+
+def test_history_report_button_label_and_style() -> None:
+    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    assert 'id="metrics-report-btn"' in html
+    assert "btn-secondary metrics-report-btn" in html
+    assert ">History Report</button>" in html
+
+
+def test_clean_project_doc_markdown_strips_auto_comments_and_rel_links() -> None:
+    node = _find_node_binary()
+    if node is None:
+        pytest.skip("Node.js runtime not available")
+    js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    # Syntax check app.js
+    subprocess.run([node, "--check", str(STATIC_DIR / "app.js")], check=True)
+    m = re.search(
+        r"function cleanProjectDocMarkdown\(markdownText\)\s*\{[\s\S]*?\n  \}",
+        js,
+    )
+    assert m is not None, "cleanProjectDocMarkdown not found in app.js"
+    fn_src = m.group(0)
+    script = f"""
+{fn_src}
+const sample = [
+  "<!-- AUTO:VERSION --> **Current Version:** `v0.1.0` <!-- /AUTO:VERSION -->",
+  "This `README.md`, [VERSION](VERSION), and [CHANGELOG.md](CHANGELOG.md) are updated.",
+  "  - Indented list item with [`VERSION`](VERSION) and [Docs](https://example.com)",
+  "```html",
+  "<!-- KEEP:IN_FENCE -->",
+  "```",
+].join("\\n");
+console.log(JSON.stringify(cleanProjectDocMarkdown(sample)));
+"""
+    proc = subprocess.run(
+        [node, "-e", script],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    out = json.loads(proc.stdout)
+    assert "AUTO:VERSION" not in out
+    assert "**Current Version:** `v0.1.0`" in out
+    assert "`VERSION`" in out
+    assert "[VERSION](VERSION)" not in out
+    assert "`CHANGELOG.md`" in out
+    assert "[CHANGELOG.md](CHANGELOG.md)" not in out
+    assert "  - Indented list item with `VERSION` and [Docs](https://example.com)" in out
+    assert "<!-- KEEP:IN_FENCE -->" in out
+
+
+def test_app_js_registers_all_five_draggable_resizable_modals() -> None:
+    js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    assert "function initDraggableResizableModals()" in js
+    assert "initDraggableResizableModals();" in js
+    for selector in (
+        "#project-overview-modal",
+        "#archived-projects-modal",
+        "#metrics-report-modal",
+        "#boss-dialogue-modal",
+        "#board-screenshot-lightbox .board-lightbox-dialog",
+    ):
+        assert selector in js

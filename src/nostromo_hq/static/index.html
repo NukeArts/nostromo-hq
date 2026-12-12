@@ -8,6 +8,25 @@
   <script>
     (function () {
       try {
+        var params = new URLSearchParams(window.location.search || "");
+        var qTheme = params.get("theme");
+        var qTextSize = params.get("textSize");
+        var dirtyUrl = false;
+        if (qTheme === "light" || qTheme === "dark") {
+          window.localStorage.setItem("nostromo-hq-theme", qTheme);
+          params.delete("theme");
+          dirtyUrl = true;
+        }
+        if (qTextSize === "large" || qTextSize === "normal") {
+          window.localStorage.setItem("nostromo-hq-text-size", qTextSize);
+          params.delete("textSize");
+          dirtyUrl = true;
+        }
+        if (dirtyUrl && window.history && typeof window.history.replaceState === "function") {
+          var qs = params.toString();
+          var clean = window.location.pathname + (qs ? "?" + qs : "") + (window.location.hash || "");
+          window.history.replaceState(null, "", clean);
+        }
         var savedTheme = window.localStorage.getItem("nostromo-hq-theme");
         var theme = savedTheme === "light" ? "light" : "dark";
         document.documentElement.setAttribute("data-theme", theme);
@@ -370,9 +389,10 @@
             <button
               type="button"
               id="metrics-report-btn"
-              class="btn-ghost metrics-report-btn"
+              class="btn-secondary metrics-report-btn"
+              aria-label="Open Health Metrics Historical Report"
               data-tooltip="View historical health report and export CSV"
-            >Report</button>
+            >History Report</button>
             <span id="metrics-status-badge" class="badge badge-neutral">Loading</span>
           </div>
         </div>
