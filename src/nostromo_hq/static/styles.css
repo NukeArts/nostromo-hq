@@ -411,10 +411,10 @@ body {
   align-items: center;
   gap: 8px;
   min-height: 34px;
-  padding: 4px 10px 4px 8px;
+  padding: 4px 12px 4px 7px;
   background-color: var(--bg-panel);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
   color: var(--text-secondary);
   font-size: 0.8rem;
   font-weight: 500;
@@ -746,8 +746,9 @@ body {
 
 .toggle-control.autopilot-toggle {
   min-height: 34px;
-  padding: 0 10px;
-  gap: 8px;
+  padding: 0 7px 0 12px;
+  gap: 9px;
+  border-radius: 999px;
   background-color: var(--bg-input);
   border-color: var(--border-subtle);
   color: var(--text-primary);
