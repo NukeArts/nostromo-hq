@@ -510,7 +510,7 @@ def test_api_agents_and_dashboard_parity_and_tickets_offline_isolation(
 
 
 # ---------------------------------------------------------------------------
-# AC-6 & DES-1..DES-8: HTML, CSS, WCAG AA Contrast, Security & ?v=24 Parity
+# AC-6 & DES-1..DES-8: HTML, CSS, WCAG AA Contrast, Security & ?v=25 Parity
 # ---------------------------------------------------------------------------
 
 
@@ -532,12 +532,12 @@ class _AssetParser(HTMLParser):
 
 
 def test_static_v19_parity_css_wcag_aa_contrast_and_security_hygiene(tmp_path: Path) -> None:
-    """AC-6 & DES-1..DES-8: ?v=24 parity, zero stale ?v=18 in src/, WCAG AA >= 4.5:1, safe DOM."""
+    """AC-6 & DES-1..DES-8: ?v=25 parity, zero stale ?v=18 in src/, WCAG AA >= 4.5:1, safe DOM."""
     client = _make_client(tmp_path)
     root_resp = client.get("/")
-    css_resp = client.get("/static/styles.css?v=24")
+    css_resp = client.get("/static/styles.css?v=25")
     css_raw_resp = client.get("/static/styles.css")
-    js_resp = client.get("/static/app.js?v=24")
+    js_resp = client.get("/static/app.js?v=25")
     js_raw_resp = client.get("/static/app.js")
 
     for resp in (root_resp, css_resp, js_resp):
@@ -549,8 +549,8 @@ def test_static_v19_parity_css_wcag_aa_contrast_and_security_hygiene(tmp_path: P
 
     parser = _AssetParser()
     parser.feed(root_resp.text)
-    assert parser.stylesheets == ["/static/styles.css?v=24"]
-    assert parser.scripts == ["/static/app.js?v=24"]
+    assert parser.stylesheets == ["/static/styles.css?v=25"]
+    assert parser.scripts == ["/static/app.js?v=25"]
     assert parser.native_titles == []
 
     # Zero stale ?v=18 references anywhere in src/
@@ -626,7 +626,7 @@ def test_runtime_currently_running_strip_ticker_jump_multicrew_and_xss(tmp_path:
     assert node_bin is not None, "Node.js runtime is required for DOM runtime tests"
 
     client = _make_client(tmp_path)
-    app_js = client.get("/static/app.js?v=24").text
+    app_js = client.get("/static/app.js?v=25").text
     app_js_file = tmp_path / "app_v19.js"
     app_js_file.write_text(app_js, encoding="utf-8")
 
@@ -1034,6 +1034,13 @@ function makeAgent(role, label, filename, activeCrews, opts = {}) {
     ])
   );
   assert.strictEqual(hq.els.agentContainers.dev.querySelector(".agent-running-strip"), null);
+  assert.strictEqual(hq.state.agentElapsedTimerId, null);
+  for (const role of ["boss", "ui-designer", "dev", "qa", "ui-grader"]) {
+    const clearBtn = hq.els.agentContainers[role].querySelector(".workload-clear-btn");
+    if (clearBtn && !clearBtn.disabled) {
+      clearBtn.click();
+    }
+  }
   assert.strictEqual(activeIntervals.size, 0);
 
   // 2. Active across all 5 roles, labels, placement & Report/History persistence
@@ -1271,7 +1278,13 @@ function makeAgent(role, label, filename, activeCrews, opts = {}) {
   assert(devTip.includes("Started:"));
   assert(devRows[0].getAttribute("aria-label").includes("open in Boss tab"));
 
-  // 3. Live 1s elapsed ticker: single interval, mutates .textContent in place
+  // 3. Live 1s elapsed ticker: single agentElapsedTimerId interval, mutates .textContent in place
+  for (const role of ["boss", "ui-designer", "dev", "qa", "ui-grader"]) {
+    const clearBtn = hq.els.agentContainers[role].querySelector(".workload-clear-btn");
+    if (clearBtn && !clearBtn.disabled) {
+      clearBtn.click();
+    }
+  }
   assert.strictEqual(activeIntervals.size, 1, "Exactly one 1s elapsed interval active");
   const firstTimerEntry = Array.from(activeIntervals.values())[0];
   assert.strictEqual(firstTimerEntry.ms, 1000);

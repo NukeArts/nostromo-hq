@@ -541,7 +541,7 @@ def test_godel_probe1_unmocked_real_collect_agents_markdown_and_tokens(tmp_path:
     real_payload = collect_agents(settings, workloads=workloads, crew=crew).model_dump(mode="json")
 
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=24").text
+    js = client.get("/static/app.js?v=25").text
     real_src = _build_unmocked_agent_runtime_source(js)
 
     script = (
@@ -663,7 +663,7 @@ def test_godel_probe2_six_way_state_orthogonality_and_boss_disclosure_lifecycle(
     assert node_bin is not None
 
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=24").text
+    js = client.get("/static/app.js?v=25").text
     real_src = _build_unmocked_agent_runtime_source(js)
 
     script = (
@@ -766,10 +766,11 @@ findOne(
     n.tagName === "BUTTON" &&
     /^Show all \d+ runs$/.test(n.textContent)
 ).click();
-findOne(
+const uiWlFreezeBtn = findOne(
   containers["ui-grader"],
-  (n) => n.tagName === "BUTTON" && n.textContent.includes("active workloads")
-).click();
+  (n) => n.tagName === "BUTTON" && n.classList.contains("workload-freeze-btn")
+);
+if (uiWlFreezeBtn) uiWlFreezeBtn.click();
 
 // Fire 3 simulated 15s polling refreshes.
 ctx.renderAgents(payload);
@@ -874,7 +875,7 @@ def test_godel_probe3_boundary_paradoxes_mixed_workloads_and_prototype_roles(
     assert node_bin is not None
 
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=24").text
+    js = client.get("/static/app.js?v=25").text
     real_src = _build_unmocked_agent_runtime_source(js)
 
     script = (
@@ -1128,7 +1129,7 @@ def test_godel_probe4_global_id_uniqueness_keyboard_wrap_and_r_shortcut_coexiste
 
     client = _make_client(tmp_path)
     html = client.get("/").text
-    js = client.get("/static/app.js?v=24").text
+    js = client.get("/static/app.js?v=25").text
     real_src = _build_unmocked_agent_runtime_source(js)
 
     class _IdCollector(HTMLParser):
@@ -1344,7 +1345,7 @@ console.log(JSON.stringify({
 def test_godel_probe5_css_cascade_order_hidden_override_and_grid_parity(tmp_path: Path) -> None:
     """GÖDEL Probe 5: CSS specificity order, .hidden !important, 12-col grid parity & AA math."""
     client = _make_client(tmp_path)
-    css = client.get("/static/styles.css?v=24").text
+    css = client.get("/static/styles.css?v=25").text
 
     # 1. Equal-specificity cascade check: .agent-view-switch-btn.is-active MUST come AFTER :hover
     # so hovering an active segment never clobbers --accent-strong with --bg-hover.

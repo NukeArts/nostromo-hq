@@ -167,8 +167,8 @@ def test_index_html_declutter_structure_disclosures_and_badge_restraint(tmp_path
     parser = _DeclutterHtmlParser()
     parser.feed(resp.text)
 
-    assert parser.stylesheets == ["/static/styles.css?v=24"]
-    assert parser.scripts == ["/static/app.js?v=24"]
+    assert parser.stylesheets == ["/static/styles.css?v=25"]
+    assert parser.scripts == ["/static/app.js?v=25"]
 
     # Overview places Active Agent Workloads (Row 2 strip) before Agent Telemetry (Row 3).
     workloads_idx = next(
@@ -215,7 +215,7 @@ def test_index_html_declutter_structure_disclosures_and_badge_restraint(tmp_path
 def test_styles_css_grid_balance_measure_cap_clamping_and_wcag_aa(tmp_path: Path) -> None:
     """Verify full-width workloads, 78ch measure cap, line clamps, mobile ergonomics & contrast."""
     client = _make_client(tmp_path)
-    resp = client.get("/static/styles.css?v=24")
+    resp = client.get("/static/styles.css?v=25")
     assert resp.status_code == 200
     assert resp.headers.get("cache-control") == "no-cache"
     css = resp.text
@@ -282,17 +282,17 @@ def test_styles_css_grid_balance_measure_cap_clamping_and_wcag_aa(tmp_path: Path
 def test_app_js_clamping_collision_safe_persistence_and_limits(tmp_path: Path) -> None:
     """Verify clamp thresholds, bounded FIFO expansion state, safe keys & default limits."""
     client = _make_client(tmp_path)
-    resp = client.get("/static/app.js?v=24")
+    resp = client.get("/static/app.js?v=25")
     assert resp.status_code == 200
     assert resp.headers.get("cache-control") == "no-cache"
     js = resp.text
 
-    # Required constants from DESIGN.md.
+    # Required constants from DESIGN.md (updated for TKT-0020 fixed-height workload ring buffer).
     for const_decl in (
         "const DEFAULT_OVERVIEW_TELEMETRY_LIMIT = 8;",
         "const DEFAULT_AGENT_RUNS_LIMIT = 5;",
-        "const DEFAULT_OVERVIEW_WORKLOADS_LIMIT = 4;",
-        "const DEFAULT_AGENT_WORKLOADS_LIMIT = 3;",
+        "const WORKLOAD_RETENTION_MS = 60 * 1000;",
+        "const WORKLOAD_RING_BUFFER_MAX = 20;",
         "const DEFAULT_BOSS_TICKETS_LIMIT = 8;",
         "const DEFAULT_BOSS_DIALOGUE_LIMIT = 5;",
         "const MAX_EXPANDED_NOTES = 200;",
@@ -336,7 +336,7 @@ def test_app_js_clamping_collision_safe_persistence_and_limits(tmp_path: Path) -
         "expandedNotes",
         "overviewTelemetryExpanded",
         "agentRunsExpanded",
-        "workloadsExpanded",
+        "workloadScopes",
         "bossAgentCoreExpanded",
         "bossCrewLogExpanded",
         "bossThreadExpanded",
@@ -351,7 +351,7 @@ def test_app_js_clamping_collision_safe_persistence_and_limits(tmp_path: Path) -
 def test_app_js_agent_deduplication_badge_discipline_and_idle_workloads(tmp_path: Path) -> None:
     """Verify latest_run deduplication, single-run fallback, badge discipline & idle strips."""
     client = _make_client(tmp_path)
-    js = client.get("/static/app.js?v=24").text
+    js = client.get("/static/app.js?v=25").text
 
     # Exact deduplication predicate.
     same_fn = _extract_js_function(js, "isSameRun")
@@ -368,7 +368,7 @@ def test_app_js_agent_deduplication_badge_discipline_and_idle_workloads(tmp_path
     assert "Earlier Runs" not in agent_fn
     assert "Latest run is shown in Latest Activity above" not in agent_fn
     assert "DEFAULT_AGENT_RUNS_LIMIT" in agent_fn
-    assert "DEFAULT_AGENT_WORKLOADS_LIMIT" in agent_fn
+    assert "agent-workloads-list" in agent_fn
     assert "workload-idle-strip" in agent_fn
 
     # Badge discipline in renderAgentView: no redundant Available badge in Artifact Preview header.
@@ -376,11 +376,11 @@ def test_app_js_agent_deduplication_badge_discipline_and_idle_workloads(tmp_path
     # Zero network calls inside renderAgentView.
     assert "fetch(" not in agent_fn
 
-    # Overview workloads uses compact idle strip and 4-item disclosure limit.
+    # Overview workloads uses fixed-height ring buffer viewport without external disclosure bars.
     wl_fn = _extract_js_function(js, "renderWorkloads")
-    assert 'classList.toggle("is-idle", isIdle)' in wl_fn
-    assert "workload-idle-strip" in wl_fn
-    assert "DEFAULT_OVERVIEW_WORKLOADS_LIMIT" in wl_fn
+    assert "reconcileWorkloadScope" in wl_fn
+    assert "renderWorkloadViewportContents" in wl_fn
+    assert "table-disclosure-bar" not in wl_fn
     assert "fetch(" not in wl_fn
 
     # Overview telemetry uses 8-item disclosure limit and client-side re-render.
@@ -403,8 +403,8 @@ def test_cycle2_mobile_badge_containment_workload_clamp_and_state_soundness(
 ) -> None:
     """Verify UI-DEF-1 badge truncation, workload command clamp, and DEF-1/DEF-2 guards."""
     client = _make_client(tmp_path)
-    css = client.get("/static/styles.css?v=24").text
-    js = client.get("/static/app.js?v=24").text
+    css = client.get("/static/styles.css?v=25").text
+    js = client.get("/static/app.js?v=25").text
 
     # UI-DEF-1: Workspace badges stay strictly contained inside mobile cards with ellipsis.
     badges_block = _extract_css_rule_block(css, ".workspace-badges")
@@ -417,13 +417,15 @@ def test_cycle2_mobile_badge_containment_workload_clamp_and_state_soundness(
     assert "overflow: hidden;" in badge_item_block
     assert "text-overflow: ellipsis;" in badge_item_block
 
-    # Non-blocking polish: workload commands clamp cleanly to 4 lines without sliced glyphs.
-    cmd_text_block = _extract_css_rule_block(css, ".workload-command-text")
-    assert "-webkit-line-clamp: 4;" in cmd_text_block
-    assert "overflow: hidden;" in cmd_text_block
-    cmd_fn = _extract_js_function(js, "createWorkloadCommandBox")
-    assert "workload-command-text" in cmd_fn
-    assert "setCustomTooltip(box, commandStr);" in cmd_fn
+    # TKT-0020: compact workload command button truncates cleanly with in-viewport wrapped expand.
+    cmd_summary_block = _extract_css_rule_block(css, ".workload-cmd-summary")
+    assert "overflow: hidden;" in cmd_summary_block
+    assert "text-overflow: ellipsis;" in cmd_summary_block
+    cmd_full_block = _extract_css_rule_block(css, ".workload-cmd-full")
+    assert "overflow-wrap: anywhere;" in cmd_full_block
+    row_fn = _extract_js_function(js, "createWorkloadRowElement")
+    assert "workload-cmd-summary" in row_fn
+    assert "setCustomTooltip(cmdBtn, commandStr);" in row_fn
 
     # DEF-1: Shared bossCrewLogDetails tracks ticketId & programmaticOpen without state poisoning.
     crew_fn = _extract_js_function(js, "renderBossCrewControls")
@@ -447,7 +449,7 @@ def test_cycle2_mobile_badge_containment_workload_clamp_and_state_soundness(
     # Prototype-safe dictionary state maps.
     for map_field in (
         "agentRunsExpanded",
-        "workloadsExpanded",
+        "workloadScopes",
         "workspaceBoardExpanded",
         "bossCrewLogExpanded",
         "bossThreadExpanded",

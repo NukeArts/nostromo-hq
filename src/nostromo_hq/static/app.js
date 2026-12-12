@@ -5,8 +5,8 @@
   const VALID_TABS = new Set(["overview", ...AGENT_ROLES]);
   const DEFAULT_OVERVIEW_TELEMETRY_LIMIT = 8;
   const DEFAULT_AGENT_RUNS_LIMIT = 5;
-  const DEFAULT_OVERVIEW_WORKLOADS_LIMIT = 4;
-  const DEFAULT_AGENT_WORKLOADS_LIMIT = 3;
+  const WORKLOAD_RETENTION_MS = 60 * 1000;
+  const WORKLOAD_RING_BUFFER_MAX = 20;
   const DEFAULT_BOSS_TICKETS_LIMIT = 8;
   const DEFAULT_BOSS_DIALOGUE_LIMIT = 5;
   const BOSS_REOPEN_NOTICE_TTL_MS = 4500;
@@ -38,6 +38,7 @@
   const state = {
     refreshTimerId: null,
     agentElapsedTimerId: null,
+    workloadExitedTimerId: null,
     isRefreshing: false,
     intervalSeconds: 15,
     lastActiveIntervalSeconds: 15,
@@ -64,7 +65,7 @@
     expandedNotes: new Set(),
     overviewTelemetryExpanded: false,
     agentRunsExpanded: Object.create(null),
-    workloadsExpanded: Object.create(null),
+    workloadScopes: Object.create(null),
     workspaceBoardExpanded: Object.create(null),
     workspaceDirtyExpanded: Object.create(null),
     artifactScreenshotsExpanded: Object.create(null),
@@ -253,6 +254,8 @@
     workloadsUser: document.getElementById("workloads-user"),
     workloadsStatusBadge: document.getElementById("workloads-status-badge"),
     workloadsNotice: document.getElementById("workloads-notice"),
+    workloadsFreezeBtn: document.getElementById("workloads-freeze-btn"),
+    workloadsClearBtn: document.getElementById("workloads-clear-btn"),
     countPytest: document.getElementById("count-pytest"),
     countChromium: document.getElementById("count-chromium"),
     countPodman: document.getElementById("count-podman"),
@@ -4157,82 +4160,650 @@
     }
   }
 
-  function createWorkloadCommandBox(text) {
-    const commandStr = String(text || "");
-    const box = el("p", "workload-command mono");
-    if (commandStr) {
-      setCustomTooltip(box, commandStr);
+  function ensureWorkloadScopeState(scope) {
+    const safeScope = String(scope || "overview");
+    if (!state.workloadScopes) {
+      state.workloadScopes = Object.create(null);
     }
-    box.appendChild(el("span", "workload-command-text", commandStr));
-    return box;
+    if (!Object.prototype.hasOwnProperty.call(state.workloadScopes, safeScope)) {
+      state.workloadScopes[safeScope] = {
+        entries: new Map(),
+        frozen: false,
+        frozenSnapshot: null,
+        expandedKeys: new Set(),
+        scrollTop: 0,
+        idleMessage: "Idle — no active workloads",
+      };
+    }
+    return state.workloadScopes[safeScope];
   }
 
-  function createWorkloadProcessItem(proc) {
-    const item = el("article", "workload-item");
-    const header = el("div", "workload-item-header");
-
-    const left = el("div", "workspace-badges");
-    left.appendChild(
-      el("span", "badge badge-ok", proc.category === "pytest" ? "pytest" : "chromium")
-    );
-    left.appendChild(el("span", "badge badge-neutral mono", `PID ${proc.pid}`));
-    header.appendChild(left);
-
-    header.appendChild(
-      el(
-        "span",
-        "workload-item-stats mono",
-        `Up ${formatDuration(proc.elapsed_seconds)} · CPU ${proc.cpu_percent.toFixed(1)}% · Mem ${proc.mem_percent.toFixed(1)}%`
-      )
-    );
-    item.appendChild(header);
-    item.appendChild(createWorkloadCommandBox(proc.command));
-    return item;
+  function normalizeWorkloadCategory(category) {
+    const raw = String(category || "").trim().toLowerCase();
+    if (raw === "pytest" || raw === "chromium" || raw === "podman") {
+      return raw;
+    }
+    return raw || "process";
   }
 
-  function createWorkloadContainerItem(container) {
-    const item = el("article", "workload-item");
-    const header = el("div", "workload-item-header");
-
-    const left = el("div", "workspace-badges");
-    const displayName =
-      container.names && container.names.length > 0
-        ? container.names.join(", ")
-        : container.id.slice(0, 12);
-    left.appendChild(el("span", "badge badge-ok", container.state || "running"));
-    const nameBadge = el("span", "badge badge-info mono", displayName);
-    setCustomTooltip(nameBadge, displayName);
-    left.appendChild(nameBadge);
-    header.appendChild(left);
-
-    header.appendChild(
-      el(
-        "span",
-        "workload-item-stats mono",
-        `${container.id.slice(0, 12)} · ${container.status || "Active"}`
-      )
-    );
-    item.appendChild(header);
-
-    const detail = container.created
-      ? `${container.image} · Created: ${container.created}`
-      : container.image;
-    item.appendChild(createWorkloadCommandBox(detail));
-    return item;
+  function getWorkloadContainerDisplayName(container) {
+    if (!container || typeof container !== "object") {
+      return "container";
+    }
+    if (Array.isArray(container.names) && container.names.length > 0) {
+      const joined = container.names
+        .map((name) => String(name || "").trim())
+        .filter(Boolean)
+        .join(", ");
+      if (joined) {
+        return joined;
+      }
+    }
+    const idStr = String(container.id || "").trim();
+    return idStr ? idStr.slice(0, 12) : "container";
   }
 
-  function renderWorkloads(workloads) {
+  function buildWorkloadEntryKey(item) {
+    if (!item || typeof item !== "object") {
+      return "";
+    }
+    const data = item.data && typeof item.data === "object" ? item.data : {};
+    if (item.kind === "container") {
+      const id = String(data.id || "").trim();
+      if (id) {
+        return `ctr:${id}`;
+      }
+      const names = Array.isArray(data.names) ? data.names.join(",") : "";
+      const image = String(data.image || "");
+      return `ctr:${names}:${image}`;
+    }
+    const category = normalizeWorkloadCategory(data.category);
+    const pid = data.pid !== undefined && data.pid !== null ? String(data.pid) : "";
+    const command = String(data.command || "");
+    return `proc:${category}:${pid}:${command}`;
+  }
+
+  function computeWorkloadExitedAgeMs(exitedAtMs, nowMs) {
+    if (!Number.isFinite(exitedAtMs) || !Number.isFinite(nowMs)) {
+      return 0;
+    }
+    return Math.max(0, nowMs - exitedAtMs);
+  }
+
+  function computeWorkloadExitedAgeSeconds(exitedAtMs, nowMs) {
+    return Math.floor(computeWorkloadExitedAgeMs(exitedAtMs, nowMs) / 1000);
+  }
+
+  function formatWorkloadExitedLabel(exitedAtMs, nowMs) {
+    const sec = computeWorkloadExitedAgeSeconds(exitedAtMs, nowMs);
+    return `Exited · ${sec}s ago`;
+  }
+
+  function workloadCategoryRank(category) {
+    if (category === "pytest") return 0;
+    if (category === "chromium") return 1;
+    if (category === "podman") return 2;
+    return 3;
+  }
+
+  function compareLiveWorkloadEntries(a, b) {
+    const catDiff = workloadCategoryRank(a.category) - workloadCategoryRank(b.category);
+    if (catDiff !== 0) {
+      return catDiff;
+    }
+    if (a.kind === "process" && b.kind === "process") {
+      const pidA = Number(a.data && a.data.pid) || 0;
+      const pidB = Number(b.data && b.data.pid) || 0;
+      if (pidA !== pidB) {
+        return pidA - pidB;
+      }
+      const cmdA = String((a.data && a.data.command) || "");
+      const cmdB = String((b.data && b.data.command) || "");
+      if (cmdA !== cmdB) {
+        return cmdA.localeCompare(cmdB);
+      }
+    }
+    if (a.kind === "container" && b.kind === "container") {
+      const nameA = getWorkloadContainerDisplayName(a.data);
+      const nameB = getWorkloadContainerDisplayName(b.data);
+      if (nameA !== nameB) {
+        return nameA.localeCompare(nameB);
+      }
+    }
+    return String(a.key || "").localeCompare(String(b.key || ""));
+  }
+
+  function compareExitedWorkloadEntries(a, b) {
+    const exitA = Number.isFinite(a.exitedAtMs) ? a.exitedAtMs : 0;
+    const exitB = Number.isFinite(b.exitedAtMs) ? b.exitedAtMs : 0;
+    if (exitB !== exitA) {
+      return exitB - exitA;
+    }
+    return compareLiveWorkloadEntries(a, b);
+  }
+
+  function cloneWorkloadEntry(entry) {
+    return {
+      key: entry.key,
+      kind: entry.kind,
+      category: entry.category,
+      data: entry.data && typeof entry.data === "object" ? { ...entry.data } : entry.data,
+      status: entry.status,
+      firstSeenAtMs: entry.firstSeenAtMs,
+      lastSeenAtMs: entry.lastSeenAtMs,
+      exitedAtMs: entry.exitedAtMs,
+    };
+  }
+
+  function pruneAndOrderWorkloadEntries(scopeState, nowMs) {
+    const effectiveNow = Number.isFinite(nowMs) ? nowMs : Date.now();
+    const retentionMs = typeof WORKLOAD_RETENTION_MS === "number" ? WORKLOAD_RETENTION_MS : 60000;
+    const maxItems = typeof WORKLOAD_RING_BUFFER_MAX === "number" ? WORKLOAD_RING_BUFFER_MAX : 20;
+    const live = [];
+    const exited = [];
+
+    for (const [key, entry] of scopeState.entries.entries()) {
+      if (entry.status === "exited") {
+        const ageMs = computeWorkloadExitedAgeMs(entry.exitedAtMs, effectiveNow);
+        if (ageMs >= retentionMs) {
+          scopeState.entries.delete(key);
+          scopeState.expandedKeys.delete(key);
+          continue;
+        }
+        exited.push(entry);
+      } else {
+        live.push(entry);
+      }
+    }
+
+    live.sort(compareLiveWorkloadEntries);
+    exited.sort(compareExitedWorkloadEntries);
+
+    const maxExited = Math.max(0, maxItems - live.length);
+    const keptExited = exited.slice(0, maxExited);
+    const evictedExited = exited.slice(maxExited);
+    for (const evicted of evictedExited) {
+      scopeState.entries.delete(evicted.key);
+      scopeState.expandedKeys.delete(evicted.key);
+    }
+
+    return [...live, ...keptExited];
+  }
+
+  function reconcileWorkloadScope(scope, rawItems, nowMs) {
+    const effectiveNow = Number.isFinite(nowMs) ? nowMs : Date.now();
+    const scopeState = ensureWorkloadScopeState(scope);
+    const items = Array.isArray(rawItems) ? rawItems : [];
+    const liveKeys = new Set();
+
+    for (const item of items) {
+      const key = buildWorkloadEntryKey(item);
+      if (!key) {
+        continue;
+      }
+      liveKeys.add(key);
+      const existing = scopeState.entries.get(key);
+      scopeState.entries.set(key, {
+        key,
+        kind: item.kind === "container" ? "container" : "process",
+        category:
+          item.kind === "container"
+            ? "podman"
+            : normalizeWorkloadCategory(item.data && item.data.category),
+        data: item.data,
+        status: "live",
+        firstSeenAtMs: existing ? existing.firstSeenAtMs : effectiveNow,
+        lastSeenAtMs: effectiveNow,
+        exitedAtMs: null,
+      });
+    }
+
+    for (const [key, entry] of scopeState.entries.entries()) {
+      if (!liveKeys.has(key) && entry.status === "live") {
+        entry.status = "exited";
+        entry.exitedAtMs = effectiveNow;
+      }
+    }
+
+    return pruneAndOrderWorkloadEntries(scopeState, effectiveNow);
+  }
+
+  function getDisplayedWorkloadEntries(scope, nowMs) {
+    const effectiveNow = Number.isFinite(nowMs) ? nowMs : Date.now();
+    const scopeState = ensureWorkloadScopeState(scope);
+    if (scopeState.frozen && Array.isArray(scopeState.frozenSnapshot)) {
+      return scopeState.frozenSnapshot;
+    }
+    return pruneAndOrderWorkloadEntries(scopeState, effectiveNow);
+  }
+
+  function setWorkloadScopeFrozen(scope, nextFrozen, nowMs) {
+    const effectiveNow = Number.isFinite(nowMs) ? nowMs : Date.now();
+    const scopeState = ensureWorkloadScopeState(scope);
+    const wantFrozen = Boolean(nextFrozen);
+    if (wantFrozen) {
+      if (!scopeState.frozen) {
+        const current = pruneAndOrderWorkloadEntries(scopeState, effectiveNow);
+        scopeState.frozenSnapshot = current.map(cloneWorkloadEntry);
+      }
+      scopeState.frozen = true;
+    } else {
+      scopeState.frozen = false;
+      scopeState.frozenSnapshot = null;
+      pruneAndOrderWorkloadEntries(scopeState, effectiveNow);
+    }
+    return getDisplayedWorkloadEntries(scope, effectiveNow);
+  }
+
+  function clearWorkloadScopeRecent(scope, nowMs) {
+    const effectiveNow = Number.isFinite(nowMs) ? nowMs : Date.now();
+    const scopeState = ensureWorkloadScopeState(scope);
+    for (const [key, entry] of scopeState.entries.entries()) {
+      if (entry.status === "exited") {
+        scopeState.entries.delete(key);
+        scopeState.expandedKeys.delete(key);
+      }
+    }
+    if (scopeState.frozen && Array.isArray(scopeState.frozenSnapshot)) {
+      const removedKeys = new Set();
+      scopeState.frozenSnapshot = scopeState.frozenSnapshot.filter((entry) => {
+        if (entry.status === "exited") {
+          removedKeys.add(entry.key);
+          return false;
+        }
+        return true;
+      });
+      for (const key of removedKeys) {
+        scopeState.expandedKeys.delete(key);
+      }
+    }
+    return getDisplayedWorkloadEntries(scope, effectiveNow);
+  }
+
+  function hasActiveTextSelection() {
+    if (typeof window === "undefined" || typeof window.getSelection !== "function") {
+      return false;
+    }
+    try {
+      const selection = window.getSelection();
+      if (!selection || typeof selection.toString !== "function") {
+        return false;
+      }
+      return selection.toString().length > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  function syncWorkloadScopeControls(scope, freezeBtn, clearBtn, listEl, displayedEntries) {
+    const scopeState = ensureWorkloadScopeState(scope);
+    const entries = Array.isArray(displayedEntries) ? displayedEntries : [];
+    const exitedCount = entries.reduce(
+      (count, entry) => (entry && entry.status === "exited" ? count + 1 : count),
+      0
+    );
+    const hasExited = exitedCount > 0;
+
+    if (freezeBtn) {
+      freezeBtn.textContent = scopeState.frozen ? "Resume" : "Freeze";
+      freezeBtn.setAttribute("aria-pressed", scopeState.frozen ? "true" : "false");
+      freezeBtn.classList.toggle("is-frozen", scopeState.frozen);
+      setCustomTooltip(
+        freezeBtn,
+        scopeState.frozen
+          ? "Resume live workload updates"
+          : "Freeze workload list to inspect commands"
+      );
+    }
+
+    if (clearBtn) {
+      clearBtn.disabled = !hasExited;
+      clearBtn.setAttribute("aria-disabled", hasExited ? "false" : "true");
+      setCustomTooltip(
+        clearBtn,
+        hasExited
+          ? `Clear ${exitedCount} recent exited workload${exitedCount === 1 ? "" : "s"}`
+          : "No recent exited workloads to clear"
+      );
+    }
+
+    if (listEl) {
+      listEl.classList.toggle("is-frozen", scopeState.frozen);
+      listEl.setAttribute("data-frozen", scopeState.frozen ? "true" : "false");
+    }
+  }
+
+  function createWorkloadRowElement(entry, scope, nowMs, onRerender) {
+    const scopeState = ensureWorkloadScopeState(scope);
+    const isLive = entry.status !== "exited";
+    const isExpanded = scopeState.expandedKeys.has(entry.key);
+    const row = el(
+      "article",
+      `workload-row ${isLive ? "is-live" : "is-exited"}${isExpanded ? " is-expanded" : ""}`
+    );
+    row.setAttribute("data-workload-key", entry.key);
+    row.setAttribute("data-workload-state", isLive ? "live" : "exited");
+
+    const main = el("div", "workload-row-main");
+    const badges = el("div", "workload-row-badges");
+    const categoryLabel =
+      entry.kind === "container" ? "podman" : normalizeWorkloadCategory(entry.category);
+    badges.appendChild(el("span", "badge badge-info workload-category-badge", categoryLabel));
+
+    if (isLive) {
+      const livePill = el("span", "badge badge-ok workload-status-pill");
+      const dot = el("span", "workload-live-dot");
+      dot.setAttribute("aria-hidden", "true");
+      livePill.appendChild(dot);
+      livePill.appendChild(el("span", "", "Live"));
+      badges.appendChild(livePill);
+    } else {
+      const exitedLabel = formatWorkloadExitedLabel(entry.exitedAtMs, nowMs);
+      const exitedPill = el("span", "badge badge-neutral workload-status-pill mono", exitedLabel);
+      if (Number.isFinite(entry.exitedAtMs)) {
+        exitedPill.setAttribute("data-workload-exited-at", String(entry.exitedAtMs));
+      }
+      exitedPill.setAttribute("data-workload-scope", String(scope || "overview"));
+      badges.appendChild(exitedPill);
+    }
+    main.appendChild(badges);
+
+    let metaText = "";
+    let commandStr = "";
+    if (entry.kind === "container") {
+      const container = entry.data && typeof entry.data === "object" ? entry.data : {};
+      const displayName = getWorkloadContainerDisplayName(container);
+      const shortId = String(container.id || "").slice(0, 12) || "—";
+      const statusText = String(container.status || container.state || "Active");
+      metaText = `${displayName} · ${shortId} · ${statusText}`;
+      const imageStr = String(container.image || displayName);
+      commandStr = container.created ? `${imageStr} · Created: ${container.created}` : imageStr;
+    } else {
+      const proc = entry.data && typeof entry.data === "object" ? entry.data : {};
+      const elapsedVal = Number.isFinite(Number(proc.elapsed_seconds))
+        ? Number(proc.elapsed_seconds)
+        : 0;
+      const cpuVal = Number.isFinite(Number(proc.cpu_percent)) ? Number(proc.cpu_percent) : 0;
+      const memVal = Number.isFinite(Number(proc.mem_percent)) ? Number(proc.mem_percent) : 0;
+      metaText = `PID ${proc.pid} · Up ${formatDuration(elapsedVal)} · CPU ${cpuVal.toFixed(1)}% · Mem ${memVal.toFixed(1)}%`;
+      commandStr = String(proc.command || "");
+    }
+
+    const metaNode = el("span", "workload-row-meta mono", metaText);
+    if (metaText) {
+      setCustomTooltip(metaNode, metaText);
+    }
+    main.appendChild(metaNode);
+
+    const nextSeq = (Number(state.workloadCmdDomSeq) || 0) + 1;
+    state.workloadCmdDomSeq = nextSeq;
+    const fullCmdId = `workload-cmd-full-${nextSeq}`;
+    const cmdDisplay = commandStr || "(no command)";
+    const cmdBtn = el("button", "workload-cmd-btn");
+    cmdBtn.type = "button";
+    cmdBtn.setAttribute("aria-expanded", isExpanded ? "true" : "false");
+    if (isExpanded) {
+      cmdBtn.setAttribute("aria-controls", fullCmdId);
+    }
+    if (commandStr) {
+      setCustomTooltip(cmdBtn, commandStr);
+    }
+    cmdBtn.appendChild(el("span", "workload-cmd-summary", cmdDisplay));
+    const chevron = el("span", "workload-cmd-chevron", isExpanded ? "▾" : "▸");
+    chevron.setAttribute("aria-hidden", "true");
+    cmdBtn.appendChild(chevron);
+
+    cmdBtn.addEventListener("click", () => {
+      if (hasActiveTextSelection()) {
+        return;
+      }
+      if (scopeState.expandedKeys.has(entry.key)) {
+        scopeState.expandedKeys.delete(entry.key);
+      } else {
+        scopeState.expandedKeys.add(entry.key);
+      }
+      if (typeof onRerender === "function") {
+        onRerender();
+      }
+    });
+
+    main.appendChild(cmdBtn);
+    row.appendChild(main);
+
+    if (isExpanded) {
+      const fullCmd = el("pre", "workload-cmd-full mono", cmdDisplay);
+      fullCmd.id = fullCmdId;
+      row.appendChild(fullCmd);
+    }
+
+    return row;
+  }
+
+  function renderWorkloadViewportContents(
+    scope,
+    listEl,
+    displayedEntries,
+    idleMessage,
+    nowMs,
+    onRerender
+  ) {
+    if (!listEl) {
+      return;
+    }
+    const scopeState = ensureWorkloadScopeState(scope);
+    const liveScrollTop =
+      typeof listEl.scrollTop === "number" && Number.isFinite(listEl.scrollTop)
+        ? Math.max(0, listEl.scrollTop)
+        : 0;
+    const savedScrollTop = liveScrollTop > 0 ? liveScrollTop : scopeState.scrollTop;
+    if (liveScrollTop > 0) {
+      scopeState.scrollTop = liveScrollTop;
+    }
+
+    clearNode(listEl);
+    if (!Array.isArray(displayedEntries) || displayedEntries.length === 0) {
+      listEl.appendChild(
+        el("div", "workload-idle-strip", idleMessage || "Idle — no active workloads")
+      );
+      listEl.scrollTop = 0;
+      scopeState.scrollTop = 0;
+      return;
+    }
+
+    for (const entry of displayedEntries) {
+      listEl.appendChild(createWorkloadRowElement(entry, scope, nowMs, onRerender));
+    }
+    if (savedScrollTop > 0) {
+      listEl.scrollTop = savedScrollTop;
+    }
+  }
+
+  function stopWorkloadExitedTicker() {
+    if (state.workloadExitedTimerId !== null) {
+      if (typeof window !== "undefined" && typeof window.clearInterval === "function") {
+        window.clearInterval(state.workloadExitedTimerId);
+      }
+      state.workloadExitedTimerId = null;
+    }
+  }
+
+  function hasUnfrozenExitedWorkloads() {
+    if (!state.workloadScopes) {
+      return false;
+    }
+    for (const scope of Object.keys(state.workloadScopes)) {
+      const scopeState = state.workloadScopes[scope];
+      if (!scopeState || scopeState.frozen || !scopeState.entries) {
+        continue;
+      }
+      for (const entry of scopeState.entries.values()) {
+        if (entry && entry.status === "exited") {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function rerenderWorkloadScope(scope, nowMs) {
+    const effectiveNow = Number.isFinite(nowMs) ? nowMs : Date.now();
+    const safeScope = String(scope || "overview");
+    const scopeState = ensureWorkloadScopeState(safeScope);
+    const displayedEntries = getDisplayedWorkloadEntries(safeScope, effectiveNow);
+
+    if (safeScope === "overview") {
+      renderWorkloadViewportContents(
+        "overview",
+        els.workloadsList,
+        displayedEntries,
+        scopeState.idleMessage || "Idle — no active workloads",
+        effectiveNow,
+        () => rerenderWorkloadScope("overview")
+      );
+      syncWorkloadScopeControls(
+        "overview",
+        els.workloadsFreezeBtn,
+        els.workloadsClearBtn,
+        els.workloadsList,
+        displayedEntries
+      );
+      syncWorkloadExitedTicker();
+      return;
+    }
+
+    const agentContainer = els.agentContainers && els.agentContainers[safeScope];
+    if (agentContainer && typeof agentContainer.querySelector === "function") {
+      const listEl = agentContainer.querySelector(".agent-workloads-list");
+      const freezeBtn = agentContainer.querySelector(".workload-freeze-btn");
+      const clearBtn = agentContainer.querySelector(".workload-clear-btn");
+      if (listEl) {
+        renderWorkloadViewportContents(
+          safeScope,
+          listEl,
+          displayedEntries,
+          scopeState.idleMessage || "Idle — no active workloads",
+          effectiveNow,
+          () => rerenderWorkloadScope(safeScope)
+        );
+        syncWorkloadScopeControls(safeScope, freezeBtn, clearBtn, listEl, displayedEntries);
+        syncWorkloadExitedTicker();
+        return;
+      }
+    }
+
+    if (state.latestAgents && Array.isArray(state.latestAgents.agents)) {
+      const matchedAgent = state.latestAgents.agents.find((item) => item && item.role === safeScope);
+      if (matchedAgent) {
+        renderAgentView(matchedAgent);
+      }
+    }
+    syncWorkloadExitedTicker();
+  }
+
+  function tickWorkloadExitedLabels(nowMs) {
+    const effectiveNow = Number.isFinite(nowMs) ? nowMs : Date.now();
+    const retentionMs = typeof WORKLOAD_RETENTION_MS === "number" ? WORKLOAD_RETENTION_MS : 60000;
+    const expiredScopes = new Set();
+
+    if (state.workloadScopes) {
+      for (const scope of Object.keys(state.workloadScopes)) {
+        const scopeState = state.workloadScopes[scope];
+        if (!scopeState || scopeState.frozen || !scopeState.entries) {
+          continue;
+        }
+        for (const entry of scopeState.entries.values()) {
+          if (
+            entry &&
+            entry.status === "exited" &&
+            computeWorkloadExitedAgeMs(entry.exitedAtMs, effectiveNow) >= retentionMs
+          ) {
+            expiredScopes.add(scope);
+            break;
+          }
+        }
+      }
+    }
+
+    if (typeof document !== "undefined" && typeof document.querySelectorAll === "function") {
+      const pills = document.querySelectorAll("[data-workload-exited-at]");
+      for (const pill of pills) {
+        if (!pill || typeof pill.getAttribute !== "function") {
+          continue;
+        }
+        const scope = pill.getAttribute("data-workload-scope") || "overview";
+        if (expiredScopes.has(scope)) {
+          continue;
+        }
+        const scopeState =
+          state.workloadScopes && Object.prototype.hasOwnProperty.call(state.workloadScopes, scope)
+            ? state.workloadScopes[scope]
+            : null;
+        if (scopeState && scopeState.frozen) {
+          continue;
+        }
+        const exitedAtMs = Number(pill.getAttribute("data-workload-exited-at"));
+        if (!Number.isFinite(exitedAtMs)) {
+          continue;
+        }
+        if (computeWorkloadExitedAgeMs(exitedAtMs, effectiveNow) >= retentionMs) {
+          expiredScopes.add(scope);
+          continue;
+        }
+        const nextText = formatWorkloadExitedLabel(exitedAtMs, effectiveNow);
+        if (pill.textContent !== nextText) {
+          pill.textContent = nextText;
+        }
+      }
+    }
+
+    if (expiredScopes.size > 0) {
+      const savedScrollY = getWindowScrollY();
+      for (const scope of expiredScopes) {
+        rerenderWorkloadScope(scope, effectiveNow);
+      }
+      if (
+        savedScrollY > 0 &&
+        typeof window !== "undefined" &&
+        typeof window.scrollTo === "function" &&
+        Math.abs(getWindowScrollY() - savedScrollY) > 0.5
+      ) {
+        window.scrollTo(0, savedScrollY);
+      }
+    }
+
+    if (!hasUnfrozenExitedWorkloads()) {
+      stopWorkloadExitedTicker();
+    }
+  }
+
+  function syncWorkloadExitedTicker() {
+    if (!hasUnfrozenExitedWorkloads()) {
+      stopWorkloadExitedTicker();
+      return;
+    }
+    if (
+      state.workloadExitedTimerId === null &&
+      typeof window !== "undefined" &&
+      typeof window.setInterval === "function"
+    ) {
+      state.workloadExitedTimerId = window.setInterval(() => {
+        tickWorkloadExitedLabels(Date.now());
+      }, 1000);
+    }
+  }
+
+  function renderWorkloads(workloads, nowMs) {
+    const effectiveNow = Number.isFinite(nowMs) ? nowMs : Date.now();
     state.latestWorkloads = workloads;
     const statusInfo = collectorStatusMeta(workloads.status);
     setBadge(els.workloadsStatusBadge, statusInfo.label, statusInfo.variant);
     els.workloadsUser.textContent = `user: ${workloads.user}`;
     setNotice(els.workloadsNotice, workloads.error, workloads.status === "unavailable");
 
+    // Overview counters remain strictly live-only.
     els.countPytest.textContent = String(workloads.pytest_count);
     els.countChromium.textContent = String(workloads.chromium_count);
     els.countPodman.textContent = String(workloads.podman_count);
-
-    clearNode(els.workloadsList);
 
     const processes = Array.isArray(workloads.processes) ? workloads.processes : [];
     const containers = Array.isArray(workloads.containers) ? workloads.containers : [];
@@ -4240,59 +4811,157 @@
       ...processes.map((proc) => ({ kind: "process", data: proc })),
       ...containers.map((container) => ({ kind: "container", data: container })),
     ];
-    const isIdle = activeItems.length === 0;
 
-    if (els.workloadsPanel) {
-      els.workloadsPanel.classList.toggle("is-idle", isIdle);
+    const scopeState = ensureWorkloadScopeState("overview");
+    scopeState.idleMessage = "Idle — no active workloads";
+    reconcileWorkloadScope("overview", activeItems, effectiveNow);
+    const displayedEntries = getDisplayedWorkloadEntries("overview", effectiveNow);
+
+    if (els.workloadsPanel && els.workloadsPanel.classList) {
+      els.workloadsPanel.classList.remove("is-idle");
     }
 
-    if (isIdle) {
-      els.workloadsList.appendChild(
-        el("div", "workload-idle-strip", "Idle — no active workloads")
+    if (!scopeState.frozen) {
+      renderWorkloadViewportContents(
+        "overview",
+        els.workloadsList,
+        displayedEntries,
+        scopeState.idleMessage,
+        effectiveNow,
+        () => rerenderWorkloadScope("overview")
       );
-      return;
     }
 
-    const isExpanded = Boolean(state.workloadsExpanded.overview);
-    const visibleItems = isExpanded
-      ? activeItems
-      : activeItems.slice(0, DEFAULT_OVERVIEW_WORKLOADS_LIMIT);
+    syncWorkloadScopeControls(
+      "overview",
+      els.workloadsFreezeBtn,
+      els.workloadsClearBtn,
+      els.workloadsList,
+      displayedEntries
+    );
+    syncWorkloadExitedTicker();
+  }
 
-    const grid = el("div", "workloads-active-grid");
-    for (const item of visibleItems) {
-      if (item.kind === "process") {
-        grid.appendChild(createWorkloadProcessItem(item.data));
-      } else {
-        grid.appendChild(createWorkloadContainerItem(item.data));
-      }
-    }
-    els.workloadsList.appendChild(grid);
-
-    if (activeItems.length > DEFAULT_OVERVIEW_WORKLOADS_LIMIT) {
-      const disclosureBar = el("div", "table-disclosure-bar");
-      disclosureBar.appendChild(
-        el(
-          "span",
-          "panel-meta mono",
-          `Showing ${visibleItems.length} of ${activeItems.length} active workloads`
+  function buildAgentWorkloadsIdleMessage(agent, activeCrews) {
+    const artifactRef = agent.artifact_filename || "artifact";
+    if (agent.is_running && activeCrews.length >= 2) {
+      const multiCtx = activeCrews
+        .map((crew) =>
+          [
+            crew.crew_id && String(crew.crew_id).trim(),
+            String(crew.ticket_key).trim(),
+            crew.stage && String(crew.stage).trim(),
+          ]
+            .filter(Boolean)
+            .join(" · ")
         )
-      );
-      const toggleBtn = el(
-        "button",
-        "btn-secondary btn-disclosure",
-        isExpanded ? "Show fewer" : `Show all ${activeItems.length} active workloads`
-      );
-      toggleBtn.type = "button";
-      toggleBtn.setAttribute("aria-expanded", String(isExpanded));
-      toggleBtn.addEventListener("click", () => {
-        state.workloadsExpanded.overview = !state.workloadsExpanded.overview;
-        if (state.latestWorkloads) {
-          renderWorkloads(state.latestWorkloads);
-        }
-      });
-      disclosureBar.appendChild(toggleBtn);
-      els.workloadsList.appendChild(disclosureBar);
+        .filter(Boolean)
+        .join(" | ");
+      return `Active in ${activeCrews.length} crews (${multiCtx}) — no child workloads running`;
     }
+    const soleCrew = activeCrews.length === 1 ? activeCrews[0] : null;
+    const activeCtx = soleCrew
+      ? [
+          soleCrew.crew_id && String(soleCrew.crew_id).trim(),
+          String(soleCrew.ticket_key).trim(),
+          soleCrew.stage || agent.active_stage,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : [agent.active_ticket_key, agent.active_stage].filter(Boolean).join(" · ");
+    return agent.is_running && activeCtx
+      ? `Active in crew (${activeCtx}) — no child workloads running`
+      : agent.workload_categories && agent.workload_categories.length > 0
+        ? `Idle — no active ${agent.workload_categories.join(" / ")} workloads`
+        : agent.role === "ui-designer"
+          ? `Idle — design runs tracked via telemetry and ${artifactRef}`
+          : agent.role === "boss"
+            ? `Idle — orchestration runs tracked via telemetry and ${artifactRef}`
+            : `Idle — runs tracked via telemetry and ${artifactRef}`;
+  }
+
+  function renderAgentWorkloadsSubsection(
+    agent,
+    activeWorkloads,
+    activeCrews,
+    workloadsSub,
+    prevScrollTop,
+    nowMs
+  ) {
+    const effectiveNow = Number.isFinite(nowMs) ? nowMs : Date.now();
+    const scope = String(agent.role || "agent");
+    const scopeState = ensureWorkloadScopeState(scope);
+    const idleMsg = buildAgentWorkloadsIdleMessage(agent, activeCrews);
+    scopeState.idleMessage = idleMsg;
+
+    reconcileWorkloadScope(scope, activeWorkloads, effectiveNow);
+    const displayedEntries = getDisplayedWorkloadEntries(scope, effectiveNow);
+
+    const workloadsSubHeader = el("div", "agent-subsection-header agent-workloads-header");
+    const headerLeft = el("div", "agent-workloads-header-left");
+    headerLeft.appendChild(el("h4", "agent-subsection-title", "Live Workloads"));
+    const expectedText =
+      agent.workload_categories && agent.workload_categories.length > 0
+        ? `Monitors: ${agent.workload_categories.join(", ")}`
+        : agent.role === "ui-designer"
+          ? "Design role"
+          : agent.role === "boss"
+            ? "Orchestrator role"
+            : `${agent.label || "Agent"} role`;
+    headerLeft.appendChild(el("span", "panel-meta mono", expectedText));
+    workloadsSubHeader.appendChild(headerLeft);
+
+    const actionsGroup = el("div", "workloads-actions");
+    actionsGroup.setAttribute("role", "group");
+    actionsGroup.setAttribute("aria-label", "Workload viewport controls");
+
+    const freezeBtn = el("button", "btn-ghost workload-freeze-btn", "Freeze");
+    freezeBtn.type = "button";
+    freezeBtn.setAttribute("data-workload-scope", scope);
+    freezeBtn.setAttribute("aria-pressed", "false");
+    freezeBtn.addEventListener("click", () => {
+      const currentState = ensureWorkloadScopeState(scope);
+      setWorkloadScopeFrozen(scope, !currentState.frozen);
+      rerenderWorkloadScope(scope);
+    });
+    actionsGroup.appendChild(freezeBtn);
+
+    const clearBtn = el("button", "btn-ghost workload-clear-btn", "Clear recent");
+    clearBtn.type = "button";
+    clearBtn.setAttribute("data-workload-scope", scope);
+    clearBtn.addEventListener("click", () => {
+      clearWorkloadScopeRecent(scope);
+      rerenderWorkloadScope(scope);
+    });
+    actionsGroup.appendChild(clearBtn);
+
+    workloadsSubHeader.appendChild(actionsGroup);
+    workloadsSub.appendChild(workloadsSubHeader);
+
+    const listEl = el("div", "agent-workloads-list");
+    listEl.setAttribute("data-workload-scope", scope);
+    listEl.setAttribute("data-frozen", scopeState.frozen ? "true" : "false");
+    listEl.addEventListener(
+      "scroll",
+      () => {
+        if (typeof listEl.scrollTop === "number" && Number.isFinite(listEl.scrollTop)) {
+          scopeState.scrollTop = Math.max(0, listEl.scrollTop);
+        }
+      },
+      { passive: true }
+    );
+
+    if (typeof prevScrollTop === "number" && Number.isFinite(prevScrollTop) && prevScrollTop > 0) {
+      scopeState.scrollTop = prevScrollTop;
+    }
+
+    renderWorkloadViewportContents(scope, listEl, displayedEntries, idleMsg, effectiveNow, () =>
+      rerenderWorkloadScope(scope)
+    );
+    syncWorkloadScopeControls(scope, freezeBtn, clearBtn, listEl, displayedEntries);
+    workloadsSub.appendChild(listEl);
+    syncWorkloadExitedTicker();
+    return listEl;
   }
 
   function agentStatusBadgeMeta(agent) {
@@ -5872,6 +6541,7 @@
     }
 
     let prevPreviewState = null;
+    let prevWorkloadsScrollTop = null;
     if (typeof container.querySelector === "function") {
       const existingPreview = container.querySelector(".artifact-preview");
       if (existingPreview) {
@@ -5895,6 +6565,14 @@
               ? existingPreview.scrollLeft
               : 0,
         };
+      }
+      const existingWlList = container.querySelector(".agent-workloads-list");
+      if (
+        existingWlList &&
+        typeof existingWlList.scrollTop === "number" &&
+        Number.isFinite(existingWlList.scrollTop)
+      ) {
+        prevWorkloadsScrollTop = Math.max(0, existingWlList.scrollTop);
       }
     }
 
@@ -6438,99 +7116,83 @@
 
     const activityBody = el("div", "panel-body agent-section-stack");
 
-    // Live Workloads subsection
+    // Live Workloads subsection (fixed-height bounded viewport with recent retention & freeze)
     const workloadsSub = el("div", "agent-subsection");
-    const workloadsSubHeader = el("div", "agent-subsection-header");
-    workloadsSubHeader.appendChild(el("h4", "agent-subsection-title", "Live Workloads"));
-    const expectedText =
-      agent.workload_categories && agent.workload_categories.length > 0
-        ? `Monitors: ${agent.workload_categories.join(", ")}`
-        : agent.role === "ui-designer"
-          ? "Design role"
-          : agent.role === "boss"
-            ? "Orchestrator role"
-            : `${agent.label || "Agent"} role`;
-    workloadsSubHeader.appendChild(el("span", "panel-meta mono", expectedText));
-    workloadsSub.appendChild(workloadsSubHeader);
-
-    if (activeWorkloads.length === 0) {
-      const artifactRef = agent.artifact_filename || "artifact";
-      let idleMsg;
-      if (agent.is_running && activeCrews.length >= 2) {
-        const multiCtx = activeCrews
-          .map((crew) =>
-            [
-              crew.crew_id && String(crew.crew_id).trim(),
-              String(crew.ticket_key).trim(),
-              crew.stage && String(crew.stage).trim(),
-            ]
-              .filter(Boolean)
-              .join(" · ")
-          )
-          .filter(Boolean)
-          .join(" | ");
-        idleMsg = `Active in ${activeCrews.length} crews (${multiCtx}) — no child workloads running`;
-      } else {
-        const soleCrew = activeCrews.length === 1 ? activeCrews[0] : null;
-        const activeCtx = soleCrew
-          ? [
-              soleCrew.crew_id && String(soleCrew.crew_id).trim(),
-              String(soleCrew.ticket_key).trim(),
-              soleCrew.stage || agent.active_stage,
-            ]
-              .filter(Boolean)
-              .join(" · ")
-          : [agent.active_ticket_key, agent.active_stage].filter(Boolean).join(" · ");
-        idleMsg =
-          agent.is_running && activeCtx
-            ? `Active in crew (${activeCtx}) — no child workloads running`
-            : agent.workload_categories && agent.workload_categories.length > 0
-              ? `Idle — no active ${agent.workload_categories.join(" / ")} workloads`
-              : agent.role === "ui-designer"
-                ? `Idle — design runs tracked via telemetry and ${artifactRef}`
-                : agent.role === "boss"
-                  ? `Idle — orchestration runs tracked via telemetry and ${artifactRef}`
-                  : `Idle — runs tracked via telemetry and ${artifactRef}`;
-      }
-      workloadsSub.appendChild(el("div", "workload-idle-strip", idleMsg));
+    let agentWorkloadsListEl = null;
+    if (typeof renderAgentWorkloadsSubsection === "function") {
+      agentWorkloadsListEl = renderAgentWorkloadsSubsection(
+        agent,
+        activeWorkloads,
+        activeCrews,
+        workloadsSub,
+        prevWorkloadsScrollTop
+      );
     } else {
-      const workloadsExpanded = Boolean(state.workloadsExpanded[agent.role]);
-      const visibleWorkloads = workloadsExpanded
-        ? activeWorkloads
-        : activeWorkloads.slice(0, DEFAULT_AGENT_WORKLOADS_LIMIT);
-      const list = el("div", "workloads-list");
-      for (const item of visibleWorkloads) {
-        if (item.kind === "process") {
-          list.appendChild(createWorkloadProcessItem(item.data));
+      const workloadsSubHeader = el("div", "agent-subsection-header agent-workloads-header");
+      workloadsSubHeader.appendChild(el("h4", "agent-subsection-title", "Live Workloads"));
+      const expectedText =
+        agent.workload_categories && agent.workload_categories.length > 0
+          ? `Monitors: ${agent.workload_categories.join(", ")}`
+          : agent.role === "ui-designer"
+            ? "Design role"
+            : agent.role === "boss"
+              ? "Orchestrator role"
+              : `${agent.label || "Agent"} role`;
+      workloadsSubHeader.appendChild(el("span", "panel-meta mono", expectedText));
+      workloadsSub.appendChild(workloadsSubHeader);
+
+      agentWorkloadsListEl = el("div", "agent-workloads-list");
+      agentWorkloadsListEl.setAttribute("data-workload-scope", String(agent.role || "agent"));
+      if (activeWorkloads.length === 0) {
+        const artifactRef = agent.artifact_filename || "artifact";
+        let idleMsg;
+        if (agent.is_running && activeCrews.length >= 2) {
+          const multiCtx = activeCrews
+            .map((crew) =>
+              [
+                crew.crew_id && String(crew.crew_id).trim(),
+                String(crew.ticket_key).trim(),
+                crew.stage && String(crew.stage).trim(),
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            )
+            .filter(Boolean)
+            .join(" | ");
+          idleMsg = `Active in ${activeCrews.length} crews (${multiCtx}) — no child workloads running`;
         } else {
-          list.appendChild(createWorkloadContainerItem(item.data));
+          const soleCrew = activeCrews.length === 1 ? activeCrews[0] : null;
+          const activeCtx = soleCrew
+            ? [
+                soleCrew.crew_id && String(soleCrew.crew_id).trim(),
+                String(soleCrew.ticket_key).trim(),
+                soleCrew.stage || agent.active_stage,
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : [agent.active_ticket_key, agent.active_stage].filter(Boolean).join(" · ");
+          idleMsg =
+            agent.is_running && activeCtx
+              ? `Active in crew (${activeCtx}) — no child workloads running`
+              : agent.workload_categories && agent.workload_categories.length > 0
+                ? `Idle — no active ${agent.workload_categories.join(" / ")} workloads`
+                : agent.role === "ui-designer"
+                  ? `Idle — design runs tracked via telemetry and ${artifactRef}`
+                  : agent.role === "boss"
+                    ? `Idle — orchestration runs tracked via telemetry and ${artifactRef}`
+                    : `Idle — runs tracked via telemetry and ${artifactRef}`;
+        }
+        agentWorkloadsListEl.appendChild(el("div", "workload-idle-strip", idleMsg));
+      } else {
+        for (const item of activeWorkloads) {
+          if (item.kind === "process" && typeof createWorkloadProcessItem === "function") {
+            agentWorkloadsListEl.appendChild(createWorkloadProcessItem(item.data));
+          } else if (typeof createWorkloadContainerItem === "function") {
+            agentWorkloadsListEl.appendChild(createWorkloadContainerItem(item.data));
+          }
         }
       }
-      workloadsSub.appendChild(list);
-
-      if (activeWorkloads.length > DEFAULT_AGENT_WORKLOADS_LIMIT) {
-        const wlDisclosure = el("div", "table-disclosure-bar");
-        wlDisclosure.appendChild(
-          el(
-            "span",
-            "panel-meta mono",
-            `Showing ${visibleWorkloads.length} of ${activeWorkloads.length} active workloads`
-          )
-        );
-        const wlToggleBtn = el(
-          "button",
-          "btn-secondary btn-disclosure",
-          workloadsExpanded ? "Show fewer" : `Show all ${activeWorkloads.length} active workloads`
-        );
-        wlToggleBtn.type = "button";
-        wlToggleBtn.setAttribute("aria-expanded", String(workloadsExpanded));
-        wlToggleBtn.addEventListener("click", () => {
-          state.workloadsExpanded[agent.role] = !state.workloadsExpanded[agent.role];
-          renderAgentView(agent);
-        });
-        wlDisclosure.appendChild(wlToggleBtn);
-        workloadsSub.appendChild(wlDisclosure);
-      }
+      workloadsSub.appendChild(agentWorkloadsListEl);
     }
     activityBody.appendChild(workloadsSub);
 
@@ -6663,6 +7325,19 @@
     activityPanel.appendChild(activityBody);
     container.appendChild(activityPanel);
 
+    if (agentWorkloadsListEl) {
+      const savedWlScroll =
+        prevWorkloadsScrollTop !== null && prevWorkloadsScrollTop > 0
+          ? prevWorkloadsScrollTop
+          : state.workloadScopes &&
+              Object.prototype.hasOwnProperty.call(state.workloadScopes, agent.role)
+            ? state.workloadScopes[agent.role].scrollTop
+            : 0;
+      if (savedWlScroll > 0) {
+        agentWorkloadsListEl.scrollTop = savedWlScroll;
+      }
+    }
+
     const applyAgentView = (nextView, options = {}) => {
       const resolvedView = nextView === "history" ? "history" : "report";
       if (state.agentActiveView) {
@@ -6686,6 +7361,15 @@
 
       activityPanel.classList.toggle("hidden", showReport);
       activityPanel.hidden = showReport;
+
+      if (!showReport && agentWorkloadsListEl && state.workloadScopes) {
+        const wlState = Object.prototype.hasOwnProperty.call(state.workloadScopes, agent.role)
+          ? state.workloadScopes[agent.role]
+          : null;
+        if (wlState && wlState.scrollTop > 0) {
+          agentWorkloadsListEl.scrollTop = wlState.scrollTop;
+        }
+      }
 
       if (options.focusTab) {
         const targetBtn = showReport ? reportViewBtn : historyViewBtn;
@@ -11410,6 +12094,7 @@
         }
       }
 
+      const savedWindowScrollY = getWindowScrollY();
       updateOverallHealth(data);
       renderMetrics(data.metrics);
       renderWorkspaces(data.workspaces);
@@ -11424,6 +12109,13 @@
         renderBossTicketsOverview(data.tickets);
       }
       renderFooter(data);
+      if (
+        savedWindowScrollY > 0 &&
+        typeof window.scrollTo === "function" &&
+        Math.abs(getWindowScrollY() - savedWindowScrollY) > 0.5
+      ) {
+        window.scrollTo(0, savedWindowScrollY);
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to refresh dashboard data";
       setNotice(els.globalErrorBanner, message, true);
@@ -11722,6 +12414,35 @@
           void handleAutopilotTrigger();
         });
       }
+    }
+
+    if (els.workloadsFreezeBtn) {
+      els.workloadsFreezeBtn.addEventListener("click", () => {
+        const overviewState = ensureWorkloadScopeState("overview");
+        setWorkloadScopeFrozen("overview", !overviewState.frozen);
+        rerenderWorkloadScope("overview");
+      });
+    }
+    if (els.workloadsClearBtn) {
+      els.workloadsClearBtn.addEventListener("click", () => {
+        clearWorkloadScopeRecent("overview");
+        rerenderWorkloadScope("overview");
+      });
+    }
+    if (els.workloadsList) {
+      els.workloadsList.addEventListener(
+        "scroll",
+        () => {
+          const overviewState = ensureWorkloadScopeState("overview");
+          if (
+            typeof els.workloadsList.scrollTop === "number" &&
+            Number.isFinite(els.workloadsList.scrollTop)
+          ) {
+            overviewState.scrollTop = Math.max(0, els.workloadsList.scrollTop);
+          }
+        },
+        { passive: true }
+      );
     }
 
     els.refreshBtn.addEventListener("click", () => {
