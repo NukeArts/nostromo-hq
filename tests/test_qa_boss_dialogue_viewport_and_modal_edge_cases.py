@@ -685,3 +685,355 @@ def test_qa_godel_45_entry_stress_xss_unicode_dual_modal_and_minimal_stub_fallba
     assert res["bodyStillLockedWithProjectModal"] is True
     assert res["bodyUnlockedWhenBothClosed"] is True
     assert res["minimalStubScrollPreserved"] is True
+
+
+def test_qa_godel_mobile_list_mid_poll_and_tab_bounce_reanchor_invariant() -> None:
+    """GÖDEL Probe 6: Mobile list tab-bounce & poll re-anchor; desktop keeps scroll."""
+    script = (
+        f"const APP_JS_PATH = {json.dumps(str(APP_JS_PATH))};\n"
+        + _VIEWPORT_HARNESS
+        + _load_extended_app_snippet()
+        + r"""
+(async () => {
+  // Part A: Mobile 390x844 — detail -> list -> tab bounce -> live poll appends msg -> reopen same
+  const envM = createBossViewportEnv({
+    viewportWidth: 390,
+    viewportHeight: 844,
+    viewportClientHeight: 340,
+    msgHeight: 120,
+  });
+  envM.windowMock.matchMedia = (query) => ({
+    matches: String(query || "").includes("max-width: 767px"),
+    addEventListener() {},
+  });
+  const vpM = envM.byId.get("boss-dialogue-viewport");
+  const panelM = envM.byId.get("boss-tickets-panel");
+  const origClientH = Object.getOwnPropertyDescriptor(vpM, "clientHeight").get;
+  const origScrollH = Object.getOwnPropertyDescriptor(vpM, "scrollHeight").get;
+  Object.defineProperty(vpM, "clientHeight", {
+    get() {
+      if (panelM.dataset.mobileView === "list") return 0;
+      return origClientH.call(this);
+    },
+  });
+  Object.defineProperty(vpM, "scrollHeight", {
+    get() {
+      if (panelM.dataset.mobileView === "list") return 0;
+      return origScrollH.call(this);
+    },
+  });
+
+  let entries = makeEntries(10);
+  const makeTicket = () => ({
+    id: 1, ticket_key: "TKT-0054", project: "nostromo-hq", type: "feature",
+    status: "open", title: "Mobile Tab Bounce & Poll", description: "Desc",
+    context: entries.slice(),
+  });
+  const hqM = loadExtendedApp(envM, async (url) => {
+    if (String(url).includes("/api/dashboard")) {
+      return { ok: true, status: 200, json: async () => makeDashboard([makeTicket()]) };
+    }
+    return { ok: true, status: 200, json: async () => makeTicket() };
+  });
+  await flush();
+
+  // Open detail on mobile -> scroll up -> return to list (simulate display:none scrollTop=0)
+  await hqM.selectBossTicket(1, { openMobileDetail: true, ticketKey: "TKT-0054" });
+  await flush();
+  vpM.scrollTop = 40;
+  hqM.setBossMobileView("list");
+  vpM.scrollTop = 0;
+
+  // Bounce away to Overview and back to Boss while still in mobile list view
+  hqM.setActiveTab("overview", { updateHash: false });
+  hqM.setActiveTab("boss", { updateHash: false });
+  const flagAfterTabBounceInList = hqM.state.bossDialogueNeedsAnchorOnTabShow;
+
+  // Live poll arrives while still hidden in mobile list view and appends entry #11
+  entries = [
+    ...entries,
+    {
+      id: 999, role: "boss", kind: "comment", artifact_path: null,
+      created_at: "2026-12-12T23:10:00Z", content: "Arrived while in mobile list view.",
+    },
+  ];
+  await hqM.refreshDashboard();
+  await flush();
+  const flagAfterMidPollInList = hqM.state.bossDialogueNeedsAnchorOnTabShow;
+
+  // Tap same ticket -> re-anchors to bottom including new entry #11
+  await hqM.selectBossTicket(1, { openMobileDetail: true, ticketKey: "TKT-0054" });
+  await flush();
+  const maxAfterReopen = vpM.scrollHeight - vpM.clientHeight;
+  const mobilePart = {
+    flagAfterTabBounceInList,
+    flagAfterMidPollInList,
+    flagAfterReopen: hqM.state.bossDialogueNeedsAnchorOnTabShow,
+    anchoredAtBottom: maxAfterReopen > 0 && vpM.scrollTop === maxAfterReopen,
+    jumpHidden: envM.byId.get("boss-dialogue-jump-latest").classList.contains("hidden"),
+  };
+
+  // Part B: Desktop — scrolled-up reader bounces Overview -> Boss without losing reading offset
+  const envD = createBossViewportEnv({
+    viewportWidth: 1440,
+    viewportHeight: 900,
+    viewportClientHeight: 400,
+    msgHeight: 120,
+  });
+  const ticketD = {
+    id: 1, ticket_key: "TKT-0054", project: "nostromo-hq", type: "feature",
+    status: "open", title: "Desktop Tab Bounce", description: "Desc",
+    context: makeEntries(12),
+  };
+  const hqD = loadExtendedApp(envD, async (url) => {
+    if (String(url).includes("/api/dashboard")) {
+      return { ok: true, status: 200, json: async () => makeDashboard([ticketD]) };
+    }
+    return { ok: true, status: 200, json: async () => ticketD };
+  });
+  await flush();
+
+  const vpD = envD.byId.get("boss-dialogue-viewport");
+  hqD.state.bossThreadExpanded[1] = true;
+  hqD.renderBossTicketDetail(ticketD);
+  vpD.scrollTop = 120;
+  vpD.dispatchEvent({ type: "scroll" });
+  hqD.setActiveTab("overview", { updateHash: false });
+  hqD.setActiveTab("boss", { updateHash: false });
+  const desktopPart = {
+    needsAnchor: hqD.state.bossDialogueNeedsAnchorOnTabShow,
+    scrollTopPreserved: vpD.scrollTop === 120,
+    jumpStillVisible: !envD.byId.get("boss-dialogue-jump-latest").classList.contains("hidden"),
+  };
+
+  process.stdout.write(JSON.stringify({ mobilePart, desktopPart }));
+})();
+"""
+    )
+    res = _run_node_harness(script)
+    assert res["mobilePart"] == {
+        "flagAfterTabBounceInList": True,
+        "flagAfterMidPollInList": True,
+        "flagAfterReopen": False,
+        "anchoredAtBottom": True,
+        "jumpHidden": True,
+    }
+    assert res["desktopPart"] == {
+        "needsAnchor": False,
+        "scrollTopPreserved": True,
+        "jumpStillVisible": True,
+    }
+
+
+def test_qa_godel_modal_idempotency_and_disappearing_ticket_poll_cleanup() -> None:
+    """GÖDEL Probe 7: Double-open history idempotency + disappearing ticket cleanup."""
+    script = (
+        f"const APP_JS_PATH = {json.dumps(str(APP_JS_PATH))};\n"
+        + _VIEWPORT_HARNESS
+        + _load_extended_app_snippet()
+        + r"""
+(async () => {
+  const env = createBossViewportEnv({
+    viewportClientHeight: 360,
+    modalClientHeight: 500,
+    msgHeight: 120,
+  });
+
+  const t1 = {
+    id: 1, ticket_key: "TKT-0054", project: "nostromo-hq", type: "feature",
+    status: "open", title: "Ticket One", description: "Desc 1",
+    context: makeEntries(8),
+  };
+  const t2 = {
+    id: 2, ticket_key: "TKT-0055", project: "nostromo-hq", type: "feature",
+    status: "open", title: "Ticket Two Replacement", description: "Desc 2",
+    context: makeEntries(8),
+  };
+  let currentTickets = [t1];
+
+  const hq = loadExtendedApp(env, async (url) => {
+    const u = String(url);
+    if (u.includes("/api/dashboard")) {
+      return { ok: true, status: 200, json: async () => makeDashboard(currentTickets) };
+    }
+    if (u.includes("/api/tickets/2")) {
+      return { ok: true, status: 200, json: async () => t2 };
+    }
+    return { ok: true, status: 200, json: async () => t1 };
+  });
+  await flush();
+
+  // 7a) Double-open idempotency: opening modal twice pushes history ONLY once
+  const statsBeforeDouble = env.getHistoryStats();
+  hq.openBossDialogueModal(env.byId.get("boss-dialogue-expand-btn"));
+  hq.openBossDialogueModal(env.byId.get("boss-dialogue-expand-btn"));
+  const stackDeltaAfterDoubleOpen =
+    env.getHistoryStats().pushStateCount - statsBeforeDouble.pushStateCount;
+  const backCountBeforeClose = env.getHistoryStats().backCount;
+  hq.closeBossDialogueModal({ restoreFocus: true });
+  const doubleOpenClean = {
+    stackDeltaAfterDoubleOpen,
+    backDeltaOnSingleClose: env.getHistoryStats().backCount - backCountBeforeClose,
+    modalOpen: hq.state.bossDialogueModalOpen,
+    historyPushed: hq.state.bossDialogueModalHistoryPushed,
+  };
+
+  // 7b) Ticket disappears and another ticket replaces it during live poll while modal is open
+  hq.openBossDialogueModal(env.byId.get("boss-dialogue-expand-btn"));
+  const backBeforeReplacePoll = env.getHistoryStats().backCount;
+  currentTickets = [t2];
+  await hq.refreshDashboard();
+  await flush();
+  const afterReplacePoll = {
+    modalOpen: hq.state.bossDialogueModalOpen,
+    bodyLocked: env.documentMock.body.classList.contains("has-open-modal"),
+    selectedKey: env.byId.get("boss-ticket-key").textContent,
+    backCallsDuringPoll: env.getHistoryStats().backCount - backBeforeReplacePoll,
+    historyStateFlag: Boolean(
+      env.windowMock.history.state && env.windowMock.history.state.__bossDialogueModal
+    ),
+  };
+
+  // 7c) All tickets disappear (empty list) during live poll while modal is open
+  hq.openBossDialogueModal(env.byId.get("boss-dialogue-expand-btn"));
+  const backBeforeEmptyPoll = env.getHistoryStats().backCount;
+  currentTickets = [];
+  await hq.refreshDashboard();
+  await flush();
+  const afterEmptyPoll = {
+    modalOpen: hq.state.bossDialogueModalOpen,
+    modalTicketId: hq.state.bossDialogueModalTicketId,
+    bodyLocked: env.documentMock.body.classList.contains("has-open-modal"),
+    emptyStateVisible: !env.byId.get("boss-dialogue-empty").classList.contains("hidden"),
+    backCallsDuringPoll: env.getHistoryStats().backCount - backBeforeEmptyPoll,
+    historyStateFlag: Boolean(
+      env.windowMock.history.state && env.windowMock.history.state.__bossDialogueModal
+    ),
+  };
+
+  process.stdout.write(JSON.stringify({
+    doubleOpenClean,
+    afterReplacePoll,
+    afterEmptyPoll,
+  }));
+})();
+"""
+    )
+    res = _run_node_harness(script)
+    assert res["doubleOpenClean"] == {
+        "stackDeltaAfterDoubleOpen": 1,
+        "backDeltaOnSingleClose": 1,
+        "modalOpen": False,
+        "historyPushed": False,
+    }
+    assert res["afterReplacePoll"] == {
+        "modalOpen": False,
+        "bodyLocked": False,
+        "selectedKey": "TKT-0055",
+        "backCallsDuringPoll": 0,
+        "historyStateFlag": False,
+    }
+    assert res["afterEmptyPoll"] == {
+        "modalOpen": False,
+        "modalTicketId": None,
+        "bodyLocked": False,
+        "emptyStateVisible": True,
+        "backCallsDuringPoll": 0,
+        "historyStateFlag": False,
+    }
+
+
+def test_qa_godel_modal_poll_scroll_autofollow_and_same_mode_noop() -> None:
+    """GÖDEL Probe 8: Modal scrolled-up vs bottom auto-follow on poll + same-mode click no-op."""
+    script = (
+        f"const APP_JS_PATH = {json.dumps(str(APP_JS_PATH))};\n"
+        + _VIEWPORT_HARNESS
+        + _load_extended_app_snippet()
+        + r"""
+(async () => {
+  const env = createBossViewportEnv({
+    viewportClientHeight: 360,
+    modalClientHeight: 480,
+    msgHeight: 120,
+  });
+  let entries = makeEntries(14, { includeSystem: true });
+  const makeTicket = () => ({
+    id: 1, ticket_key: "TKT-0054", project: "nostromo-hq", type: "feature",
+    status: "open", title: "Modal Scroll Invariants", description: "Desc",
+    context: entries.slice(),
+  });
+
+  const hq = loadExtendedApp(env, async (url) => {
+    if (String(url).includes("/api/dashboard")) {
+      return { ok: true, status: 200, json: async () => makeDashboard([makeTicket()]) };
+    }
+    return { ok: true, status: 200, json: async () => makeTicket() };
+  });
+  await flush();
+
+  const modalBody = env.byId.get("boss-dialogue-modal-body");
+  const modalThread = env.byId.get("boss-dialogue-modal-thread");
+  const modalModeAll = env.byId.get("boss-dialogue-modal-mode-all");
+
+  // Open modal -> starts at top (scrollTop = 0)
+  env.byId.get("boss-dialogue-expand-btn").click();
+  const initialModalTop = modalBody.scrollTop;
+
+  // Switch to Full Timeline inside modal and scroll down to 220px
+  modalModeAll.click();
+  modalBody.scrollTop = 220;
+
+  // Clicking the ALREADY-ACTIVE "Full Timeline" button must be a no-op (keep scrollTop = 220)
+  modalModeAll.click();
+  const topAfterSameModeClick = modalBody.scrollTop;
+
+  // Live poll appends entry #15 while scrolled up in modal -> strictly preserves scrollTop = 220
+  entries = [
+    ...entries,
+    {
+      id: 801, role: "boss", kind: "comment", artifact_path: null,
+      created_at: "2026-12-12T23:15:00Z", content: "Modal poll msg while scrolled up.",
+    },
+  ];
+  await hq.refreshDashboard();
+  await flush();
+  const afterScrolledUpPoll = {
+    scrollTop: modalBody.scrollTop,
+    count: modalThread.children.length,
+  };
+
+  // Pin modal near bottom (distanceFromBottom = 30 <= 48) -> live poll appends #16 & auto-follows
+  const max15 = modalBody.scrollHeight - modalBody.clientHeight;
+  modalBody.scrollTop = max15 - 30;
+  entries = [
+    ...entries,
+    {
+      id: 802, role: "user", kind: "comment", artifact_path: null,
+      created_at: "2026-12-12T23:16:00Z", content: "Modal poll msg while pinned to bottom.",
+    },
+  ];
+  await hq.refreshDashboard();
+  await flush();
+  const max16 = modalBody.scrollHeight - modalBody.clientHeight;
+  const afterPinnedBottomPoll = {
+    scrollTop: modalBody.scrollTop,
+    maxScrollTop: max16,
+    followedToBottom: modalBody.scrollTop === max16 && max16 > max15,
+    count: modalThread.children.length,
+  };
+
+  process.stdout.write(JSON.stringify({
+    initialModalTop,
+    topAfterSameModeClick,
+    afterScrolledUpPoll,
+    afterPinnedBottomPoll,
+  }));
+})();
+"""
+    )
+    res = _run_node_harness(script)
+    assert res["initialModalTop"] == 0
+    assert res["topAfterSameModeClick"] == 220
+    assert res["afterScrolledUpPoll"] == {"scrollTop": 220, "count": 15}
+    assert res["afterPinnedBottomPoll"]["followedToBottom"] is True
+    assert res["afterPinnedBottomPoll"]["count"] == 16
