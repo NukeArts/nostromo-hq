@@ -587,10 +587,10 @@ const capped63Card = cards[3];
 const degradedCard = cards[4];
 
 // Clean and Non-Git remain non-interactive spans with zero dirty panels
-const cleanHasBtn = cleanCard.querySelectorAll("button").length;
+const cleanHasBtn = cleanCard.querySelectorAll(".dirty-pill-btn").length;
 const cleanHasPanel = cleanCard.querySelectorAll(".workspace-dirty-panel").length;
 const cleanBadgeText = cleanCard.querySelector(".badge-ok").textContent;
-const plainHasBtn = plainCard.querySelectorAll("button").length;
+const plainHasBtn = plainCard.querySelectorAll(".dirty-pill-btn").length;
 const plainHasPanel = plainCard.querySelectorAll(".workspace-dirty-panel").length;
 const plainBadgeText = plainCard.querySelector(".badge-neutral").textContent;
 

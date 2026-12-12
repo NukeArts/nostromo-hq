@@ -204,3 +204,36 @@ def update_ticket_status(
     except ValidationError as exc:
         logger.warning("Invalid ticket detail payload returned for %s: %s", safe_id, exc)
         raise TicketsServiceError(502, f"Invalid ticket detail payload: {exc}") from exc
+
+
+def create_ticket(
+    settings: DashboardSettings,
+    *,
+    project: str,
+    title: str,
+    description: str = "",
+    ticket_type: str = "task",
+) -> TicketSummary:
+    """Create a new ticket in nostromo-tickets via POST /api/tickets."""
+    base_url = settings.tickets_api_url.rstrip("/")
+    url = f"{base_url}/api/tickets"
+    clean_project = project.strip()
+    clean_title = title.strip()
+    if not clean_project or not clean_title:
+        raise TicketsServiceError(422, "Ticket project and title must not be empty.")
+    data = _request_json(
+        url,
+        method="POST",
+        body={
+            "project": clean_project,
+            "type": ticket_type,
+            "title": clean_title,
+            "description": description.strip(),
+        },
+        timeout=settings.subprocess_timeout,
+    )
+    try:
+        return TicketSummary.model_validate(data)
+    except ValidationError as exc:
+        logger.warning("Invalid ticket creation payload returned for %s: %s", clean_project, exc)
+        raise TicketsServiceError(502, f"Invalid ticket creation payload: {exc}") from exc

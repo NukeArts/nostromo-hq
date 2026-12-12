@@ -157,11 +157,17 @@ def test_html_unique_ids_complete_form_inventory_and_no_shortcut_collisions(
     duplicates = {elem_id for elem_id in parser.all_ids if parser.all_ids.count(elem_id) > 1}
     assert duplicates == set(), f"Duplicate element IDs found in index.html: {duplicates}"
 
-    # All known dashboard form controls across Header, Overview, Boss, and Uber Agent drawer.
+    # Known dashboard form controls across Header, Overview, Boss, Design Studio, and Uber Agent.
     assert parser.form_control_ids["input"] == {
         "overview-autopilot-switch",
         "boss-autopilot-switch",
         "boss-crew-skip-ui",
+        "ds-pragmatic-restyle-switch",
+        "ds-vibe-input",
+        "ds-url-input",
+        "ds-ref-file-input",
+        "ds-chat-input",
+        "ds-custom-restyle-switch",
         "uber-agent-file-input",
     }
     assert parser.form_control_ids["select"] == {
@@ -172,7 +178,11 @@ def test_html_unique_ids_complete_form_inventory_and_no_shortcut_collisions(
         "filter-status",
         "boss-dialogue-role",
     }
-    assert parser.form_control_ids["textarea"] == {"boss-dialogue-input", "uber-agent-input"}
+    assert parser.form_control_ids["textarea"] == {
+        "boss-dialogue-input",
+        "ds-brand-edit-textarea",
+        "uber-agent-input",
+    }
 
     # Only #refresh-btn and #uber-agent-toggle-btn declare aria-keyshortcuts; zero collisions.
     assert parser.aria_keyshortcuts == [
@@ -251,8 +261,8 @@ def test_keydown_listener_coexistence_with_tab_keyboard_navigation(tmp_path: Pat
 
     keydown_registrations = re.findall(r'addEventListener\(\s*["\']keydown["\']', js)
     # 1) global R/Esc/Uber shortcut, 2) top-level tab nav, 3) agent switcher nav, 4) workspace card,
-    # 5) Uber Agent composer Enter/Shift+Enter.
-    assert len(keydown_registrations) == 5
+    # 5) Uber Agent composer Enter/Shift+Enter, 6) Design Studio ref dropzone Enter/Space.
+    assert len(keydown_registrations) == 6
 
     bind_events_fn = _extract_js_function_body(js, "bindEvents")
     assert 'document.addEventListener("keydown", handleGlobalKeydown);' in bind_events_fn

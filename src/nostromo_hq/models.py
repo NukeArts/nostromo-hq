@@ -15,6 +15,8 @@ CrewSource = Literal["ui", "autopilot", "cli"]
 TicketStatus = Literal["open", "in_progress", "in_review", "blocked", "done"]
 UberAgentStatus = Literal["idle", "running", "error"]
 UberAgentRole = Literal["user", "assistant"]
+DesignMode = Literal["pragmatic", "custom"]
+DesignTheme = Literal["dark", "light"]
 
 
 def _reject_bool_uptime(value: Any) -> Any:
@@ -183,6 +185,8 @@ class WorkspaceProject(BaseModel):
     dirty_files: list[DirtyFileEntry] = Field(default_factory=list)
     last_commit: LastCommit | None = None
     agent_board_files: list[str] = Field(default_factory=list)
+    design_mode: DesignMode = "pragmatic"
+    design_default_theme: DesignTheme = "dark"
 
 
 class WorkspacesPayload(BaseModel):
@@ -273,6 +277,8 @@ class ProjectOverview(BaseModel):
     git: ProjectGitSummary
     tickets: ProjectTicketsSummary
     downloads: list[ProjectDownloadItem] = Field(default_factory=list)
+    design_mode: DesignMode = "pragmatic"
+    design_default_theme: DesignTheme = "dark"
 
 
 class TelemetryRun(BaseModel):
@@ -681,6 +687,97 @@ class UberAgentState(BaseModel):
     messages: list[UberAgentMessage] = Field(default_factory=list)
     error: str | None = None
     updated_at: str | None = None
+
+
+class DesignRefImage(BaseModel):
+    """Metadata for a reference screenshot stored under <project>/.design/refs/."""
+
+    filename: str
+    url: str
+    media_type: str
+    size_bytes: int = Field(ge=0)
+    updated_at: str | None = None
+
+
+class ProjectDesignConfig(BaseModel):
+    """Response model for GET /api/projects/{project_name}/design."""
+
+    project: str
+    mode: DesignMode = "pragmatic"
+    default_theme: DesignTheme = "dark"
+    user_theme_switch: bool = True
+    has_brand_file: bool = False
+    brand_path: str = ".design/BRAND.md"
+    brand_markdown: str = ""
+    refs: list[DesignRefImage] = Field(default_factory=list)
+
+
+class DesignRefDeleteResponse(BaseModel):
+    """Response model for DELETE /api/projects/{project_name}/design/refs/{filename}."""
+
+    deleted: str
+    refs: list[DesignRefImage] = Field(default_factory=list)
+
+
+class DesignChatMessage(BaseModel):
+    """Single message turn in the Design Studio UI Designer consultation chat."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=12000)
+
+
+class DesignBrandProposal(BaseModel):
+    """Structured live Brand Brief preview returned by the UI Designer consultation."""
+
+    palette_hexes: list[str] = Field(default_factory=list)
+    typography: str = ""
+    mood_summary: str = ""
+    style_rules: list[str] = Field(default_factory=list)
+    default_theme: DesignTheme = "dark"
+    brand_markdown: str = ""
+
+
+class DesignChatRequest(BaseModel):
+    """Request payload for POST /api/projects/{project_name}/design/chat."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    mood: str = Field(default="", max_length=120)
+    vibe_note: str = Field(default="", max_length=600)
+    example_urls: list[str] = Field(default_factory=list, max_length=12)
+    ref_filenames: list[str] = Field(default_factory=list, max_length=16)
+    messages: list[DesignChatMessage] = Field(default_factory=list, max_length=30)
+    draft_brand: str = Field(default="", max_length=40000)
+    default_theme: DesignTheme = "dark"
+
+
+class DesignChatResponse(BaseModel):
+    """Response model for POST /api/projects/{project_name}/design/chat."""
+
+    reply: str
+    proposal: DesignBrandProposal
+    used_fallback: bool = False
+
+
+class DesignBrandSaveRequest(BaseModel):
+    """Request payload for PUT /api/projects/{project_name}/design/brand."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    mode: DesignMode
+    default_theme: DesignTheme = "dark"
+    brand_markdown: str = Field(default="", max_length=65536)
+    create_restyle_ticket: bool = False
+
+
+class DesignBrandSaveResponse(BaseModel):
+    """Response model for PUT /api/projects/{project_name}/design/brand."""
+
+    design: ProjectDesignConfig
+    created_ticket: TicketSummary | None = None
+    ticket_error: str | None = None
 
 
 class DashboardPayload(BaseModel):

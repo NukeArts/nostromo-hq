@@ -172,9 +172,9 @@ def test_markdown_renderer_zero_extended_xss_sinks_and_scoped_to_agent_board_onl
     assert 'linkEl.target = "_blank"' in inline_src
     assert 'linkEl.rel = "noopener noreferrer"' in inline_src
 
-    # Scope boundary: Markdown rendering is invoked only at the 7 authorized call sites.
+    # Scope boundary: Markdown rendering is invoked only at the 8 authorized call sites.
     root_calls = re.findall(r"\brenderMarkdownToFragment\s*\(", js)
-    assert len(root_calls) == 8  # 1 definition + 7 authorized call sites
+    assert len(root_calls) == 9  # 1 definition + 8 authorized call sites
     for authorized_caller in (
         "createArtifactPreviewElement",
         "applyClampToMarkdownElement",
@@ -183,6 +183,7 @@ def test_markdown_renderer_zero_extended_xss_sinks_and_scoped_to_agent_board_onl
         "populateStructuredTelemetryNote",
         "buildUberMessageNode",
         "renderUberLiveTurnInPlace",
+        "renderDesignStudioStep4",
     ):
         assert "renderMarkdownToFragment(" in _extract_js_function(js, authorized_caller)
 
