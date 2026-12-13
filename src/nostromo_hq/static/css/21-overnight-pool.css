@@ -125,7 +125,7 @@ body.is-modal-open {
 .overnight-visual-bar {
   position: relative;
   height: 8px;
-  border-radius: 999px;
+  border-radius: 4px;
   background-color: var(--bg-input);
   border: 1px solid var(--border-subtle);
   overflow: hidden;
