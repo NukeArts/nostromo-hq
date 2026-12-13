@@ -179,6 +179,9 @@
       appendStatusNode(projectChip);
     }
 
+    const overnightCount = baseTickets.filter(
+      (t) => t && Boolean(t.overnight) && String(t.status || "").toLowerCase() !== "done"
+    ).length;
     const statusChoices = [
       { key: "", label: `All (${totalCount})` },
       { key: "open", label: `${formatTicketStatusLabel("open")} (${byStatus.open || 0})` },
@@ -196,6 +199,12 @@
       },
       { key: "done", label: `${formatTicketStatusLabel("done")} (${byStatus.done || 0})` },
     ];
+    if (overnightCount > 0 || state.bossTicketStatusFilter === "overnight") {
+      statusChoices.push({
+        key: "overnight",
+        label: `🌙 Overnight (${overnightCount})`,
+      });
+    }
     for (const item of statusChoices) {
       const isSelected = state.bossTicketStatusFilter === item.key;
       const btn = el(
@@ -218,9 +227,14 @@
       swapChildren(els.bossTicketsStatusBar, ...statusBarNodes);
     }
 
-    const statusFiltered = state.bossTicketStatusFilter
-      ? allTickets.filter((t) => t.status === state.bossTicketStatusFilter)
-      : allTickets;
+    const statusFiltered =
+      state.bossTicketStatusFilter === "overnight"
+        ? allTickets.filter(
+            (t) => t && Boolean(t.overnight) && String(t.status || "").toLowerCase() !== "done"
+          )
+        : state.bossTicketStatusFilter
+          ? allTickets.filter((t) => t.status === state.bossTicketStatusFilter)
+          : allTickets;
     const filtered = projectFilter
       ? statusFiltered.filter((t) => t && t.project === projectFilter)
       : statusFiltered;
@@ -289,6 +303,11 @@
         const prioBadge = el("span", "boss-ticket-priority-tag mono", "Bumped ↑");
         setCustomTooltip(prioBadge, "Prioritized #1 in Autopilot queue");
         rightBadges.appendChild(prioBadge);
+      }
+      if (Boolean(ticket.overnight) && String(ticket.status || "").toLowerCase() !== "done") {
+        const nightBadge = el("span", "boss-ticket-overnight-tag mono", "🌙 Overnight");
+        setCustomTooltip(nightBadge, "Queued in Autopilot Overnight Pool");
+        rightBadges.appendChild(nightBadge);
       }
       const activeRun = findLatestCrewRunForTicket(ticket);
       if (activeRun && activeRun.status === "running") {

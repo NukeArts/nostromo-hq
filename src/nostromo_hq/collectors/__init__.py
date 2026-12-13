@@ -24,6 +24,11 @@ from nostromo_hq.collectors.design_studio import (
 from nostromo_hq.collectors.metadata import collect_app_commit
 from nostromo_hq.collectors.metrics import collect_metrics
 from nostromo_hq.collectors.metrics_history import MetricsHistoryStore
+from nostromo_hq.collectors.overnight_pool import (
+    OvernightPoolError,
+    load_overnight_pool_state,
+    update_overnight_pool_state,
+)
 from nostromo_hq.collectors.power_profile import load_power_profile, save_power_profile
 from nostromo_hq.collectors.project_archive import (
     ProjectArchiveError,
@@ -40,6 +45,8 @@ from nostromo_hq.collectors.tickets import (
     create_ticket,
     fetch_ticket_detail,
     post_ticket_dialogue,
+    remove_ticket_overnight,
+    set_ticket_overnight,
     unbump_ticket,
     update_ticket_status,
 )
@@ -67,6 +74,7 @@ __all__ = [
     "AutopilotControlError",
     "CrewManager",
     "MetricsHistoryStore",
+    "OvernightPoolError",
     "ProjectArchiveError",
     "DEFAULT_DESIGN_CHAT_TIMEOUT_SECONDS",
     "DesignChatRunner",
@@ -95,6 +103,7 @@ __all__ = [
     "delete_project_design_ref",
     "fetch_ticket_detail",
     "list_archived_projects",
+    "load_overnight_pool_state",
     "load_power_profile",
     "get_project_design",
     "get_project_git_diff",
@@ -102,6 +111,7 @@ __all__ = [
     "parse_upload_request_bytes",
     "permanently_delete_archived_project",
     "post_ticket_dialogue",
+    "remove_ticket_overnight",
     "resolve_project_design_ref",
     "resolve_project_download",
     "restore_project",
@@ -111,8 +121,10 @@ __all__ = [
     "save_project_brand",
     "save_project_design_ref",
     "set_autopilot_enabled",
+    "set_ticket_overnight",
     "summarize_project_design",
     "trigger_autopilot_sweep",
     "unbump_ticket",
+    "update_overnight_pool_state",
     "update_ticket_status",
 ]

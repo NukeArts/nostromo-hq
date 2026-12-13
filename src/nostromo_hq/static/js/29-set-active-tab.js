@@ -309,7 +309,7 @@
       renderWorkspaces(data.workspaces);
       renderTelemetry(data.telemetry);
       renderWorkloads(data.workloads);
-      if (data.services !== undefined) {
+      if (data.services) {
         renderLocalServices(data.services);
       }
       if (data.containers !== undefined) {
@@ -341,6 +341,12 @@
       }
       if (els.overviewTimeline && typeof fetchTimeline === "function") {
         void fetchTimeline({ silent: true });
+      }
+      if (els.localServicesBody && typeof fetchLocalServices === "function") {
+        void fetchLocalServices();
+      }
+      if (els.overnightPoolBar && typeof fetchOvernightPool === "function") {
+        void fetchOvernightPool();
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to refresh dashboard data";

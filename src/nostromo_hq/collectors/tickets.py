@@ -264,6 +264,16 @@ def unbump_ticket(settings: DashboardSettings, ticket_id: str) -> TicketDetailPr
     return _mutate_ticket_priority(settings, ticket_id, "unbump")
 
 
+def set_ticket_overnight(settings: DashboardSettings, ticket_id: str) -> TicketDetailProxy:
+    """Move a ticket into the Autopilot Overnight Pool in nostromo-tickets."""
+    return _mutate_ticket_priority(settings, ticket_id, "overnight")
+
+
+def remove_ticket_overnight(settings: DashboardSettings, ticket_id: str) -> TicketDetailProxy:
+    """Remove a ticket from the Autopilot Overnight Pool in nostromo-tickets."""
+    return _mutate_ticket_priority(settings, ticket_id, "overnight/remove")
+
+
 def create_ticket(
     settings: DashboardSettings,
     *,

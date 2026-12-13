@@ -44,10 +44,12 @@ from nostromo_hq.collectors import (
     get_project_design,  # noqa: F401
     get_project_git_diff,  # noqa: F401
     list_archived_projects,  # noqa: F401
+    load_overnight_pool_state,  # noqa: F401
     load_power_profile,
     parse_upload_request_bytes,  # noqa: F401
     permanently_delete_archived_project,  # noqa: F401
     post_ticket_dialogue,  # noqa: F401
+    remove_ticket_overnight,  # noqa: F401
     resolve_project_design_ref,  # noqa: F401
     resolve_project_download,  # noqa: F401
     restore_project,  # noqa: F401
@@ -57,8 +59,10 @@ from nostromo_hq.collectors import (
     save_project_brand,  # noqa: F401
     save_project_design_ref,  # noqa: F401
     set_autopilot_enabled,  # noqa: F401
+    set_ticket_overnight,  # noqa: F401
     trigger_autopilot_sweep,  # noqa: F401
     unbump_ticket,  # noqa: F401
+    update_overnight_pool_state,  # noqa: F401
     update_ticket_status,  # noqa: F401
 )
 from nostromo_hq.collectors.security_audit import SecurityAuditManager

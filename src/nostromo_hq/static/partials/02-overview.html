@@ -75,6 +75,61 @@
           class="overview-standalone-agents hidden"
           aria-label="Standalone agents"
         ></div>
+        <div
+          id="overview-overnight-pool-bar"
+          class="overnight-pool-bar"
+          role="region"
+          aria-label="Autopilot Overnight Pool controls"
+        >
+          <div class="overnight-pool-left">
+            <span class="overnight-pool-title">🌙 Overnight Pool</span>
+            <span id="overnight-pool-status-badge" class="badge badge-neutral overnight-pool-status">Loading</span>
+            <span id="overnight-pool-count" class="overnight-pool-count mono">0 queued</span>
+          </div>
+          <div class="overnight-pool-controls">
+            <div class="overnight-window-form" role="group" aria-label="Overnight window hours">
+              <label for="overnight-start-input" class="sr-only">Overnight start time</label>
+              <input
+                type="time"
+                id="overnight-start-input"
+                class="overnight-time-input"
+                value="22:00"
+                aria-label="Overnight window start time"
+                data-tooltip="Local start time for the Autopilot Overnight Pool"
+              >
+              <span class="overnight-time-sep" aria-hidden="true">–</span>
+              <label for="overnight-end-input" class="sr-only">Overnight end time</label>
+              <input
+                type="time"
+                id="overnight-end-input"
+                class="overnight-time-input"
+                value="07:00"
+                aria-label="Overnight window end time"
+                data-tooltip="Local end time for the Autopilot Overnight Pool"
+              >
+              <button
+                type="button"
+                id="overnight-save-window-btn"
+                class="btn-secondary overnight-pool-btn"
+                data-tooltip="Save overnight window hours"
+              >Save</button>
+            </div>
+            <button
+              type="button"
+              id="overnight-schedule-btn"
+              class="btn-secondary overnight-pool-btn"
+              aria-pressed="true"
+              data-tooltip="Arm or disarm the automatic nightly time window"
+            >Schedule: On</button>
+            <button
+              type="button"
+              id="overnight-run-toggle-btn"
+              class="btn-secondary overnight-pool-btn"
+              aria-pressed="false"
+              data-tooltip="Start or stop running Overnight Pool tickets right now"
+            >Start Pool</button>
+          </div>
+        </div>
       </section>
 
       <!-- Panel 0.5: Compact ManicTime-Style Activity Timeline -->

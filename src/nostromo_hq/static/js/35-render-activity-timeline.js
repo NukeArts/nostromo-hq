@@ -70,6 +70,19 @@
       ? Math.max(0, Math.min(trackWidthPx - 2, Math.round((nowMs - winStartMs) * pxPerMs)))
       : null;
 
+    const lanes = Array.isArray(payload.lanes) ? payload.lanes : [];
+    const totalLanes = Math.max(2, lanes.length);
+    const laneLiveMap = new Map();
+    let anyLaneLive = false;
+    lanes.forEach((lane) => {
+      const spans = lane && Array.isArray(lane.spans) ? lane.spans : [];
+      const hasLive = spans.some((sp) => Boolean(sp && sp.is_live));
+      laneLiveMap.set(lane, hasLive);
+      if (hasLive) {
+        anyLaneLive = true;
+      }
+    });
+
     // Render axis row
     const axisFrag = document.createDocumentFragment();
     tickOffsets.forEach((tick) => {
@@ -81,7 +94,7 @@
     });
     if (nowX !== null) {
       const pip = document.createElement("span");
-      pip.className = "tl-now-pip";
+      pip.className = anyLaneLive ? "tl-now-pip is-live" : "tl-now-pip";
       pip.style.left = `${nowX}px`;
       pip.setAttribute("aria-hidden", "true");
       axisFrag.appendChild(pip);
@@ -89,7 +102,7 @@
     els.timelineAxisTrack.replaceChildren(axisFrag);
 
     // Helper to add gridlines + Now hairline to any track cell
-    const appendChromeToTrack = (trackEl) => {
+    const appendChromeToTrack = (trackEl, { isLive = false } = {}) => {
       tickOffsets.forEach((tick) => {
         const line = document.createElement("span");
         line.className = "tl-grid-line";
@@ -99,15 +112,13 @@
       });
       if (nowX !== null) {
         const nowLine = document.createElement("span");
-        nowLine.className = "tl-now-hairline";
+        nowLine.className = isLive ? "tl-now-hairline is-live" : "tl-now-hairline";
         nowLine.style.left = `${nowX}px`;
         nowLine.setAttribute("aria-hidden", "true");
         trackEl.appendChild(nowLine);
       }
     };
 
-    const lanes = Array.isArray(payload.lanes) ? payload.lanes : [];
-    const totalLanes = Math.max(2, lanes.length);
     const lanesFrag = document.createDocumentFragment();
 
     // 2. Render System lane
@@ -119,7 +130,7 @@
     const sysTrack = document.createElement("div");
     sysTrack.className = "timeline-track-cell";
     sysTrack.style.width = `${trackWidthPx}px`;
-    appendChromeToTrack(sysTrack);
+    appendChromeToTrack(sysTrack, { isLive: anyLaneLive });
 
     const systemSpans = Array.isArray(payload.system_spans) ? payload.system_spans : [];
     systemSpans.forEach((seg) => {
@@ -181,7 +192,7 @@
       const track = document.createElement("div");
       track.className = "timeline-track-cell";
       track.style.width = `${trackWidthPx}px`;
-      appendChromeToTrack(track);
+      appendChromeToTrack(track, { isLive: Boolean(laneLiveMap.get(lane)) });
 
       const spans = Array.isArray(lane.spans) ? lane.spans : [];
       spans.forEach((sp) => {
@@ -359,6 +370,7 @@
       }
     }
 
+    syncTimelineRangeButtons();
     if (state.timeline.data) {
       renderActivityTimeline(state.timeline.data, { targetScrollLeft });
     }

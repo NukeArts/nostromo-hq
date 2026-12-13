@@ -569,12 +569,13 @@
     if (!Array.isArray(els.timelineRangeButtons)) {
       return;
     }
+    const isZoomed = Math.abs((state.timeline.zoom || 1) - 1) > 0.001;
     els.timelineRangeButtons.forEach((btn) => {
       if (!btn || !btn.dataset) {
         return;
       }
       const btnHours = Number(btn.dataset.timelineHours);
-      const isActive = btnHours === state.timeline.rangeHours;
+      const isActive = !isZoomed && btnHours === state.timeline.rangeHours;
       btn.classList.toggle("is-active", isActive);
       btn.setAttribute("aria-pressed", isActive ? "true" : "false");
     });

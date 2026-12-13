@@ -256,6 +256,7 @@ class TicketSummary(BaseModel):
     description: str = ""
     status: str
     priority: int = 0
+    overnight: bool = False
     branch: str | None = None
     commit_hash: str | None = None
     created_at: str
@@ -427,6 +428,32 @@ class AutopilotToggleRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     enabled: StrictBool
+
+
+class OvernightPoolState(BaseModel):
+    """Persisted and evaluated state for the Autopilot Overnight Pool."""
+
+    enabled: bool = True
+    start_time: str = "22:00"
+    end_time: str = "07:00"
+    force_active: bool = False
+    in_window: bool = False
+    active_now: bool = False
+    queued_count: int = Field(default=0, ge=0)
+    status_label: str = "Armed (22:00–07:00)"
+    config_path: str = ""
+
+
+class OvernightPoolUpdate(BaseModel):
+    """Request payload for POST /api/autopilot/overnight."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: StrictBool | None = None
+    start_time: str | None = None
+    end_time: str | None = None
+    force_active: StrictBool | None = None
+    action: Literal["start", "stop"] | None = None
 
 
 class UberAgentAttachment(BaseModel):

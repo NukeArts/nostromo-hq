@@ -709,3 +709,23 @@
     replaceNodeChildren(bodyNode, ...rows);
   }
 
+  async function fetchLocalServices() {
+    if (!els.localServicesBody) {
+      return;
+    }
+    try {
+      const resp = await fetch("/api/services", {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+      });
+      if (!resp.ok) {
+        renderLocalServices({ available: false, error: `Services check returned HTTP ${resp.status}` });
+        return;
+      }
+      const data = await resp.json();
+      renderLocalServices(data);
+    } catch (_err) {
+      renderLocalServices({ available: false, error: "Could not reach /api/services" });
+    }
+  }
+

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import logging
+import os
 from pathlib import Path
 from typing import Any
 
@@ -119,6 +121,23 @@ def _read_crew_state_dir(state_dir: Path, now_ts: float) -> list[_RawSpan]:
             project_raw.strip() if isinstance(project_raw, str) and project_raw.strip() else None
         )
         run_status = str(data.get("status") or "").strip().lower()
+        pid_raw = data.get("pid")
+        pid_alive = True
+        if run_status == "running" and isinstance(pid_raw, int) and not isinstance(pid_raw, bool):
+            if pid_raw <= 1:
+                pid_alive = False
+            else:
+                try:
+                    os.kill(pid_raw, 0)
+                except ProcessLookupError:
+                    pid_alive = False
+                except PermissionError:
+                    pid_alive = True
+                except OSError as exc:
+                    if exc.errno == errno.ESRCH:
+                        pid_alive = False
+        if run_status == "running" and not pid_alive:
+            run_status = "failed"
         is_running = run_status == "running"
         current_stage = str(data.get("current_stage") or "").strip()
         active_roles = data.get("active_roles")

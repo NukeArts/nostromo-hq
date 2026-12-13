@@ -231,10 +231,13 @@ def test_read_only_routes_only(tmp_path: Path) -> None:
         "/api/tickets/{ticket_id}/start-crew",
         "/api/tickets/{ticket_id}/bump",
         "/api/tickets/{ticket_id}/unbump",
+        "/api/tickets/{ticket_id}/overnight",
+        "/api/tickets/{ticket_id}/overnight/remove",
         "/api/projects/{project_name}/archive",
         "/api/projects/{project_name}/restore",
         "/api/autopilot",
         "/api/autopilot/trigger",
+        "/api/autopilot/overnight",
         "/api/power-profile",
         "/api/uber-agent/message",
         "/api/uber-agent/upload",
@@ -254,6 +257,7 @@ def test_read_only_routes_only(tmp_path: Path) -> None:
         "/api/projects/{project_name}/design/brand",
     }
     allowed_delete_paths = {
+        "/api/tickets/{ticket_id}/overnight",
         "/api/projects/{project_name}/archive",
         "/api/projects/{project_name}/design/refs/{filename:path}",
     }

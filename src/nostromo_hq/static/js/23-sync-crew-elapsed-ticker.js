@@ -63,10 +63,10 @@
     if (isBumping) {
       els.bossBumpTicketBtn.textContent = isBumped ? "Clearing…" : "Bumping…";
     } else if (isBumped) {
-      els.bossBumpTicketBtn.textContent = "Bumped ↑ · Clear";
+      els.bossBumpTicketBtn.textContent = "Bumped ↑ · Unbump";
       setCustomTooltip(
         els.bossBumpTicketBtn,
-        "Ticket is prioritized #1 in Autopilot queue — click to clear priority"
+        "Ticket is prioritized #1 in Autopilot queue — click to unbump back to normal priority"
       );
     } else {
       els.bossBumpTicketBtn.textContent = "Bump ↑";
@@ -127,6 +127,9 @@
       els.bossStartCrewBtn.textContent = "Start Crew";
       setCustomTooltip(els.bossStartCrewBtn, "");
       renderBossBumpButton(null);
+      if (typeof renderBossOvernightButton === "function") {
+        renderBossOvernightButton(null);
+      }
       renderBossReopenButton(null);
       renderBossRerunDoneControls(null);
       setBadge(els.bossCrewStatusBadge, "Ready", "neutral");
@@ -174,6 +177,9 @@
       setCustomTooltip(els.bossCrewStatusBadge, "");
       renderBossCrewMeta(null);
       renderBossBumpButton(detail, { isThisRunning: false, isDone, isLaunching: true });
+      if (typeof renderBossOvernightButton === "function") {
+        renderBossOvernightButton(detail, { isThisRunning: false, isDone, isLaunching: true });
+      }
       renderBossReopenButton(detail, { isThisRunning: false, isReopening, isLaunching: true });
       renderBossRerunDoneControls(detail, {
         isDone,
@@ -262,6 +268,9 @@
       els.bossStartCrewBtn.disabled = true;
     }
     renderBossBumpButton(detail, { isThisRunning, isDone, isLaunching: false });
+    if (typeof renderBossOvernightButton === "function") {
+      renderBossOvernightButton(detail, { isThisRunning, isDone, isLaunching: false });
+    }
     renderBossReopenButton(detail, { isThisRunning, isReopening, isLaunching: false });
     renderBossRerunDoneControls(detail, {
       isDone,

@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse
 
 from nostromo_hq.collectors import (
     AutopilotControlError,
+    OvernightPoolError,
     TicketsServiceError,
     TimelineQueryError,
     UberAgentError,
@@ -30,6 +31,8 @@ from nostromo_hq.models import (
     CrewRunsPayload,
     CrewStartRequest,
     LocalServicesSnapshot,
+    OvernightPoolState,
+    OvernightPoolUpdate,
     TicketContextEntry,
     TicketDetailProxy,
     TicketDialogueMessageCreate,
@@ -111,6 +114,30 @@ def register_operations_routes(
         except TicketsServiceError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
+    @app.post(
+        "/api/tickets/{ticket_id}/overnight",
+        response_model=TicketDetailProxy,
+    )
+    def post_ticket_overnight(ticket_id: str) -> TicketDetailProxy:
+        try:
+            return facade.set_ticket_overnight(settings, ticket_id)
+        except TicketsServiceError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.delete(
+        "/api/tickets/{ticket_id}/overnight",
+        response_model=TicketDetailProxy,
+    )
+    @app.post(
+        "/api/tickets/{ticket_id}/overnight/remove",
+        response_model=TicketDetailProxy,
+    )
+    def remove_ticket_from_overnight(ticket_id: str) -> TicketDetailProxy:
+        try:
+            return facade.remove_ticket_overnight(settings, ticket_id)
+        except TicketsServiceError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
     @app.get("/api/crew", response_model=CrewRunsPayload)
     def get_crew_runs() -> CrewRunsPayload:
         payload = crew_manager.list_runs()
@@ -166,6 +193,37 @@ def register_operations_routes(
             return facade.trigger_autopilot_sweep(settings)
         except AutopilotControlError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    def _count_queued_overnight() -> int:
+        overview = facade.collect_tickets_overview(settings)
+        if overview.status != "ok":
+            return 0
+        return sum(
+            1
+            for item in overview.tickets
+            if item.overnight and str(item.status or "").lower() == "open"
+        )
+
+    @app.get("/api/autopilot/overnight", response_model=OvernightPoolState)
+    def get_overnight_pool() -> OvernightPoolState:
+        return facade.load_overnight_pool_state(
+            settings,
+            queued_count=_count_queued_overnight(),
+        )
+
+    @app.post("/api/autopilot/overnight", response_model=OvernightPoolState)
+    def post_overnight_pool(payload: OvernightPoolUpdate) -> OvernightPoolState:
+        try:
+            return facade.update_overnight_pool_state(
+                settings,
+                payload,
+                queued_count=_count_queued_overnight(),
+            )
+        except OvernightPoolError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=str(exc),
+            ) from exc
 
     @app.post(
         "/api/tickets/{ticket_id}/start-crew",

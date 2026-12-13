@@ -139,10 +139,8 @@
   letter-spacing: 0.01em;
   white-space: pre-line;
   overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  max-height: min(60vh, 320px);
+  overflow-y: auto;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
   animation: nostromoTooltipIn 90ms ease-out;
 }

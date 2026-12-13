@@ -375,10 +375,15 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 2px;
-  background-color: var(--tl-now-line);
+  width: 1px;
+  background-color: var(--tl-grid-line);
   pointer-events: none;
   z-index: 3;
+}
+
+.tl-now-hairline.is-live {
+  width: 2px;
+  background-color: var(--tl-now-line);
 }
 
 .tl-now-pip {
@@ -388,9 +393,15 @@
   height: 6px;
   margin-left: -2px;
   border-radius: 50%;
-  background-color: var(--tl-now-line);
+  background-color: var(--text-muted);
+  opacity: 0.55;
   pointer-events: none;
   z-index: 4;
+}
+
+.tl-now-pip.is-live {
+  background-color: var(--tl-now-line);
+  opacity: 1;
 }
 
 .timeline-track-skeleton {
