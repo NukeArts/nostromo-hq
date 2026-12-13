@@ -1,16 +1,3 @@
-  function appendUberMarkdownProse(container, markdownText, { highlight = false, project = "" } = {}) {
-    if (!container || typeof markdownText !== "string" || !markdownText.trim()) {
-      return;
-    }
-    if (container.classList) {
-      container.classList.add("md-prose");
-    }
-    container.appendChild(renderMarkdownToFragment(markdownText, ""));
-    if (highlight && typeof highlightDialogueTechnicalTokensInElement === "function") {
-      highlightDialogueTechnicalTokensInElement(container, "", { project: project || "" });
-    }
-  }
-
   function buildUberMessageNode(msg) {
     if (msg.role === "user") {
       const turn = el("div", "uber-turn-user");
@@ -48,46 +35,7 @@
     }
 
     if (msg.is_handoff) {
-      const card = el("article", "uber-turn-assistant uber-handoff-card");
-      card.setAttribute("data-message-id", msg.id || "");
-      card.setAttribute("data-uber-handoff", "true");
-
-      const header = el("div", "uber-handoff-card-header");
-      header.appendChild(el("span", "uber-handoff-card-badge", "IDE Handoff"));
-      const relTime = formatUberRelativeTime(msg.timestamp);
-      if (relTime) {
-        const timeEl = el("time", "uber-msg-time", relTime);
-        if (msg.timestamp) {
-          timeEl.setAttribute("datetime", msg.timestamp);
-        }
-        header.appendChild(timeEl);
-      }
-      card.appendChild(header);
-
-      const rawText = typeof msg.content === "string" ? msg.content.trim() : "";
-      const rawLines = rawText ? rawText.split("\n") : [];
-      const firstLine = rawLines.length > 0
-        ? rawLines[0].replace(/[`*]/g, "").trim()
-        : "Imported IDE conversation context.";
-      const detailText = rawLines.slice(1).join("\n").trim();
-      card.appendChild(el("p", "uber-handoff-headline", firstLine));
-
-      if (detailText) {
-        const details = el("details", "uber-handoff-details");
-        const summary = el("summary", "uber-handoff-summary");
-        summary.appendChild(
-          el("span", "uber-handoff-summary-label", "View imported context details")
-        );
-        const chevron = el("span", "uber-handoff-chevron", "▸");
-        chevron.setAttribute("aria-hidden", "true");
-        summary.appendChild(chevron);
-        details.appendChild(summary);
-        const body = el("div", "uber-handoff-details-body md-prose");
-        appendUberMarkdownProse(body, detailText);
-        details.appendChild(body);
-        card.appendChild(details);
-      }
-      return card;
+      return null;
     }
 
     const turn = el("article", "uber-turn-assistant");
@@ -124,8 +72,11 @@
 
     if (typeof msg.content === "string" && msg.content.trim()) {
       const body = el("div", "uber-assistant-body md-prose");
-      const ctx = getCurrentUberViewContext();
-      appendUberMarkdownProse(body, msg.content, { highlight: true, project: ctx.project || "" });
+      body.appendChild(renderMarkdownToFragment(msg.content, ""));
+      if (typeof highlightDialogueTechnicalTokensInElement === "function") {
+        const ctx = getCurrentUberViewContext();
+        highlightDialogueTechnicalTokensInElement(body, "", { project: ctx.project || "" });
+      }
       turn.appendChild(body);
     }
 
@@ -397,7 +348,10 @@
         thread.appendChild(buildUberEmptyStateNode());
       } else {
         for (const msg of messages) {
-          thread.appendChild(buildUberMessageNode(msg));
+          const msgNode = buildUberMessageNode(msg);
+          if (msgNode) {
+            thread.appendChild(msgNode);
+          }
         }
       }
     }
@@ -431,8 +385,7 @@
   function syncUberPollingTimers() {
     const isRunning =
       Boolean(state.uberAgent.stateData) && state.uberAgent.stateData.status === "running";
-    const inIdeMode = typeof isUberIdeModeActive === "function" && isUberIdeModeActive();
-    const isChatOpenLive = Boolean(state.uberAgent.open) && !inIdeMode;
+    const isChatOpenLive = Boolean(state.uberAgent.open);
     if (!isRunning && !isChatOpenLive) {
       stopUberPollingTimers();
       return;
@@ -763,17 +716,12 @@
     }
     void fetchUberAgentState({ silent: false });
     syncUberPollingTimers();
-    if (typeof onUberDrawerOpenForIdeMirror === "function") {
-      onUberDrawerOpenForIdeMirror();
-    }
 
-    const inIdeMode = typeof isUberIdeModeActive === "function" && isUberIdeModeActive();
     const isMobileViewport =
       typeof window !== "undefined" &&
       typeof window.matchMedia === "function" &&
       window.matchMedia("(max-width: 640px)").matches;
     if (
-      !inIdeMode &&
       !isMobileViewport &&
       focusInput &&
       els.uberAgentInput &&

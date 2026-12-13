@@ -53,11 +53,10 @@ TURN_1_PREAMBLE = (
     "- Never edit repositories directly while active crews hold worktrees.\n"
     "- If committing directly to a repository, acquire `flock` on "
     "`~/.local/share/nostromo-worktrees/<repo>.merge.lock`.\n"
-    "- Your chat runs in a separate CLI session (`~/.gemini/antigravity-cli`) from "
-    "Antigravity IDE (`~/.gemini/antigravity`). Never claim to be live-synced with "
-    "the desktop IDE chat panel; remind the user they can pull Uber Chat into the IDE "
-    "with `/sync-uber`, resume this exact thread in the terminal with `uber-resume`, "
-    "or import IDE turns via `IDE Live -> Continue in Uber Chat`."
+    "- Your chat is a single shared Uber Agent thread synced live across Phone, "
+    "Desktop browser (`nostromo-hq`), and `uber-resume` in the terminal. "
+    "It is separate from Antigravity IDE's chat panel; never claim to be live-synced "
+    "with Antigravity IDE (the user can pull this thread into IDE with `/sync-uber`)."
 )
 
 UberAgentRunner = Callable[[list[str], asyncio.Event], AsyncIterator[str | bytes]]

@@ -290,12 +290,19 @@ def test_handoff_from_ide_delta_watermark_avoids_duplicate_turns(tmp_path: Path)
     assert "Initial IDE topic ALPHA" not in body_section
 
 
-def test_frontend_copy_for_ide_button_and_preamble_honesty(tmp_path: Path) -> None:
-    """Drawer renders Copy for IDE button, honest preamble, and <= 800-line files."""
+def test_frontend_single_chat_drawer_and_preamble_honesty(tmp_path: Path) -> None:
+    """Drawer renders a single clean Uber Chat without IDE Live tabs or handoff clutter."""
     app = create_app(_make_settings(tmp_path))
     client = TestClient(app)
     html = client.get("/").text
-    assert 'id="uber-agent-copy-ide-btn"' in html
+    assert 'id="uber-agent-thread"' in html
+    for removed_id in (
+        "uber-mode-switcher",
+        "uber-ide-pane",
+        "uber-ide-handoff-btn",
+        "uber-agent-copy-ide-btn",
+    ):
+        assert f'id="{removed_id}"' not in html
     assert "/sync-uber" in TURN_1_PREAMBLE
 
     repo_root = Path(__file__).resolve().parent.parent
@@ -303,9 +310,8 @@ def test_frontend_copy_for_ide_button_and_preamble_honesty(tmp_path: Path) -> No
         "src/nostromo_hq/collectors/uber_handoff.py",
         "src/nostromo_hq/collectors/uber_cli_sync.py",
         "src/nostromo_hq/collectors/uber_agent.py",
-        "src/nostromo_hq/static/js/38d-uber-ide-mirror.js",
-        "src/nostromo_hq/static/js/38d2-uber-to-ide-sync.js",
-        "src/nostromo_hq/static/css/23-uber-ide-mirror.css",
+        "src/nostromo_hq/static/js/33-build-uber-message-node.js",
+        "src/nostromo_hq/static/js/34-close-uber-agent-drawer.js",
     ):
         line_count = len((repo_root / rel).read_text(encoding="utf-8").splitlines())
         assert line_count <= 800, f"{rel} exceeded 800 lines ({line_count})"

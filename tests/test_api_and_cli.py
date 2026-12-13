@@ -244,7 +244,6 @@ def test_read_only_routes_only(tmp_path: Path) -> None:
         "/api/uber-agent/upload",
         "/api/uber-agent/stop",
         "/api/uber-agent/reset",
-        "/api/uber-agent/handoff-from-ide",
         "/api/uber-agent/handoff-to-ide/ack",
         "/api/projects/{project_name}/design/refs",
         "/api/projects/{project_name}/design/chat",
