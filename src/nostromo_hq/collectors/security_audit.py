@@ -455,13 +455,14 @@ class SecurityAuditManager:
         *,
         finding_ids: list[str] | None = None,
         all_high_plus: bool = False,
+        scope: str | None = None,
         start_crew: bool = False,
         crew_manager: Any | None = None,
         tickets_loader: Callable[[], list[Any]] | None = None,
         ticket_creator: Callable[..., Any] | None = None,
         ticket_bumper: Callable[[str], Any] | None = None,
     ) -> dict[str, Any]:
-        """Create deduplicated bug tickets for selected findings and optionally launch a crew."""
+        """Create deduplicated bugfix tickets for selected findings and optionally launch a crew."""
         existing_tickets: list[Any] = []
         if tickets_loader is not None:
             existing_tickets = tickets_loader()
@@ -479,15 +480,31 @@ class SecurityAuditManager:
             )
 
         wanted_ids = {str(fid).strip() for fid in (finding_ids or []) if str(fid).strip()}
+        norm_scope = str(scope or "").strip().lower()
+        if not norm_scope and all_high_plus:
+            norm_scope = "high_plus"
+
         selected: list[dict[str, Any]] = []
-        if all_high_plus:
+        if norm_scope == "all":
+            selected = list(findings)
+        elif norm_scope == "medium_plus":
+            selected = [f for f in findings if f["severity"] in {"critical", "high", "medium"}]
+        elif norm_scope == "high_plus":
             selected = [f for f in findings if f["severity"] in {"critical", "high"}]
+        elif norm_scope == "critical":
+            selected = [f for f in findings if f["severity"] == "critical"]
+        elif norm_scope:
+            raise SecurityAuditError(
+                400,
+                f"Unsupported scope {norm_scope!r}; use 'high_plus', 'medium_plus', or 'all'.",
+            )
         elif wanted_ids:
             selected = [f for f in findings if f["id"] in wanted_ids]
         else:
             raise SecurityAuditError(
                 400,
-                "Select at least one finding_id or set all_high_plus=true.",
+                "Select at least one finding_id or provide a bulk scope "
+                "('high_plus', 'medium_plus', 'all').",
             )
 
         if not selected:
@@ -520,7 +537,7 @@ class SecurityAuditManager:
                         project=report["project"],
                         title=_build_ticket_title(finding["severity"], finding["title"]),
                         description=_build_ticket_description(report["project"], finding),
-                        ticket_type="bug",
+                        ticket_type="bugfix",
                     )
                 except TicketsServiceError as exc:
                     raise SecurityAuditError(exc.status_code, exc.detail) from exc

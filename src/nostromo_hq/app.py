@@ -481,6 +481,7 @@ def create_app(
     ) -> dict[str, object]:
         finding_ids: list[str] = []
         all_high_plus = False
+        scope: str | None = None
         start_crew = False
         try:
             raw = await request.body()
@@ -491,6 +492,9 @@ def create_app(
                     if isinstance(raw_ids, list):
                         finding_ids = [str(item).strip() for item in raw_ids if str(item).strip()]
                     all_high_plus = bool(body.get("all_high_plus", False))
+                    raw_scope = body.get("scope")
+                    if isinstance(raw_scope, str) and raw_scope.strip():
+                        scope = raw_scope.strip()
                     start_crew = bool(body.get("start_crew", False))
         except Exception as exc:
             raise HTTPException(
@@ -502,6 +506,7 @@ def create_app(
                 project_name,
                 finding_ids=finding_ids,
                 all_high_plus=all_high_plus,
+                scope=scope,
                 start_crew=start_crew,
                 crew_manager=crew_manager,
             )

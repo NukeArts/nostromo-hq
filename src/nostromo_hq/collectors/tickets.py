@@ -39,8 +39,22 @@ def _extract_error_detail(raw_body: bytes, fallback: str) -> str:
     """Extract FastAPI `detail` string from an error response body when possible."""
     try:
         parsed = json.loads(raw_body.decode("utf-8", errors="replace"))
-        if isinstance(parsed, dict) and isinstance(parsed.get("detail"), str):
-            return parsed["detail"]
+        if isinstance(parsed, dict):
+            detail = parsed.get("detail")
+            if isinstance(detail, str) and detail.strip():
+                return detail
+            if isinstance(detail, list) and detail:
+                parts = []
+                for item in detail[:3]:
+                    if isinstance(item, dict):
+                        loc = ".".join(str(x) for x in (item.get("loc") or []) if x != "body")
+                        msg = str(item.get("msg") or "").strip()
+                        parts.append(f"{loc}: {msg}" if loc and msg else msg or str(item))
+                    else:
+                        parts.append(str(item))
+                joined = "; ".join(p for p in parts if p)
+                if joined:
+                    return f"{fallback} ({joined})"
     except json.JSONDecodeError:
         pass
     return fallback

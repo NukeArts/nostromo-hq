@@ -199,6 +199,7 @@ def test_create_fix_tickets_deduplicates_and_queues_when_crews_busy(tmp_path: Pa
     next_id = [100]
 
     def fake_create(project: str, title: str, description: str, ticket_type: str) -> TicketSummary:
+        assert ticket_type == "bugfix"
         t_id = next_id[0]
         next_id[0] += 1
         tkt = TicketSummary(
@@ -258,11 +259,36 @@ def test_create_fix_tickets_deduplicates_and_queues_when_crews_busy(tmp_path: Pa
     assert res2["reused_count"] == 2
     assert len(created_tickets) == 2
 
+    # scope="medium_plus" reuses 2 High+ and creates the 1 Medium finding
+    res_med = mgr.create_fix_tickets(
+        "demo-app",
+        scope="medium_plus",
+        start_crew=False,
+        tickets_loader=lambda: list(created_tickets),
+        ticket_creator=fake_create,
+    )
+    assert res_med["reused_count"] == 2
+    assert res_med["created_count"] == 1
+    assert len(created_tickets) == 3
+
+    # scope="all" reuses 3 and creates the remaining 1 Low finding
+    res_all = mgr.create_fix_tickets(
+        "demo-app",
+        scope="all",
+        start_crew=False,
+        tickets_loader=lambda: list(created_tickets),
+        ticket_creator=fake_create,
+    )
+    assert res_all["reused_count"] == 3
+    assert res_all["created_count"] == 1
+    assert len(created_tickets) == 4
+
     # get_report annotates those findings with existing_ticket_id
     rep = mgr.get_report("demo-app", existing_tickets=list(created_tickets))
     assert rep["findings"][0]["existing_ticket_id"] == "TKT-0100"
     assert rep["findings"][1]["existing_ticket_id"] == "TKT-0101"
-    assert rep["findings"][2]["existing_ticket_id"] is None
+    assert rep["findings"][2]["existing_ticket_id"] == "TKT-0102"
+    assert rep["findings"][3]["existing_ticket_id"] == "TKT-0103"
 
 
 def test_collect_agent_resources_isolates_standalone_security_auditor(tmp_path: Path) -> None:

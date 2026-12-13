@@ -1460,18 +1460,28 @@
           aria-label="Filter findings by severity"
         ></div>
         <div class="sec-audit-bulk-actions">
+          <div
+            id="sec-audit-scope-switch"
+            class="metrics-window-switch"
+            role="group"
+            aria-label="Bulk fix severity scope"
+          >
+            <button type="button" class="metrics-window-btn is-active" data-sec-scope="high_plus" aria-pressed="true">High+</button>
+            <button type="button" class="metrics-window-btn" data-sec-scope="medium_plus" aria-pressed="false">Med+</button>
+            <button type="button" class="metrics-window-btn" data-sec-scope="all" aria-pressed="false">All</button>
+          </div>
           <button
             type="button"
             id="sec-audit-tickets-high-btn"
             class="btn-secondary sec-audit-bulk-btn"
-            data-tooltip="Create bug tickets in nostromo-tickets for all Critical &amp; High findings"
-          >Create High+ Tickets</button>
+            data-tooltip="Create bugfix tickets in nostromo-tickets for the selected severity scope"
+          >Create Tickets</button>
           <button
             type="button"
             id="sec-audit-fix-high-btn"
             class="btn-accent sec-audit-bulk-btn"
-            data-tooltip="Create tickets for all Critical &amp; High findings and dispatch a Crew immediately"
-          >Fix All High+</button>
+            data-tooltip="Create bugfix tickets for the selected severity scope and dispatch Crews immediately"
+          >Fix All</button>
         </div>
       </div>
 

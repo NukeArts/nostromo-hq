@@ -507,6 +507,7 @@
     secAuditClose: document.getElementById("sec-audit-close"),
     secAuditToolbar: document.getElementById("sec-audit-toolbar"),
     secAuditSeverityFilters: document.getElementById("sec-audit-severity-filters"),
+    secAuditScopeSwitch: document.getElementById("sec-audit-scope-switch"),
     secAuditTicketsHighBtn: document.getElementById("sec-audit-tickets-high-btn"),
     secAuditFixHighBtn: document.getElementById("sec-audit-fix-high-btn"),
     secAuditFeedback: document.getElementById("sec-audit-feedback"),
@@ -21085,14 +21086,22 @@
     return `${proto}//${host}:8081`;
   }
 
-  function openTicketInTracker(ticketKey) {
+  function openTicketInTracker(ticketKey, options = {}) {
     const base = buildTicketsBaseUrl();
     const cleaned = typeof ticketKey === "string" ? ticketKey.trim() : "";
     const theme = state.theme === "light" ? "light" : "dark";
     const textSize = state.textSize === "large" ? "large" : "normal";
     const query = `?theme=${encodeURIComponent(theme)}&textSize=${encodeURIComponent(textSize)}`;
     const url = cleaned ? `${base}/${query}#${encodeURIComponent(cleaned)}` : `${base}/${query}`;
-    if (typeof window !== "undefined" && typeof window.open === "function") {
+    const forceNewTab = Boolean(options && options.newTab);
+    if (typeof window === "undefined") {
+      return;
+    }
+    if (!forceNewTab && window.location && typeof window.location.assign === "function") {
+      window.location.assign(url);
+      return;
+    }
+    if (typeof window.open === "function") {
       window.open(url, "_blank", "noopener,noreferrer");
     }
   }
@@ -21178,12 +21187,16 @@
     applyHqTextSize(readSavedHqTextSize());
 
     if (els.ticketsNavBtn) {
-      els.ticketsNavBtn.addEventListener("click", () => openTicketInTracker(""));
+      els.ticketsNavBtn.addEventListener("click", (event) => {
+        const newTab = Boolean(event && (event.ctrlKey || event.metaKey || event.shiftKey));
+        openTicketInTracker("", { newTab });
+      });
     }
     if (els.bossOpenTicketsBtn) {
-      els.bossOpenTicketsBtn.addEventListener("click", () => {
+      els.bossOpenTicketsBtn.addEventListener("click", (event) => {
         const key = els.bossOpenTicketsBtn.dataset ? els.bossOpenTicketsBtn.dataset.ticketKey : "";
-        openTicketInTracker(key);
+        const newTab = Boolean(event && (event.ctrlKey || event.metaKey || event.shiftKey));
+        openTicketInTracker(key, { newTab });
       });
     }
     if (els.projectModalTabReadme) {
@@ -25167,6 +25180,7 @@
     reportData: null,
     viewMode: "findings",
     severityFilter: "all",
+    bulkScope: "high_plus",
     fontStep: 0,
     busyAction: false,
     lastTriggerEl: null,
@@ -25360,7 +25374,12 @@
     }
   }
 
-  async function dispatchSecurityAuditFix({ findingIds = [], allHighPlus = false, startCrew = false }) {
+  async function dispatchSecurityAuditFix({
+    findingIds = [],
+    allHighPlus = false,
+    scope = null,
+    startCrew = false,
+  }) {
     const projectName = secAuditUi.project;
     if (!projectName || secAuditUi.busyAction) {
       return;
@@ -25382,6 +25401,7 @@
           body: JSON.stringify({
             finding_ids: findingIds,
             all_high_plus: allHighPlus,
+            scope,
             start_crew: startCrew,
           }),
         }
@@ -25456,15 +25476,43 @@
     };
 
     const highPlusCount = Number(counts.critical || 0) + Number(counts.high || 0);
+    const medPlusCount = highPlusCount + Number(counts.medium || 0);
+    const allCount = Number(counts.total || findings.length);
+    const scopeCounts = {
+      high_plus: highPlusCount,
+      medium_plus: medPlusCount,
+      all: allCount,
+    };
+    const scopeLabels = {
+      high_plus: "High+",
+      medium_plus: "Med+",
+      all: "All",
+    };
+    const activeScope = scopeLabels[secAuditUi.bulkScope] ? secAuditUi.bulkScope : "high_plus";
+    const activeScopeCount = scopeCounts[activeScope] || 0;
+
+    if (els.secAuditScopeSwitch && typeof els.secAuditScopeSwitch.querySelectorAll === "function") {
+      const sBtns = els.secAuditScopeSwitch.querySelectorAll("[data-sec-scope]");
+      for (const btn of sBtns) {
+        const key = btn.getAttribute("data-sec-scope");
+        const isActive = key === activeScope;
+        btn.classList.toggle("is-active", isActive);
+        btn.setAttribute("aria-pressed", String(isActive));
+        if (key && scopeLabels[key] !== undefined) {
+          btn.textContent = `${scopeLabels[key]} (${scopeCounts[key] || 0})`;
+        }
+      }
+    }
+
     if (els.secAuditTicketsHighBtn) {
-      els.secAuditTicketsHighBtn.disabled = secAuditUi.busyAction || highPlusCount === 0;
+      els.secAuditTicketsHighBtn.disabled = secAuditUi.busyAction || activeScopeCount === 0;
       els.secAuditTicketsHighBtn.textContent =
-        highPlusCount > 0 ? `Create High+ Tickets (${highPlusCount})` : "No High+ Findings";
+        activeScopeCount > 0 ? `Create Tickets (${activeScopeCount})` : "No Findings";
     }
     if (els.secAuditFixHighBtn) {
-      els.secAuditFixHighBtn.disabled = secAuditUi.busyAction || highPlusCount === 0;
+      els.secAuditFixHighBtn.disabled = secAuditUi.busyAction || activeScopeCount === 0;
       els.secAuditFixHighBtn.textContent =
-        highPlusCount > 0 ? `Fix All High+ (${highPlusCount})` : "Fix All High+";
+        activeScopeCount > 0 ? `Fix ${scopeLabels[activeScope]} (${activeScopeCount})` : "Fix All";
     }
 
     if (els.secAuditSeverityFilters) {
@@ -25763,14 +25811,26 @@
         });
       }
     }
+    if (els.secAuditScopeSwitch && typeof els.secAuditScopeSwitch.querySelectorAll === "function") {
+      const sBtns = els.secAuditScopeSwitch.querySelectorAll("[data-sec-scope]");
+      for (const btn of sBtns) {
+        btn.addEventListener("click", () => {
+          const nextScope = btn.getAttribute("data-sec-scope");
+          if (nextScope === "high_plus" || nextScope === "medium_plus" || nextScope === "all") {
+            secAuditUi.bulkScope = nextScope;
+            renderSecurityAuditModalBody();
+          }
+        });
+      }
+    }
     if (els.secAuditTicketsHighBtn) {
       els.secAuditTicketsHighBtn.addEventListener("click", () => {
-        void dispatchSecurityAuditFix({ allHighPlus: true, startCrew: false });
+        void dispatchSecurityAuditFix({ scope: secAuditUi.bulkScope, startCrew: false });
       });
     }
     if (els.secAuditFixHighBtn) {
       els.secAuditFixHighBtn.addEventListener("click", () => {
-        void dispatchSecurityAuditFix({ allHighPlus: true, startCrew: true });
+        void dispatchSecurityAuditFix({ scope: secAuditUi.bulkScope, startCrew: true });
       });
     }
 
