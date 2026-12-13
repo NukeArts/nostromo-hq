@@ -1,0 +1,199 @@
+/* TKT-0107: Telemetry-Calibrated Effort Pill & Boss Scheduling Advisor Bar */
+
+.boss-ticket-estimate-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-input);
+  color: var(--text-secondary);
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.boss-ticket-estimate-pill.is-nightly-rec {
+  background-color: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+}
+
+.boss-effort-advisor {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-top: 8px;
+  padding: 7px 12px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.boss-effort-advisor.is-nightly-rec {
+  border-left: 3px solid var(--warn-border);
+}
+
+.boss-effort-advisor-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.boss-effort-advisor-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+  min-width: 0;
+}
+
+.boss-effort-advisor-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.boss-effort-advisor-metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.boss-effort-advisor-metric-label {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.boss-effort-advisor-metric-value {
+  color: var(--text-primary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.boss-effort-advisor-metric.is-level-high .boss-effort-advisor-metric-value {
+  color: var(--warn-text);
+}
+
+.boss-effort-advisor-metric.is-benefit-high {
+  background-color: var(--ok-bg);
+  border-color: var(--ok-border);
+}
+
+.boss-effort-advisor-metric.is-benefit-high .boss-effort-advisor-metric-label,
+.boss-effort-advisor-metric.is-benefit-high .boss-effort-advisor-metric-value {
+  color: var(--ok-text);
+}
+
+.boss-effort-advisor-rec {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--neutral-border);
+  background-color: var(--neutral-bg);
+  color: var(--neutral-text);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.boss-effort-advisor-rec.is-nightly-rec {
+  background-color: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+}
+
+.boss-effort-advisor-calibration {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+}
+
+.boss-effort-advisor-calibration:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.boss-effort-advisor-reason {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+}
+
+.boss-effort-advisor-actions {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.boss-effort-advisor-btn {
+  min-height: 30px;
+  padding: 3px 10px;
+  font-size: 0.76rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.boss-effort-advisor-status-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--info-border);
+  background-color: var(--info-bg);
+  color: var(--info-text);
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .boss-effort-advisor {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .boss-effort-advisor-actions {
+    width: 100%;
+  }
+
+  .boss-effort-advisor-btn {
+    width: 100%;
+    min-height: 36px;
+    justify-content: center;
+  }
+}

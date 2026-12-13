@@ -32,6 +32,9 @@
       syncBossMobileDetailTicketKey("—");
       renderBossCrewControls(null);
       renderBossDialogueTriageStatus(null);
+      if (typeof renderBossEffortAdvisor === "function") {
+        renderBossEffortAdvisor(null);
+      }
       if (typeof updateUberContextPill === "function") {
         updateUberContextPill();
       }
@@ -43,6 +46,9 @@
     setNotice(els.bossDialogueError, null);
     syncBossMobileDetailTicketKey(detail.ticket_key);
     renderBossCrewControls(detail);
+    if (typeof renderBossEffortAdvisor === "function") {
+      renderBossEffortAdvisor(detail);
+    }
     if (typeof updateUberContextPill === "function") {
       updateUberContextPill();
     }

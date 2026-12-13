@@ -11,6 +11,10 @@ from urllib.request import Request, urlopen
 
 from pydantic import ValidationError
 
+from nostromo_hq.collectors.ticket_estimator import (
+    attach_estimate_to_ticket,
+    attach_estimates_to_tickets,
+)
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import (
     TicketContextEntry,
@@ -122,6 +126,8 @@ def collect_tickets_overview(settings: DashboardSettings) -> TicketsOverviewPayl
     for ticket in tickets:
         by_status[ticket.status] = by_status.get(ticket.status, 0) + 1
 
+    attach_estimates_to_tickets(tickets, settings)
+
     return TicketsOverviewPayload(
         status="ok",
         error=None,
@@ -142,9 +148,10 @@ def fetch_ticket_detail(settings: DashboardSettings, ticket_id: str) -> TicketDe
     url = f"{base_url}/api/tickets/{safe_id}"
     data = _request_json(url, timeout=settings.subprocess_timeout)
     try:
-        return TicketDetailProxy.model_validate(data)
+        detail = TicketDetailProxy.model_validate(data)
     except ValidationError as exc:
         raise TicketsServiceError(502, f"Invalid ticket detail payload: {exc}") from exc
+    return attach_estimate_to_ticket(detail, settings)
 
 
 def post_ticket_dialogue(
@@ -214,10 +221,11 @@ def update_ticket_status(
         raise TicketsServiceError(502, exc.detail) from exc
 
     try:
-        return TicketDetailProxy.model_validate(data)
+        detail = TicketDetailProxy.model_validate(data)
     except ValidationError as exc:
         logger.warning("Invalid ticket detail payload returned for %s: %s", safe_id, exc)
         raise TicketsServiceError(502, f"Invalid ticket detail payload: {exc}") from exc
+    return attach_estimate_to_ticket(detail, settings)
 
 
 def _mutate_ticket_priority(
@@ -248,10 +256,11 @@ def _mutate_ticket_priority(
         raise TicketsServiceError(502, exc.detail) from exc
 
     try:
-        return TicketDetailProxy.model_validate(data)
+        detail = TicketDetailProxy.model_validate(data)
     except ValidationError as exc:
         logger.warning("Invalid ticket detail payload returned for %s: %s", safe_id, exc)
         raise TicketsServiceError(502, f"Invalid ticket detail payload: {exc}") from exc
+    return attach_estimate_to_ticket(detail, settings)
 
 
 def bump_ticket(settings: DashboardSettings, ticket_id: str) -> TicketDetailProxy:
@@ -301,7 +310,8 @@ def create_ticket(
         timeout=settings.subprocess_timeout,
     )
     try:
-        return TicketSummary.model_validate(data)
+        summary = TicketSummary.model_validate(data)
     except ValidationError as exc:
         logger.warning("Invalid ticket creation payload returned for %s: %s", clean_project, exc)
         raise TicketsServiceError(502, f"Invalid ticket creation payload: {exc}") from exc
+    return attach_estimate_to_ticket(summary, settings)

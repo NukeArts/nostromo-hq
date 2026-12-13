@@ -35,6 +35,7 @@ from nostromo_hq.collectors import (
     collect_metrics,
     collect_project_overview,  # noqa: F401
     collect_telemetry,
+    collect_ticket_estimates,  # noqa: F401
     collect_tickets_overview,
     collect_timeline,  # noqa: F401
     collect_workloads,

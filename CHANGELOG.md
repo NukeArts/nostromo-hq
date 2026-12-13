@@ -4,6 +4,9 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Telemetry-Calibrated Effort, Human Benefit & Nightly Advisor (`TKT-0107`)**: Added zero-network `ticket_estimator.py` calibrating complexity, duration ranges, immediate human-testing benefit, and Overnight Pool recommendations from local `crew-state/*.json` and `runs.jsonl` (with deterministic defaults when sparse/corrupt), exposed `TicketEstimate` on ticket overview/detail/overnight responses plus `GET /api/tickets/estimates`, and surfaced compact Boss open-ticket effort pills (with unclipped dark tooltips) and a detail **Effort & Scheduling Advisor** bar with a 1-click idempotent `Move to Overnight` action.
+
 ## [v0.2.0] — 2026-12-13
 
 ### Added

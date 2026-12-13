@@ -39,6 +39,11 @@ from nostromo_hq.collectors.project_archive import (
     restore_project,
 )
 from nostromo_hq.collectors.telemetry import collect_telemetry
+from nostromo_hq.collectors.ticket_estimator import (
+    collect_ticket_estimates,
+    estimate_ticket,
+    load_telemetry_baseline,
+)
 from nostromo_hq.collectors.tickets import (
     TicketsServiceError,
     bump_ticket,
@@ -96,16 +101,19 @@ __all__ = [
     "collect_metrics",
     "collect_project_overview",
     "collect_telemetry",
+    "collect_ticket_estimates",
     "collect_tickets_overview",
     "collect_timeline",
     "collect_workloads",
     "collect_workspaces",
     "create_ticket",
     "delete_project_design_ref",
+    "estimate_ticket",
     "fetch_ticket_detail",
     "list_archived_projects",
     "load_overnight_pool_state",
     "load_power_profile",
+    "load_telemetry_baseline",
     "get_project_design",
     "get_project_git_diff",
     "parse_crew_log",

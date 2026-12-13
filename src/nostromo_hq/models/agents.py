@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from nostromo_hq.models._types import (
     AgentRole,
@@ -245,8 +253,44 @@ class AgentsPayload(BaseModel):
     agents: list[AgentProgress] = Field(default_factory=list)
 
 
+class TicketEstimate(BaseModel):
+    """Telemetry-calibrated effort, human-testing benefit, and Overnight recommendation."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    complexity: Literal["low", "medium", "high"]
+    est_minutes_min: int = Field(ge=1)
+    est_minutes_max: int = Field(ge=1)
+    est_label: str
+    human_benefit: Literal["high", "medium", "low"]
+    recommend_overnight: bool
+    recommendation_label: str
+    recommendation_reason: str
+    calibration_source: Literal["telemetry", "default"]
+    sample_count: int = Field(default=0, ge=0)
+
+    @model_validator(mode="after")
+    def _validate_minutes_bounds(self) -> TicketEstimate:
+        if self.est_minutes_max < self.est_minutes_min:
+            self.est_minutes_max = self.est_minutes_min
+        return self
+
+
+class TicketEstimatesPayload(BaseModel):
+    """Response model for GET /api/tickets/estimates."""
+
+    status: CollectorStatus
+    error: str | None = None
+    calibration_source: Literal["telemetry", "default"] = "default"
+    sample_count: int = Field(default=0, ge=0)
+    total: int = Field(default=0, ge=0)
+    estimates: dict[str, TicketEstimate] = Field(default_factory=dict)
+
+
 class TicketSummary(BaseModel):
     """Summary of a ticket fetched from nostromo-tickets."""
+
+    model_config = ConfigDict(extra="ignore")
 
     id: int
     ticket_key: str
@@ -261,6 +305,19 @@ class TicketSummary(BaseModel):
     commit_hash: str | None = None
     created_at: str
     updated_at: str
+    estimate: TicketEstimate | None = None
+
+    @field_validator("estimate", mode="before")
+    @classmethod
+    def _sanitize_upstream_estimate(cls, value: Any) -> Any:
+        if value is None or isinstance(value, TicketEstimate):
+            return value
+        if isinstance(value, dict):
+            try:
+                return TicketEstimate.model_validate(value)
+            except ValidationError:
+                return None
+        return None
 
 
 class TicketContextEntry(BaseModel):

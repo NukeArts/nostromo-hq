@@ -36,6 +36,7 @@ from nostromo_hq.models import (
     TicketContextEntry,
     TicketDetailProxy,
     TicketDialogueMessageCreate,
+    TicketEstimatesPayload,
     TicketsOverviewPayload,
     TicketStatusUpdate,
     TimelinePayload,
@@ -59,6 +60,11 @@ def register_operations_routes(
     @app.get("/api/tickets", response_model=TicketsOverviewPayload)
     def get_tickets_overview() -> TicketsOverviewPayload:
         return facade.collect_tickets_overview(settings)
+
+    @app.get("/api/tickets/estimates", response_model=TicketEstimatesPayload)
+    def get_ticket_estimates() -> TicketEstimatesPayload:
+        overview = facade.collect_tickets_overview(settings)
+        return facade.collect_ticket_estimates(settings, overview=overview)
 
     @app.get("/api/tickets/{ticket_id}", response_model=TicketDetailProxy)
     def get_ticket_detail(ticket_id: str) -> TicketDetailProxy:

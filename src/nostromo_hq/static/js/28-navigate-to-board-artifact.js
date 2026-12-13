@@ -320,6 +320,10 @@
         setCustomTooltip(livePill, formatCrewRunLiveTooltip(activeRun), badgeText);
         rightBadges.appendChild(livePill);
       }
+      if (typeof buildBossTicketEstimatePill === "function") {
+        const estimatePill = buildBossTicketEstimatePill(ticket);
+        if (estimatePill) rightBadges.appendChild(estimatePill);
+      }
       rightBadges.appendChild(
         el(
           "span",
