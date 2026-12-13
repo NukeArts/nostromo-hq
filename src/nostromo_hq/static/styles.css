@@ -11425,6 +11425,50 @@ body.is-modal-window-interacting {
   border: 1px solid var(--border-subtle);
 }
 
+.project-modal-sec-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.project-modal-sec-toggle {
+  min-height: 30px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.project-modal-sec-toggle.is-active {
+  border-color: var(--accent-strong);
+  color: var(--text-primary);
+  background-color: var(--bg-elevated);
+}
+
+.project-modal-sec-report {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.project-modal-sec-report-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
 .project-modal-design-meta {
   display: inline-flex;
   flex-wrap: wrap;

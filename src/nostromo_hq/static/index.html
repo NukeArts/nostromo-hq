@@ -1226,6 +1226,47 @@
           >Open Design Studio</button>
         </section>
 
+        <section
+          id="project-modal-security-strip"
+          class="project-modal-design-strip project-modal-security-strip"
+          aria-label="Project security audit"
+        >
+          <div class="project-modal-design-meta">
+            <span class="project-modal-meta-heading">Security Audit</span>
+            <span id="project-modal-sec-chip" class="ds-mode-chip">Not run</span>
+            <span class="project-modal-design-path mono">.agent-board/SECURITY_AUDIT.md</span>
+          </div>
+          <div class="project-modal-sec-actions">
+            <button
+              type="button"
+              id="project-modal-sec-tickets-toggle"
+              class="btn-ghost project-modal-sec-toggle"
+              aria-pressed="false"
+              data-tooltip="Toggle whether to also file Medium+ remediation tickets in nostromo-tickets"
+            >Report only</button>
+            <button
+              type="button"
+              id="project-modal-sec-view-btn"
+              class="btn-ghost project-modal-design-btn hidden"
+              data-tooltip="Open .agent-board/SECURITY_AUDIT.md report"
+            >View Report</button>
+            <button
+              type="button"
+              id="project-modal-sec-run-btn"
+              class="btn-secondary ds-btn project-modal-design-btn"
+              data-tooltip="Run read-only Senior Application Security Auditor on this project"
+            >Run Security Audit</button>
+          </div>
+        </section>
+
+        <div id="project-modal-sec-report-box" class="project-modal-sec-report hidden">
+          <div class="project-modal-sec-report-head">
+            <span id="project-modal-sec-report-meta" class="mono">SECURITY_AUDIT.md</span>
+            <button type="button" id="project-modal-sec-report-close" class="btn-ghost">Hide Report</button>
+          </div>
+          <div id="project-modal-sec-report-body" class="md-prose"></div>
+        </div>
+
         <section class="project-modal-section project-modal-downloads-section" aria-labelledby="project-modal-downloads-heading">
           <div class="project-modal-section-header">
             <h3 id="project-modal-downloads-heading" class="project-modal-section-title">Downloads</h3>

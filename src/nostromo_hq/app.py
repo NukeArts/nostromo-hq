@@ -68,6 +68,7 @@ from nostromo_hq.collectors import (
     unbump_ticket,
     update_ticket_status,
 )
+from nostromo_hq.collectors.security_audit import SecurityAuditError, SecurityAuditManager
 from nostromo_hq.collectors.telemetry import DEFAULT_LIMIT, MAX_LIMIT
 from nostromo_hq.collectors.timeline import (
     DEFAULT_TIMELINE_HOURS,
@@ -246,6 +247,8 @@ def create_app(
     app.state.crew_manager = crew_manager
     app.state.uber_agent_manager = uber_agent_manager
     app.state.metrics_history = metrics_history
+    security_audit_manager = SecurityAuditManager(resolved_settings)
+    app.state.security_audit_manager = security_audit_manager
 
     @app.middleware("http")
     async def _no_stale_static_cache(
@@ -426,6 +429,39 @@ def create_app(
         try:
             return get_project_design(resolved_settings, project_name)
         except DesignStudioError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.get("/api/projects/{project_name}/security-audit")
+    def get_project_security_audit_status(project_name: str) -> dict[str, object]:
+        try:
+            return security_audit_manager.get_status(project_name)
+        except SecurityAuditError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.post("/api/projects/{project_name}/security-audit")
+    async def post_project_security_audit(
+        project_name: str,
+        request: Request,
+    ) -> dict[str, object]:
+        file_tickets = False
+        try:
+            raw = await request.body()
+            if raw and raw.strip():
+                body = await request.json()
+                if isinstance(body, dict):
+                    file_tickets = bool(body.get("file_tickets", False))
+        except Exception:
+            file_tickets = False
+        try:
+            return security_audit_manager.start_audit(project_name, file_tickets=file_tickets)
+        except SecurityAuditError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.get("/api/projects/{project_name}/security-audit/report")
+    def get_project_security_audit_report(project_name: str) -> dict[str, object]:
+        try:
+            return security_audit_manager.get_report(project_name)
+        except SecurityAuditError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
     @app.get("/api/projects/{project_name}/design/refs/{filename:path}")

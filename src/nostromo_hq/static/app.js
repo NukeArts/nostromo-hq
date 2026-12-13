@@ -493,6 +493,14 @@
     projectModalDesignStrip: document.getElementById("project-modal-design-strip"),
     projectModalDesignChip: document.getElementById("project-modal-design-chip"),
     projectModalOpenDesignStudio: document.getElementById("project-modal-open-design-studio"),
+    projectModalSecChip: document.getElementById("project-modal-sec-chip"),
+    projectModalSecTicketsToggle: document.getElementById("project-modal-sec-tickets-toggle"),
+    projectModalSecViewBtn: document.getElementById("project-modal-sec-view-btn"),
+    projectModalSecRunBtn: document.getElementById("project-modal-sec-run-btn"),
+    projectModalSecReportBox: document.getElementById("project-modal-sec-report-box"),
+    projectModalSecReportMeta: document.getElementById("project-modal-sec-report-meta"),
+    projectModalSecReportBody: document.getElementById("project-modal-sec-report-body"),
+    projectModalSecReportClose: document.getElementById("project-modal-sec-report-close"),
     projectModalDownloadsBody: document.getElementById("project-modal-downloads-body"),
     projectModalArchiveSection: document.getElementById("project-modal-archive-section"),
     projectModalArchiveActions: document.getElementById("project-modal-archive-actions"),
@@ -6207,6 +6215,9 @@
     }
 
     void fetchProjectOverview(trimmed);
+    if (typeof refreshProjectSecurityAudit === "function") {
+      void refreshProjectSecurityAudit(trimmed, { resetReport: true });
+    }
     if (typeof updateUberContextPill === "function") {
       updateUberContextPill();
     }
@@ -6221,6 +6232,9 @@
 
     state.projectModalOpen = false;
     state.projectModalProject = null;
+    if (typeof stopProjectSecurityAuditPoll === "function") {
+      stopProjectSecurityAuditPoll();
+    }
     state.projectModalLoading = false;
     state.projectModalError = null;
     state.projectModalRequestSeq += 1;
@@ -25025,7 +25039,175 @@
     }
   }
 
+  const secAuditUi = {
+    pollTimer: null,
+    fileTickets: false,
+    running: false,
+  };
+
+  function stopProjectSecurityAuditPoll() {
+    if (secAuditUi.pollTimer !== null) {
+      window.clearInterval(secAuditUi.pollTimer);
+      secAuditUi.pollTimer = null;
+    }
+  }
+
+  function applySecurityAuditStatus(data) {
+    if (!data) {
+      return;
+    }
+    secAuditUi.running = Boolean(data.running);
+    if (els.projectModalSecChip) {
+      els.projectModalSecChip.className = "ds-mode-chip";
+      if (data.running) {
+        els.projectModalSecChip.classList.add("is-custom");
+        els.projectModalSecChip.textContent = "Auditing…";
+      } else if (data.last_exit_code && data.last_exit_code !== 0) {
+        els.projectModalSecChip.textContent = "Last run failed";
+      } else if (data.report_exists) {
+        els.projectModalSecChip.classList.add("is-pragmatic");
+        els.projectModalSecChip.textContent = "Report ready";
+      } else {
+        els.projectModalSecChip.textContent = "Not run";
+      }
+    }
+    if (els.projectModalSecRunBtn) {
+      els.projectModalSecRunBtn.disabled = Boolean(data.running);
+      els.projectModalSecRunBtn.textContent = data.running ? "Auditing…" : "Run Security Audit";
+    }
+    if (els.projectModalSecViewBtn) {
+      els.projectModalSecViewBtn.classList.toggle("hidden", !data.report_exists);
+    }
+    if (data.running) {
+      if (secAuditUi.pollTimer === null) {
+        secAuditUi.pollTimer = window.setInterval(() => {
+          if (state.projectModalOpen && state.projectModalProject) {
+            void refreshProjectSecurityAudit(state.projectModalProject, { resetReport: false });
+          } else {
+            stopProjectSecurityAuditPoll();
+          }
+        }, 4000);
+      }
+    } else {
+      stopProjectSecurityAuditPoll();
+    }
+  }
+
+  async function refreshProjectSecurityAudit(projectName, { resetReport = false } = {}) {
+    if (resetReport && els.projectModalSecReportBox) {
+      els.projectModalSecReportBox.classList.add("hidden");
+    }
+    try {
+      const resp = await fetch(`/api/projects/${encodeURIComponent(projectName)}/security-audit`, {
+        cache: "no-store",
+      });
+      if (!resp.ok) {
+        return;
+      }
+      const data = await resp.json();
+      if (state.projectModalOpen && state.projectModalProject === projectName) {
+        applySecurityAuditStatus(data);
+      }
+    } catch (_err) {
+      // ignore transient poll failure
+    }
+  }
+
+  async function triggerProjectSecurityAudit() {
+    const projectName = state.projectModalProject;
+    if (!projectName || secAuditUi.running) {
+      return;
+    }
+    if (els.projectModalSecRunBtn) {
+      els.projectModalSecRunBtn.disabled = true;
+      els.projectModalSecRunBtn.textContent = "Starting…";
+    }
+    try {
+      const resp = await fetch(`/api/projects/${encodeURIComponent(projectName)}/security-audit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ file_tickets: secAuditUi.fileTickets }),
+      });
+      const data = await resp.json().catch(() => null);
+      if (resp.ok && data) {
+        applySecurityAuditStatus(data);
+      } else {
+        if (els.projectModalSecChip) {
+          els.projectModalSecChip.textContent = (data && data.detail) || "Unable to start audit";
+        }
+        if (els.projectModalSecRunBtn) {
+          els.projectModalSecRunBtn.disabled = false;
+          els.projectModalSecRunBtn.textContent = "Run Security Audit";
+        }
+      }
+    } catch (_err) {
+      if (els.projectModalSecRunBtn) {
+        els.projectModalSecRunBtn.disabled = false;
+        els.projectModalSecRunBtn.textContent = "Run Security Audit";
+      }
+    }
+  }
+
+  async function openProjectSecurityAuditReport() {
+    const projectName = state.projectModalProject;
+    if (!projectName || !els.projectModalSecReportBox || !els.projectModalSecReportBody) {
+      return;
+    }
+    try {
+      const resp = await fetch(
+        `/api/projects/${encodeURIComponent(projectName)}/security-audit/report`,
+        { cache: "no-store" }
+      );
+      if (!resp.ok) {
+        return;
+      }
+      const data = await resp.json();
+      if (els.projectModalSecReportMeta) {
+        els.projectModalSecReportMeta.textContent = data.updated_at
+          ? `SECURITY_AUDIT.md · updated ${data.updated_at.replace("T", " ").slice(0, 19)} UTC`
+          : "SECURITY_AUDIT.md";
+      }
+      els.projectModalSecReportBody.className = "md-prose";
+      els.projectModalSecReportBody.textContent = "";
+      els.projectModalSecReportBody.appendChild(
+        renderMarkdownToFragment(data.content || "", "Security audit report is empty.")
+      );
+      els.projectModalSecReportBox.classList.remove("hidden");
+    } catch (_err) {
+      // ignore
+    }
+  }
+
   function bindDesignStudioEvents() {
+    if (els.projectModalSecTicketsToggle) {
+      els.projectModalSecTicketsToggle.addEventListener("click", () => {
+        secAuditUi.fileTickets = !secAuditUi.fileTickets;
+        els.projectModalSecTicketsToggle.classList.toggle("is-active", secAuditUi.fileTickets);
+        els.projectModalSecTicketsToggle.setAttribute(
+          "aria-pressed",
+          secAuditUi.fileTickets ? "true" : "false"
+        );
+        els.projectModalSecTicketsToggle.textContent = secAuditUi.fileTickets
+          ? "Report + Tickets"
+          : "Report only";
+      });
+    }
+    if (els.projectModalSecRunBtn) {
+      els.projectModalSecRunBtn.addEventListener("click", () => {
+        void triggerProjectSecurityAudit();
+      });
+    }
+    if (els.projectModalSecViewBtn) {
+      els.projectModalSecViewBtn.addEventListener("click", () => {
+        void openProjectSecurityAuditReport();
+      });
+    }
+    if (els.projectModalSecReportClose && els.projectModalSecReportBox) {
+      els.projectModalSecReportClose.addEventListener("click", () => {
+        els.projectModalSecReportBox.classList.add("hidden");
+      });
+    }
+
     if (els.projectModalOpenDesignStudio) {
       els.projectModalOpenDesignStudio.addEventListener("click", () => {
         if (state.projectModalProject) {
