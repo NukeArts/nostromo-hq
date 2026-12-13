@@ -296,9 +296,10 @@ def test_ux_fixes_static_assets_and_js_syntax(tmp_path: Path) -> None:
         assert 'id="overnight-run-toggle-btn"' in html
         assert 'id="boss-overnight-ticket-btn"' in html
 
-        # Local services hydration fix
+        # Local services & overnight pool hydration fixes (no undefined fetchJson)
         assert "async function fetchLocalServices()" in js
         assert "if (data.services)" in js
+        assert "fetchJson(" not in js
 
         # Timeline zoom pills & per-lane live now hairline
         assert "const isZoomed = Math.abs((state.timeline.zoom || 1) - 1) > 0.001;" in js

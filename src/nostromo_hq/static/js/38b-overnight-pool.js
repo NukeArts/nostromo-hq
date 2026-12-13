@@ -206,9 +206,15 @@
   }
 
   async function fetchOvernightPool() {
-    if (!els.overnightPoolBar) return;
+    if (!els.overnightPoolBar || typeof fetch !== "function") return;
     try {
-      const data = await fetchJson("/api/autopilot/overnight");
+      const resp = await fetch("/api/autopilot/overnight", {
+        headers: { Accept: "application/json" },
+      });
+      if (!resp.ok) {
+        throw new Error(`HTTP ${resp.status}`);
+      }
+      const data = await resp.json();
       state.overnightPool = data;
       renderOvernightPoolBar(data);
     } catch {
