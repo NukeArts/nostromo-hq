@@ -238,6 +238,7 @@ def test_read_only_routes_only(tmp_path: Path) -> None:
         "/api/autopilot",
         "/api/autopilot/trigger",
         "/api/autopilot/overnight",
+        "/api/autopilot/overnight/activity",
         "/api/power-profile",
         "/api/uber-agent/message",
         "/api/uber-agent/upload",

@@ -1,7 +1,8 @@
   const overnightDraft = {
     open: false,
-    startTime: "22:00",
-    endTime: "07:00",
+    startTime: "01:00",
+    endTime: "10:00",
+    lastActivityPingMs: 0,
   };
 
   function parseHhmmToMinutes(raw, fallbackMinutes) {
@@ -26,8 +27,8 @@
   }
 
   function renderOvernightWindowPopover() {
-    const startMin = parseHhmmToMinutes(overnightDraft.startTime, 22 * 60);
-    const endMin = parseHhmmToMinutes(overnightDraft.endTime, 7 * 60);
+    const startMin = parseHhmmToMinutes(overnightDraft.startTime, 1 * 60);
+    const endMin = parseHhmmToMinutes(overnightDraft.endTime, 10 * 60);
     if (els.overnightStartDisplay) {
       els.overnightStartDisplay.textContent = overnightDraft.startTime;
     }
@@ -65,8 +66,8 @@
   function setOvernightPopoverOpen(open) {
     overnightDraft.open = Boolean(open);
     if (overnightDraft.open && state.overnightPool) {
-      overnightDraft.startTime = String(state.overnightPool.start_time || "22:00");
-      overnightDraft.endTime = String(state.overnightPool.end_time || "07:00");
+      overnightDraft.startTime = String(state.overnightPool.start_time || "01:00");
+      overnightDraft.endTime = String(state.overnightPool.end_time || "10:00");
       renderOvernightWindowPopover();
     }
     if (els.overnightWindowPopover) {
@@ -85,9 +86,29 @@
 
   function stepOvernightDraft(field, deltaMinutes) {
     const key = field === "end" ? "endTime" : "startTime";
-    const curMin = parseHhmmToMinutes(overnightDraft[key], field === "end" ? 7 * 60 : 22 * 60);
+    const curMin = parseHhmmToMinutes(overnightDraft[key], field === "end" ? 10 * 60 : 1 * 60);
     overnightDraft[key] = minutesToHhmm(curMin + deltaMinutes);
     renderOvernightWindowPopover();
+  }
+
+  function pingOvernightUserActivity() {
+    if (!els.overnightPoolBar) return;
+    const nowMs = Date.now();
+    if (nowMs - overnightDraft.lastActivityPingMs < 60000) return;
+    overnightDraft.lastActivityPingMs = nowMs;
+    if (typeof fetch !== "function") return;
+    fetch("/api/autopilot/overnight/activity", {
+      method: "POST",
+      headers: { Accept: "application/json" },
+    })
+      .then((resp) => (resp && resp.ok ? resp.json() : null))
+      .then((updated) => {
+        if (updated && typeof updated === "object") {
+          state.overnightPool = updated;
+          renderOvernightPoolBar(updated);
+        }
+      })
+      .catch(() => {});
   }
 
   function renderOvernightPoolBar(poolState) {
@@ -101,20 +122,35 @@
 
     const activeNow = Boolean(poolState.active_now);
     const enabled = Boolean(poolState.enabled);
+    const deferredByActivity = Boolean(poolState.deferred_by_activity);
+    const deferOnActivity = poolState.defer_on_activity !== false;
+    const deferMins = Number(poolState.activity_defer_minutes || 15);
     const queuedCount = Number(poolState.queued_count || 0);
-    const startTime = String(poolState.start_time || "22:00");
-    const endTime = String(poolState.end_time || "07:00");
+    const startTime = String(poolState.start_time || "01:00");
+    const endTime = String(poolState.end_time || "10:00");
     const label = String(poolState.status_label || (activeNow ? "Active" : "Armed"));
 
     if (els.overnightPoolStatusBadge) {
-      const variant = activeNow ? "ok" : enabled ? "info" : "neutral";
+      const variant = activeNow ? "ok" : deferredByActivity ? "warn" : enabled ? "info" : "neutral";
       setBadge(els.overnightPoolStatusBadge, label, variant);
       const tip = activeNow
         ? `Overnight Pool is running now (window ${startTime}–${endTime}).`
-        : enabled
-          ? `Overnight Pool tickets wait until ${startTime}–${endTime} local time (or click Start Pool).`
-          : "Overnight Pool schedule is off; overnight tickets will wait until started or re-armed.";
+        : deferredByActivity
+          ? `Inside window (${startTime}–${endTime}), but deferred +${deferMins}m after your latest Superboss / HQ activity.`
+          : enabled
+            ? `Overnight Pool tickets wait until ${startTime}–${endTime} local time${deferOnActivity ? ` (+${deferMins}m after user activity)` : ""}.`
+            : "Overnight Pool schedule is off; overnight tickets will wait until started or re-armed.";
       setCustomTooltip(els.overnightPoolStatusBadge, tip);
+    }
+
+    if (els.overnightActivityDeferBtn) {
+      els.overnightActivityDeferBtn.disabled = Boolean(state.overnightPoolBusy);
+      els.overnightActivityDeferBtn.setAttribute("aria-pressed", String(deferOnActivity));
+      els.overnightActivityDeferBtn.classList.toggle("is-active-pool", deferOnActivity);
+      els.overnightActivityDeferBtn.classList.toggle("is-schedule-off", !deferOnActivity);
+      els.overnightActivityDeferBtn.textContent = deferOnActivity
+        ? `+${deferMins}m · On`
+        : `+${deferMins}m · Off`;
     }
 
     if (els.overnightPoolCount) {
@@ -412,8 +448,15 @@
         });
       });
     }
+    if (els.overnightActivityDeferBtn) {
+      els.overnightActivityDeferBtn.addEventListener("click", () => {
+        const cur = state.overnightPool ? state.overnightPool.defer_on_activity !== false : true;
+        void updateOvernightPool({ defer_on_activity: !cur });
+      });
+    }
     if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
       document.addEventListener("click", (event) => {
+        pingOvernightUserActivity();
         if (!overnightDraft.open) return;
         const target = event.target instanceof Element ? event.target : null;
         if (target && target.closest(".overnight-window-picker-wrap")) return;

@@ -102,7 +102,7 @@
                 aria-controls="overnight-window-popover"
                 data-tooltip="Configure Autopilot Overnight Pool hours"
               >
-                <span id="overnight-window-label">22:00 – 07:00</span>
+                <span id="overnight-window-label">01:00 – 10:00</span>
                 <span class="overnight-caret" aria-hidden="true">▾</span>
               </button>
               <div
@@ -123,17 +123,17 @@
                   <span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span>
                 </div>
                 <div class="overnight-presets" role="group" aria-label="Quick overnight presets">
+                  <button type="button" class="btn-ghost overnight-preset-btn mono" data-overnight-preset="01:00-10:00">01:00–10:00</button>
                   <button type="button" class="btn-ghost overnight-preset-btn mono" data-overnight-preset="22:00-07:00">22:00–07:00</button>
                   <button type="button" class="btn-ghost overnight-preset-btn mono" data-overnight-preset="23:00-06:00">23:00–06:00</button>
-                  <button type="button" class="btn-ghost overnight-preset-btn mono" data-overnight-preset="20:00-08:00">20:00–08:00</button>
-                  <button type="button" class="btn-ghost overnight-preset-btn mono" data-overnight-preset="00:00-07:00">00:00–07:00</button>
+                  <button type="button" class="btn-ghost overnight-preset-btn mono" data-overnight-preset="00:00-09:00">00:00–09:00</button>
                 </div>
                 <div class="overnight-steppers">
                   <div class="overnight-stepper-row">
                     <span class="overnight-stepper-label">Start</span>
                     <div class="overnight-stepper-ctrl">
                       <button type="button" id="overnight-start-dec" class="btn-secondary overnight-step-btn" aria-label="Decrease start time by 30 minutes">−</button>
-                      <span id="overnight-start-display" class="overnight-time-display mono">22:00</span>
+                      <span id="overnight-start-display" class="overnight-time-display mono">01:00</span>
                       <button type="button" id="overnight-start-inc" class="btn-secondary overnight-step-btn" aria-label="Increase start time by 30 minutes">+</button>
                     </div>
                   </div>
@@ -141,10 +141,20 @@
                     <span class="overnight-stepper-label">End</span>
                     <div class="overnight-stepper-ctrl">
                       <button type="button" id="overnight-end-dec" class="btn-secondary overnight-step-btn" aria-label="Decrease end time by 30 minutes">−</button>
-                      <span id="overnight-end-display" class="overnight-time-display mono">07:00</span>
+                      <span id="overnight-end-display" class="overnight-time-display mono">10:00</span>
                       <button type="button" id="overnight-end-inc" class="btn-secondary overnight-step-btn" aria-label="Increase end time by 30 minutes">+</button>
                     </div>
                   </div>
+                </div>
+                <div class="overnight-activity-row">
+                  <span class="overnight-stepper-label">Defer on activity</span>
+                  <button
+                    type="button"
+                    id="overnight-activity-defer-btn"
+                    class="btn-secondary overnight-pool-btn is-active-pool"
+                    aria-pressed="true"
+                    data-tooltip="Automatically push overnight start 15 min after your last Superboss or HQ activity"
+                  >+15m · On</button>
                 </div>
                 <div class="overnight-popover-footer">
                   <button type="button" id="overnight-cancel-window-btn" class="btn-ghost overnight-pool-btn">Cancel</button>

@@ -49,6 +49,7 @@ from nostromo_hq.collectors import (
     parse_upload_request_bytes,  # noqa: F401
     permanently_delete_archived_project,  # noqa: F401
     post_ticket_dialogue,  # noqa: F401
+    record_overnight_user_activity,  # noqa: F401
     remove_ticket_overnight,  # noqa: F401
     resolve_project_design_ref,  # noqa: F401
     resolve_project_download,  # noqa: F401

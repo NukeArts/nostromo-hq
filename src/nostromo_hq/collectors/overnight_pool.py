@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -14,9 +14,11 @@ from nostromo_hq.models import OvernightPoolState, OvernightPoolUpdate
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_OVERNIGHT_START = "22:00"
-DEFAULT_OVERNIGHT_END = "07:00"
+DEFAULT_OVERNIGHT_START = "01:00"
+DEFAULT_OVERNIGHT_END = "10:00"
+DEFAULT_ACTIVITY_DEFER_MINUTES = 15
 _HHMM_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+_DEFAULT_BRAIN_DIR = Path.home() / ".gemini" / "antigravity" / "brain"
 
 
 class OvernightPoolError(ValueError):
@@ -41,6 +43,16 @@ def _hhmm_to_minutes(hhmm: str) -> int:
     return int(hours) * 60 + int(minutes)
 
 
+def _parse_iso_dt(raw: Any) -> datetime | None:
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    try:
+        dt = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+        return dt if dt.tzinfo is not None else dt.astimezone()
+    except ValueError:
+        return None
+
+
 def is_time_in_overnight_window(now_local: datetime, start_time: str, end_time: str) -> bool:
     """Return True if now_local falls inside [start_time, end_time) (supports midnight wrap)."""
     start_min = _hhmm_to_minutes(_parse_hhmm(start_time, fallback=DEFAULT_OVERNIGHT_START))
@@ -53,11 +65,42 @@ def is_time_in_overnight_window(now_local: datetime, start_time: str, end_time: 
     return now_min >= start_min or now_min < end_min
 
 
+def detect_latest_superboss_activity(
+    cfg: dict[str, Any],
+    *,
+    brain_dir: Path | None = None,
+    tz: Any = None,
+) -> datetime | None:
+    """Return the latest interactive Superboss/HQ activity timestamp (never triggered by crews)."""
+    latest: datetime | None = _parse_iso_dt(cfg.get("last_activity_at"))
+    resolved_brain = _DEFAULT_BRAIN_DIR if brain_dir is None else brain_dir
+    if resolved_brain.is_dir():
+        try:
+            for transcript in resolved_brain.glob("*/.system_generated/logs/transcript.jsonl"):
+                try:
+                    mtime = transcript.stat().st_mtime
+                except OSError:
+                    continue
+                dt = (
+                    datetime.fromtimestamp(mtime, tz=tz)
+                    if tz is not None
+                    else datetime.fromtimestamp(mtime).astimezone()
+                )
+                if latest is None or dt > latest:
+                    latest = dt
+        except OSError as exc:
+            logger.debug("Unable to scan brain transcripts at %s: %s", resolved_brain, exc)
+    return latest
+
+
 def _read_raw_config(path: Path) -> dict[str, Any]:
     enabled = True
     start_time = DEFAULT_OVERNIGHT_START
     end_time = DEFAULT_OVERNIGHT_END
     force_active = False
+    defer_on_activity = True
+    activity_defer_minutes = DEFAULT_ACTIVITY_DEFER_MINUTES
+    last_activity_at: str | None = None
     if path.is_file():
         try:
             raw = json.loads(path.read_text(encoding="utf-8"))
@@ -66,6 +109,13 @@ def _read_raw_config(path: Path) -> dict[str, Any]:
                     enabled = raw["enabled"]
                 if isinstance(raw.get("force_active"), bool):
                     force_active = raw["force_active"]
+                if isinstance(raw.get("defer_on_activity"), bool):
+                    defer_on_activity = raw["defer_on_activity"]
+                mins = raw.get("activity_defer_minutes")
+                if isinstance(mins, int) and not isinstance(mins, bool) and 1 <= mins <= 120:
+                    activity_defer_minutes = mins
+                if isinstance(raw.get("last_activity_at"), str) and raw["last_activity_at"].strip():
+                    last_activity_at = raw["last_activity_at"].strip()
                 start_time = _parse_hhmm(
                     str(raw.get("start_time") or ""), fallback=DEFAULT_OVERNIGHT_START
                 )
@@ -79,7 +129,17 @@ def _read_raw_config(path: Path) -> dict[str, Any]:
         "start_time": start_time,
         "end_time": end_time,
         "force_active": force_active,
+        "defer_on_activity": defer_on_activity,
+        "activity_defer_minutes": activity_defer_minutes,
+        "last_activity_at": last_activity_at,
     }
+
+
+def _write_raw_config(path: Path, cfg: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
 
 
 def _build_state(
@@ -88,17 +148,34 @@ def _build_state(
     path: Path,
     queued_count: int = 0,
     now_local: datetime | None = None,
+    brain_dir: Path | None = None,
 ) -> OvernightPoolState:
     now = now_local or datetime.now().astimezone()
     enabled = bool(cfg["enabled"])
     start_time = str(cfg["start_time"])
     end_time = str(cfg["end_time"])
     force_active = bool(cfg["force_active"])
+    defer_on_activity = bool(cfg.get("defer_on_activity", True))
+    defer_minutes = int(cfg.get("activity_defer_minutes") or DEFAULT_ACTIVITY_DEFER_MINUTES)
     in_window = is_time_in_overnight_window(now, start_time, end_time)
-    active_now = bool(force_active or (enabled and in_window))
+
+    last_activity_dt = detect_latest_superboss_activity(cfg, brain_dir=brain_dir, tz=now.tzinfo)
+    deferred_by_activity = False
+    deferred_until_dt: datetime | None = None
+
+    if defer_on_activity and last_activity_dt is not None:
+        candidate_until = last_activity_dt + timedelta(minutes=defer_minutes)
+        if now < candidate_until:
+            deferred_until_dt = candidate_until
+            if not force_active and enabled and in_window:
+                deferred_by_activity = True
+
+    active_now = bool(force_active or (enabled and in_window and not deferred_by_activity))
 
     if force_active:
         status_label = "Active (Manual)"
+    elif deferred_by_activity and deferred_until_dt is not None:
+        status_label = f"Deferred → {deferred_until_dt.astimezone(now.tzinfo).strftime('%H:%M')}"
     elif enabled and in_window:
         status_label = "Active (Window)"
     elif enabled:
@@ -111,8 +188,17 @@ def _build_state(
         start_time=start_time,
         end_time=end_time,
         force_active=force_active,
+        defer_on_activity=defer_on_activity,
+        activity_defer_minutes=defer_minutes,
         in_window=in_window,
         active_now=active_now,
+        deferred_by_activity=deferred_by_activity,
+        last_activity_at=last_activity_dt.isoformat(timespec="seconds")
+        if last_activity_dt
+        else None,
+        deferred_until=deferred_until_dt.isoformat(timespec="seconds")
+        if deferred_until_dt
+        else None,
         queued_count=max(0, int(queued_count)),
         status_label=status_label,
         config_path=str(path),
@@ -124,11 +210,40 @@ def load_overnight_pool_state(
     *,
     queued_count: int = 0,
     now_local: datetime | None = None,
+    brain_dir: Path | None = None,
 ) -> OvernightPoolState:
-    """Load persisted Overnight Pool settings and evaluate current window status."""
+    """Load persisted Overnight Pool settings and evaluate current window + activity deferral."""
     path = _config_path(settings)
     cfg = _read_raw_config(path)
-    return _build_state(cfg, path=path, queued_count=queued_count, now_local=now_local)
+    return _build_state(
+        cfg,
+        path=path,
+        queued_count=queued_count,
+        now_local=now_local,
+        brain_dir=brain_dir,
+    )
+
+
+def record_overnight_user_activity(
+    settings: DashboardSettings,
+    *,
+    queued_count: int = 0,
+    now_local: datetime | None = None,
+    brain_dir: Path | None = None,
+) -> OvernightPoolState:
+    """Record interactive Superboss/HQ user activity to slide the overnight start deferral."""
+    path = _config_path(settings)
+    cfg = _read_raw_config(path)
+    now = now_local or datetime.now().astimezone()
+    cfg["last_activity_at"] = now.isoformat(timespec="seconds")
+    _write_raw_config(path, cfg)
+    return _build_state(
+        cfg,
+        path=path,
+        queued_count=queued_count,
+        now_local=now,
+        brain_dir=brain_dir,
+    )
 
 
 def update_overnight_pool_state(
@@ -137,6 +252,7 @@ def update_overnight_pool_state(
     *,
     queued_count: int = 0,
     now_local: datetime | None = None,
+    brain_dir: Path | None = None,
 ) -> OvernightPoolState:
     """Update, validate, and persist Overnight Pool settings atomically."""
     path = _config_path(settings)
@@ -151,24 +267,32 @@ def update_overnight_pool_state(
         cfg["enabled"] = bool(payload.enabled)
     if payload.force_active is not None:
         cfg["force_active"] = bool(payload.force_active)
+    if payload.defer_on_activity is not None:
+        cfg["defer_on_activity"] = bool(payload.defer_on_activity)
+    if payload.activity_defer_minutes is not None:
+        cfg["activity_defer_minutes"] = int(payload.activity_defer_minutes)
 
     if payload.action == "start":
         cfg["force_active"] = True
     elif payload.action == "stop":
         cfg["force_active"] = False
-        # If currently inside the scheduled window, disarm schedule so Stop genuinely stops now.
         if is_time_in_overnight_window(now, str(cfg["start_time"]), str(cfg["end_time"])):
             cfg["enabled"] = False
 
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    _write_raw_config(path, cfg)
     logger.info(
-        "Updated overnight pool config: enabled=%s force_active=%s window=%s-%s",
+        "Updated overnight pool config: enabled=%s force_active=%s defer=%s(%dm) window=%s-%s",
         cfg["enabled"],
         cfg["force_active"],
+        cfg["defer_on_activity"],
+        cfg["activity_defer_minutes"],
         cfg["start_time"],
         cfg["end_time"],
     )
-    return _build_state(cfg, path=path, queued_count=queued_count, now_local=now)
+    return _build_state(
+        cfg,
+        path=path,
+        queued_count=queued_count,
+        now_local=now,
+        brain_dir=brain_dir,
+    )

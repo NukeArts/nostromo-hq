@@ -27,6 +27,7 @@ from nostromo_hq.collectors.metrics_history import MetricsHistoryStore
 from nostromo_hq.collectors.overnight_pool import (
     OvernightPoolError,
     load_overnight_pool_state,
+    record_overnight_user_activity,
     update_overnight_pool_state,
 )
 from nostromo_hq.collectors.power_profile import load_power_profile, save_power_profile
@@ -111,6 +112,7 @@ __all__ = [
     "parse_upload_request_bytes",
     "permanently_delete_archived_project",
     "post_ticket_dialogue",
+    "record_overnight_user_activity",
     "remove_ticket_overnight",
     "resolve_project_design_ref",
     "resolve_project_download",

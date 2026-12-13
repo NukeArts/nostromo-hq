@@ -230,6 +230,17 @@ body.is-modal-open {
   gap: 6px;
 }
 
+.overnight-activity-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
 .overnight-pool-btn {
   min-height: 28px;
   padding: 2px 9px;

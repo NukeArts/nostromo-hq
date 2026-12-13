@@ -15,6 +15,7 @@ from nostromo_hq.app import create_app
 from nostromo_hq.collectors.overnight_pool import (
     is_time_in_overnight_window,
     load_overnight_pool_state,
+    record_overnight_user_activity,
     update_overnight_pool_state,
 )
 from nostromo_hq.collectors.timeline import collect_timeline
@@ -57,27 +58,40 @@ def test_overnight_window_midnight_wrap_and_same_day() -> None:
 
 
 def test_overnight_pool_start_stop_and_persistence(tmp_path: Path) -> None:
-    """Start activates manually; Stop deactivates even during an active scheduled window."""
+    """Default window is 01:00-10:00; Start activates manually; Stop deactivates even in window."""
     settings = _make_settings(tmp_path)
+    empty_brain = tmp_path / "empty_brain"
     daytime = datetime(2026, 12, 13, 14, 0, tzinfo=UTC)
-    nighttime = datetime(2026, 12, 13, 23, 30, tzinfo=UTC)
+    nighttime = datetime(2026, 12, 14, 2, 30, tzinfo=UTC)
 
-    initial = load_overnight_pool_state(settings, queued_count=2, now_local=daytime)
+    initial = load_overnight_pool_state(
+        settings, queued_count=2, now_local=daytime, brain_dir=empty_brain
+    )
     assert initial.enabled is True
     assert initial.active_now is False
     assert initial.queued_count == 2
-    assert initial.start_time == "22:00"
-    assert initial.end_time == "07:00"
+    assert initial.start_time == "01:00"
+    assert initial.end_time == "10:00"
+    assert initial.defer_on_activity is True
+    assert initial.activity_defer_minutes == 15
 
     started = update_overnight_pool_state(
-        settings, OvernightPoolUpdate(action="start"), queued_count=2, now_local=daytime
+        settings,
+        OvernightPoolUpdate(action="start"),
+        queued_count=2,
+        now_local=daytime,
+        brain_dir=empty_brain,
     )
     assert started.force_active is True
     assert started.active_now is True
     assert "Manual" in started.status_label
 
     stopped_day = update_overnight_pool_state(
-        settings, OvernightPoolUpdate(action="stop"), queued_count=2, now_local=daytime
+        settings,
+        OvernightPoolUpdate(action="stop"),
+        queued_count=2,
+        now_local=daytime,
+        brain_dir=empty_brain,
     )
     assert stopped_day.force_active is False
     assert stopped_day.enabled is True
@@ -85,11 +99,61 @@ def test_overnight_pool_start_stop_and_persistence(tmp_path: Path) -> None:
 
     # Stopping while inside the scheduled window disarms schedule so it truly stops now.
     stopped_night = update_overnight_pool_state(
-        settings, OvernightPoolUpdate(action="stop"), queued_count=2, now_local=nighttime
+        settings,
+        OvernightPoolUpdate(action="stop"),
+        queued_count=2,
+        now_local=nighttime,
+        brain_dir=empty_brain,
     )
     assert stopped_night.force_active is False
     assert stopped_night.enabled is False
     assert stopped_night.active_now is False
+
+
+def test_overnight_pool_defers_15_minutes_on_user_activity(tmp_path: Path) -> None:
+    """Recent Superboss/HQ activity dynamically defers overnight start by +15m."""
+    settings = _make_settings(tmp_path)
+    empty_brain = tmp_path / "empty_brain"
+    at_01_05 = datetime(2026, 12, 14, 1, 5, tzinfo=UTC)
+
+    # Record activity at 01:05 -> deferred until 01:20
+    recorded = record_overnight_user_activity(
+        settings, queued_count=3, now_local=at_01_05, brain_dir=empty_brain
+    )
+    assert recorded.in_window is True
+    assert recorded.deferred_by_activity is True
+    assert recorded.active_now is False
+    assert "01:20" in recorded.status_label
+
+    # At 01:19 still deferred
+    at_01_19 = datetime(2026, 12, 14, 1, 19, tzinfo=UTC)
+    still_deferred = load_overnight_pool_state(
+        settings, queued_count=3, now_local=at_01_19, brain_dir=empty_brain
+    )
+    assert still_deferred.deferred_by_activity is True
+    assert still_deferred.active_now is False
+
+    # At 01:20 cooldown expires -> automatically active!
+    at_01_20 = datetime(2026, 12, 14, 1, 20, tzinfo=UTC)
+    now_active = load_overnight_pool_state(
+        settings, queued_count=3, now_local=at_01_20, brain_dir=empty_brain
+    )
+    assert now_active.deferred_by_activity is False
+    assert now_active.active_now is True
+
+    # Manual Start Pool always overrides deferral immediately
+    record_overnight_user_activity(
+        settings, queued_count=3, now_local=at_01_20, brain_dir=empty_brain
+    )
+    forced = update_overnight_pool_state(
+        settings,
+        OvernightPoolUpdate(action="start"),
+        queued_count=3,
+        now_local=at_01_20,
+        brain_dir=empty_brain,
+    )
+    assert forced.active_now is True
+    assert forced.deferred_by_activity is False
 
 
 def test_overnight_pool_and_ticket_proxy_routes(tmp_path: Path) -> None:

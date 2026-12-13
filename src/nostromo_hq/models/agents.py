@@ -434,13 +434,18 @@ class OvernightPoolState(BaseModel):
     """Persisted and evaluated state for the Autopilot Overnight Pool."""
 
     enabled: bool = True
-    start_time: str = "22:00"
-    end_time: str = "07:00"
+    start_time: str = "01:00"
+    end_time: str = "10:00"
     force_active: bool = False
+    defer_on_activity: bool = True
+    activity_defer_minutes: int = Field(default=15, ge=1, le=120)
     in_window: bool = False
     active_now: bool = False
+    deferred_by_activity: bool = False
+    last_activity_at: str | None = None
+    deferred_until: str | None = None
     queued_count: int = Field(default=0, ge=0)
-    status_label: str = "Armed (22:00–07:00)"
+    status_label: str = "Armed (01:00–10:00)"
     config_path: str = ""
 
 
@@ -453,6 +458,8 @@ class OvernightPoolUpdate(BaseModel):
     start_time: str | None = None
     end_time: str | None = None
     force_active: StrictBool | None = None
+    defer_on_activity: StrictBool | None = None
+    activity_defer_minutes: int | None = Field(default=None, ge=1, le=120)
     action: Literal["start", "stop"] | None = None
 
 

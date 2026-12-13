@@ -225,6 +225,13 @@ def register_operations_routes(
                 detail=str(exc),
             ) from exc
 
+    @app.post("/api/autopilot/overnight/activity", response_model=OvernightPoolState)
+    def post_overnight_activity() -> OvernightPoolState:
+        return facade.record_overnight_user_activity(
+            settings,
+            queued_count=_count_queued_overnight(),
+        )
+
     @app.post(
         "/api/tickets/{ticket_id}/start-crew",
         response_model=CrewRunInfo,
