@@ -42,6 +42,7 @@ DEFAULT_METRICS_HISTORY_DB = Path.home() / ".local" / "share" / "nostromo-hq" / 
 DEFAULT_METRICS_SAMPLE_INTERVAL_SEC = 30.0
 DEFAULT_POWER_PROFILE_FILE = Path.home() / ".local" / "share" / "nostromo-hq" / "power-profile.json"
 DEFAULT_SECURITY_LOOPS_DIR = Path.home() / ".local" / "share" / "nostromo-hq" / "security-loops"
+DEFAULT_REFACTOR_LOOPS_DIR = Path.home() / ".local" / "share" / "nostromo-hq" / "refactor-loops"
 
 
 class DashboardSettings(BaseModel):
@@ -84,6 +85,7 @@ class DashboardSettings(BaseModel):
     )
     power_profile_file: Path = Field(default_factory=lambda: DEFAULT_POWER_PROFILE_FILE)
     security_loops_dir: Path = Field(default_factory=lambda: DEFAULT_SECURITY_LOOPS_DIR)
+    refactor_loops_dir: Path = Field(default_factory=lambda: DEFAULT_REFACTOR_LOOPS_DIR)
     subprocess_timeout: float = Field(default=DEFAULT_SUBPROCESS_TIMEOUT, gt=0.0, le=5.0)
 
     @classmethod
@@ -251,6 +253,13 @@ class DashboardSettings(BaseModel):
             else DEFAULT_SECURITY_LOOPS_DIR
         )
 
+        raw_refactor_loops_dir = os.environ.get("NOSTROMO_HQ_REFACTOR_LOOPS_DIR")
+        refactor_loops_dir = (
+            Path(raw_refactor_loops_dir.strip()).expanduser()
+            if raw_refactor_loops_dir and raw_refactor_loops_dir.strip()
+            else DEFAULT_REFACTOR_LOOPS_DIR
+        )
+
         return cls(
             host=resolved_host,
             port=resolved_port,
@@ -276,4 +285,5 @@ class DashboardSettings(BaseModel):
             metrics_history_db=metrics_history_db,
             metrics_sample_interval_sec=metrics_sample_interval_sec,
             security_loops_dir=security_loops_dir,
+            refactor_loops_dir=refactor_loops_dir,
         )

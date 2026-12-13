@@ -253,6 +253,10 @@ def test_read_only_routes_only(tmp_path: Path) -> None:
         "/api/projects/{project_name}/security-audit/fix",
         "/api/projects/{project_name}/security-audit/loop",
         "/api/projects/{project_name}/security-audit/loop/stop",
+        "/api/projects/{project_name}/refactor-audit",
+        "/api/projects/{project_name}/refactor-audit/fix",
+        "/api/projects/{project_name}/refactor-audit/loop/start",
+        "/api/projects/{project_name}/refactor-audit/loop/stop",
     }
     allowed_patch_paths = {
         "/api/tickets/{ticket_id}/status",
@@ -294,6 +298,7 @@ def test_settings_from_env_and_cli(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
     monkeypatch.setenv("NOSTROMO_HQ_HOST_PULSE_BIN", "/custom/host-pulse")
     monkeypatch.setenv("NOSTROMO_HQ_REPO_DIR", str(tmp_path / "repo"))
     monkeypatch.setenv("NOSTROMO_HQ_PROC_UPTIME_FILE", str(tmp_path / "uptime"))
+    monkeypatch.setenv("NOSTROMO_HQ_REFACTOR_LOOPS_DIR", str(tmp_path / "refactor-loops"))
 
     settings = DashboardSettings.from_env()
     assert settings.host == "127.0.0.1"
@@ -304,6 +309,7 @@ def test_settings_from_env_and_cli(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
     assert settings.host_pulse_bin == "/custom/host-pulse"
     assert settings.repo_dir == tmp_path / "repo"
     assert settings.proc_uptime_path == tmp_path / "uptime"
+    assert settings.refactor_loops_dir == tmp_path / "refactor-loops"
 
     # Invalid port and whitespace-only path env vars fall back safely to defaults
     monkeypatch.setenv("NOSTROMO_HQ_PORT", "not-a-number")

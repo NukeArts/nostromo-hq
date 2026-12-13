@@ -1,0 +1,757 @@
+/* Standalone Refactor Audit, Report Modal & Refactor Until Clean Loop (CSS tokens only) */
+
+.project-modal-refactor-strip {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.project-modal-ref-primary-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+  width: 100%;
+}
+
+.project-modal-ref-primary-row .project-modal-design-meta {
+  flex: 1 1 200px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  gap: 6px;
+}
+
+.project-modal-ref-primary-row .project-modal-meta-heading,
+.project-modal-ref-primary-row .ds-mode-chip {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.project-modal-ref-primary-row .project-modal-design-path {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-modal-ref-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.project-modal-ref-toggle {
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.project-modal-ref-toggle.is-active {
+  border-color: var(--info-border);
+  background-color: var(--info-bg);
+  color: var(--info-text);
+}
+
+/* Refactor Until Clean Loop strip (embedded in Project Overview & Report modal) */
+.ref-loop-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+  width: 100%;
+}
+
+.ref-loop-strip-embedded {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 8px;
+}
+
+.ref-loop-strip-modal {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-panel);
+}
+
+.ref-loop-main-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.ref-loop-status-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ref-loop-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.ref-loop-phase-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--neutral-border);
+  background-color: var(--neutral-bg);
+  color: var(--neutral-text);
+  font-size: 0.73rem;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ref-loop-phase-badge.is-running {
+  border-color: var(--info-border);
+  background-color: var(--info-bg);
+  color: var(--info-text);
+}
+
+.ref-loop-phase-badge.is-clean {
+  border-color: var(--ok-border);
+  background-color: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.ref-loop-phase-badge.is-stalled,
+.ref-loop-phase-badge.is-max-rounds {
+  border-color: var(--warn-border);
+  background-color: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.ref-loop-phase-badge.is-failed {
+  border-color: var(--danger-border);
+  background-color: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.ref-loop-trend {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ref-loop-controls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ref-loop-switch {
+  border-radius: 6px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+}
+
+.ref-loop-seg-btn {
+  border-radius: 4px;
+  min-height: 26px;
+  padding: 2px 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ref-loop-seg-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ref-loop-seg-btn:disabled:hover {
+  background-color: transparent;
+  color: var(--text-secondary);
+}
+
+.ref-loop-seg-btn.is-active:disabled:hover {
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+}
+
+.ref-loop-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 4px 11px;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ref-loop-toggle-btn:focus-visible,
+.ref-loop-seg-btn:focus-visible,
+.ref-audit-filter-btn:focus-visible,
+.ref-audit-bulk-btn:focus-visible,
+.ref-finding-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ref-loop-subrow {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+/* Dev <-> QA style WORKFLOW node graph inside Refactor Loop */
+.ref-loop-workflow-graph {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ref-loop-workflow-graph .workflow-graph-rail {
+  max-height: 92px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+}
+
+.ref-loop-workflow-graph .workflow-graph-track {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0;
+}
+
+.ref-loop-workflow-graph .wf-node {
+  min-width: 72px;
+  min-height: 36px;
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wf-node.is-warn {
+  background-color: var(--warn-bg);
+  border-color: var(--warn-border);
+}
+
+.wf-node.is-warn .wf-node-head,
+.wf-node.is-warn .wf-node-status {
+  color: var(--warn-text);
+}
+
+.ref-loop-tickets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ref-loop-tickets-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.ref-loop-friction {
+  padding: 5px 9px;
+  border-radius: 5px;
+  border: 1px solid var(--warn-border);
+  background-color: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 0.77rem;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.ref-loop-friction.is-danger {
+  border-color: var(--danger-border);
+  background-color: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.ref-loop-trend.hidden,
+.ref-loop-subrow.hidden,
+.ref-loop-workflow-graph.hidden,
+.ref-loop-tickets.hidden,
+.ref-loop-friction.hidden {
+  display: none;
+}
+
+/* Full-Size Resizable & Maximizable Refactor Audit Report Modal */
+.ref-audit-modal {
+  width: min(1140px, 95vw);
+  max-width: min(1140px, 95vw);
+  height: min(88dvh, 900px);
+  max-height: 92dvh;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+}
+
+.ref-audit-font-btn {
+  min-width: 36px;
+  min-height: 32px;
+  padding: 2px 9px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.ref-audit-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+  flex: 0 0 auto;
+}
+
+.ref-audit-severity-filters {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ref-audit-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-panel);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.ref-audit-filter-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+  background-color: var(--bg-hover);
+}
+
+.ref-audit-filter-btn.is-active {
+  border-color: var(--accent-strong);
+  background-color: var(--info-bg);
+  color: var(--info-text);
+}
+
+.ref-audit-bulk-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ref-audit-bulk-btn {
+  min-height: 32px;
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ref-audit-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 22px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 0.95rem;
+  line-height: 1.65;
+}
+
+.ref-audit-body.is-font-lg {
+  font-size: 1.07rem;
+  line-height: 1.68;
+}
+
+.ref-audit-body.is-font-xl {
+  font-size: 1.19rem;
+  line-height: 1.72;
+}
+
+.ref-audit-body .md-prose {
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.ref-audit-body.is-font-lg .md-prose {
+  font-size: 17.5px;
+  line-height: 1.72;
+}
+
+.ref-audit-body.is-font-xl .md-prose {
+  font-size: 19.5px;
+  line-height: 1.76;
+}
+
+.ref-audit-body.is-font-lg .md-prose h1 {
+  font-size: 22px;
+}
+
+.ref-audit-body.is-font-lg .md-prose h2 {
+  font-size: 19px;
+}
+
+.ref-audit-body.is-font-lg .md-prose h3 {
+  font-size: 17.5px;
+}
+
+.ref-audit-body.is-font-lg .md-prose h4,
+.ref-audit-body.is-font-lg .md-prose h5,
+.ref-audit-body.is-font-lg .md-prose h6 {
+  font-size: 16px;
+}
+
+.ref-audit-body.is-font-lg .md-prose .md-table {
+  font-size: 15.5px;
+}
+
+.ref-audit-body.is-font-lg .md-prose .md-code-block {
+  font-size: 0.82em;
+}
+
+.ref-audit-body.is-font-xl .md-prose h1 {
+  font-size: 24px;
+}
+
+.ref-audit-body.is-font-xl .md-prose h2 {
+  font-size: 21px;
+}
+
+.ref-audit-body.is-font-xl .md-prose h3 {
+  font-size: 19.5px;
+}
+
+.ref-audit-body.is-font-xl .md-prose h4,
+.ref-audit-body.is-font-xl .md-prose h5,
+.ref-audit-body.is-font-xl .md-prose h6 {
+  font-size: 17.5px;
+}
+
+.ref-audit-body.is-font-xl .md-prose .md-table {
+  font-size: 17px;
+}
+
+.ref-audit-body.is-font-xl .md-prose .md-code-block {
+  font-size: 0.82em;
+}
+
+.ref-audit-findings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ref-finding-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+}
+
+.ref-finding-card.is-sev-critical,
+.ref-finding-card.is-sev-high {
+  border-left: 3px solid var(--danger-border);
+}
+
+.ref-finding-card.is-sev-medium {
+  border-left: 3px solid var(--warn-border);
+}
+
+.ref-finding-card.is-sev-low,
+.ref-finding-card.is-sev-info {
+  border-left: 3px solid var(--info-border);
+}
+
+.ref-finding-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+.ref-finding-title-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex: 1 1 360px;
+  min-width: 0;
+}
+
+.ref-finding-sev {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border: 1px solid var(--neutral-border);
+  background-color: var(--neutral-bg);
+  color: var(--neutral-text);
+}
+
+.ref-finding-sev.is-critical,
+.ref-finding-sev.is-high {
+  border-color: var(--danger-border);
+  background-color: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.ref-finding-sev.is-medium {
+  border-color: var(--warn-border);
+  background-color: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.ref-finding-sev.is-low,
+.ref-finding-sev.is-info {
+  border-color: var(--info-border);
+  background-color: var(--info-bg);
+  color: var(--info-text);
+}
+
+.ref-finding-title {
+  margin: 0;
+  font-size: 1.02em;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.35;
+}
+
+.ref-finding-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ref-finding-btn {
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.ref-finding-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.ref-finding-location {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background-color: var(--code-inline-bg);
+  color: var(--code-inline-text);
+  word-break: break-word;
+}
+
+.ref-finding-details {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 9px;
+}
+
+.ref-finding-details > summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--accent);
+  user-select: none;
+  margin-bottom: 8px;
+}
+
+.ref-finding-prose {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  overflow-x: auto;
+}
+
+.ref-finding-prose .md-prose,
+.ref-audit-full-report .md-prose {
+  max-width: 80ch;
+}
+
+.ref-audit-full-report {
+  max-width: 84ch;
+  width: 100%;
+  margin: 0 auto;
+  padding: 16px 20px;
+  border-radius: 8px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.ref-audit-feedback-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+}
+
+/* Activity Timeline role color for Standalone Refactor Auditor */
+.tl-bar.tl-role-refactor,
+.tl-legend-dot.tl-role-refactor {
+  background-color: var(--tl-role-design);
+}
+
+.overview-standalone-elapsed {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 720px) {
+  .project-modal-ref-primary-row .project-modal-design-meta {
+    flex-wrap: wrap;
+  }
+
+  .project-modal-ref-actions {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .ref-audit-modal {
+    width: calc(100vw - 16px);
+    max-width: 100%;
+    height: auto;
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .ref-audit-modal .project-modal-header {
+    position: relative;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px;
+    padding-right: 42px;
+  }
+
+  .ref-audit-modal .project-modal-title-group {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .ref-audit-modal .project-modal-title {
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+
+  .ref-audit-modal .project-modal-header-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  #ref-audit-close {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+
+  .ref-audit-toolbar {
+    padding: 10px 12px;
+    gap: 8px 10px;
+  }
+
+  .ref-loop-strip-modal {
+    padding: 8px 12px;
+  }
+
+  .ref-audit-body {
+    flex: 0 0 auto;
+    overflow-y: visible;
+    padding: 10px 0 8px;
+  }
+
+  .ref-loop-main-row {
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .ref-loop-controls {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .ref-loop-seg-btn,
+  .ref-audit-filter-btn,
+  .ref-audit-font-btn,
+  .ref-finding-btn,
+  .project-modal-ref-toggle {
+    min-height: 34px;
+    padding: 4px 10px;
+  }
+
+  .ref-loop-toggle-btn,
+  .ref-audit-bulk-btn {
+    min-height: 34px;
+    padding: 5px 12px;
+  }
+
+  .ref-loop-tickets .workload-resource-ticket,
+  .ref-finding-actions .workload-resource-ticket,
+  .ref-audit-feedback-links .workload-resource-ticket {
+    display: inline-flex;
+    align-items: center;
+    min-height: 34px;
+    padding: 4px 10px;
+  }
+}

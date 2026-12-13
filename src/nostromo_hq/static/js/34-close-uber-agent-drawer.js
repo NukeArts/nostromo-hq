@@ -400,6 +400,8 @@
     dev: "Dev",
     qa: "QA",
     "ui-grader": "UI-Grader",
+    "security-auditor": "Security Auditor",
+    "refactor-auditor": "Refactor Auditor",
   };
 
   function getTimelineRailWidthPx() {
@@ -507,6 +509,9 @@
     }
     if (normalized === "ui-grader" || normalized === "grader") {
       return "tl-role-grader";
+    }
+    if (normalized === "refactor-auditor" || normalized === "refactor-audit") {
+      return "tl-role-refactor";
     }
     return "tl-role-dev";
   }

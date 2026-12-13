@@ -199,6 +199,10 @@ def _infer_role(stage: str | None, roles: Any = None, fallback_role: str | None 
         return "qa"
     if "UI-GRADER" in stage_upper or "GRADER" in stage_upper:
         return "ui-grader"
+    if "REFACTOR" in stage_upper:
+        return "refactor-auditor"
+    if "SECURITY" in stage_upper:
+        return "security-auditor"
     return "dev"
 
 
@@ -217,6 +221,8 @@ def _canonical_role(raw: str) -> str:
         return "ui-grader"
     if lowered in {"security-auditor", "security-audit", "auditor"}:
         return "security-auditor"
+    if lowered in {"refactor-auditor", "refactor-audit"}:
+        return "refactor-auditor"
     if lowered in {"design-checkup"}:
         return "design-checkup"
     return lowered or "dev"

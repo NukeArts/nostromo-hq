@@ -155,16 +155,18 @@ def _format_loop_summary(state: dict[str, Any]) -> str:
 def merge_standalone_runs(
     audit_runs: list[StandaloneAgentRun],
     loop_runs: list[StandaloneAgentRun],
+    *extra_runs: list[StandaloneAgentRun],
 ) -> list[StandaloneAgentRun]:
-    """Merge standalone Security Auditor and Harden Loop runs, deduplicated per project."""
+    """Merge standalone auditor and loop runs, deduplicated per (agent_type, project)."""
     by_key = {(r.agent_type, r.project.lower()): r.model_copy() for r in audit_runs}
-    for run in loop_runs:
-        key = (run.agent_type, run.project.lower())
-        existing = by_key.get(key)
-        merged = run.model_copy()
-        if existing is not None and merged.pid is None and existing.pid is not None:
-            merged.pid = existing.pid
-        by_key[key] = merged
+    for group in (loop_runs, *extra_runs):
+        for run in group:
+            key = (run.agent_type, run.project.lower())
+            existing = by_key.get(key)
+            merged = run.model_copy()
+            if existing is not None and merged.pid is None and existing.pid is not None:
+                merged.pid = existing.pid
+            by_key[key] = merged
     return sorted(by_key.values(), key=lambda item: (item.agent_type, item.project))
 
 

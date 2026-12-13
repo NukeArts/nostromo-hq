@@ -39,6 +39,7 @@ _SERVICE_KEYWORDS = (
 # Standalone agents launched outside the 2-slot nostromo-crew pipeline.
 _STANDALONE_AGENT_DEFS: tuple[tuple[str, str, str], ...] = (
     ("nostromo-security-audit", "security-auditor", "Security Auditor"),
+    ("nostromo-refactor-audit", "refactor-auditor", "Refactor Auditor"),
     ("nostromo-design-checkup", "design-checkup", "Design Checkup"),
 )
 
@@ -91,7 +92,14 @@ def _extract_standalone_project(command: str, cli_name: str, workspace_dir: Path
             return Path(args[idx + 1]).name
         if tok.startswith("--project="):
             return Path(tok.split("=", 1)[1]).name
-        if tok in {"--model", "--timeout", "--output"}:
+        if tok in {
+            "--model",
+            "--timeout",
+            "--output",
+            "--scope",
+            "--max-tickets",
+            "--min-severity",
+        }:
             skip_next = True
             continue
         if tok.startswith("-"):

@@ -68,6 +68,8 @@ from nostromo_hq.collectors import (
     update_overnight_pool_state,  # noqa: F401
     update_ticket_status,  # noqa: F401
 )
+from nostromo_hq.collectors.refactor_audit import RefactorAuditManager
+from nostromo_hq.collectors.refactor_audit_loop import RefactorAuditLoopManager
 from nostromo_hq.collectors.security_audit import SecurityAuditManager
 from nostromo_hq.collectors.security_audit_loop import (
     SecurityAuditLoopManager,
@@ -91,7 +93,11 @@ from nostromo_hq.models import (
     TelemetryPayload,
     WorkloadsPayload,
 )
-from nostromo_hq.routes import register_operations_routes, register_project_routes
+from nostromo_hq.routes import (
+    register_operations_routes,
+    register_project_routes,
+    register_refactor_audit_routes,
+)
 from nostromo_hq.static_assets import (
     get_bundled_css,
     get_bundled_js,
@@ -203,6 +209,7 @@ def create_app(
                     await sampler_task
             await uber_agent_manager.shutdown()
             security_audit_loop_manager.shutdown()
+            refactor_audit_loop_manager.shutdown()
 
     app = FastAPI(
         title="nostromo-hq",
@@ -224,11 +231,21 @@ def create_app(
         crew_manager=crew_manager,
     )
     app.state.security_audit_loop_manager = security_audit_loop_manager
+    refactor_audit_manager = RefactorAuditManager(resolved_settings)
+    app.state.refactor_audit_manager = refactor_audit_manager
+    refactor_audit_loop_manager = RefactorAuditLoopManager(
+        resolved_settings,
+        refactor_audit_manager=refactor_audit_manager,
+        crew_manager=crew_manager,
+    )
+    app.state.refactor_audit_loop_manager = refactor_audit_loop_manager
 
     def _collect_standalone_runs() -> list[StandaloneAgentRun]:
         return merge_standalone_runs(
             security_audit_manager.list_active_runs(),
+            refactor_audit_manager.list_active_runs(include_proc_scan=False),
             security_audit_loop_manager.list_active_runs(),
+            refactor_audit_loop_manager.list_active_runs(),
         )
 
     app.state.list_standalone_runs = _collect_standalone_runs
@@ -336,6 +353,11 @@ def create_app(
         facade=facade,
         design_chat_runner=design_chat_runner,
         design_chat_timeout_seconds=design_chat_timeout_seconds,
+    )
+    register_refactor_audit_routes(
+        app,
+        settings=resolved_settings,
+        facade=facade,
     )
     register_operations_routes(
         app,

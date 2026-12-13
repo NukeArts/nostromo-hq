@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.5.0] — 2026-12-13
+
+### Added
+- **Standalone Readability & Refactoring Auditor UI, Report Modal & Refactor Until Clean Loop (`TKT-0114`):** Added modular `RefactorAuditManager` and bounded `RefactorAuditLoopManager` (`Audit → Fix → Re-Audit → Clean`) with atomic per-project persistence (`NOSTROMO_HQ_REFACTOR_LOOPS_DIR`), restart recovery, stall detection, `409 Conflict` mutual exclusion, 7 dedicated REST endpoints (`/api/projects/{project}/refactor-audit`, `/report`, `/fix`, `/loop`, `/loop/start`, `/loop/stop`), concurrent standalone visibility (`Refactor Auditor` / `Refactor Loop`) in Overview Standalone Agents, Active Workloads, and the Activity Timeline `Standalone` lane (`REFACTOR-AUDIT`), plus the Project Overview **Refactor Audit** strip, draggable/resizable/maximizable **Refactor Audit Report** modal, and synchronized Dev ↔ QA style **WORKFLOW** node graph.
+
 ## [v0.4.0] — 2026-12-13
 
 ### Added

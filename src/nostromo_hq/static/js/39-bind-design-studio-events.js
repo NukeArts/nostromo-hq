@@ -80,6 +80,12 @@
     if (typeof bindSecurityAuditLoopEvents === "function") {
       bindSecurityAuditLoopEvents();
     }
+    if (typeof bindRefactorAuditEvents === "function") {
+      bindRefactorAuditEvents();
+    }
+    if (typeof bindRefactorAuditLoopEvents === "function") {
+      bindRefactorAuditLoopEvents();
+    }
 
     if (els.projectModalOpenDesignStudio) {
       els.projectModalOpenDesignStudio.addEventListener("click", () => {

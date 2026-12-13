@@ -535,6 +535,10 @@
         closeUberAgentDrawer({ restoreFocus: true });
         return;
       }
+      if (typeof refAuditUi !== "undefined" && refAuditUi && refAuditUi.modalOpen) {
+        closeRefactorAuditModal({ restoreFocus: true });
+        return;
+      }
       if (typeof secAuditUi !== "undefined" && secAuditUi && secAuditUi.modalOpen) {
         closeSecurityAuditModal({ restoreFocus: true });
         return;
@@ -583,6 +587,8 @@
         state.bossDialogueModalOpen ||
         state.metricsReportModalOpen ||
         state.archivedProjectsModalOpen ||
+        (typeof secAuditUi !== "undefined" && secAuditUi && secAuditUi.modalOpen) ||
+        (typeof refAuditUi !== "undefined" && refAuditUi && refAuditUi.modalOpen) ||
         (state.designStudio && state.designStudio.open))
     ) {
       return;

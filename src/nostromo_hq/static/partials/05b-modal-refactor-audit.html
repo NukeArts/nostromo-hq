@@ -1,0 +1,149 @@
+  <div
+    id="ref-audit-backdrop"
+    class="project-modal-backdrop hidden"
+    aria-hidden="true"
+  >
+    <div
+      id="ref-audit-modal"
+      class="project-modal ref-audit-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ref-audit-title"
+      tabindex="-1"
+    >
+      <div class="project-modal-header">
+        <div class="project-modal-title-group">
+          <h2 id="ref-audit-title" class="project-modal-title">Refactor Audit Report</h2>
+          <span id="ref-audit-project-badge" class="badge badge-info mono">—</span>
+          <span id="ref-audit-updated-meta" class="panel-meta mono"></span>
+        </div>
+        <div class="project-modal-header-actions">
+          <div
+            id="ref-audit-view-switch"
+            class="metrics-window-switch"
+            role="group"
+            aria-label="Refactor report view mode"
+          >
+            <button type="button" class="metrics-window-btn is-active" data-ref-view="findings" aria-pressed="true">Actionable Findings</button>
+            <button type="button" class="metrics-window-btn" data-ref-view="full" aria-pressed="false">Full Report</button>
+          </div>
+          <button
+            type="button"
+            id="ref-audit-font-btn"
+            class="btn-ghost ref-audit-font-btn"
+            aria-label="Cycle report text size"
+            data-tooltip="Increase report text size (Normal / Large / XL)"
+          >A+</button>
+          <button
+            type="button"
+            id="ref-audit-close"
+            class="btn-icon-ghost project-modal-close-btn"
+            aria-label="Close refactor audit report"
+            data-tooltip="Close (Esc)"
+          >×</button>
+        </div>
+      </div>
+
+      <div id="ref-audit-toolbar" class="ref-audit-toolbar">
+        <div
+          id="ref-audit-severity-filters"
+          class="ref-audit-severity-filters"
+          role="group"
+          aria-label="Filter refactoring findings by severity"
+        ></div>
+        <div class="ref-audit-bulk-actions">
+          <div
+            id="ref-audit-scope-switch"
+            class="metrics-window-switch"
+            role="group"
+            aria-label="Bulk refactor severity scope"
+          >
+            <button type="button" class="metrics-window-btn is-active" data-ref-scope="high_plus" aria-pressed="true">High+</button>
+            <button type="button" class="metrics-window-btn" data-ref-scope="medium_plus" aria-pressed="false">Med+</button>
+            <button type="button" class="metrics-window-btn" data-ref-scope="all" aria-pressed="false">All</button>
+          </div>
+          <button
+            type="button"
+            id="ref-audit-tickets-btn"
+            class="btn-secondary ref-audit-bulk-btn"
+            data-tooltip="Create refactoring task tickets in nostromo-tickets for the selected severity scope"
+          >Create Tickets</button>
+          <button
+            type="button"
+            id="ref-audit-fix-btn"
+            class="btn-accent ref-audit-bulk-btn"
+            data-tooltip="Create refactoring task tickets for the selected severity scope and dispatch Crews immediately"
+          >Fix High+</button>
+        </div>
+      </div>
+
+      <div
+        id="ref-audit-loop-strip"
+        class="ref-loop-strip ref-loop-strip-modal"
+        data-ref-loop-surface="audit"
+        aria-label="Refactor Until Clean Loop"
+      >
+        <div class="ref-loop-main-row">
+          <div class="ref-loop-status-group">
+            <span class="ref-loop-title">Refactor Loop</span>
+            <span
+              id="ref-audit-loop-badge"
+              class="ref-loop-phase-badge is-idle"
+              data-ref-loop-badge
+            >Idle</span>
+            <span
+              id="ref-audit-loop-trend"
+              class="ref-loop-trend mono hidden"
+              data-ref-loop-trend
+            ></span>
+          </div>
+          <div class="ref-loop-controls">
+            <div
+              id="ref-audit-loop-scope"
+              class="metrics-window-switch ref-loop-switch"
+              role="group"
+              aria-label="Refactor loop target severity"
+              data-ref-loop-scope-group
+            >
+              <button type="button" class="metrics-window-btn ref-loop-seg-btn" data-ref-loop-scope="high" aria-pressed="false" data-tooltip="Refactor Critical and High findings until clean">High+</button>
+              <button type="button" class="metrics-window-btn ref-loop-seg-btn is-active" data-ref-loop-scope="medium" aria-pressed="true" data-tooltip="Refactor Critical, High, and Medium findings until clean">Med+</button>
+              <button type="button" class="metrics-window-btn ref-loop-seg-btn" data-ref-loop-scope="low" aria-pressed="false" data-tooltip="Refactor Critical, High, Medium, and Low findings until clean">All</button>
+            </div>
+            <div
+              id="ref-audit-loop-rounds"
+              class="metrics-window-switch ref-loop-switch"
+              role="group"
+              aria-label="Refactor loop max rounds"
+              data-ref-loop-rounds-group
+            >
+              <button type="button" class="metrics-window-btn ref-loop-seg-btn" data-ref-loop-rounds="2" aria-pressed="false" data-tooltip="Maximum 2 audit-fix rounds">2</button>
+              <button type="button" class="metrics-window-btn ref-loop-seg-btn is-active" data-ref-loop-rounds="3" aria-pressed="true" data-tooltip="Maximum 3 audit-fix rounds">3</button>
+              <button type="button" class="metrics-window-btn ref-loop-seg-btn" data-ref-loop-rounds="5" aria-pressed="false" data-tooltip="Maximum 5 audit-fix rounds">5</button>
+            </div>
+            <button
+              type="button"
+              id="ref-audit-loop-toggle-btn"
+              class="btn-secondary ref-loop-toggle-btn"
+              data-ref-loop-toggle
+              data-tooltip="Run autonomous Audit → Fix → Re-Audit rounds until matching refactoring findings reach zero"
+            >Start Refactor Loop</button>
+          </div>
+        </div>
+        <div
+          id="ref-audit-loop-subrow"
+          class="ref-loop-subrow hidden"
+          data-ref-loop-subrow
+        >
+          <div class="workflow-graph ref-loop-workflow-graph hidden" data-ref-loop-graph role="group" aria-label="Refactor Until Clean workflow graph"></div>
+          <div class="ref-loop-tickets hidden" data-ref-loop-tickets></div>
+          <div class="ref-loop-friction hidden" data-ref-loop-friction role="status"></div>
+        </div>
+      </div>
+
+      <div id="ref-audit-feedback" class="alert-banner hidden" role="status"></div>
+
+      <div id="ref-audit-body" class="project-modal-body ref-audit-body">
+        <div class="empty-state">Loading refactor audit report…</div>
+      </div>
+    </div>
+  </div>

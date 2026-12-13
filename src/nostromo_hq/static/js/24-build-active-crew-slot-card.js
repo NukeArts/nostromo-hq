@@ -620,6 +620,9 @@
           const metaBits = [];
           if (sRun.summary) metaBits.push(sRun.summary);
           if (sRun.pid) metaBits.push(`PID ${sRun.pid}`);
+          if (metaBits.length > 0) {
+            left.appendChild(el("span", "overview-standalone-meta mono", metaBits.join(" · ")));
+          }
           if (sRun.started_at) {
             const elapsedSec = Math.max(
               0,
@@ -628,11 +631,15 @@
             if (Number.isFinite(elapsedSec)) {
               const mins = Math.floor(elapsedSec / 60);
               const secs = elapsedSec % 60;
-              metaBits.push(mins > 0 ? `${mins}m ${secs}s` : `${secs}s`);
+              const elapsedSpan = el(
+                "span",
+                "overview-standalone-meta overview-standalone-elapsed mono",
+                mins > 0 ? `${mins}m ${secs}s` : `${secs}s`
+              );
+              elapsedSpan.setAttribute("data-crew-elapsed-run", sRun.started_at);
+              elapsedSpan.setAttribute("data-crew-elapsed-prefix", "standalone");
+              left.appendChild(elapsedSpan);
             }
-          }
-          if (metaBits.length > 0) {
-            left.appendChild(el("span", "overview-standalone-meta mono", metaBits.join(" · ")));
           }
           card.appendChild(left);
 

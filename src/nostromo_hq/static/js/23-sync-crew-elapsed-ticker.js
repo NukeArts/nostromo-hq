@@ -34,7 +34,9 @@
         const label =
           prefix === "Running · "
             ? `Running · ${formatCompactElapsed(computeElapsedSeconds(runStart))}`
-            : formatCrewSlotElapsedLabel(stageStart, runStart);
+            : prefix === "standalone"
+              ? formatCompactElapsed(computeElapsedSeconds(runStart))
+              : formatCrewSlotElapsedLabel(stageStart, runStart);
         if (label && elNode.textContent !== label) {
           elNode.textContent = label;
         }

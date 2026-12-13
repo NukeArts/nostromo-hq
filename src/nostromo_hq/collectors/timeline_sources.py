@@ -297,7 +297,11 @@ def _read_runs_jsonl_backfill(
                     continue
                 role = _canonical_role(str(rec.get("role") or "dev"))
                 raw_crew = rec.get("crew")
-                if not raw_crew and role in {"security-auditor", "design-checkup"}:
+                if not raw_crew and role in {
+                    "security-auditor",
+                    "refactor-auditor",
+                    "design-checkup",
+                }:
                     crew_id = "Standalone"
                 else:
                     crew_id = _normalize_crew_id(raw_crew)
@@ -359,7 +363,12 @@ def _read_runs_jsonl_backfill(
         if ts - start_ts < 1.0:
             start_ts = ts - MIN_RUNS_FALLBACK_DURATION_SEC
 
-        stage_name = role.upper()
+        if role == "security-auditor":
+            stage_name = "SECURITY-AUDIT"
+        elif role == "refactor-auditor":
+            stage_name = "REFACTOR-AUDIT"
+        else:
+            stage_name = role.upper()
         backfill.append(
             _RawSpan(
                 crew_id=crew_id,

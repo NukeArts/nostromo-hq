@@ -174,6 +174,106 @@
           </div>
         </section>
 
+        <section
+          id="project-modal-refactor-strip"
+          class="project-modal-design-strip project-modal-refactor-strip"
+          aria-label="Project refactor audit"
+        >
+          <div class="project-modal-ref-primary-row">
+            <div class="project-modal-design-meta">
+              <span class="project-modal-meta-heading">Refactor Audit</span>
+              <span id="project-modal-ref-chip" class="ds-mode-chip">Not run</span>
+              <span
+                class="project-modal-design-path mono"
+                data-tooltip=".agent-board/REFACTOR_AUDIT.md"
+              >.agent-board/REFACTOR_AUDIT.md</span>
+            </div>
+            <div class="project-modal-ref-actions">
+              <button
+                type="button"
+                id="project-modal-ref-tickets-toggle"
+                class="btn-ghost project-modal-ref-toggle"
+                aria-pressed="false"
+                data-tooltip="Toggle whether to also file Medium+ refactoring task tickets in nostromo-tickets"
+              >Report only</button>
+              <button
+                type="button"
+                id="project-modal-ref-view-btn"
+                class="btn-ghost project-modal-design-btn hidden"
+                data-tooltip="Open Refactor Audit Report with 1-click ticket &amp; crew fix actions"
+              >View Report</button>
+              <button
+                type="button"
+                id="project-modal-ref-run-btn"
+                class="btn-secondary ds-btn project-modal-design-btn"
+                data-tooltip="Run read-only Senior Code Readability &amp; Refactoring Auditor on this project"
+              >Run Refactor Audit</button>
+            </div>
+          </div>
+          <div
+            id="project-modal-ref-loop-strip"
+            class="ref-loop-strip ref-loop-strip-embedded"
+            data-ref-loop-surface="project"
+            aria-label="Refactor Until Clean Loop"
+          >
+            <div class="ref-loop-main-row">
+              <div class="ref-loop-status-group">
+                <span class="ref-loop-title">Refactor Loop</span>
+                <span
+                  id="project-modal-ref-loop-badge"
+                  class="ref-loop-phase-badge is-idle"
+                  data-ref-loop-badge
+                >Idle</span>
+                <span
+                  id="project-modal-ref-loop-trend"
+                  class="ref-loop-trend mono hidden"
+                  data-ref-loop-trend
+                ></span>
+              </div>
+              <div class="ref-loop-controls">
+                <div
+                  id="project-modal-ref-loop-scope"
+                  class="metrics-window-switch ref-loop-switch"
+                  role="group"
+                  aria-label="Refactor loop target severity"
+                  data-ref-loop-scope-group
+                >
+                  <button type="button" class="metrics-window-btn ref-loop-seg-btn" data-ref-loop-scope="high" aria-pressed="false" data-tooltip="Refactor Critical and High findings until clean">High+</button>
+                  <button type="button" class="metrics-window-btn ref-loop-seg-btn is-active" data-ref-loop-scope="medium" aria-pressed="true" data-tooltip="Refactor Critical, High, and Medium findings until clean">Med+</button>
+                  <button type="button" class="metrics-window-btn ref-loop-seg-btn" data-ref-loop-scope="low" aria-pressed="false" data-tooltip="Refactor Critical, High, Medium, and Low findings until clean">All</button>
+                </div>
+                <div
+                  id="project-modal-ref-loop-rounds"
+                  class="metrics-window-switch ref-loop-switch"
+                  role="group"
+                  aria-label="Refactor loop max rounds"
+                  data-ref-loop-rounds-group
+                >
+                  <button type="button" class="metrics-window-btn ref-loop-seg-btn" data-ref-loop-rounds="2" aria-pressed="false" data-tooltip="Maximum 2 audit-fix rounds">2</button>
+                  <button type="button" class="metrics-window-btn ref-loop-seg-btn is-active" data-ref-loop-rounds="3" aria-pressed="true" data-tooltip="Maximum 3 audit-fix rounds">3</button>
+                  <button type="button" class="metrics-window-btn ref-loop-seg-btn" data-ref-loop-rounds="5" aria-pressed="false" data-tooltip="Maximum 5 audit-fix rounds">5</button>
+                </div>
+                <button
+                  type="button"
+                  id="project-modal-ref-loop-toggle-btn"
+                  class="btn-accent ref-loop-toggle-btn"
+                  data-ref-loop-toggle
+                  data-tooltip="Run autonomous Audit → Fix → Re-Audit rounds until matching refactoring findings reach zero"
+                >Start Refactor Loop</button>
+              </div>
+            </div>
+            <div
+              id="project-modal-ref-loop-subrow"
+              class="ref-loop-subrow hidden"
+              data-ref-loop-subrow
+            >
+              <div class="workflow-graph ref-loop-workflow-graph hidden" data-ref-loop-graph role="group" aria-label="Refactor Until Clean workflow graph"></div>
+              <div class="ref-loop-tickets hidden" data-ref-loop-tickets></div>
+              <div class="ref-loop-friction hidden" data-ref-loop-friction role="status"></div>
+            </div>
+          </div>
+        </section>
+
         <section class="project-modal-section project-modal-downloads-section" aria-labelledby="project-modal-downloads-heading">
           <div class="project-modal-section-header">
             <h3 id="project-modal-downloads-heading" class="project-modal-section-title">Downloads</h3>

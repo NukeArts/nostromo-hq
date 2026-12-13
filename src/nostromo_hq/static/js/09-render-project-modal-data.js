@@ -560,7 +560,9 @@
 
   function syncModalBodyLock() {
     if (document.body && document.body.classList) {
-      const anyOpen = Boolean(state.projectModalOpen || state.bossDialogueModalOpen);
+      const secOpen = Boolean(typeof secAuditUi !== "undefined" && secAuditUi && secAuditUi.modalOpen);
+      const refOpen = Boolean(typeof refAuditUi !== "undefined" && refAuditUi && refAuditUi.modalOpen);
+      const anyOpen = Boolean(state.projectModalOpen || state.bossDialogueModalOpen || secOpen || refOpen);
       document.body.classList.toggle("has-open-modal", anyOpen);
     }
   }
@@ -612,6 +614,12 @@
     if (typeof loadProjectSecurityAuditLoop === "function") {
       loadProjectSecurityAuditLoop(trimmed);
     }
+    if (typeof refreshProjectRefactorAudit === "function") {
+      void refreshProjectRefactorAudit(trimmed, { resetReport: true });
+    }
+    if (typeof loadProjectRefactorAuditLoop === "function") {
+      loadProjectRefactorAuditLoop(trimmed);
+    }
     if (typeof updateUberContextPill === "function") {
       updateUberContextPill();
     }
@@ -631,6 +639,12 @@
     }
     if (typeof teardownSecurityAuditLoopIfClosed === "function") {
       teardownSecurityAuditLoopIfClosed();
+    }
+    if (typeof stopProjectRefactorAuditPoll === "function") {
+      stopProjectRefactorAuditPoll();
+    }
+    if (typeof teardownRefactorAuditLoopIfClosed === "function") {
+      teardownRefactorAuditLoopIfClosed();
     }
     state.projectModalLoading = false;
     state.projectModalError = null;

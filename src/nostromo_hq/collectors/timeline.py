@@ -185,7 +185,12 @@ def collect_timeline(
         end_ts = max(now_ts, start_ts + 1.0)
         agent_type = _canonical_role(str(getattr(s_run, "agent_type", "") or "security-auditor"))
         proj = str(getattr(s_run, "project", "") or "").strip() or None
-        stage_lbl = "SECURITY-AUDIT" if agent_type == "security-auditor" else agent_type.upper()
+        if agent_type == "security-auditor":
+            stage_lbl = "SECURITY-AUDIT"
+        elif agent_type == "refactor-auditor":
+            stage_lbl = "REFACTOR-AUDIT"
+        else:
+            stage_lbl = agent_type.upper()
         live_standalone_spans.append(
             _RawSpan(
                 crew_id="Standalone",
