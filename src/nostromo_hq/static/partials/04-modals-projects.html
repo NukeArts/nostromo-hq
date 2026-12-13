@@ -83,31 +83,94 @@
           class="project-modal-design-strip project-modal-security-strip"
           aria-label="Project security audit"
         >
-          <div class="project-modal-design-meta">
-            <span class="project-modal-meta-heading">Security Audit</span>
-            <span id="project-modal-sec-chip" class="ds-mode-chip">Not run</span>
-            <span class="project-modal-design-path mono">.agent-board/SECURITY_AUDIT.md</span>
+          <div class="project-modal-sec-primary-row">
+            <div class="project-modal-design-meta">
+              <span class="project-modal-meta-heading">Security Audit</span>
+              <span id="project-modal-sec-chip" class="ds-mode-chip">Not run</span>
+              <span class="project-modal-design-path mono">.agent-board/SECURITY_AUDIT.md</span>
+            </div>
+            <div class="project-modal-sec-actions">
+              <button
+                type="button"
+                id="project-modal-sec-tickets-toggle"
+                class="btn-ghost project-modal-sec-toggle"
+                aria-pressed="false"
+                data-tooltip="Toggle whether to also file Medium+ remediation tickets in nostromo-tickets"
+              >Report only</button>
+              <button
+                type="button"
+                id="project-modal-sec-view-btn"
+                class="btn-ghost project-modal-design-btn hidden"
+                data-tooltip="Open full-size Security Audit Report with 1-click ticket & crew fix actions"
+              >Open Report</button>
+              <button
+                type="button"
+                id="project-modal-sec-run-btn"
+                class="btn-secondary ds-btn project-modal-design-btn"
+                data-tooltip="Run read-only Senior Application Security Auditor on this project"
+              >Run Security Audit</button>
+            </div>
           </div>
-          <div class="project-modal-sec-actions">
-            <button
-              type="button"
-              id="project-modal-sec-tickets-toggle"
-              class="btn-ghost project-modal-sec-toggle"
-              aria-pressed="false"
-              data-tooltip="Toggle whether to also file Medium+ remediation tickets in nostromo-tickets"
-            >Report only</button>
-            <button
-              type="button"
-              id="project-modal-sec-view-btn"
-              class="btn-ghost project-modal-design-btn hidden"
-              data-tooltip="Open full-size Security Audit Report with 1-click ticket & crew fix actions"
-            >Open Report</button>
-            <button
-              type="button"
-              id="project-modal-sec-run-btn"
-              class="btn-secondary ds-btn project-modal-design-btn"
-              data-tooltip="Run read-only Senior Application Security Auditor on this project"
-            >Run Security Audit</button>
+          <div
+            id="project-modal-sec-loop-strip"
+            class="sec-loop-strip sec-loop-strip-embedded"
+            data-sec-loop-surface="project"
+            aria-label="Security Harden Loop"
+          >
+            <div class="sec-loop-main-row">
+              <div class="sec-loop-status-group">
+                <span class="sec-loop-title">Harden Loop</span>
+                <span
+                  id="project-modal-sec-loop-badge"
+                  class="sec-loop-phase-badge is-idle"
+                  data-sec-loop-badge
+                >Idle</span>
+                <span
+                  id="project-modal-sec-loop-trend"
+                  class="sec-loop-trend mono hidden"
+                  data-sec-loop-trend
+                ></span>
+              </div>
+              <div class="sec-loop-controls">
+                <div
+                  id="project-modal-sec-loop-scope"
+                  class="metrics-window-switch sec-loop-switch"
+                  role="group"
+                  aria-label="Harden loop target severity"
+                  data-sec-loop-scope-group
+                >
+                  <button type="button" class="metrics-window-btn sec-loop-seg-btn" data-sec-loop-scope="high" aria-pressed="false" data-tooltip="Fix Critical and High findings until clean">High+</button>
+                  <button type="button" class="metrics-window-btn sec-loop-seg-btn is-active" data-sec-loop-scope="medium" aria-pressed="true" data-tooltip="Fix Critical, High, and Medium findings until clean">Med+</button>
+                  <button type="button" class="metrics-window-btn sec-loop-seg-btn" data-sec-loop-scope="low" aria-pressed="false" data-tooltip="Fix Critical, High, Medium, and Low findings until clean">All</button>
+                </div>
+                <div
+                  id="project-modal-sec-loop-rounds"
+                  class="metrics-window-switch sec-loop-switch"
+                  role="group"
+                  aria-label="Harden loop max rounds"
+                  data-sec-loop-rounds-group
+                >
+                  <button type="button" class="metrics-window-btn sec-loop-seg-btn" data-sec-loop-rounds="2" aria-pressed="false" data-tooltip="Maximum 2 audit-fix rounds">2</button>
+                  <button type="button" class="metrics-window-btn sec-loop-seg-btn is-active" data-sec-loop-rounds="3" aria-pressed="true" data-tooltip="Maximum 3 audit-fix rounds">3</button>
+                  <button type="button" class="metrics-window-btn sec-loop-seg-btn" data-sec-loop-rounds="5" aria-pressed="false" data-tooltip="Maximum 5 audit-fix rounds">5</button>
+                </div>
+                <button
+                  type="button"
+                  id="project-modal-sec-loop-toggle-btn"
+                  class="btn-accent sec-loop-toggle-btn"
+                  data-sec-loop-toggle
+                  data-tooltip="Run autonomous Audit → Fix → Re-Audit rounds until matching findings reach zero"
+                >Start Harden Loop</button>
+              </div>
+            </div>
+            <div
+              id="project-modal-sec-loop-subrow"
+              class="sec-loop-subrow hidden"
+              data-sec-loop-subrow
+            >
+              <div class="sec-loop-tickets hidden" data-sec-loop-tickets></div>
+              <div class="sec-loop-friction hidden" data-sec-loop-friction role="status"></div>
+            </div>
           </div>
         </section>
 

@@ -68,6 +68,10 @@ from nostromo_hq.collectors import (
     update_ticket_status,  # noqa: F401
 )
 from nostromo_hq.collectors.security_audit import SecurityAuditManager
+from nostromo_hq.collectors.security_audit_loop import (
+    SecurityAuditLoopManager,
+    merge_standalone_runs,
+)
 from nostromo_hq.collectors.services import collect_local_services  # noqa: F401
 from nostromo_hq.collectors.telemetry import DEFAULT_LIMIT, MAX_LIMIT
 from nostromo_hq.collectors.uber_agent import UberAgentRunner
@@ -82,6 +86,7 @@ from nostromo_hq.models import (
     MetricsPayload,
     PowerProfileState,
     PowerProfileUpdate,
+    StandaloneAgentRun,
     TelemetryPayload,
     WorkloadsPayload,
 )
@@ -196,6 +201,7 @@ def create_app(
                 with contextlib.suppress(asyncio.CancelledError):
                     await sampler_task
             await uber_agent_manager.shutdown()
+            security_audit_loop_manager.shutdown()
 
     app = FastAPI(
         title="nostromo-hq",
@@ -211,6 +217,20 @@ def create_app(
     app.state.metrics_history = metrics_history
     security_audit_manager = SecurityAuditManager(resolved_settings)
     app.state.security_audit_manager = security_audit_manager
+    security_audit_loop_manager = SecurityAuditLoopManager(
+        resolved_settings,
+        security_audit_manager=security_audit_manager,
+        crew_manager=crew_manager,
+    )
+    app.state.security_audit_loop_manager = security_audit_loop_manager
+
+    def _collect_standalone_runs() -> list[StandaloneAgentRun]:
+        return merge_standalone_runs(
+            security_audit_manager.list_active_runs(),
+            security_audit_loop_manager.list_active_runs(),
+        )
+
+    app.state.list_standalone_runs = _collect_standalone_runs
 
     @app.middleware("http")
     async def _no_stale_static_cache(
@@ -344,7 +364,7 @@ def create_app(
         payload = collect_workloads(resolved_settings)
         if payload.processes_status == "ok" and not payload.agent_resources:
             crew = crew_manager.list_runs()
-            crew.standalone_runs = security_audit_manager.list_active_runs()
+            crew.standalone_runs = _collect_standalone_runs()
             resources, host_total_mib = collect_agent_resources(resolved_settings, crew.runs)
             payload.agent_resources = resources
             payload.host_memory_total_mib = host_total_mib
@@ -407,7 +427,7 @@ def create_app(
             )
 
         crew = crew_manager.list_runs()
-        crew.standalone_runs = security_audit_manager.list_active_runs()
+        crew.standalone_runs = _collect_standalone_runs()
         if workloads.processes_status == "ok" and not workloads.agent_resources:
             resources, host_total_mib = collect_agent_resources(resolved_settings, crew.runs)
             workloads.agent_resources = resources

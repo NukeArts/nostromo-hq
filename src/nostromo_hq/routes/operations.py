@@ -55,7 +55,7 @@ def register_operations_routes(
     """Register tickets, crew, timeline, autopilot, Uber Agent, agents, and services routes."""
     crew_manager = app.state.crew_manager
     uber_agent_manager = app.state.uber_agent_manager
-    security_audit_manager = app.state.security_audit_manager
+    list_standalone_runs = app.state.list_standalone_runs
 
     @app.get("/api/tickets", response_model=TicketsOverviewPayload)
     def get_tickets_overview() -> TicketsOverviewPayload:
@@ -147,7 +147,7 @@ def register_operations_routes(
     @app.get("/api/crew", response_model=CrewRunsPayload)
     def get_crew_runs() -> CrewRunsPayload:
         payload = crew_manager.list_runs()
-        payload.standalone_runs = security_audit_manager.list_active_runs()
+        payload.standalone_runs = list_standalone_runs()
         return payload
 
     @app.get("/api/timeline", response_model=TimelinePayload)
@@ -173,7 +173,7 @@ def register_operations_routes(
                 hours=hours,
                 start=start,
                 end=end,
-                standalone_runs=security_audit_manager.list_active_runs(),
+                standalone_runs=list_standalone_runs(),
             )
         except TimelineQueryError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
@@ -360,7 +360,7 @@ def register_operations_routes(
             tickets = tickets_future.result()
 
         crew = crew_manager.list_runs()
-        crew.standalone_runs = security_audit_manager.list_active_runs()
+        crew.standalone_runs = list_standalone_runs()
         return facade.collect_agents(
             settings,
             workspaces=workspaces,

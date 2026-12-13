@@ -609,6 +609,9 @@
     if (typeof refreshProjectSecurityAudit === "function") {
       void refreshProjectSecurityAudit(trimmed, { resetReport: true });
     }
+    if (typeof loadProjectSecurityAuditLoop === "function") {
+      loadProjectSecurityAuditLoop(trimmed);
+    }
     if (typeof updateUberContextPill === "function") {
       updateUberContextPill();
     }
@@ -625,6 +628,9 @@
     state.projectModalProject = null;
     if (typeof stopProjectSecurityAuditPoll === "function") {
       stopProjectSecurityAuditPoll();
+    }
+    if (typeof teardownSecurityAuditLoopIfClosed === "function") {
+      teardownSecurityAuditLoopIfClosed();
     }
     state.projectModalLoading = false;
     state.projectModalError = null;

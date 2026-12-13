@@ -4,8 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.3.0] — 2026-12-13
+
 ### Added
 - **Telemetry-Calibrated Effort, Human Benefit & Nightly Advisor (`TKT-0107`)**: Added zero-network `ticket_estimator.py` calibrating complexity, duration ranges, immediate human-testing benefit, and Overnight Pool recommendations from local `crew-state/*.json` and `runs.jsonl` (with deterministic defaults when sparse/corrupt), exposed `TicketEstimate` on ticket overview/detail/overnight responses plus `GET /api/tickets/estimates`, and surfaced compact Boss open-ticket effort pills (with unclipped dark tooltips) and a detail **Effort & Scheduling Advisor** bar with a 1-click idempotent `Move to Overnight` action.
+- **Autonomous Security Audit ↔ Fix Feedback Loop (`TKT-0112`):** Added a bounded `SecurityAuditLoopManager` (`Audit → Fix → Re-Audit → Clean`) with atomic per-project persistence (`~/.local/share/nostromo-hq/security-loops/<project>.json`), restart recovery, stall detection (`stop_on_no_progress`), max-round caps (`1..5`), prompt Stop cancellation, deduplicated `standalone_runs` visibility in Overview Active Crews and Activity Timeline, API routes (`GET`/`POST /api/projects/{project}/security-audit/loop` and `POST .../loop/stop`), and a compact dual-surface **Security Harden Loop** control strip in both the Security Audit Report modal and Project Detail modal.
 
 ## [v0.2.0] — 2026-12-13
 

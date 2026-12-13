@@ -367,6 +367,9 @@
     }
     els.secAuditBackdrop.classList.remove("hidden");
     els.secAuditBackdrop.setAttribute("aria-hidden", "false");
+    if (typeof loadProjectSecurityAuditLoop === "function") {
+      loadProjectSecurityAuditLoop(projectName);
+    }
     renderSecurityAuditModalBody();
     if (typeof els.secAuditModal.focus === "function") {
       els.secAuditModal.focus();
@@ -392,6 +395,9 @@
 
   function closeSecurityAuditModal({ restoreFocus = true } = {}) {
     secAuditUi.modalOpen = false;
+    if (typeof teardownSecurityAuditLoopIfClosed === "function") {
+      teardownSecurityAuditLoopIfClosed();
+    }
     if (els.secAuditBackdrop) {
       els.secAuditBackdrop.classList.add("hidden");
       els.secAuditBackdrop.setAttribute("aria-hidden", "true");

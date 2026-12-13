@@ -40,6 +40,7 @@ DEFAULT_PROTECTED_PROJECTS: tuple[str, ...] = ("nostromo-hq", "nostromo-tickets"
 DEFAULT_METRICS_HISTORY_DB = Path.home() / ".local" / "share" / "nostromo-hq" / "metrics_history.db"
 DEFAULT_METRICS_SAMPLE_INTERVAL_SEC = 30.0
 DEFAULT_POWER_PROFILE_FILE = Path.home() / ".local" / "share" / "nostromo-hq" / "power-profile.json"
+DEFAULT_SECURITY_LOOPS_DIR = Path.home() / ".local" / "share" / "nostromo-hq" / "security-loops"
 
 
 class DashboardSettings(BaseModel):
@@ -80,6 +81,7 @@ class DashboardSettings(BaseModel):
         default=DEFAULT_METRICS_SAMPLE_INTERVAL_SEC, ge=0.0, le=3600.0
     )
     power_profile_file: Path = Field(default_factory=lambda: DEFAULT_POWER_PROFILE_FILE)
+    security_loops_dir: Path = Field(default_factory=lambda: DEFAULT_SECURITY_LOOPS_DIR)
     subprocess_timeout: float = Field(default=DEFAULT_SUBPROCESS_TIMEOUT, gt=0.0, le=5.0)
 
     @classmethod
@@ -233,6 +235,13 @@ class DashboardSettings(BaseModel):
             except ValueError:
                 pass
 
+        raw_security_loops_dir = os.environ.get("NOSTROMO_HQ_SECURITY_LOOPS_DIR")
+        security_loops_dir = (
+            Path(raw_security_loops_dir.strip()).expanduser()
+            if raw_security_loops_dir and raw_security_loops_dir.strip()
+            else DEFAULT_SECURITY_LOOPS_DIR
+        )
+
         return cls(
             host=resolved_host,
             port=resolved_port,
@@ -256,4 +265,5 @@ class DashboardSettings(BaseModel):
             agy_bin=agy_bin,
             metrics_history_db=metrics_history_db,
             metrics_sample_interval_sec=metrics_sample_interval_sec,
+            security_loops_dir=security_loops_dir,
         )

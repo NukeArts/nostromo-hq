@@ -1,6 +1,6 @@
 # nostromo-hq
 
-<!-- AUTO:VERSION --> **Current Version:** `v0.2.0` <!-- /AUTO:VERSION -->
+<!-- AUTO:VERSION --> **Current Version:** `v0.3.0` <!-- /AUTO:VERSION -->
 
 Lightweight, read-only local operational dashboard for the `nostromo` host and agent ecosystem.
 
@@ -8,7 +8,7 @@ Lightweight, read-only local operational dashboard for the `nostromo` host and a
 
 - **Active Crews & Activity Timeline** — live 2-slot crew monitor plus a compact ManicTime-style zoomable/pannable horizontal Activity Timeline (`GET /api/timeline`) showing System busy/idle gaps, color-coded per-crew stage bars, Cloud AI vs. Local compute split (read-only cached `transcript.jsonl` parsing), non-loopback network RX/TX transfer (`/proc/net/dev`), micro-tooltips, and click-to-jump to tickets in the Boss tab.
 - **Host & Cgroup Metrics** — live CPU, memory, root disk, and cgroup v2 limits via `host-pulse --format json`.
-- **Workspace Projects** — scans `~/workspace/*` for Git branch, clean/dirty state (with inline color-coded unified git diffs, Stash, and 2-step Discard), last commit, `.agent-board/` files, and design mode badges (`Pragmatic · Dark`, `Pragmatic · Light`, or `Custom`).
+- **Workspace Projects** — scans `~/workspace/*` for Git branch, clean/dirty state (with inline color-coded unified git diffs, Stash, and 2-step Discard), last commit, `.agent-board/` files, design mode badges (`Pragmatic · Dark`, `Pragmatic · Light`, or `Custom`), and on-demand Security Audits plus bounded autonomous **Security Harden Loops** (`Audit → Fix → Re-Audit → Clean`) via `/api/projects/{project}/security-audit/loop` and `/loop/stop`.
 - **Project Design Studio Wizard** — viewport-bounded modal accessible from `#ui-designer`, every Workspace Project card, and the Project Overview modal to switch between Pragmatic Dark/Light defaults or author a custom `.design/BRAND.md` with reference screenshots (`.design/refs/`), read-only UI Designer chat consultation, live Brand Brief preview, and optional restyle ticket creation (`/api/projects/{project}/design`, `/refs`, `/chat`, `/brand`).
 - **Agent Telemetry & Run History** — parses `~/.agent-telemetry/runs.jsonl` with summary stats and interactive filtering.
 - **Active Agent Workloads** — monitors live `pytest` and `chromium` processes plus rootless `podman ps` containers.
@@ -35,6 +35,7 @@ By default, the server binds to `http://127.0.0.1:8080`.
 | — | `NOSTROMO_HQ_TRANSCRIPTS_DIR` | `~/.gemini/antigravity-cli/brain` |
 | — | `NOSTROMO_HQ_PROC_NET_DEV_FILE` | `/proc/net/dev` |
 | — | `NOSTROMO_HQ_NET_COUNTERS_FILE` | `~/.local/share/nostromo-hq/net-counters.jsonl` |
+| — | `NOSTROMO_HQ_SECURITY_LOOPS_DIR` | `~/.local/share/nostromo-hq/security-loops` |
 | — | `NOSTROMO_HQ_WORKLOAD_USER` | current OS user |
 
 ## Development

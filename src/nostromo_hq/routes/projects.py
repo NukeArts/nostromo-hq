@@ -50,6 +50,7 @@ def register_project_routes(
     """Register workspace, project detail, archive, design studio, audit, and git routes."""
     crew_manager = app.state.crew_manager
     security_audit_manager = app.state.security_audit_manager
+    security_audit_loop_manager = app.state.security_audit_loop_manager
 
     @app.get("/api/workspaces", response_model=WorkspacesPayload)
     def get_workspaces() -> WorkspacesPayload:
@@ -174,6 +175,11 @@ def register_project_routes(
                     file_tickets = bool(body.get("file_tickets", False))
         except Exception:
             file_tickets = False
+        if security_audit_loop_manager.is_running(project_name):
+            raise HTTPException(
+                status_code=409,
+                detail=f"A security harden loop is already running for '{project_name}'.",
+            )
         try:
             return security_audit_manager.start_audit(project_name, file_tickets=file_tickets)
         except SecurityAuditError as exc:
@@ -232,6 +238,63 @@ def register_project_routes(
                 start_crew=start_crew,
                 crew_manager=crew_manager,
             )
+        except SecurityAuditError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.get("/api/projects/{project_name}/security-audit/loop")
+    def get_project_security_audit_loop(project_name: str) -> dict[str, object]:
+        try:
+            return security_audit_loop_manager.get_status(project_name)
+        except SecurityAuditError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.post("/api/projects/{project_name}/security-audit/loop")
+    async def post_project_security_audit_loop(
+        project_name: str,
+        request: Request,
+    ) -> dict[str, object]:
+        target_severity: Any = "medium"
+        max_rounds: Any = 3
+        stop_on_no_progress = True
+        raw = await request.body()
+        if raw and raw.strip():
+            try:
+                body = await request.json()
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Invalid JSON payload: {exc}",
+                ) from exc
+            if not isinstance(body, dict):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Security harden loop payload must be a JSON object.",
+                )
+            if "target_severity" in body and body["target_severity"] is not None:
+                target_severity = body["target_severity"]
+            if "max_rounds" in body and body["max_rounds"] is not None:
+                max_rounds = body["max_rounds"]
+            if "stop_on_no_progress" in body and body["stop_on_no_progress"] is not None:
+                if not isinstance(body["stop_on_no_progress"], bool):
+                    raise HTTPException(
+                        status_code=400,
+                        detail="stop_on_no_progress must be a boolean.",
+                    )
+                stop_on_no_progress = body["stop_on_no_progress"]
+        try:
+            return security_audit_loop_manager.start_loop(
+                project_name,
+                target_severity=target_severity,
+                max_rounds=max_rounds,
+                stop_on_no_progress=stop_on_no_progress,
+            )
+        except SecurityAuditError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.post("/api/projects/{project_name}/security-audit/loop/stop")
+    def post_project_security_audit_loop_stop(project_name: str) -> dict[str, object]:
+        try:
+            return security_audit_loop_manager.stop_loop(project_name)
         except SecurityAuditError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 

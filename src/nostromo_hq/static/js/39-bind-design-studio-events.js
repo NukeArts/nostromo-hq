@@ -77,6 +77,9 @@
         void dispatchSecurityAuditFix({ scope: secAuditUi.bulkScope, startCrew: true });
       });
     }
+    if (typeof bindSecurityAuditLoopEvents === "function") {
+      bindSecurityAuditLoopEvents();
+    }
 
     if (els.projectModalOpenDesignStudio) {
       els.projectModalOpenDesignStudio.addEventListener("click", () => {

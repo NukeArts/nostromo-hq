@@ -250,6 +250,8 @@ def test_read_only_routes_only(tmp_path: Path) -> None:
         "/api/projects/{project_name}/git/discard",
         "/api/projects/{project_name}/security-audit",
         "/api/projects/{project_name}/security-audit/fix",
+        "/api/projects/{project_name}/security-audit/loop",
+        "/api/projects/{project_name}/security-audit/loop/stop",
     }
     allowed_patch_paths = {
         "/api/tickets/{ticket_id}/status",
