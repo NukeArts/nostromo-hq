@@ -134,6 +134,12 @@
     projectModalError: null,
     projectModalRequestSeq: 0,
     projectModalTriggerEl: null,
+    metricsReportModalOpen: false,
+    metricsReportTriggerEl: null,
+    metricsReportHistoryPushed: false,
+    archivedProjectsModalOpen: false,
+    archivedProjectsTriggerEl: null,
+    archivedProjectsHistoryPushed: false,
     uberAgent: {
       open: false,
       stateData: null,
@@ -4422,17 +4428,70 @@
     }
   }
 
-  function closeMetricsReportModal() {
+  function closeMetricsReportModal({ restoreFocus = true, fromPopstate = false } = {}) {
     if (!els.metricsReportBackdrop) return;
+    const prevTrigger = state.metricsReportTriggerEl;
+    state.metricsReportModalOpen = false;
+    state.metricsReportTriggerEl = null;
     els.metricsReportBackdrop.classList.add("hidden");
     els.metricsReportBackdrop.setAttribute("aria-hidden", "true");
     setNotice(els.metricsReportError, null);
+    if (state.metricsReportHistoryPushed) {
+      state.metricsReportHistoryPushed = false;
+      if (
+        !fromPopstate &&
+        typeof window !== "undefined" &&
+        window.history &&
+        window.history.state &&
+        typeof window.history.state === "object" &&
+        window.history.state.__hqMetricsReportModal &&
+        typeof window.history.back === "function"
+      ) {
+        state.ignoringOverlayPopstate = true;
+        try {
+          window.history.back();
+        } catch (_backErr) {
+          state.ignoringOverlayPopstate = false;
+        }
+      }
+    }
+    if (
+      restoreFocus &&
+      prevTrigger &&
+      prevTrigger.isConnected !== false &&
+      typeof prevTrigger.focus === "function"
+    ) {
+      prevTrigger.focus();
+    }
   }
 
-  function openMetricsReportModal() {
+  function openMetricsReportModal(triggerEl = null) {
     if (!els.metricsReportBackdrop) return;
+    hideDarkTooltip();
+    state.metricsReportModalOpen = true;
+    state.metricsReportTriggerEl = triggerEl || document.activeElement || els.metricsReportBtn || null;
+    if (
+      !state.metricsReportHistoryPushed &&
+      typeof window !== "undefined" &&
+      window.history &&
+      typeof window.history.pushState === "function"
+    ) {
+      try {
+        const prevState =
+          window.history.state && typeof window.history.state === "object"
+            ? window.history.state
+            : {};
+        window.history.pushState({ ...prevState, __hqMetricsReportModal: true }, "");
+        state.metricsReportHistoryPushed = true;
+      } catch (_histErr) {
+        state.metricsReportHistoryPushed = false;
+      }
+    }
     els.metricsReportBackdrop.classList.remove("hidden");
     els.metricsReportBackdrop.setAttribute("aria-hidden", "false");
+    if (els.metricsReportModal && typeof els.metricsReportModal.focus === "function") {
+      els.metricsReportModal.focus();
+    }
     void fetchMetricsReport(state.metricsHistoryWindow || state.metricsReportWindow || "24h");
   }
 
@@ -4962,6 +5021,50 @@
     return `Dirty (${dirtyCount}) — ${isExpanded ? "hide" : "inspect"} dirty files`;
   }
 
+  function renderUnifiedDiffLines(container, rawDiffText) {
+    if (!container) return;
+    if (typeof clearNode === "function") {
+      clearNode(container);
+    } else {
+      container.textContent = "";
+    }
+    const text =
+      typeof rawDiffText === "string" && rawDiffText.trim()
+        ? rawDiffText
+        : "Working tree is clean.";
+    const lines = text.split(/\r?\n/);
+    const frag =
+      typeof document.createDocumentFragment === "function"
+        ? document.createDocumentFragment()
+        : container;
+    for (const line of lines) {
+      let tone = "is-ctx";
+      if (
+        line.startsWith("diff --git") ||
+        line.startsWith("index ") ||
+        line.startsWith("--- ") ||
+        line.startsWith("+++ ") ||
+        line.startsWith("new file mode") ||
+        line.startsWith("deleted file mode") ||
+        line.startsWith("rename ") ||
+        line.startsWith("Binary files ")
+      ) {
+        tone = "is-meta";
+      } else if (line.startsWith("@@")) {
+        tone = "is-hunk";
+      } else if (line.startsWith("+")) {
+        tone = "is-add";
+      } else if (line.startsWith("-")) {
+        tone = "is-del";
+      }
+      const lineEl = el("span", `workspace-dirty-diff-line ${tone}`, line || " ");
+      frag.appendChild(lineEl);
+    }
+    if (frag !== container) {
+      container.appendChild(frag);
+    }
+  }
+
   function buildWorkspaceDirtyPanel(
     panelId,
     dirtyCount,
@@ -5020,7 +5123,10 @@
           if (!resp.ok) {
             throw new Error(payload.detail || `Failed to load diff (HTTP ${resp.status})`);
           }
-          diffPreviewEl.textContent = payload.diff_text || "Working tree is clean.";
+          renderUnifiedDiffLines(
+            diffPreviewEl,
+            payload.diff_text || "Working tree is clean."
+          );
           diffPreviewEl.classList.remove("hidden");
           diffBtn.classList.add("is-active");
           showNote("");
@@ -5941,18 +6047,72 @@
     }
   }
 
-  function closeArchivedProjectsModal() {
+  function closeArchivedProjectsModal({ restoreFocus = true, fromPopstate = false } = {}) {
     if (!els.archivedProjectsBackdrop) return;
+    const prevTrigger = state.archivedProjectsTriggerEl;
+    state.archivedProjectsModalOpen = false;
+    state.archivedProjectsTriggerEl = null;
     els.archivedProjectsBackdrop.classList.add("hidden");
     els.archivedProjectsBackdrop.setAttribute("aria-hidden", "true");
     setNotice(els.archivedProjectsError, null);
+    if (state.archivedProjectsHistoryPushed) {
+      state.archivedProjectsHistoryPushed = false;
+      if (
+        !fromPopstate &&
+        typeof window !== "undefined" &&
+        window.history &&
+        window.history.state &&
+        typeof window.history.state === "object" &&
+        window.history.state.__hqArchivedProjectsModal &&
+        typeof window.history.back === "function"
+      ) {
+        state.ignoringOverlayPopstate = true;
+        try {
+          window.history.back();
+        } catch (_backErr) {
+          state.ignoringOverlayPopstate = false;
+        }
+      }
+    }
+    if (
+      restoreFocus &&
+      prevTrigger &&
+      prevTrigger.isConnected !== false &&
+      typeof prevTrigger.focus === "function"
+    ) {
+      prevTrigger.focus();
+    }
   }
 
-  async function openArchivedProjectsModal() {
+  async function openArchivedProjectsModal(triggerEl = null) {
     if (!els.archivedProjectsBackdrop) return;
+    hideDarkTooltip();
+    state.archivedProjectsModalOpen = true;
+    state.archivedProjectsTriggerEl =
+      triggerEl || document.activeElement || els.archivedProjectsBtn || null;
+    if (
+      !state.archivedProjectsHistoryPushed &&
+      typeof window !== "undefined" &&
+      window.history &&
+      typeof window.history.pushState === "function"
+    ) {
+      try {
+        const prevState =
+          window.history.state && typeof window.history.state === "object"
+            ? window.history.state
+            : {};
+        window.history.pushState({ ...prevState, __hqArchivedProjectsModal: true }, "");
+        state.archivedProjectsHistoryPushed = true;
+      } catch (_histErr) {
+        state.archivedProjectsHistoryPushed = false;
+      }
+    }
     setNotice(els.archivedProjectsError, null);
     els.archivedProjectsBackdrop.classList.remove("hidden");
     els.archivedProjectsBackdrop.setAttribute("aria-hidden", "false");
+    if (els.archivedProjectsModal && typeof els.archivedProjectsModal.focus === "function") {
+      els.archivedProjectsModal.focus();
+    }
     const items = await fetchArchivedProjectsCount();
     renderArchivedProjectsList(items);
   }
@@ -6340,7 +6500,8 @@
           boardRow.appendChild(el("span", "panel-meta", "None"));
         }
       }
-      card.appendChild(boardRow);
+      const bottomRow = el("div", "workspace-bottom-row");
+      bottomRow.appendChild(boardRow);
 
       const designStrip = el("div", "workspace-design-strip");
       const designChip = el("span", "ds-mode-chip");
@@ -6365,7 +6526,8 @@
         openDesignStudioModal(projectKey, studioBtn);
       });
       designStrip.appendChild(studioBtn);
-      card.appendChild(designStrip);
+      bottomRow.appendChild(designStrip);
+      card.appendChild(bottomRow);
 
       if (dirtyPanel) {
         card.appendChild(dirtyPanel);
@@ -10813,8 +10975,9 @@
 
     const buildArtifactChromeNodes = () => {
       const nodes = [];
+      let projectTabs = null;
       if (artifacts.length > 1) {
-        const projectTabs = el("div", "artifact-project-tabs");
+        projectTabs = el("div", "artifact-project-tabs");
         projectTabs.setAttribute("role", "group");
         projectTabs.setAttribute("aria-label", `Select project for ${agent.artifact_filename}`);
         for (const item of artifacts) {
@@ -10834,7 +10997,6 @@
           });
           projectTabs.appendChild(btn);
         }
-        nodes.push(projectTabs);
       }
 
       const metaBar = el("div", "artifact-meta-bar");
@@ -10859,7 +11021,14 @@
         );
       }
       metaBar.appendChild(el("span", "mono", metaDetails.join(" · ")));
-      nodes.push(metaBar);
+      if (projectTabs) {
+        const toolbarRow = el("div", "artifact-toolbar-row");
+        toolbarRow.appendChild(projectTabs);
+        toolbarRow.appendChild(metaBar);
+        nodes.push(toolbarRow);
+      } else {
+        nodes.push(metaBar);
+      }
 
       const relatedFiles = Array.isArray(activeArtifact.related_files)
         ? activeArtifact.related_files
@@ -16221,10 +16390,10 @@
       switchChecked = true;
       dotClass = "is-sweeping";
       labelText = "Autopilot · Sweeping";
-      metaText = "Sweeping…";
+      metaText = nextHHMM ? `Next ${nextHHMM}` : "In progress";
       toggleTooltip = "Pause future Autopilot sweeps (current sweep will finish)";
       sweepDisabled = true;
-      sweepText = "Sweeping…";
+      sweepText = "Sweep Now";
       sweepTooltip = "Sweep already in progress";
     } else if (state.autopilotTriggeredFeedback) {
       stateKey = "active";
@@ -19630,6 +19799,14 @@
         closeBossDialogueModal({ restoreFocus: true });
         return;
       }
+      if (state && state.metricsReportModalOpen) {
+        closeMetricsReportModal({ restoreFocus: true });
+        return;
+      }
+      if (state && state.archivedProjectsModalOpen) {
+        closeArchivedProjectsModal({ restoreFocus: true });
+        return;
+      }
       if (state && state.projectModalOpen) {
         closeProjectOverviewModal({ restoreFocus: true });
         return;
@@ -19652,7 +19829,14 @@
       }
       return;
     }
-    if (state && (state.projectModalOpen || state.bossDialogueModalOpen || (state.designStudio && state.designStudio.open))) {
+    if (
+      state &&
+      (state.projectModalOpen ||
+        state.bossDialogueModalOpen ||
+        state.metricsReportModalOpen ||
+        state.archivedProjectsModalOpen ||
+        (state.designStudio && state.designStudio.open))
+    ) {
       return;
     }
     if (
@@ -19791,10 +19975,14 @@
     };
 
     const clampFloatingDialogToViewport = (dialog) => {
-      if (!dialog || !dialog.classList.contains("is-window-floating")) {
+      if (!dialog) {
         return;
       }
       if (!isDesktopViewport()) {
+        dialog.classList.remove("is-window-dragging", "is-window-resizing");
+        return;
+      }
+      if (!dialog.classList.contains("is-window-floating")) {
         return;
       }
       if (typeof dialog.getBoundingClientRect !== "function") {
@@ -19810,11 +19998,9 @@
       const minH = Math.min(260, Math.max(200, vh - 24));
       const width = Math.min(Math.max(rect.width, minW), vw - 16);
       const height = Math.min(Math.max(rect.height, minH), vh - 16);
-      const minLeft = Math.min(8, vw - Math.min(width, 96));
-      const maxLeft = Math.max(8, vw - 96);
-      const left = Math.min(Math.max(rect.left, 96 - width, minLeft - width + 96), maxLeft);
-      const clampedLeft = Math.min(Math.max(left, 8 - width + 96), vw - 96);
-      const clampedTop = Math.min(Math.max(rect.top, 8), Math.max(8, vh - 52));
+      const maxLeft = Math.max(8, vw - width - 8);
+      const clampedLeft = Math.min(Math.max(rect.left, 8), maxLeft);
+      const clampedTop = Math.min(Math.max(rect.top, 8), Math.max(8, vh - Math.min(height, 120)));
       applyFloatingGeometry(dialog, {
         left: clampedLeft,
         top: clampedTop,
@@ -20932,6 +21118,14 @@
         }
         if (state.designStudio && state.designStudio.open && !evState.__hqDesignStudioModal) {
           closeDesignStudioModal({ restoreFocus: true, fromPopstate: true });
+          return;
+        }
+        if (state.metricsReportModalOpen && !evState.__hqMetricsReportModal) {
+          closeMetricsReportModal({ restoreFocus: true, fromPopstate: true });
+          return;
+        }
+        if (state.archivedProjectsModalOpen && !evState.__hqArchivedProjectsModal) {
+          closeArchivedProjectsModal({ restoreFocus: true, fromPopstate: true });
           return;
         }
         if (state.projectModalOpen && !evState.__hqProjectModal) {

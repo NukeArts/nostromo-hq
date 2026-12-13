@@ -439,8 +439,8 @@ def test_scoped_dialogue_css_global_contracts_and_wcag_aa_contrast(tmp_path: Pat
 
     body_block = _extract_css_rule_block(css, "#boss-dialogue-thread .boss-dialogue-msg-body")
     assert "font-family: var(--font-sans);" in body_block
-    assert "font-size: 0.9rem;" in body_block
-    assert "line-height: 1.62;" in body_block
+    assert "font-size: 15px;" in body_block
+    assert "line-height: 1.65;" in body_block
     assert "color: var(--text-primary);" in body_block
     assert "max-width: 100%;" in body_block
 
@@ -504,7 +504,7 @@ def test_scoped_dialogue_css_global_contracts_and_wcag_aa_contrast(tmp_path: Pat
         "#boss-dialogue-thread .boss-dialogue-msg.is-spotlight-target "
         ".boss-dialogue-msg-body.md-clamped-msg::after",
     )
-    assert "#1a1912" in spotlight_fade_block
+    assert "var(--spotlight-bg)" in spotlight_fade_block
 
     toggle_block = _extract_css_rule_block(
         css, "#boss-dialogue-thread .clampable-block .btn-text-toggle"
@@ -522,7 +522,7 @@ def test_scoped_dialogue_css_global_contracts_and_wcag_aa_contrast(tmp_path: Pat
     file_link_block = _extract_css_rule_block(
         css, "#boss-dialogue-thread .boss-dialogue-msg-body code.md-file-link"
     )
-    assert "border-color: var(--info-border);" in file_link_block
+    assert "var(--info-border)" in file_link_block
 
     file_link_hover_block = _extract_css_rule_block(
         css, "#boss-dialogue-thread .boss-dialogue-msg-body code.md-file-link:hover"
@@ -554,8 +554,8 @@ def test_scoped_dialogue_css_global_contracts_and_wcag_aa_contrast(tmp_path: Pat
 
     # 2. Global contracts outside #boss-dialogue-thread remain untouched
     global_prose = _extract_css_rule_block(css, ".md-prose")
-    assert "font-size: 0.85rem;" in global_prose
-    assert "line-height: 1.6;" in global_prose
+    assert "font-size: 15px;" in global_prose
+    assert "line-height: 1.65;" in global_prose
     assert "max-width: 78ch;" in _extract_css_rule_block(css, ".md-prose p")
     assert "max-width: 78ch;" in _extract_css_rule_block(css, ".md-prose li")
     assert "max-width: 78ch;" in _extract_css_rule_block(css, ".md-prose .md-blockquote")

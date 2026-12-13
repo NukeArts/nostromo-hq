@@ -481,9 +481,9 @@ def test_styles_css_md_prose_clamping_composer_notes_and_wcag_aa_contrast(tmp_pa
     assert css.count("{") == css.count("}") and css.count("{") > 0
     assert re.search(r"https?://", css) is None
 
-    # .md-prose uses comfortable 1.6 line-height and NEVER introduces a 480px vertical scroll trap.
+    # .md-prose uses comfortable 1.65 line-height and NEVER introduces a 480px vertical scroll trap.
     prose_block = _extract_css_rule_block(css, ".md-prose")
-    assert "line-height: 1.6;" in prose_block
+    assert "line-height: 1.65;" in prose_block
     assert "max-height: 480px;" not in prose_block
     assert "overflow-y: auto;" not in prose_block
 

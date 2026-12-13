@@ -1238,9 +1238,9 @@ const flush = () => new Promise((r) => setTimeout(r, 25));
   assert.strictEqual(bossLabel.textContent, "Autopilot · Sweeping");
   assert.strictEqual(ovDot.classList.contains("is-sweeping"), true);
   assert.strictEqual(bossDot.classList.contains("is-sweeping"), true);
-  assert.strictEqual(ovMeta.textContent, "Sweeping…");
+  assert.strictEqual(ovMeta.textContent, "In progress");
   assert.strictEqual(ovSweep.disabled, true);
-  assert.strictEqual(ovSweep.textContent, "Sweeping…");
+  assert.strictEqual(ovSweep.textContent, "Sweep Now");
 
   // 8. Sweep Now 503 error shows clear notice without breaking active state
   currentAutopilot = {

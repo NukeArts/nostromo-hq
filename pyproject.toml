@@ -1,6 +1,6 @@
 [project]
 name = "nostromo-hq"
-version = "0.1.0"
+version = "0.2.0"
 description = "Read-only local operational dashboard for the nostromo host and agent ecosystem"
 readme = "README.md"
 authors = [
