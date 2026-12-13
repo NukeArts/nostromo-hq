@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
+import os
 import tempfile
+import threading
 from pathlib import Path
 
 from nostromo_hq.app import STATIC_DIR
@@ -14,18 +17,25 @@ from nostromo_hq.static_assets import (
     read_bundled_js,
 )
 
-_CACHE_DIR = Path(tempfile.gettempdir()) / "nostromo-hq-test-bundles"
+_CACHE_ROOT = Path(tempfile.gettempdir()) / "nostromo-hq-test-bundles"
 
 
-def _write_if_changed(filename: str, data: bytes) -> Path:
-    _CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    target = _CACHE_DIR / filename
+def _cache_dir_for(static_dir: Path) -> Path:
+    """Namespace materialized bundles per worktree/static_dir to prevent cross-crew races."""
+    digest = hashlib.sha256(str(static_dir.resolve()).encode("utf-8")).hexdigest()[:12]
+    return _CACHE_ROOT / digest
+
+
+def _write_if_changed(static_dir: Path, filename: str, data: bytes) -> Path:
+    cache_dir = _cache_dir_for(static_dir)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    target = cache_dir / filename
     try:
         if target.is_file() and target.read_bytes() == data:
             return target
     except OSError:
         pass
-    tmp = target.with_suffix(target.suffix + ".tmp")
+    tmp = target.with_suffix(f"{target.suffix}.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_bytes(data)
     tmp.replace(target)
     return target
@@ -62,14 +72,14 @@ def read_index_html(static_dir: Path = STATIC_DIR) -> str:
 
 def materialized_app_js_path(static_dir: Path = STATIC_DIR) -> Path:
     """Return a real filesystem path containing the assembled app.js bundle."""
-    return _write_if_changed("app.js", read_app_js_bytes(static_dir))
+    return _write_if_changed(static_dir, "app.js", read_app_js_bytes(static_dir))
 
 
 def materialized_styles_css_path(static_dir: Path = STATIC_DIR) -> Path:
     """Return a real filesystem path containing the assembled styles.css bundle."""
-    return _write_if_changed("styles.css", read_styles_css_bytes(static_dir))
+    return _write_if_changed(static_dir, "styles.css", read_styles_css_bytes(static_dir))
 
 
 def materialized_index_html_path(static_dir: Path = STATIC_DIR) -> Path:
     """Return a real filesystem path containing the assembled index.html."""
-    return _write_if_changed("index.html", read_index_html(static_dir).encode("utf-8"))
+    return _write_if_changed(static_dir, "index.html", read_index_html(static_dir).encode("utf-8"))

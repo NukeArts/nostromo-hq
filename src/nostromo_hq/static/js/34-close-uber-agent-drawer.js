@@ -48,6 +48,10 @@
       window.scrollTo(0, savedY);
     }
 
+    if (fromPopstate) {
+      state.uberAgent.ignoringPopstate = false;
+    }
+
     if (state.uberAgent.historyPushed) {
       state.uberAgent.historyPushed = false;
       if (!fromPopstate && typeof window !== "undefined" && window.history) {
@@ -273,6 +277,23 @@
       window.addEventListener("popstate", (event) => {
         if (state.uberAgent.ignoringPopstate) {
           state.uberAgent.ignoringPopstate = false;
+          if (state.uberAgent.open) {
+            const poppedHasDrawerFlag = Boolean(
+              event && event.state && typeof event.state === "object" && event.state.__uberAgentDrawer
+            );
+            if (poppedHasDrawerFlag) {
+              state.uberAgent.historyPushed = true;
+            } else if (window.history && typeof window.history.pushState === "function") {
+              const baseState =
+                event && event.state && typeof event.state === "object" ? event.state : null;
+              try {
+                window.history.pushState({ ...(baseState || {}), __uberAgentDrawer: true }, "");
+                state.uberAgent.historyPushed = true;
+              } catch (_repushErr) {
+                state.uberAgent.historyPushed = false;
+              }
+            }
+          }
           return;
         }
         if (state.uberAgent.open && !(event && event.state && event.state.__uberAgentDrawer)) {
@@ -361,6 +382,10 @@
         els.uberAgentDrawer.style.transform = "";
       }
     });
+
+    if (typeof bindUberAgentSwipeOpenGesture === "function") {
+      bindUberAgentSwipeOpenGesture();
+    }
 
     updateUberContextPill();
     updateUberComposerControls();

@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.6.0] — 2026-12-14
+
+### Added
+- **Mobile Swipe-Left Gesture to Open Uber Agent Drawer (`TKT-0141`):** Added a modular document-level mobile/touch swipe-left open gesture (`34b-uber-agent-swipe-open.js`, wired from `bindUberAgentEvents()`) with live drag-in preview, Android right-edge safe initiation without input auto-focus, strict suppression on horizontal scrollers, Activity Timeline, interactive chart SVGs, form controls, multi-touch, and modals/lightboxes, and clean history/`transform` hygiene across repeated open/close cycles.
+
 ## [v0.5.0] — 2026-12-13
 
 ### Added

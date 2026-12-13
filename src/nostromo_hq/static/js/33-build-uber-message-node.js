@@ -680,25 +680,41 @@
     state.uberAgent.openedTab = state.activeTab;
     state.uberAgent.navigatedWhileOpen = false;
 
+    const prevState =
+      typeof window !== "undefined" &&
+      window.history &&
+      window.history.state &&
+      typeof window.history.state === "object"
+        ? window.history.state
+        : null;
+    const hasPendingDrawerHistoryState = Boolean(prevState && prevState.__uberAgentDrawer);
+
+    if (!hasPendingDrawerHistoryState) {
+      state.uberAgent.ignoringPopstate = false;
+    }
+
     if (
-      !state.uberAgent.historyPushed &&
       typeof window !== "undefined" &&
       window.history &&
       typeof window.history.pushState === "function"
     ) {
-      try {
-        const prevState =
-          window.history.state && typeof window.history.state === "object"
-            ? window.history.state
-            : {};
-        window.history.pushState({ ...prevState, __uberAgentDrawer: true }, "");
-        state.uberAgent.historyPushed = true;
-      } catch (_histErr) {
-        state.uberAgent.historyPushed = false;
+      if (hasPendingDrawerHistoryState) {
+        // Keep historyPushed false while an async history.back() is still in flight
+        // so a rapid second close cannot pop twice; the popstate listener re-pushes
+        // the drawer state when that pending pop arrives while the drawer is open.
+        state.uberAgent.historyPushed = !state.uberAgent.ignoringPopstate;
+      } else if (!state.uberAgent.historyPushed) {
+        try {
+          window.history.pushState({ ...(prevState || {}), __uberAgentDrawer: true }, "");
+          state.uberAgent.historyPushed = true;
+        } catch (_histErr) {
+          state.uberAgent.historyPushed = false;
+        }
       }
     }
 
     els.uberAgentDrawer.classList.remove("hidden");
+    els.uberAgentDrawer.classList.remove("is-dragging");
     els.uberAgentDrawer.setAttribute("aria-hidden", "false");
     if (els.uberAgentDrawer.style) {
       els.uberAgentDrawer.style.transform = "";
