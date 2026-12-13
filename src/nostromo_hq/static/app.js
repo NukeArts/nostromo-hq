@@ -25183,6 +25183,7 @@
     bulkScope: "high_plus",
     fontStep: 0,
     busyAction: false,
+    justStartedSlots: Object.create(null),
     lastTriggerEl: null,
   };
 
@@ -25425,12 +25426,20 @@
         if (data.started_count > 0) {
           const startedSlots = items
             .filter((i) => i.crew_started)
-            .map((i) => `${i.crew_slot || "Crew"} on ${i.ticket_key}`);
+            .map((i) => {
+              if (i.ticket_key) {
+                secAuditUi.justStartedSlots[String(i.ticket_key).toUpperCase()] =
+                  i.crew_slot || "Crew";
+              }
+              return `${i.crew_slot || "Crew"} on ${i.ticket_key}`;
+            });
           parts.push(`Started ${startedSlots.join(", ")}`);
         }
         if (data.queued_count > 0) {
           parts.push(
-            `${data.queued_count} bumped & queued for Autopilot (all crew slots currently busy)`
+            data.started_count > 0
+              ? `${data.queued_count} queued for Autopilot next`
+              : `${data.queued_count} bumped & queued for Autopilot (both crew slots already busy)`
           );
         }
         setSecAuditFeedback(
@@ -25587,12 +25596,25 @@
       const actions = el("div", "sec-finding-actions");
       const existingKey = finding.existing_ticket_id;
       const existingStatus = String(finding.existing_ticket_status || "").toLowerCase();
+      const liveRunMap = Object.create(null);
+      if (typeof getLiveCrewRuns === "function") {
+        for (const run of getLiveCrewRuns()) {
+          if (run && run.ticket_key) {
+            liveRunMap[String(run.ticket_key).toUpperCase()] = run.crew_id || "Crew";
+          }
+        }
+      }
+      const runningSlot = existingKey
+        ? liveRunMap[String(existingKey).toUpperCase()] ||
+          secAuditUi.justStartedSlots[String(existingKey).toUpperCase()] ||
+          null
+        : null;
 
       if (existingKey) {
         const tktBtn = el(
           "button",
           "workload-resource-ticket",
-          `${existingKey}${existingStatus ? ` · ${existingStatus}` : ""} ↗`
+          `${existingKey}${runningSlot ? ` · ${runningSlot}` : existingStatus ? ` · ${existingStatus}` : ""} ↗`
         );
         tktBtn.type = "button";
         setCustomTooltip(tktBtn, `Inspect ${existingKey} in Boss tab`);
@@ -25611,14 +25633,16 @@
         const createBtn = el("button", "btn-secondary sec-finding-btn", "Create Ticket");
         createBtn.type = "button";
         createBtn.disabled = secAuditUi.busyAction;
-        setCustomTooltip(createBtn, "Create a bug ticket for this finding in nostromo-tickets");
+        setCustomTooltip(createBtn, "Create a bugfix ticket for this finding in nostromo-tickets");
         createBtn.addEventListener("click", () => {
           void dispatchSecurityAuditFix({ findingIds: [finding.id], startCrew: false });
         });
         actions.appendChild(createBtn);
       }
 
-      if (!existingKey || (existingStatus !== "done" && existingStatus !== "in_progress")) {
+      if (runningSlot) {
+        actions.appendChild(el("span", "badge badge-info is-live-running", `Running (${runningSlot})`));
+      } else if (!existingKey || (existingStatus !== "done" && existingStatus !== "in_progress")) {
         const fixBtn = el(
           "button",
           "btn-accent sec-finding-btn",
