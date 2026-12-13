@@ -582,6 +582,29 @@ class ContainerInfo(BaseModel):
     created_at: str = ""
 
 
+class LocalServiceInfo(BaseModel):
+    """Live systemd --user application service running on the host."""
+
+    unit: str
+    name: str
+    description: str = ""
+    active_state: str = "unknown"
+    sub_state: str = ""
+    pid: int | None = None
+    port: int | None = None
+    memory_mib: float | None = None
+
+
+class LocalServicesSnapshot(BaseModel):
+    """Response model for GET /api/services and dashboard.services."""
+
+    available: bool = True
+    error: str | None = None
+    running_count: int = 0
+    total_count: int = 0
+    services: list[LocalServiceInfo] = Field(default_factory=list)
+
+
 class ContainersSnapshot(BaseModel):
     """Response model for GET /api/containers and dashboard.containers."""
 
@@ -1130,3 +1153,4 @@ class DashboardPayload(BaseModel):
     containers: ContainersSnapshot = Field(
         default_factory=lambda: ContainersSnapshot(available=True)
     )
+    services: LocalServicesSnapshot | None = None

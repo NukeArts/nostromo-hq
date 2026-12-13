@@ -69,6 +69,7 @@ from nostromo_hq.collectors import (
     update_ticket_status,
 )
 from nostromo_hq.collectors.security_audit import SecurityAuditError, SecurityAuditManager
+from nostromo_hq.collectors.services import collect_local_services
 from nostromo_hq.collectors.telemetry import DEFAULT_LIMIT, MAX_LIMIT
 from nostromo_hq.collectors.timeline import (
     DEFAULT_TIMELINE_HOURS,
@@ -94,6 +95,7 @@ from nostromo_hq.models import (
     DesignRefDeleteResponse,
     DesignRefImage,
     HealthResponse,
+    LocalServicesSnapshot,
     MetricsHistoryPayload,
     MetricsHistoryReport,
     MetricsHistoryWindow,
@@ -993,6 +995,10 @@ def create_app(
             )
         except ProjectOverviewError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.get("/api/services", response_model=LocalServicesSnapshot)
+    def get_local_services() -> LocalServicesSnapshot:
+        return collect_local_services(resolved_settings)
 
     @app.get("/api/dashboard", response_model=DashboardPayload)
     def get_dashboard(

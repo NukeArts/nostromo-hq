@@ -635,6 +635,26 @@
         </div>
       </section>
 
+      <!-- Panel 4.5: Local Services (systemd) -->
+      <section
+        id="panel-local-services"
+        class="panel panel-local-services is-compact"
+        aria-labelledby="panel-local-services-title"
+      >
+        <div class="panel-header">
+          <div class="panel-title-wrap">
+            <h2 id="panel-local-services-title" class="panel-title">Local Services (systemd)</h2>
+            <span id="local-services-meta" class="panel-meta mono">systemd --user</span>
+          </div>
+          <span id="local-services-status-badge" class="badge badge-neutral">Loading</span>
+        </div>
+        <div id="local-services-body" class="panel-body local-services-body">
+          <div class="containers-strip containers-strip-idle">
+            <span class="containers-strip-text">Checking local systemd services…</span>
+          </div>
+        </div>
+      </section>
+
       <!-- Panel 5: Containers (Podman) -->
       <section
         id="panel-containers"
