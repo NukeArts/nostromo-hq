@@ -44,27 +44,6 @@
     const ident = el("div", "crew-slot-ident");
     ident.appendChild(el("span", "badge badge-info is-live-running", slotLabel));
     const ticketKeySpan = el("span", "crew-slot-key mono", run.ticket_key || "—");
-    if (run.ticket_key) {
-      if (ticketKeySpan.classList && typeof ticketKeySpan.classList.add === "function") {
-        ticketKeySpan.classList.add("is-ticket-link");
-      }
-      setCustomTooltip(
-        ticketKeySpan,
-        `Open ${run.ticket_key} in nostromo-tickets (:8081)`,
-        `Open ${run.ticket_key} in nostromo-tickets`
-      );
-      if (typeof ticketKeySpan.addEventListener === "function") {
-        ticketKeySpan.addEventListener("click", (evt) => {
-          if (evt && typeof evt.stopPropagation === "function") {
-            evt.stopPropagation();
-          }
-          if (evt && typeof evt.preventDefault === "function") {
-            evt.preventDefault();
-          }
-          openTicketInTracker(run.ticket_key);
-        });
-      }
-    }
     ident.appendChild(ticketKeySpan);
     ident.appendChild(el("span", "crew-slot-project mono", run.project || "—"));
     top.appendChild(ident);

@@ -166,6 +166,7 @@ def test_ux_dialogue_toggle_proximity_origin_label_and_live_wf_ticker() -> None:
     assert "Via ${originLabel}" in js
     assert "data-wf-tooltip-base" in js
     assert "findStageTimingStartedAt" in js
+    assert 'ticketKeySpan.classList.add("is-ticket-link")' not in js
 
 
 def test_tickets_response_oversized_raises_502(tmp_path: Path) -> None:
