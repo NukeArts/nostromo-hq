@@ -99,6 +99,7 @@ from nostromo_hq.routes import (
     register_project_routes,
     register_refactor_audit_routes,
 )
+from nostromo_hq.security import is_allowed_host, is_same_origin_mutation
 from nostromo_hq.static_assets import (
     get_bundled_css,
     get_bundled_js,
@@ -278,14 +279,10 @@ def create_app(
     app.state.list_standalone_runs = _collect_standalone_runs
 
     csp_header = _build_content_security_policy(STATIC_DIR)
+    extra_allowed_hosts = frozenset(resolved_settings.allowed_hosts)
 
-    @app.middleware("http")
-    async def _no_stale_static_cache(
-        request: Request,
-        call_next: Callable[[Request], Awaitable[Response]],
-    ) -> Response:
-        response = await call_next(request)
-        if request.url.path == "/" or request.url.path.startswith("/static/"):
+    def _apply_response_headers(response: Response, path: str) -> Response:
+        if path == "/" or path.startswith("/static/"):
             response.headers["Cache-Control"] = "no-cache"
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
@@ -294,9 +291,33 @@ def create_app(
             "Permissions-Policy",
             "camera=(), microphone=(), geolocation=()",
         )
-        if not request.url.path.startswith("/api/docs"):
+        if not path.startswith("/api/docs"):
             response.headers.setdefault("Content-Security-Policy", csp_header)
         return response
+
+    @app.middleware("http")
+    async def _no_stale_static_cache(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        path = request.url.path
+        if not is_allowed_host(request.headers.get("host", ""), extra_allowed_hosts):
+            return _apply_response_headers(
+                Response(
+                    status_code=status.HTTP_421_MISDIRECTED_REQUEST, content="Invalid Host header."
+                ),
+                path,
+            )
+        if not is_same_origin_mutation(request):
+            return _apply_response_headers(
+                Response(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    content="Cross-origin state-changing request rejected.",
+                ),
+                path,
+            )
+        response = await call_next(request)
+        return _apply_response_headers(response, path)
 
     @app.get("/static/app.js", include_in_schema=False)
     def serve_bundled_app_js() -> Response:

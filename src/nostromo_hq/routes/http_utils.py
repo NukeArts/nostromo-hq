@@ -53,6 +53,13 @@ async def read_bounded_json_object(
     if not raw or not raw.strip():
         return {}
 
+    content_type = (request.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
+    if content_type != "application/json" and not content_type.endswith("+json"):
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Content-Type must be application/json.",
+        )
+
     try:
         parsed = json.loads(raw.decode("utf-8"))
     except Exception as exc:

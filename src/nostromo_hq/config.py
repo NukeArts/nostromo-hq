@@ -9,6 +9,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
+from nostromo_hq.security import parse_allowed_hosts
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_HOST = "127.0.0.1"
@@ -86,6 +88,7 @@ class DashboardSettings(BaseModel):
     power_profile_file: Path = Field(default_factory=lambda: DEFAULT_POWER_PROFILE_FILE)
     security_loops_dir: Path = Field(default_factory=lambda: DEFAULT_SECURITY_LOOPS_DIR)
     refactor_loops_dir: Path = Field(default_factory=lambda: DEFAULT_REFACTOR_LOOPS_DIR)
+    allowed_hosts: tuple[str, ...] = ()
     subprocess_timeout: float = Field(default=DEFAULT_SUBPROCESS_TIMEOUT, gt=0.0, le=5.0)
 
     @classmethod
@@ -260,6 +263,8 @@ class DashboardSettings(BaseModel):
             else DEFAULT_REFACTOR_LOOPS_DIR
         )
 
+        allowed_hosts = parse_allowed_hosts(os.environ.get("NOSTROMO_HQ_ALLOWED_HOSTS"))
+
         return cls(
             host=resolved_host,
             port=resolved_port,
@@ -286,4 +291,5 @@ class DashboardSettings(BaseModel):
             metrics_sample_interval_sec=metrics_sample_interval_sec,
             security_loops_dir=security_loops_dir,
             refactor_loops_dir=refactor_loops_dir,
+            allowed_hosts=allowed_hosts,
         )
