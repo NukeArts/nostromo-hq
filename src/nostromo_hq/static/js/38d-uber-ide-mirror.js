@@ -3,9 +3,11 @@
      ======================================================================== */
 
   const UBER_IDE_POLL_MS = 3000;
+  const UBER_MODE_STORAGE_KEY = "nostromo_uber_drawer_mode";
 
   const ideMirrorState = {
     mode: "chat", // "chat" | "ide"
+    userSelectedMode: false,
     selectedConversationId: null,
     payload: null,
     loading: false,
@@ -477,6 +479,16 @@
       ) {
         return;
       }
+      if (
+        !ideMirrorState.userSelectedMode &&
+        ideMirrorState.mode === "chat" &&
+        state.uberAgent.open &&
+        data &&
+        data.available &&
+        data.bridge_armed
+      ) {
+        setUberDrawerMode("ide", { userAction: false });
+      }
       ideMirrorState.loading = false;
       renderUberIdeLivePayload(data);
     } catch (err) {
@@ -496,13 +508,23 @@
     }
   }
 
-  function setUberDrawerMode(nextMode, { focusInput = false } = {}) {
+  function setUberDrawerMode(nextMode, { focusInput = false, userAction = false } = {}) {
     const dom = getIdeMirrorDom();
     if (!dom.switcher) {
       return;
     }
     const mode = nextMode === "ide" ? "ide" : "chat";
     ideMirrorState.mode = mode;
+    if (userAction) {
+      ideMirrorState.userSelectedMode = true;
+      try {
+        if (typeof localStorage !== "undefined") {
+          localStorage.setItem(UBER_MODE_STORAGE_KEY, mode);
+        }
+      } catch (_storageErr) {
+        // ignore private mode storage errors
+      }
+    }
 
     if (dom.tabChat) {
       dom.tabChat.classList.toggle("is-active", mode === "chat");
@@ -553,7 +575,16 @@
       }
     } else {
       stopUberIdePolling();
-      if (focusInput && els.uberAgentInput && typeof els.uberAgentInput.focus === "function") {
+      const isMobileViewport =
+        typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(max-width: 640px)").matches;
+      if (
+        !isMobileViewport &&
+        focusInput &&
+        els.uberAgentInput &&
+        typeof els.uberAgentInput.focus === "function"
+      ) {
         els.uberAgentInput.focus();
       }
     }
@@ -625,6 +656,20 @@
     if (!dom.switcher) {
       return;
     }
+    if (!ideMirrorState.userSelectedMode) {
+      let savedMode = null;
+      try {
+        if (typeof localStorage !== "undefined") {
+          savedMode = localStorage.getItem(UBER_MODE_STORAGE_KEY);
+        }
+      } catch (_storageErr) {
+        savedMode = null;
+      }
+      if (savedMode === "ide" && ideMirrorState.mode !== "ide") {
+        setUberDrawerMode("ide", { userAction: false });
+        return;
+      }
+    }
     if (ideMirrorState.mode === "ide") {
       if (ideMirrorState.payload) {
         renderUberIdeLivePayload(ideMirrorState.payload);
@@ -655,12 +700,12 @@
 
     if (dom.tabChat) {
       dom.tabChat.addEventListener("click", () => {
-        setUberDrawerMode("chat", { focusInput: true });
+        setUberDrawerMode("chat", { focusInput: true, userAction: true });
       });
     }
     if (dom.tabIde) {
       dom.tabIde.addEventListener("click", () => {
-        setUberDrawerMode("ide");
+        setUberDrawerMode("ide", { userAction: true });
       });
     }
     if (dom.ideSessionSelect) {

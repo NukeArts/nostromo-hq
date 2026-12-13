@@ -97,6 +97,7 @@
   box-shadow: var(--drawer-shadow);
   color: var(--text-primary);
   overscroll-behavior: contain;
+  overflow: hidden;
   transition: transform 0.18s ease-out;
   will-change: transform;
 }

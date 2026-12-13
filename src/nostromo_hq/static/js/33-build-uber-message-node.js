@@ -752,7 +752,17 @@
     }
 
     const inIdeMode = typeof isUberIdeModeActive === "function" && isUberIdeModeActive();
-    if (!inIdeMode && focusInput && els.uberAgentInput && typeof els.uberAgentInput.focus === "function") {
+    const isMobileViewport =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(max-width: 640px)").matches;
+    if (
+      !inIdeMode &&
+      !isMobileViewport &&
+      focusInput &&
+      els.uberAgentInput &&
+      typeof els.uberAgentInput.focus === "function"
+    ) {
       els.uberAgentInput.focus();
     }
   }
