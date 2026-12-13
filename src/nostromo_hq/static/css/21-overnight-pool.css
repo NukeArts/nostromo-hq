@@ -1,13 +1,16 @@
 /* Autopilot Overnight Pool bar, Boss overnight controls & modal scroll containment */
 
+html.is-modal-open,
 body.is-modal-open {
   overflow: hidden;
 }
 
+.project-modal,
 .project-modal-backdrop,
-.boss-dialogue-modal-backdrop,
 .project-modal-body,
-.metrics-report-modal-body,
+.metrics-report-body,
+.boss-dialogue-modal,
+.boss-dialogue-modal-backdrop,
 .boss-dialogue-modal-body {
   overscroll-behavior: contain;
 }

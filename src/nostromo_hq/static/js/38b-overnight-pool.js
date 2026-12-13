@@ -242,6 +242,9 @@
       }
     }
     document.body.classList.toggle("is-modal-open", anyOpen);
+    if (document.documentElement && document.documentElement.classList) {
+      document.documentElement.classList.toggle("is-modal-open", anyOpen);
+    }
   }
 
   function initModalScrollLock() {
@@ -265,33 +268,6 @@
           attributeFilter: ["class", "hidden"],
         });
       }
-    }
-
-    // Prevent wheel scroll on modal backdrops or non-scrolling headers from bleeding to the page behind.
-    for (const backdrop of backdrops) {
-      if (typeof backdrop.addEventListener !== "function") continue;
-      backdrop.addEventListener(
-        "wheel",
-        (event) => {
-          const target = event.target instanceof Element ? event.target : null;
-          if (!target) return;
-          const scrollArea = target.closest(
-            ".project-modal-body, .metrics-report-modal-body, .boss-dialogue-modal-body, .audit-report-body, .design-studio-body, .project-doc-content"
-          );
-          if (!scrollArea) {
-            event.preventDefault();
-            return;
-          }
-          const deltaY = Number(event.deltaY || 0);
-          const atTop = scrollArea.scrollTop <= 0;
-          const atBottom =
-            scrollArea.scrollTop + scrollArea.clientHeight >= scrollArea.scrollHeight - 1;
-          if ((deltaY < 0 && atTop) || (deltaY > 0 && atBottom)) {
-            event.preventDefault();
-          }
-        },
-        { passive: false }
-      );
     }
   }
 

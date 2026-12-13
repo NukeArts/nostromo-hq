@@ -240,11 +240,15 @@ def test_ux_fixes_static_assets_and_js_syntax(tmp_path: Path) -> None:
         assert "laneLiveMap" in js
         assert ".tl-now-hairline.is-live" in css
 
-        # Health history zero hover layout shift + modal scroll-lock + unclipped tooltips
+        # Health history zero hover layout shift + pure CSS modal scroll-lock + unclipped tooltips
         assert "height: 60px;" in css
+        assert "html.is-modal-open" in css
         assert "body.is-modal-open" in css
         assert "overscroll-behavior: contain;" in css
         assert "initModalScrollLock" in js
+        lock_fn_start = js.index("function initModalScrollLock()")
+        lock_fn_end = js.index("function bindOvernightPoolEvents()", lock_fn_start)
+        assert '"wheel"' not in js[lock_fn_start:lock_fn_end]
         tooltip_start = css.index(".nostromo-tooltip {")
         tooltip_end = css.index("}", tooltip_start)
         tooltip_block = css[tooltip_start:tooltip_end]
