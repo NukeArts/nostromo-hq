@@ -14,6 +14,9 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
+from tests._static_bundle import (
+    materialized_app_js_path,
+)
 
 
 class _HtmlAuditParser(HTMLParser):
@@ -876,7 +879,7 @@ def test_node_dom_all_four_surfaces_ticket_and_artifact_tokens_and_exclusions(
     tmp_path: Path,
 ) -> None:
     """AC-1, AC-3, AC-4, AC-5: All 4 surfaces render jump buttons with exclusions & clamping."""
-    js_path = Path("src/nostromo_hq/static/app.js").resolve()
+    js_path = materialized_app_js_path()
     script = r"""
 (async () => {
   const h = createDomHarness();
@@ -1143,7 +1146,7 @@ def test_node_dom_all_four_surfaces_ticket_and_artifact_tokens_and_exclusions(
 
 def test_node_dom_ticket_chip_jump_deep_link_routing_and_edge_cases(tmp_path: Path) -> None:
     """AC-1, AC-2, AC-5 (GÖDEL a,b,c,f,g): Ticket jump, filter reset, list expand, races, mobile."""
-    js_path = Path("src/nostromo_hq/static/app.js").resolve()
+    js_path = materialized_app_js_path()
     script = r"""
 (async () => {
   // Build 10 tickets so ticket #10 (TKT-0015) is beyond DEFAULT_BOSS_TICKETS_LIMIT (8)
@@ -1446,7 +1449,7 @@ def test_node_dom_ticket_chip_jump_deep_link_routing_and_edge_cases(tmp_path: Pa
 
 def test_node_dom_board_artifact_jump_navigation_and_fallbacks(tmp_path: Path) -> None:
     """AC-3, AC-5 (GÖDEL e): Clicking board artifacts, Report switch, project & fallback."""
-    js_path = Path("src/nostromo_hq/static/app.js").resolve()
+    js_path = materialized_app_js_path()
     script = r"""
 (async () => {
   const mkAgent = (role, label, filename, projects) => ({

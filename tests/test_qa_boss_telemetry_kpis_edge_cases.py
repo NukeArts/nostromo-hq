@@ -16,6 +16,9 @@ from fastapi.testclient import TestClient
 from nostromo_hq.app import create_app
 from nostromo_hq.collectors.telemetry import collect_telemetry
 from nostromo_hq.config import DashboardSettings
+from tests._static_bundle import (
+    materialized_app_js_path,
+)
 
 
 def _make_settings(
@@ -844,7 +847,7 @@ def test_godel_partial_dom_null_guards(tmp_path: Path) -> None:
     if node_bin is None:
         pytest.skip("Node.js runtime not found")
 
-    app_js = Path(__file__).resolve().parents[1] / "src" / "nostromo_hq" / "static" / "app.js"
+    app_js = materialized_app_js_path()
     harness = tmp_path / "godel_partial.js"
     harness.write_text(_NODE_GODEL_HARNESS, encoding="utf-8")
 
@@ -868,7 +871,7 @@ def test_godel_reopen_sync_race_safety_asymmetric_gates_and_xss_safety(tmp_path:
     if node_bin is None:
         pytest.skip("Node.js runtime not found")
 
-    app_js = Path(__file__).resolve().parents[1] / "src" / "nostromo_hq" / "static" / "app.js"
+    app_js = materialized_app_js_path()
     harness = tmp_path / "godel_full.js"
     harness.write_text(_NODE_GODEL_HARNESS, encoding="utf-8")
 

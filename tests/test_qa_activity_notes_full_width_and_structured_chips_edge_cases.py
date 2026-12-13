@@ -25,6 +25,11 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
+from tests._static_bundle import (
+    materialized_app_js_path,
+    materialized_index_html_path,
+    materialized_styles_css_path,
+)
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "src" / "nostromo_hq" / "static"
 
@@ -128,7 +133,7 @@ def _contrast_ratio(
 
 def test_godel_probe1_corpus_replay_nonpass_safety_and_branch_slug_protection() -> None:
     """GÖDEL Probe 1: Corpus patterns yield zero debris, zero green non-pass chips, intact slugs."""
-    js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    js = (materialized_app_js_path()).read_text(encoding="utf-8")
     parser_slice = _extract_js_block(
         js, "const RUN_NOTE_TOKEN_RE =", "function buildActivityNoteRow("
     )
@@ -247,7 +252,7 @@ def test_godel_probe1_corpus_replay_nonpass_safety_and_branch_slug_protection() 
 
 def test_godel_probe2_sentinel_collision_punctuation_fallback_xss_unicode_and_redos() -> None:
     """GÖDEL Probe 2: Sentinel collision, punctuation-only non-blank fallback, XSS, & ReDoS."""
-    js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    js = (materialized_app_js_path()).read_text(encoding="utf-8")
     parser_and_row = _extract_js_block(
         js, "const RUN_NOTE_TOKEN_RE =", "function createClampableNote("
     )
@@ -359,7 +364,7 @@ def test_godel_probe2_sentinel_collision_punctuation_fallback_xss_unicode_and_re
 
 def test_godel_probe3_long_meta_only_clamp_lifecycle_and_duplicate_key_isolation() -> None:
     """GÖDEL Probe 3: Long meta-only row clamp/expand/refresh + duplicate-note key isolation."""
-    js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    js = (materialized_app_js_path()).read_text(encoding="utf-8")
     clamp_helpers = "\n".join(
         [
             "const NOTE_CLAMP_2_LINES = 2;",
@@ -559,9 +564,9 @@ def test_godel_probe3_long_meta_only_clamp_lifecycle_and_duplicate_key_isolation
 
 def test_godel_probe4_css_cascade_hidden_override_table_scope_and_4surface_wcag_aa() -> None:
     """GÖDEL Probe 4: CSS cascade, .hidden !important override, 78ch boundary & 4-surface AA."""
-    css = (STATIC_DIR / "styles.css").read_text(encoding="utf-8")
-    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
-    js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    css = (materialized_styles_css_path()).read_text(encoding="utf-8")
+    html = (materialized_index_html_path()).read_text(encoding="utf-8")
+    js = (materialized_app_js_path()).read_text(encoding="utf-8")
 
     # .hidden MUST use display: none !important so it always overrides .note-activity-row flex.
     assert re.search(r"\.hidden\s*\{\s*display:\s*none\s*!important;", css)
@@ -649,11 +654,16 @@ def test_godel_probe5_static_v18_cache_security_and_zero_native_titles(tmp_path:
         assert r_v.headers.get("cache-control") == "no-cache"
         assert r_b.headers.get("cache-control") == "no-cache"
         assert versioned == f"{bare}?v={hashlib.sha256(r_b.content).hexdigest()[:8]}"
-        assert r_v.content == r_b.content == (STATIC_DIR / disk_name).read_bytes()
+        disk_path = (
+            materialized_styles_css_path()
+            if disk_name == "styles.css"
+            else materialized_app_js_path()
+        )
+        assert r_v.content == r_b.content == disk_path.read_bytes()
 
-    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
-    css = (STATIC_DIR / "styles.css").read_text(encoding="utf-8")
-    js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    html = (materialized_index_html_path()).read_text(encoding="utf-8")
+    css = (materialized_styles_css_path()).read_text(encoding="utf-8")
+    js = (materialized_app_js_path()).read_text(encoding="utf-8")
 
     # Zero native HTML title="..." attributes in HTML or JS DOM builders.
     assert re.search(r"\btitle\s*=", html) is None
@@ -678,7 +688,7 @@ def test_godel_probe5_static_v18_cache_security_and_zero_native_titles(tmp_path:
 
 def test_godel_probe6_cycle2_open_filler_mixed_wrappers_and_redos() -> None:
     """GÖDEL Probe 6 (C2): openFillerSepRe mixed-wrapper boundaries, non-mutation & ReDoS."""
-    js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    js = (materialized_app_js_path()).read_text(encoding="utf-8")
     parser_slice = _extract_js_block(
         js, "const RUN_NOTE_TOKEN_RE =", "function buildActivityNoteRow("
     )
@@ -749,7 +759,7 @@ def test_godel_probe6_cycle2_open_filler_mixed_wrappers_and_redos() -> None:
 
 def test_godel_probe7_leading_zero_ratios_multiline_and_token_only_punctuation_stubs() -> None:
     """GÖDEL Probe 7 (C2): Leading-zero ratios, multiline collapse, slug/path & stub immunity."""
-    js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    js = (materialized_app_js_path()).read_text(encoding="utf-8")
     parser_slice = _extract_js_block(
         js, "const RUN_NOTE_TOKEN_RE =", "function buildActivityNoteRow("
     )

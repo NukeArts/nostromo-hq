@@ -1,0 +1,601 @@
+/* Flow Markdown Prose (Descriptions, Dialogue, Composer Preview, Multi-line Notes) */
+.md-prose {
+  white-space: normal;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--text-primary);
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.artifact-preview .md-prose,
+.md-preview {
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+html[data-text-size="large"] .md-prose,
+html[data-text-size="large"] .md-preview {
+  font-size: 17.5px;
+  line-height: 1.72;
+}
+
+html[data-text-size="large"] .md-prose .md-table,
+html[data-text-size="large"] .md-preview .md-table {
+  font-size: 15.5px;
+}
+
+html[data-text-size="large"] #boss-dialogue-thread .boss-dialogue-msg-body,
+html[data-text-size="large"] #boss-dialogue-modal-thread .boss-dialogue-msg-body {
+  font-size: 17.5px;
+  line-height: 1.7;
+}
+
+.text-size-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  height: 30px;
+  padding: 0 9px;
+  line-height: 1;
+}
+
+.md-prose > :first-child {
+  margin-top: 0;
+}
+
+.md-prose > :last-child {
+  margin-bottom: 0;
+}
+
+.md-prose h1,
+.md-prose h2,
+.md-prose h3,
+.md-prose h4,
+.md-prose h5,
+.md-prose h6 {
+  max-width: 78ch;
+  color: var(--text-primary);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.md-prose h1 {
+  margin: 18px 0 8px;
+  font-size: 20px;
+  font-weight: 700;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.md-prose h2 {
+  margin: 16px 0 7px;
+  font-size: 17px;
+  font-weight: 700;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.md-prose h3 {
+  margin: 12px 0 5px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.md-prose h4,
+.md-prose h5,
+.md-prose h6 {
+  margin: 10px 0 4px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--text-secondary);
+}
+
+.md-prose p {
+  margin: 0 0 8px;
+  max-width: 78ch;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.md-prose strong {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.md-prose em {
+  font-style: italic;
+}
+
+.md-prose .md-empty {
+  margin: 0;
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.md-prose ul,
+.md-prose ol {
+  margin: 0 0 8px;
+  padding-left: 22px;
+}
+
+.md-prose li {
+  margin: 3px 0;
+  max-width: 78ch;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.md-prose li > ul,
+.md-prose li > ol {
+  margin: 3px 0 3px;
+}
+
+.md-prose li.md-task-item {
+  list-style: none;
+  margin-left: -18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.md-prose .md-task-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 3px 0 0;
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  border-radius: 4px;
+  background-color: var(--bg-input);
+  border: 1px solid #526d90;
+  cursor: default;
+  opacity: 0.95;
+}
+
+.md-prose .md-task-checkbox:checked {
+  background-color: var(--accent-strong);
+  border-color: var(--accent);
+}
+
+.md-prose .md-task-checkbox:checked::after {
+  content: "";
+  width: 4px;
+  height: 8px;
+  border-right: 2px solid #ffffff;
+  border-bottom: 2px solid #ffffff;
+  transform: rotate(42deg) translate(-0.5px, -1px);
+}
+
+.md-prose .md-task-label {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.md-prose li.md-task-item > ul,
+.md-prose li.md-task-item > ol {
+  flex-basis: 100%;
+  margin: 4px 0 2px 20px;
+}
+
+.md-prose code,
+.md-prose .md-inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  background-color: var(--code-inline-bg);
+  border: none;
+  border-radius: 4px;
+  padding: 1px 5px;
+  color: var(--code-inline-text);
+}
+
+.md-prose .md-code-block {
+  margin: 8px 0;
+  padding: 9px 11px;
+  background-color: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--text-primary);
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.md-prose .md-code-block code {
+  display: block;
+  background-color: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  font-size: inherit;
+  color: var(--text-primary);
+  white-space: pre;
+}
+
+.md-prose .md-blockquote {
+  margin: 10px 0;
+  padding: 8px 12px;
+  max-width: 78ch;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background-color: var(--blockquote-bg);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.md-prose .md-blockquote p,
+.md-prose .md-blockquote li {
+  color: var(--text-secondary);
+}
+
+.md-prose .md-blockquote > :first-child {
+  margin-top: 0;
+}
+
+.md-prose .md-blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.md-prose .md-hr {
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  margin: 10px 0;
+}
+
+.md-prose .md-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 8px 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-input);
+}
+
+.md-prose .md-table {
+  width: 100%;
+  min-width: 520px;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.md-prose .md-table th,
+.md-prose .md-table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  border-right: 1px solid var(--border-subtle);
+  vertical-align: top;
+}
+
+.md-prose .md-table th:last-child,
+.md-prose .md-table td:last-child {
+  border-right: none;
+}
+
+.md-prose .md-table th {
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+  font-weight: 650;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.md-prose .md-table td {
+  color: var(--text-primary);
+  min-width: 60px;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.md-prose .md-table tbody tr:nth-child(even) {
+  background-color: var(--table-stripe-bg);
+}
+
+.md-prose .md-table tbody tr:hover {
+  background-color: var(--bg-hover);
+}
+
+.md-prose .md-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.md-prose .md-align-left {
+  text-align: left;
+}
+
+.md-prose .md-align-center {
+  text-align: center;
+}
+
+.md-prose .md-align-right {
+  text-align: right;
+}
+
+.md-preview .md-link,
+.md-prose .md-link,
+.note-structured .md-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  border-radius: 3px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  transition: color 0.15s ease;
+}
+
+.md-preview .md-link:hover,
+.md-prose .md-link:hover,
+.note-structured .md-link:hover {
+  color: var(--info-text);
+}
+
+.md-preview .md-link:focus-visible,
+.md-prose .md-link:focus-visible,
+.note-structured .md-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.md-preview .md-file-link,
+.md-prose .md-file-link,
+.note-structured .md-file-link {
+  border: 1px solid var(--info-border);
+  color: var(--info-text);
+  cursor: help;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.md-preview .md-file-link:hover,
+.md-prose .md-file-link:hover,
+.note-structured .md-file-link:hover {
+  border-color: var(--accent);
+  background-color: var(--bg-hover);
+}
+
+/* Scoped Boss Dialogue Typography, Spacing, Quiet Header & Inline Technical Tokens (TKT-0018) */
+#boss-dialogue-thread {
+  gap: 9px;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg {
+  padding: 12px 14px;
+  gap: 7px;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-header {
+  gap: 6px 10px;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-header .badge {
+  font-size: 0.72rem;
+  padding: 1px 7px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-header .panel-meta {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--text-primary);
+  max-width: 100%;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body h1,
+#boss-dialogue-thread .boss-dialogue-msg-body h2,
+#boss-dialogue-thread .boss-dialogue-msg-body h3,
+#boss-dialogue-thread .boss-dialogue-msg-body h4,
+#boss-dialogue-thread .boss-dialogue-msg-body h5,
+#boss-dialogue-thread .boss-dialogue-msg-body h6,
+#boss-dialogue-thread .boss-dialogue-msg-body p,
+#boss-dialogue-thread .boss-dialogue-msg-body li,
+#boss-dialogue-thread .boss-dialogue-msg-body .md-blockquote {
+  max-width: 68ch;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body p,
+#boss-dialogue-thread .boss-dialogue-msg-body ul,
+#boss-dialogue-thread .boss-dialogue-msg-body ol {
+  margin: 0 0 0.65rem;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body > :last-child,
+#boss-dialogue-thread .boss-dialogue-msg-body .md-blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body li {
+  margin: 0 0 0.4rem;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body li:last-child {
+  margin-bottom: 0;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body li > ul,
+#boss-dialogue-thread .boss-dialogue-msg-body li > ol {
+  margin: 0.35rem 0 0;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body li.md-task-item {
+  margin-left: -18px;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body li.md-task-item > ul,
+#boss-dialogue-thread .boss-dialogue-msg-body li.md-task-item > ol {
+  margin: 0.35rem 0 0 20px;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body .md-code-block,
+#boss-dialogue-thread .boss-dialogue-msg-body .md-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body.md-clamped-msg {
+  max-height: 8.6em;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg.is-spotlight-target .boss-dialogue-msg-body.md-clamped-msg::after {
+  background: linear-gradient(to bottom, transparent, var(--spotlight-bg));
+}
+
+#boss-dialogue-thread .clampable-block .btn-text-toggle {
+  margin-top: 9px;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body code.md-inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  background-color: var(--code-inline-bg);
+  border: none;
+  border-radius: 4px;
+  padding: 1px 5px;
+  color: var(--code-inline-text);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body code.md-file-link {
+  border: 1px solid var(--info-border);
+  color: var(--info-text);
+  cursor: help;
+  font-weight: 500;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body code.md-file-link:hover {
+  border-color: var(--accent);
+  background-color: var(--bg-hover);
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body code.note-token {
+  display: inline;
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  font-weight: 500;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body code.note-token-ticket {
+  color: var(--info-text);
+  background-color: rgba(56, 189, 248, 0.1);
+  border-color: rgba(56, 189, 248, 0.28);
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body code.note-token-sha {
+  color: var(--neutral-text);
+  background-color: rgba(148, 163, 184, 0.12);
+  border-color: var(--border-subtle);
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body code.note-token-tests {
+  color: var(--ok-text);
+  background-color: rgba(34, 197, 94, 0.1);
+  border-color: rgba(34, 197, 94, 0.28);
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body code.note-token-tests-partial {
+  color: var(--warn-text);
+  background-color: rgba(234, 179, 8, 0.12);
+  border-color: rgba(234, 179, 8, 0.32);
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body button.note-token-link {
+  font-size: 0.82em;
+  padding: 1px 5px;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body button.note-token-ticket.note-token-link {
+  white-space: nowrap;
+}
+
+#boss-dialogue-thread .boss-dialogue-msg-body button.note-token-artifact.note-token-link {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* Subtle Footer */
+.dashboard-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+  margin-top: 20px;
+  padding: 12px 4px 0;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.footer-item {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.footer-label {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.footer-value {
+  color: var(--text-secondary);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+#footer-host-uptime[data-tooltip] {
+  text-decoration: underline dotted var(--border-strong);
+  text-underline-offset: 3px;
+  cursor: help;
+  border-radius: 3px;
+}
+

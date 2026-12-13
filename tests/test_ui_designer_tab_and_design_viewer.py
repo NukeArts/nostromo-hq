@@ -33,6 +33,9 @@ from nostromo_hq.models import (
     TicketsOverviewPayload,
     WorkloadsPayload,
 )
+from tests._static_bundle import (
+    materialized_app_js_path,
+)
 
 
 def _write_jsonl(path: Path, records: list[dict[str, str]]) -> None:
@@ -579,7 +582,7 @@ def test_ac4_ac6_html_tab_order_css_mobile_rules_and_v14_cache_hygiene(
     # Valid JS syntax check
     node_bin = _find_node_binary()
     assert node_bin is not None, "Node.js runtime is required"
-    js_path = Path(__file__).resolve().parents[1] / "src" / "nostromo_hq" / "static" / "app.js"
+    js_path = materialized_app_js_path()
     syntax_proc = subprocess.run(
         [node_bin, "--check", str(js_path)], capture_output=True, text=True
     )

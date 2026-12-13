@@ -19,6 +19,9 @@ from nostromo_hq.app import create_app
 from nostromo_hq.collectors.telemetry import _parse_crew, collect_telemetry
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import TelemetryPayload, TelemetryRun
+from tests._static_bundle import (
+    materialized_app_js_path,
+)
 
 
 def _make_settings(
@@ -1060,7 +1063,7 @@ def _run_node_harness(tmp_path: Path, mode: str) -> dict[str, Any]:
         pytest.skip("Node.js runtime not available for DOM harness test")
     harness_path = tmp_path / f"crew_harness_{mode}.js"
     harness_path.write_text(_NODE_CREW_HARNESS, encoding="utf-8")
-    app_js = Path(__file__).resolve().parent.parent / "src" / "nostromo_hq" / "static" / "app.js"
+    app_js = materialized_app_js_path()
     proc = subprocess.run(
         [node_bin, str(harness_path), str(app_js), mode],
         capture_output=True,

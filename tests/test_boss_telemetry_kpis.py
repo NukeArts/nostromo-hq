@@ -19,6 +19,9 @@ from fastapi.testclient import TestClient
 from nostromo_hq.app import create_app
 from nostromo_hq.collectors.telemetry import collect_telemetry
 from nostromo_hq.config import DashboardSettings
+from tests._static_bundle import (
+    materialized_app_js_path,
+)
 
 
 def _make_settings(
@@ -1224,7 +1227,7 @@ def test_frontend_boss_kpis_runtime_behavior(tmp_path: Path) -> None:
     if node_bin is None:
         pytest.skip("Node.js runtime not found")
 
-    app_js = Path(__file__).resolve().parents[1] / "src" / "nostromo_hq" / "static" / "app.js"
+    app_js = materialized_app_js_path()
     harness = tmp_path / "kpi_harness.js"
     harness.write_text(_NODE_KPI_HARNESS, encoding="utf-8")
 

@@ -9,6 +9,11 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
+from tests._static_bundle import (
+    materialized_app_js_path,
+    materialized_index_html_path,
+    materialized_styles_css_path,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 STATIC_DIR = REPO_ROOT / "src" / "nostromo_hq" / "static"
@@ -79,7 +84,7 @@ def test_screenshot_endpoint_serves_images_and_blocks_traversal(tmp_path: Path) 
 
 def test_light_theme_tokens_meet_wcag_aa_contrast() -> None:
     """TKT-0066: html[data-theme='light'] defines full WCAG AA >= 4.5:1 token pairings."""
-    css = (STATIC_DIR / "styles.css").read_text(encoding="utf-8")
+    css = (materialized_styles_css_path()).read_text(encoding="utf-8")
     match = re.search(r'html\[data-theme="light"\]\s*\{([^}]+)\}', css)
     assert match is not None, "Missing html[data-theme='light'] block"
     light_block = match.group(1)
@@ -105,9 +110,9 @@ def test_light_theme_tokens_meet_wcag_aa_contrast() -> None:
 
 def test_polish_batch_ui_hooks_and_crew_cycle_disambiguation() -> None:
     """Verify TKT-0066, TKT-0069, TKT-0071, TKT-0079, and Crew+Cycle tab badge hooks."""
-    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
-    css = (STATIC_DIR / "styles.css").read_text(encoding="utf-8")
-    js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    html = (materialized_index_html_path()).read_text(encoding="utf-8")
+    css = (materialized_styles_css_path()).read_text(encoding="utf-8")
+    js = (materialized_app_js_path()).read_text(encoding="utf-8")
 
     # TKT-0066 & TKT-0069 controls
     assert 'id="theme-toggle-btn"' in html

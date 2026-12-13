@@ -21,10 +21,14 @@ from nostromo_hq.models import (
     WorkloadsPayload,
     WorkspacesPayload,
 )
+from tests._static_bundle import (
+    materialized_app_js_path,
+    materialized_styles_css_path,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-APP_JS_PATH = REPO_ROOT / "src" / "nostromo_hq" / "static" / "app.js"
-STYLES_CSS_PATH = REPO_ROOT / "src" / "nostromo_hq" / "static" / "styles.css"
+APP_JS_PATH = materialized_app_js_path()
+STYLES_CSS_PATH = materialized_styles_css_path()
 
 
 def _find_node_binary() -> str | None:

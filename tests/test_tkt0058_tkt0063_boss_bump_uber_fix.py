@@ -23,6 +23,9 @@ from nostromo_hq.collectors.workloads import (
 )
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import CrewRunInfo, TicketDetailProxy, UberAgentMessageRequest
+from tests._static_bundle import (
+    materialized_styles_css_path,
+)
 
 
 def test_workloads_excludes_bash_wrappers_and_collapses_chromium_helpers(
@@ -339,9 +342,7 @@ def test_uber_agent_parses_real_agy_stream_json_events(tmp_path: Path) -> None:
 
 
 def test_concentric_border_radius_and_tooltip_guard_css() -> None:
-    css = (
-        Path(__file__).resolve().parents[1] / "src" / "nostromo_hq" / "static" / "styles.css"
-    ).read_text(encoding="utf-8")
+    css = (materialized_styles_css_path()).read_text(encoding="utf-8")
     assert ".tab-badge {\n  font-size: 0.68rem;\n  padding: 1px 7px;\n  border-radius: 4px;" in css
     assert "border-radius: 5px;" in css
     assert "max-width: min(360px, calc(100vw - 24px));" in css

@@ -13,10 +13,14 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
+from tests._static_bundle import (
+    materialized_app_js_path,
+    materialized_index_html_path,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-APP_JS_PATH = REPO_ROOT / "src" / "nostromo_hq" / "static" / "app.js"
-INDEX_HTML_PATH = REPO_ROOT / "src" / "nostromo_hq" / "static" / "index.html"
+APP_JS_PATH = materialized_app_js_path()
+INDEX_HTML_PATH = materialized_index_html_path()
 
 
 def _make_client(tmp_path: Path) -> TestClient:

@@ -29,6 +29,9 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
+from tests._static_bundle import (
+    materialized_index_html_path,
+)
 
 SVG_CMD_RE = re.compile(r"([MLZ])(?:\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?))?")
 
@@ -712,7 +715,5 @@ def test_godel_probe5_full_js_syntax_css_box_model_and_zero_stale_versions(
     js_hash = hashlib.sha256(js.encode("utf-8")).hexdigest()[:8]
     assert f"/static/styles.css?v={css_hash}" in html
     assert f"/static/app.js?v={js_hash}" in html
-    index_on_disk = (
-        Path(__file__).resolve().parents[1] / "src" / "nostromo_hq" / "static" / "index.html"
-    )
+    index_on_disk = materialized_index_html_path()
     assert "?v=" not in index_on_disk.read_text(encoding="utf-8")

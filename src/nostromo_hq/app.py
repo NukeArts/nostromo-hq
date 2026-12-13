@@ -6,8 +6,8 @@ import asyncio
 import contextlib
 import hashlib
 import logging
-import mimetypes
 import re
+import sys
 import threading
 from collections.abc import AsyncIterator, Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -16,111 +16,74 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response, status
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from nostromo_hq.collectors import (
     DEFAULT_DESIGN_CHAT_TIMEOUT_SECONDS,
-    AutopilotControlError,
     CrewManager,
     DesignChatRunner,
-    DesignStudioError,
     MetricsHistoryStore,
-    ProjectArchiveError,
-    ProjectOverviewError,
-    TicketsServiceError,
-    TimelineQueryError,
-    UberAgentError,
     UberAgentManager,
-    archive_project,
-    bump_ticket,
+    archive_project,  # noqa: F401
+    bump_ticket,  # noqa: F401
     collect_agent_resources,
     collect_agents,
     collect_app_commit,
     collect_autopilot_status,
     collect_containers,
     collect_metrics,
-    collect_project_overview,
+    collect_project_overview,  # noqa: F401
     collect_telemetry,
     collect_tickets_overview,
-    collect_timeline,
+    collect_timeline,  # noqa: F401
     collect_workloads,
     collect_workspaces,
-    delete_project_design_ref,
-    fetch_ticket_detail,
-    get_project_design,
-    get_project_git_diff,
-    list_archived_projects,
+    delete_project_design_ref,  # noqa: F401
+    fetch_ticket_detail,  # noqa: F401
+    get_project_design,  # noqa: F401
+    get_project_git_diff,  # noqa: F401
+    list_archived_projects,  # noqa: F401
     load_power_profile,
-    parse_upload_request_bytes,
-    permanently_delete_archived_project,
-    post_ticket_dialogue,
-    resolve_project_design_ref,
-    resolve_project_download,
-    restore_project,
-    run_design_chat,
-    run_project_git_action,
+    parse_upload_request_bytes,  # noqa: F401
+    permanently_delete_archived_project,  # noqa: F401
+    post_ticket_dialogue,  # noqa: F401
+    resolve_project_design_ref,  # noqa: F401
+    resolve_project_download,  # noqa: F401
+    restore_project,  # noqa: F401
+    run_design_chat,  # noqa: F401
+    run_project_git_action,  # noqa: F401
     save_power_profile,
-    save_project_brand,
-    save_project_design_ref,
-    set_autopilot_enabled,
-    trigger_autopilot_sweep,
-    unbump_ticket,
-    update_ticket_status,
+    save_project_brand,  # noqa: F401
+    save_project_design_ref,  # noqa: F401
+    set_autopilot_enabled,  # noqa: F401
+    trigger_autopilot_sweep,  # noqa: F401
+    unbump_ticket,  # noqa: F401
+    update_ticket_status,  # noqa: F401
 )
-from nostromo_hq.collectors.security_audit import SecurityAuditError, SecurityAuditManager
-from nostromo_hq.collectors.services import collect_local_services
+from nostromo_hq.collectors.security_audit import SecurityAuditManager
+from nostromo_hq.collectors.services import collect_local_services  # noqa: F401
 from nostromo_hq.collectors.telemetry import DEFAULT_LIMIT, MAX_LIMIT
-from nostromo_hq.collectors.timeline import (
-    DEFAULT_TIMELINE_HOURS,
-    MAX_TIMELINE_HOURS,
-    MIN_TIMELINE_HOURS,
-)
-from nostromo_hq.collectors.uber_agent import MAX_UPLOAD_BYTES, UberAgentRunner
+from nostromo_hq.collectors.uber_agent import UberAgentRunner
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import (
-    AgentsPayload,
-    ArchivedProjectsResponse,
-    AutopilotStatus,
-    AutopilotToggleRequest,
     ContainersSnapshot,
-    CrewRunInfo,
-    CrewRunsPayload,
-    CrewStartRequest,
     DashboardPayload,
-    DesignBrandSaveRequest,
-    DesignBrandSaveResponse,
-    DesignChatRequest,
-    DesignChatResponse,
-    DesignRefDeleteResponse,
-    DesignRefImage,
     HealthResponse,
-    LocalServicesSnapshot,
     MetricsHistoryPayload,
     MetricsHistoryReport,
     MetricsHistoryWindow,
     MetricsPayload,
     PowerProfileState,
     PowerProfileUpdate,
-    ProjectArchiveActionResponse,
-    ProjectDesignConfig,
-    ProjectGitActionResponse,
-    ProjectGitDiffResponse,
-    ProjectOverview,
-    ProjectPermanentDeleteRequest,
-    ProjectRestoreRequest,
     TelemetryPayload,
-    TicketContextEntry,
-    TicketDetailProxy,
-    TicketDialogueMessageCreate,
-    TicketsOverviewPayload,
-    TicketStatusUpdate,
-    TimelinePayload,
-    UberAgentAttachment,
-    UberAgentMessageRequest,
-    UberAgentState,
     WorkloadsPayload,
-    WorkspacesPayload,
+)
+from nostromo_hq.routes import register_operations_routes, register_project_routes
+from nostromo_hq.static_assets import (
+    get_bundled_css,
+    get_bundled_js,
+    render_index_html,
 )
 
 logger = logging.getLogger(__name__)
@@ -168,23 +131,14 @@ def _get_static_asset_hash(asset_path: Path) -> str | None:
 
 
 def _render_index_html(static_dir: Path) -> str:
-    """Load index.html and inject content-hash ?v=<sha256[:8]> query strings for CSS/JS."""
-    index_path = static_dir / "index.html"
+    """Load index.html (expanding partials) and inject content-hash ?v=<sha256[:8]>."""
     try:
-        html = index_path.read_text(encoding="utf-8")
+        return render_index_html(static_dir)
     except OSError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Dashboard index.html not found.",
         ) from exc
-
-    for asset_name, pattern in _STATIC_ASSET_PATTERNS:
-        asset_hash = _get_static_asset_hash(static_dir / asset_name)
-        replacement = (
-            f"/static/{asset_name}?v={asset_hash}" if asset_hash else f"/static/{asset_name}"
-        )
-        html = pattern.sub(replacement, html)
-    return html
 
 
 def _now_iso() -> str:
@@ -262,6 +216,23 @@ def create_app(
             response.headers["Cache-Control"] = "no-cache"
         return response
 
+    @app.get("/static/app.js", include_in_schema=False)
+    def serve_bundled_app_js() -> Response:
+        bundled = get_bundled_js(STATIC_DIR)
+        if bundled is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="app.js not found.")
+        return Response(content=bundled[0], media_type="application/javascript; charset=utf-8")
+
+    @app.get("/static/styles.css", include_in_schema=False)
+    def serve_bundled_styles_css() -> Response:
+        bundled = get_bundled_css(STATIC_DIR)
+        if bundled is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="styles.css not found.",
+            )
+        return Response(content=bundled[0], media_type="text/css; charset=utf-8")
+
     if STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
     else:
@@ -331,349 +302,19 @@ def create_app(
             thermal_guard_c=payload.thermal_guard_c,
         )
 
-    @app.get("/api/workspaces", response_model=WorkspacesPayload)
-    def get_workspaces() -> WorkspacesPayload:
-        return collect_workspaces(resolved_settings)
-
-    @app.get("/api/projects/archived", response_model=ArchivedProjectsResponse)
-    def get_archived_projects() -> ArchivedProjectsResponse:
-        return list_archived_projects(resolved_settings)
-
-    @app.post(
-        "/api/projects/{project_name}/archive",
-        response_model=ProjectArchiveActionResponse,
+    facade = sys.modules[__name__]
+    register_project_routes(
+        app,
+        settings=resolved_settings,
+        facade=facade,
+        design_chat_runner=design_chat_runner,
+        design_chat_timeout_seconds=design_chat_timeout_seconds,
     )
-    def post_archive_project(project_name: str) -> ProjectArchiveActionResponse:
-        try:
-            return archive_project(
-                resolved_settings,
-                project_name,
-                crew_loader=crew_manager.list_runs,
-            )
-        except ProjectArchiveError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.post(
-        "/api/projects/{project_name}/restore",
-        response_model=ProjectArchiveActionResponse,
+    register_operations_routes(
+        app,
+        settings=resolved_settings,
+        facade=facade,
     )
-    def post_restore_project(
-        project_name: str,
-        payload: ProjectRestoreRequest | None = None,
-    ) -> ProjectArchiveActionResponse:
-        try:
-            req = payload or ProjectRestoreRequest()
-            return restore_project(
-                resolved_settings,
-                project_name,
-                restart_service=req.restart_service,
-            )
-        except ProjectArchiveError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.delete(
-        "/api/projects/{project_name}/archive",
-        response_model=ProjectArchiveActionResponse,
-    )
-    def delete_archived_project(
-        project_name: str,
-        payload: ProjectPermanentDeleteRequest,
-    ) -> ProjectArchiveActionResponse:
-        try:
-            return permanently_delete_archived_project(
-                resolved_settings,
-                project_name,
-                confirm_name=payload.confirm_name,
-            )
-        except ProjectArchiveError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.get("/api/projects/{project_name}", response_model=ProjectOverview)
-    def get_project_overview(project_name: str) -> ProjectOverview:
-        try:
-            return collect_project_overview(
-                resolved_settings,
-                project_name,
-                tickets_loader=lambda: collect_tickets_overview(resolved_settings),
-                crew_loader=crew_manager.list_runs,
-            )
-        except ProjectOverviewError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.get("/api/projects/{project_name}/download/{artifact_id:path}")
-    def download_project_artifact(project_name: str, artifact_id: str) -> Response:
-        try:
-            resolved = resolve_project_download(resolved_settings, project_name, artifact_id)
-        except ProjectOverviewError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-        headers = {
-            "Content-Disposition": f'attachment; filename="{resolved.filename}"',
-            "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "no-store",
-        }
-        if resolved.content is not None:
-            return Response(
-                content=resolved.content,
-                media_type=resolved.media_type,
-                headers=headers,
-            )
-        if resolved.file_path is not None:
-            return FileResponse(
-                path=resolved.file_path,
-                media_type=resolved.media_type,
-                headers=headers,
-            )
-        raise HTTPException(status_code=404, detail="Requested download artifact not found.")
-
-    @app.get("/api/projects/{project_name}/design", response_model=ProjectDesignConfig)
-    def get_project_design_config(project_name: str) -> ProjectDesignConfig:
-        try:
-            return get_project_design(resolved_settings, project_name)
-        except DesignStudioError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.get("/api/projects/{project_name}/security-audit")
-    def get_project_security_audit_status(project_name: str) -> dict[str, object]:
-        try:
-            return security_audit_manager.get_status(project_name)
-        except SecurityAuditError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.post("/api/projects/{project_name}/security-audit")
-    async def post_project_security_audit(
-        project_name: str,
-        request: Request,
-    ) -> dict[str, object]:
-        file_tickets = False
-        try:
-            raw = await request.body()
-            if raw and raw.strip():
-                body = await request.json()
-                if isinstance(body, dict):
-                    file_tickets = bool(body.get("file_tickets", False))
-        except Exception:
-            file_tickets = False
-        try:
-            return security_audit_manager.start_audit(project_name, file_tickets=file_tickets)
-        except SecurityAuditError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.get("/api/projects/{project_name}/security-audit/report")
-    def get_project_security_audit_report(project_name: str) -> dict[str, object]:
-        existing_tickets: list[object] = []
-        try:
-            overview = collect_tickets_overview(resolved_settings)
-            if overview.status == "ok":
-                existing_tickets = list(overview.tickets)
-        except Exception:
-            existing_tickets = []
-        try:
-            return security_audit_manager.get_report(
-                project_name,
-                existing_tickets=existing_tickets,
-            )
-        except SecurityAuditError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.post("/api/projects/{project_name}/security-audit/fix")
-    async def post_project_security_audit_fix(
-        project_name: str,
-        request: Request,
-    ) -> dict[str, object]:
-        finding_ids: list[str] = []
-        all_high_plus = False
-        scope: str | None = None
-        start_crew = False
-        try:
-            raw = await request.body()
-            if raw and raw.strip():
-                body = await request.json()
-                if isinstance(body, dict):
-                    raw_ids = body.get("finding_ids")
-                    if isinstance(raw_ids, list):
-                        finding_ids = [str(item).strip() for item in raw_ids if str(item).strip()]
-                    all_high_plus = bool(body.get("all_high_plus", False))
-                    raw_scope = body.get("scope")
-                    if isinstance(raw_scope, str) and raw_scope.strip():
-                        scope = raw_scope.strip()
-                    start_crew = bool(body.get("start_crew", False))
-        except Exception as exc:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Invalid JSON payload: {exc}",
-            ) from exc
-        try:
-            return security_audit_manager.create_fix_tickets(
-                project_name,
-                finding_ids=finding_ids,
-                all_high_plus=all_high_plus,
-                scope=scope,
-                start_crew=start_crew,
-                crew_manager=crew_manager,
-            )
-        except SecurityAuditError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.get("/api/projects/{project_name}/design/refs/{filename:path}")
-    def get_project_design_ref(project_name: str, filename: str) -> FileResponse:
-        try:
-            file_path, media_type = resolve_project_design_ref(
-                resolved_settings,
-                project_name,
-                filename,
-            )
-        except DesignStudioError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-        return FileResponse(
-            path=file_path,
-            media_type=media_type,
-            headers={
-                "X-Content-Type-Options": "nosniff",
-                "Cache-Control": "no-store",
-            },
-        )
-
-    @app.post(
-        "/api/projects/{project_name}/design/refs",
-        response_model=DesignRefImage,
-        status_code=status.HTTP_201_CREATED,
-    )
-    async def upload_project_design_ref(project_name: str, request: Request) -> DesignRefImage:
-        content_type = request.headers.get("content-type", "")
-        is_multipart = content_type.lower().startswith("multipart/form-data")
-        max_raw_bytes = MAX_UPLOAD_BYTES + (256 * 1024 if is_multipart else 0)
-
-        content_length_raw = request.headers.get("content-length")
-        if content_length_raw:
-            try:
-                if int(content_length_raw) > max_raw_bytes:
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail=(
-                            f"Uploaded image exceeds maximum size of "
-                            f"{MAX_UPLOAD_BYTES // (1024 * 1024)} MiB."
-                        ),
-                    )
-            except ValueError:
-                pass
-
-        chunks = bytearray()
-        async for chunk in request.stream():
-            if not chunk:
-                continue
-            chunks.extend(chunk)
-            if len(chunks) > max_raw_bytes:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=(
-                        f"Uploaded image exceeds maximum size of "
-                        f"{MAX_UPLOAD_BYTES // (1024 * 1024)} MiB."
-                    ),
-                )
-
-        filename_header = request.headers.get("x-upload-filename")
-        try:
-            return save_project_design_ref(
-                resolved_settings,
-                project_name,
-                bytes(chunks),
-                content_type=content_type,
-                filename_header=filename_header,
-            )
-        except DesignStudioError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.delete(
-        "/api/projects/{project_name}/design/refs/{filename:path}",
-        response_model=DesignRefDeleteResponse,
-    )
-    def remove_project_design_ref(project_name: str, filename: str) -> DesignRefDeleteResponse:
-        try:
-            return delete_project_design_ref(resolved_settings, project_name, filename)
-        except DesignStudioError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.post("/api/projects/{project_name}/design/chat", response_model=DesignChatResponse)
-    async def post_project_design_chat(
-        project_name: str,
-        payload: DesignChatRequest,
-    ) -> DesignChatResponse:
-        try:
-            return await run_design_chat(
-                resolved_settings,
-                project_name,
-                payload,
-                runner=design_chat_runner,
-                timeout_seconds=design_chat_timeout_seconds,
-            )
-        except DesignStudioError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.put("/api/projects/{project_name}/design/brand", response_model=DesignBrandSaveResponse)
-    def put_project_design_brand(
-        project_name: str,
-        payload: DesignBrandSaveRequest,
-    ) -> DesignBrandSaveResponse:
-        try:
-            return save_project_brand(resolved_settings, project_name, payload)
-        except DesignStudioError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    allowed_screenshot_exts = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
-
-    @app.get("/api/projects/{project_name}/screenshots/{filename:path}")
-    def get_project_screenshot(project_name: str, filename: str) -> FileResponse:
-        clean_project = project_name.strip()
-        if (
-            not clean_project
-            or "/" in clean_project
-            or "\\" in clean_project
-            or clean_project in {".", ".."}
-            or clean_project.startswith(".")
-        ):
-            raise HTTPException(status_code=400, detail="Invalid project name.")
-
-        clean_rel = filename.strip().lstrip("/")
-        if clean_rel.startswith("screenshots/"):
-            clean_rel = clean_rel[len("screenshots/") :]
-        if not clean_rel or "\\" in clean_rel or ".." in Path(clean_rel).parts:
-            raise HTTPException(status_code=400, detail="Invalid screenshot path.")
-
-        workspace_root = resolved_settings.workspace_dir.resolve()
-        screenshots_dir = (
-            workspace_root / clean_project / ".agent-board" / "screenshots"
-        ).resolve()
-        try:
-            screenshots_dir.relative_to(workspace_root)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail="Invalid project scope.") from exc
-
-        if not screenshots_dir.is_dir():
-            raise HTTPException(status_code=404, detail="Screenshots directory not found.")
-
-        candidate = (screenshots_dir / clean_rel).resolve()
-        try:
-            candidate.relative_to(screenshots_dir)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail="Invalid screenshot path.") from exc
-
-        if (
-            not candidate.is_file()
-            or candidate.name.startswith(".")
-            or candidate.suffix.lower() not in allowed_screenshot_exts
-        ):
-            raise HTTPException(status_code=404, detail="Screenshot not found.")
-
-        media_type = mimetypes.guess_type(candidate.name)[0] or "application/octet-stream"
-        return FileResponse(
-            path=candidate,
-            media_type=media_type,
-            headers={
-                "X-Content-Type-Options": "nosniff",
-                "Cache-Control": "no-cache",
-            },
-        )
 
     @app.get("/api/telemetry", response_model=TelemetryPayload)
     def get_telemetry(
@@ -706,300 +347,6 @@ def create_app(
     @app.get("/api/containers", response_model=ContainersSnapshot)
     def get_containers() -> ContainersSnapshot:
         return collect_containers(resolved_settings)
-
-    @app.get("/api/tickets", response_model=TicketsOverviewPayload)
-    def get_tickets_overview() -> TicketsOverviewPayload:
-        return collect_tickets_overview(resolved_settings)
-
-    @app.get("/api/tickets/{ticket_id}", response_model=TicketDetailProxy)
-    def get_ticket_detail(ticket_id: str) -> TicketDetailProxy:
-        try:
-            return fetch_ticket_detail(resolved_settings, ticket_id)
-        except TicketsServiceError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.post(
-        "/api/tickets/{ticket_id}/dialogue",
-        response_model=TicketContextEntry,
-        status_code=status.HTTP_201_CREATED,
-    )
-    def create_ticket_dialogue(
-        ticket_id: str,
-        payload: TicketDialogueMessageCreate,
-    ) -> TicketContextEntry:
-        try:
-            return post_ticket_dialogue(resolved_settings, ticket_id, payload)
-        except TicketsServiceError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.patch(
-        "/api/tickets/{ticket_id}/status",
-        response_model=TicketDetailProxy,
-    )
-    def patch_ticket_status(
-        ticket_id: str,
-        payload: TicketStatusUpdate,
-    ) -> TicketDetailProxy:
-        try:
-            return update_ticket_status(resolved_settings, ticket_id, payload)
-        except TicketsServiceError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.post(
-        "/api/tickets/{ticket_id}/bump",
-        response_model=TicketDetailProxy,
-    )
-    def post_ticket_bump(ticket_id: str) -> TicketDetailProxy:
-        try:
-            return bump_ticket(resolved_settings, ticket_id)
-        except TicketsServiceError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.post(
-        "/api/tickets/{ticket_id}/unbump",
-        response_model=TicketDetailProxy,
-    )
-    def post_ticket_unbump(ticket_id: str) -> TicketDetailProxy:
-        try:
-            return unbump_ticket(resolved_settings, ticket_id)
-        except TicketsServiceError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.get("/api/crew", response_model=CrewRunsPayload)
-    def get_crew_runs() -> CrewRunsPayload:
-        payload = crew_manager.list_runs()
-        payload.standalone_runs = security_audit_manager.list_active_runs()
-        return payload
-
-    @app.get("/api/timeline", response_model=TimelinePayload)
-    def get_timeline(
-        hours: int = Query(
-            default=DEFAULT_TIMELINE_HOURS,
-            ge=MIN_TIMELINE_HOURS,
-            le=MAX_TIMELINE_HOURS,
-            description="Sliding lookback window in hours (1-168)",
-        ),
-        start: str | None = Query(
-            default=None,
-            description="Optional ISO-8601 window start timestamp",
-        ),
-        end: str | None = Query(
-            default=None,
-            description="Optional ISO-8601 window end timestamp",
-        ),
-    ) -> TimelinePayload:
-        try:
-            return collect_timeline(
-                resolved_settings,
-                hours=hours,
-                start=start,
-                end=end,
-                standalone_runs=security_audit_manager.list_active_runs(),
-            )
-        except TimelineQueryError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.get("/api/autopilot", response_model=AutopilotStatus)
-    def get_autopilot() -> AutopilotStatus:
-        return collect_autopilot_status(resolved_settings)
-
-    @app.post("/api/autopilot", response_model=AutopilotStatus)
-    def update_autopilot(payload: AutopilotToggleRequest) -> AutopilotStatus:
-        try:
-            return set_autopilot_enabled(resolved_settings, payload.enabled)
-        except AutopilotControlError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.post(
-        "/api/autopilot/trigger",
-        response_model=AutopilotStatus,
-        status_code=status.HTTP_202_ACCEPTED,
-    )
-    def trigger_autopilot() -> AutopilotStatus:
-        try:
-            return trigger_autopilot_sweep(resolved_settings)
-        except AutopilotControlError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.post(
-        "/api/tickets/{ticket_id}/start-crew",
-        response_model=CrewRunInfo,
-        status_code=status.HTTP_202_ACCEPTED,
-    )
-    def start_ticket_crew(
-        ticket_id: str,
-        payload: CrewStartRequest | None = None,
-    ) -> CrewRunInfo:
-        try:
-            return crew_manager.start_for_ticket(ticket_id, payload or CrewStartRequest())
-        except TicketsServiceError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.get("/api/uber-agent/state", response_model=UberAgentState)
-    def get_uber_agent_state() -> UberAgentState:
-        return uber_agent_manager.get_state()
-
-    @app.post(
-        "/api/uber-agent/message",
-        response_model=UberAgentState,
-        status_code=status.HTTP_202_ACCEPTED,
-    )
-    async def post_uber_agent_message(payload: UberAgentMessageRequest) -> UberAgentState:
-        try:
-            return await uber_agent_manager.start_turn(payload)
-        except UberAgentError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.post(
-        "/api/uber-agent/upload",
-        response_model=UberAgentAttachment,
-        status_code=status.HTTP_201_CREATED,
-    )
-    async def upload_uber_agent_image(request: Request) -> UberAgentAttachment:
-        content_type = request.headers.get("content-type", "")
-        is_multipart = content_type.lower().startswith("multipart/form-data")
-        max_raw_bytes = MAX_UPLOAD_BYTES + (256 * 1024 if is_multipart else 0)
-
-        content_length_raw = request.headers.get("content-length")
-        if content_length_raw:
-            try:
-                if int(content_length_raw) > max_raw_bytes:
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail=(
-                            f"Uploaded image exceeds maximum size of "
-                            f"{MAX_UPLOAD_BYTES // (1024 * 1024)} MiB."
-                        ),
-                    )
-            except ValueError:
-                pass
-
-        chunks = bytearray()
-        async for chunk in request.stream():
-            if not chunk:
-                continue
-            chunks.extend(chunk)
-            if len(chunks) > max_raw_bytes:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=(
-                        f"Uploaded image exceeds maximum size of "
-                        f"{MAX_UPLOAD_BYTES // (1024 * 1024)} MiB."
-                    ),
-                )
-
-        filename_header = request.headers.get("x-upload-filename")
-        try:
-            img_bytes, original_name = parse_upload_request_bytes(
-                bytes(chunks),
-                content_type=content_type,
-                filename_header=filename_header,
-            )
-            return uber_agent_manager.save_upload(img_bytes, original_name=original_name)
-        except UberAgentError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.get("/api/uber-agent/uploads/{filename:path}")
-    def get_uber_agent_upload(filename: str) -> FileResponse:
-        try:
-            file_path, media_type = uber_agent_manager.resolve_upload(filename)
-        except UberAgentError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-        return FileResponse(
-            path=file_path,
-            media_type=media_type,
-            headers={
-                "X-Content-Type-Options": "nosniff",
-                "Cache-Control": "no-store",
-            },
-        )
-
-    @app.post("/api/uber-agent/stop", response_model=UberAgentState)
-    async def stop_uber_agent_turn() -> UberAgentState:
-        return await uber_agent_manager.stop_turn()
-
-    @app.post("/api/uber-agent/reset", response_model=UberAgentState)
-    def reset_uber_agent_chat() -> UberAgentState:
-        try:
-            return uber_agent_manager.reset()
-        except UberAgentError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.get("/api/agents", response_model=AgentsPayload)
-    def get_agents() -> AgentsPayload:
-        with ThreadPoolExecutor(max_workers=4) as executor:
-            workspaces_future = executor.submit(collect_workspaces, resolved_settings)
-            telemetry_future = executor.submit(
-                collect_telemetry,
-                resolved_settings,
-                limit=MAX_LIMIT,
-            )
-            workloads_future = executor.submit(collect_workloads, resolved_settings)
-            tickets_future = executor.submit(collect_tickets_overview, resolved_settings)
-
-            workspaces = workspaces_future.result()
-            telemetry = telemetry_future.result()
-            workloads = workloads_future.result()
-            tickets = tickets_future.result()
-
-        crew = crew_manager.list_runs()
-        crew.standalone_runs = security_audit_manager.list_active_runs()
-        return collect_agents(
-            resolved_settings,
-            workspaces=workspaces,
-            telemetry=telemetry,
-            workloads=workloads,
-            crew=crew,
-            tickets=tickets,
-        )
-
-    @app.get(
-        "/api/projects/{project_name}/git/diff",
-        response_model=ProjectGitDiffResponse,
-    )
-    def api_project_git_diff(project_name: str) -> ProjectGitDiffResponse:
-        try:
-            return get_project_git_diff(resolved_settings, project_name)
-        except ProjectOverviewError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.post(
-        "/api/projects/{project_name}/git/stash",
-        response_model=ProjectGitActionResponse,
-    )
-    def api_project_git_stash(project_name: str) -> ProjectGitActionResponse:
-        active = {
-            run.project
-            for run in crew_manager.list_runs().runs
-            if run.status == "running" and run.project
-        }
-        try:
-            return run_project_git_action(
-                resolved_settings, project_name, "stash", active_projects=active
-            )
-        except ProjectOverviewError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.post(
-        "/api/projects/{project_name}/git/discard",
-        response_model=ProjectGitActionResponse,
-    )
-    def api_project_git_discard(project_name: str) -> ProjectGitActionResponse:
-        active = {
-            run.project
-            for run in crew_manager.list_runs().runs
-            if run.status == "running" and run.project
-        }
-        try:
-            return run_project_git_action(
-                resolved_settings, project_name, "discard", active_projects=active
-            )
-        except ProjectOverviewError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.get("/api/services", response_model=LocalServicesSnapshot)
-    def get_local_services() -> LocalServicesSnapshot:
-        return collect_local_services(resolved_settings)
 
     @app.get("/api/dashboard", response_model=DashboardPayload)
     def get_dashboard(

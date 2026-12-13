@@ -13,6 +13,11 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq import app as app_module
 from nostromo_hq.config import DashboardSettings
+from tests._static_bundle import (
+    materialized_app_js_path,
+    materialized_index_html_path,
+    materialized_styles_css_path,
+)
 
 
 def _sha256_prefix(content: bytes) -> str:
@@ -63,9 +68,7 @@ DEFAULT_INDEX_HTML = (
 
 def test_source_index_html_on_disk_has_zero_version_query_strings() -> None:
     """AC-1 & AC-3: Source index.html on disk keeps clean unversioned asset paths."""
-    index_path = (
-        Path(__file__).resolve().parents[1] / "src" / "nostromo_hq" / "static" / "index.html"
-    )
+    index_path = materialized_index_html_path()
     source_html = index_path.read_text(encoding="utf-8")
     assert "?v=" not in source_html
     assert 'href="/static/styles.css"' in source_html
@@ -89,8 +92,8 @@ def test_real_static_assets_serve_exact_sha256_hashes_and_byte_parity(tmp_path: 
     assert "charset=utf-8" in root_resp.headers.get("content-type", "").lower()
     assert root_resp.headers.get("cache-control") == "no-cache"
 
-    css_disk = (app_module.STATIC_DIR / "styles.css").read_bytes()
-    js_disk = (app_module.STATIC_DIR / "app.js").read_bytes()
+    css_disk = (materialized_styles_css_path()).read_bytes()
+    js_disk = (materialized_app_js_path()).read_bytes()
     css_hash = _sha256_prefix(css_disk)
     js_hash = _sha256_prefix(js_disk)
 

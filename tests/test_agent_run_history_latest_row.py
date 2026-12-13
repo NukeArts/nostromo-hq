@@ -15,6 +15,9 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
+from tests._static_bundle import (
+    materialized_app_js_path,
+)
 
 
 class _HtmlAuditParser(HTMLParser):
@@ -432,7 +435,7 @@ def test_v14_cache_hygiene_css_tokens_wcag_aa_contrast_and_zero_native_titles(
     node_bin = _find_node_binary()
     assert node_bin is not None, "Node.js runtime is required"
     syntax = subprocess.run(
-        [node_bin, "--check", str(Path("src/nostromo_hq/static/app.js"))],
+        [node_bin, "--check", str(materialized_app_js_path())],
         capture_output=True,
         text=True,
     )

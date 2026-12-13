@@ -11,6 +11,12 @@ from pathlib import Path
 
 import pytest
 
+from tests._static_bundle import (
+    materialized_app_js_path,
+    materialized_index_html_path,
+    materialized_styles_css_path,
+)
+
 STATIC_DIR = Path(__file__).resolve().parent.parent / "src" / "nostromo_hq" / "static"
 
 
@@ -32,7 +38,7 @@ def _find_node_binary() -> str | None:
 
 
 def test_modal_window_styles_and_no_hex_colors() -> None:
-    css = (STATIC_DIR / "styles.css").read_text(encoding="utf-8")
+    css = (materialized_styles_css_path()).read_text(encoding="utf-8")
     marker = "/* Draggable, Resizable & Maximizable Modal Windows */"
     assert marker in css
     section = css.split(marker, 1)[1]
@@ -50,7 +56,7 @@ def test_modal_window_styles_and_no_hex_colors() -> None:
 
 
 def test_history_report_button_label_and_style() -> None:
-    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    html = (materialized_index_html_path()).read_text(encoding="utf-8")
     assert 'id="metrics-report-btn"' in html
     assert "btn-secondary metrics-report-btn" in html
     assert ">History Report</button>" in html
@@ -60,9 +66,9 @@ def test_clean_project_doc_markdown_strips_auto_comments_and_rel_links() -> None
     node = _find_node_binary()
     if node is None:
         pytest.skip("Node.js runtime not available")
-    js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    js = (materialized_app_js_path()).read_text(encoding="utf-8")
     # Syntax check app.js
-    subprocess.run([node, "--check", str(STATIC_DIR / "app.js")], check=True)
+    subprocess.run([node, "--check", str(materialized_app_js_path())], check=True)
     m = re.search(
         r"function cleanProjectDocMarkdown\(markdownText\)\s*\{[\s\S]*?\n  \}",
         js,
@@ -99,7 +105,7 @@ console.log(JSON.stringify(cleanProjectDocMarkdown(sample)));
 
 
 def test_app_js_registers_all_five_draggable_resizable_modals() -> None:
-    js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    js = (materialized_app_js_path()).read_text(encoding="utf-8")
     assert "function initDraggableResizableModals()" in js
     assert "initDraggableResizableModals();" in js
     for selector in (
@@ -113,9 +119,9 @@ def test_app_js_registers_all_five_draggable_resizable_modals() -> None:
 
 
 def test_contextual_text_size_toggle_and_light_theme_contrast_overrides() -> None:
-    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
-    css = (STATIC_DIR / "styles.css").read_text(encoding="utf-8")
-    js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    html = (materialized_index_html_path()).read_text(encoding="utf-8")
+    css = (materialized_styles_css_path()).read_text(encoding="utf-8")
+    js = (materialized_app_js_path()).read_text(encoding="utf-8")
 
     # A+ button removed from global header bar and placed contextually in reading surfaces
     header_section = html.split('<div class="header-controls"', 1)[1].split("</header>", 1)[0]
@@ -137,8 +143,8 @@ def test_contextual_text_size_toggle_and_light_theme_contrast_overrides() -> Non
 
 
 def test_metrics_report_interactive_time_series_charts() -> None:
-    css = (STATIC_DIR / "styles.css").read_text(encoding="utf-8")
-    js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    css = (materialized_styles_css_path()).read_text(encoding="utf-8")
+    js = (materialized_app_js_path()).read_text(encoding="utf-8")
 
     marker = "/* Interactive Time-Series Charts inside Health Metrics Historical Report */"
     assert marker in css

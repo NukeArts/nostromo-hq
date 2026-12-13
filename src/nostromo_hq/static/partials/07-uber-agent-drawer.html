@@ -1,0 +1,241 @@
+  <aside
+    id="uber-agent-drawer"
+    class="uber-drawer hidden"
+    role="dialog"
+    aria-label="Uber Agent chat"
+    aria-hidden="true"
+    tabindex="-1"
+  >
+    <header class="uber-drawer-header">
+      <div class="uber-drawer-header-left">
+        <span class="uber-drawer-brand">Uber Agent</span>
+        <span id="uber-agent-chat-title" class="uber-drawer-title hidden"></span>
+      </div>
+      <div class="uber-drawer-header-actions">
+        <button
+          type="button"
+          id="uber-agent-new-chat-btn"
+          class="uber-header-icon-btn"
+          aria-label="New chat"
+          data-tooltip="New chat"
+        >
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path
+              d="M8 3v10M3 8h10"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
+        <button
+          type="button"
+          id="uber-agent-close-btn"
+          class="uber-header-icon-btn"
+          aria-label="Close Uber Agent"
+          data-tooltip="Close (Esc)"
+        >
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path
+              d="M4 4l8 8M12 4l-8 8"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div
+      id="uber-agent-reset-confirm"
+      class="uber-reset-confirm hidden"
+      role="group"
+      aria-label="Confirm starting a new chat"
+    >
+      <span class="uber-reset-confirm-text">Start fresh chat?</span>
+      <div class="uber-reset-confirm-actions">
+        <button type="button" id="uber-agent-reset-confirm-btn" class="uber-reset-confirm-btn">
+          Confirm
+        </button>
+        <button type="button" id="uber-agent-reset-cancel-btn" class="uber-reset-cancel-btn">
+          Cancel
+        </button>
+      </div>
+    </div>
+
+    <div class="uber-thread-wrap">
+      <div
+        id="uber-agent-thread"
+        class="uber-thread"
+        role="log"
+        aria-live="polite"
+        aria-relevant="additions text"
+      ></div>
+      <button
+        type="button"
+        id="uber-agent-scroll-bottom-btn"
+        class="uber-scroll-bottom-btn hidden"
+        aria-label="Scroll to bottom"
+        data-tooltip="Scroll to bottom"
+      >
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path
+            d="M8 3v9.5M4 8.5 8 12.5l4-4"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
+    </div>
+
+    <div id="uber-agent-error" class="uber-error-banner hidden" role="alert">
+      <span id="uber-agent-error-text" class="uber-error-text"></span>
+      <button
+        type="button"
+        id="uber-agent-error-dismiss"
+        class="uber-error-dismiss"
+        aria-label="Dismiss error"
+        data-tooltip="Dismiss"
+      >×</button>
+    </div>
+
+    <div class="uber-composer-dock">
+      <form id="uber-agent-composer-form" class="uber-composer-shell" novalidate>
+        <input
+          type="file"
+          id="uber-agent-file-input"
+          class="sr-only"
+          accept="image/png,image/jpeg,image/webp"
+          multiple
+        >
+        <div
+          id="uber-agent-attachments-preview"
+          class="uber-attachments-preview hidden"
+          aria-label="Attached screenshots"
+        ></div>
+        <textarea
+          id="uber-agent-input"
+          class="uber-composer-input"
+          rows="1"
+          placeholder="Ask Uber Agent anything… (Ctrl+V to paste screenshots)"
+          aria-label="Message Uber Agent"
+        ></textarea>
+        <div class="uber-composer-actions">
+          <div class="uber-composer-actions-left">
+            <button
+              type="button"
+              id="uber-agent-attach-btn"
+              class="uber-composer-icon-btn"
+              aria-label="Attach screenshot"
+              data-tooltip="Attach screenshot (PNG, JPEG, WebP · max 5 MiB)"
+            >
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M8 3v10M3 8h10"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </button>
+            <button
+              type="button"
+              id="uber-agent-context-btn"
+              class="uber-context-pill is-enabled"
+              aria-pressed="true"
+              aria-label="Toggle dashboard view context"
+              data-tooltip="Include current dashboard view context"
+            >
+              <span id="uber-agent-context-label">Context · Overview</span>
+            </button>
+          </div>
+          <div class="uber-composer-actions-right">
+            <button
+              type="submit"
+              id="uber-agent-submit-btn"
+              class="uber-submit-btn"
+              aria-label="Send message"
+              data-tooltip="Send (Enter)"
+            >
+              <span id="uber-agent-submit-icon" class="uber-submit-icon" aria-hidden="true">→</span>
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </aside>
+
+  <div
+    id="uber-agent-lightbox"
+    class="uber-lightbox hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Screenshot preview"
+    aria-hidden="true"
+    tabindex="-1"
+  >
+    <div class="uber-lightbox-inner">
+      <button
+        type="button"
+        id="uber-agent-lightbox-close"
+        class="uber-lightbox-close"
+        aria-label="Close screenshot preview"
+        data-tooltip="Close (Esc)"
+      >×</button>
+      <img id="uber-agent-lightbox-img" class="uber-lightbox-img" src="" alt="Attached screenshot">
+    </div>
+  </div>
+
+  <div
+    id="board-screenshot-lightbox"
+    class="board-lightbox hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="board-lightbox-title"
+    aria-hidden="true"
+  >
+    <div id="board-lightbox-backdrop" class="board-lightbox-backdrop"></div>
+    <div class="board-lightbox-dialog">
+      <div class="board-lightbox-header">
+        <div class="board-lightbox-meta">
+          <span id="board-lightbox-title" class="board-lightbox-title mono">Screenshot</span>
+          <span id="board-lightbox-counter" class="board-lightbox-counter mono">1 / 1</span>
+        </div>
+        <div class="board-lightbox-actions">
+          <button
+            type="button"
+            id="board-lightbox-prev"
+            class="btn-ghost board-lightbox-nav"
+            aria-label="Previous screenshot"
+          >← Prev</button>
+          <button
+            type="button"
+            id="board-lightbox-next"
+            class="btn-ghost board-lightbox-nav"
+            aria-label="Next screenshot"
+          >Next →</button>
+          <button
+            type="button"
+            id="board-lightbox-open-raw"
+            class="btn-ghost board-lightbox-nav"
+            aria-label="Open full image in new tab"
+          >Open ↗</button>
+          <button
+            type="button"
+            id="board-lightbox-close"
+            class="btn-icon-ghost"
+            aria-label="Close screenshot viewer"
+          >×</button>
+        </div>
+      </div>
+      <div class="board-lightbox-body">
+        <img id="board-lightbox-img" class="board-lightbox-img" src="" alt="Board screenshot preview">
+      </div>
+      <div id="board-lightbox-strip" class="board-lightbox-strip" role="list" aria-label="Screenshot thumbnails"></div>
+    </div>
+  </div>
+
+  <div id="nostromo-tooltip" class="nostromo-tooltip hidden" role="tooltip"></div>

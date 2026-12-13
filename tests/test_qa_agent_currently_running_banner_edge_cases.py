@@ -25,6 +25,9 @@ from nostromo_hq.models import (
     WorkloadsPayload,
     WorkspacesPayload,
 )
+from tests._static_bundle import (
+    materialized_styles_css_path,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = REPO_ROOT / "src" / "nostromo_hq"
@@ -1445,7 +1448,7 @@ def test_godel_probe8_post_rebase_tkt0023_coexistence_refresh_persistence_and_cs
     )
 
     # Verify zero CSS token/selector interference between TKT-0032 and TKT-0023 rules
-    css = (SRC_DIR / "static" / "styles.css").read_text(encoding="utf-8")
+    css = (materialized_styles_css_path()).read_text(encoding="utf-8")
     assert ".agent-running-strip {" in css
     assert ".note-activity-row {" in css
     assert ".note-activity-meta {" in css

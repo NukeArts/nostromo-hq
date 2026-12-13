@@ -27,6 +27,9 @@ from nostromo_hq.models import (
     TicketsOverviewPayload,
     WorkloadsPayload,
 )
+from tests._static_bundle import (
+    materialized_index_html_path,
+)
 
 
 def _find_node_binary() -> str | None:
@@ -1049,8 +1052,7 @@ def test_godel_probe5_global_src_hygiene_unique_ids_and_css_cascade_integrity(
     """Verify clean unversioned index.html on disk, globally unique HTML IDs, no unsafe DOM sinks,
     and no later @media block clobbering the <=640px mobile 6-tab bar rules.
     """
-    repo_root = Path(__file__).resolve().parents[1]
-    index_on_disk = repo_root / "src" / "nostromo_hq" / "static" / "index.html"
+    index_on_disk = materialized_index_html_path()
 
     # 1. Source index.html on disk keeps unversioned static asset paths (zero hardcoded ?v=)
     assert "?v=" not in index_on_disk.read_text(encoding="utf-8")

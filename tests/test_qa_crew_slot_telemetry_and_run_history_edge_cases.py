@@ -40,6 +40,11 @@ from nostromo_hq.models import (
     WorkloadsPayload,
     WorkspacesPayload,
 )
+from tests._static_bundle import (
+    materialized_app_js_path,
+    materialized_index_html_path,
+    materialized_styles_css_path,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SRC_ROOT = REPO_ROOT / "src" / "nostromo_hq"
@@ -1017,7 +1022,7 @@ def test_godel_probes4_and_5_frontend_adversarial_payloads_polling_and_agent_not
     harness_path = tmp_path / "godel_crew_harness.js"
     harness_path.write_text(_NODE_GODEL_HARNESS, encoding="utf-8")
     proc = subprocess.run(
-        [node_bin, str(harness_path), str(STATIC_DIR / "app.js")],
+        [node_bin, str(harness_path), str(materialized_app_js_path())],
         capture_output=True,
         text=True,
         check=False,
@@ -1090,9 +1095,9 @@ def test_godel_probes4_and_5_frontend_adversarial_payloads_polling_and_agent_not
 
 def test_godel_probe6_dynamic_css_token_contrast_layout_and_asset_parity(tmp_path: Path) -> None:
     """Parse live :root tokens from styles.css directly and verify contrast, layout & parity."""
-    css = (STATIC_DIR / "styles.css").read_text(encoding="utf-8")
-    js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
-    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    css = (materialized_styles_css_path()).read_text(encoding="utf-8")
+    js = (materialized_app_js_path()).read_text(encoding="utf-8")
+    html = (materialized_index_html_path()).read_text(encoding="utf-8")
 
     # Dynamically extract :root CSS variables
     root_match = re.search(r":root\s*\{([^}]*)\}", css)
@@ -1189,8 +1194,8 @@ def test_godel_probe6_dynamic_css_token_contrast_layout_and_asset_parity(tmp_pat
     root_resp = client.get("/")
     assert root_resp.status_code == 200
     assert root_resp.headers.get("cache-control") == "no-cache"
-    css_hash = hashlib.sha256((STATIC_DIR / "styles.css").read_bytes()).hexdigest()[:8]
-    js_hash = hashlib.sha256((STATIC_DIR / "app.js").read_bytes()).hexdigest()[:8]
+    css_hash = hashlib.sha256((materialized_styles_css_path()).read_bytes()).hexdigest()[:8]
+    js_hash = hashlib.sha256((materialized_app_js_path()).read_bytes()).hexdigest()[:8]
     assert f'href="/static/styles.css?v={css_hash}"' in root_resp.text
     assert f'src="/static/app.js?v={js_hash}"' in root_resp.text
     for endpoint in (

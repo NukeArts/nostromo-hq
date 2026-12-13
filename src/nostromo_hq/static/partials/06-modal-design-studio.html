@@ -1,0 +1,370 @@
+    <div
+      id="design-studio-modal"
+      class="ds-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ds-modal-title"
+      tabindex="-1"
+    >
+      <header class="ds-header">
+        <div class="ds-header-left">
+          <h2 id="ds-modal-title" class="ds-title">Design Studio</h2>
+          <span id="ds-project-name-chip" class="ds-project-chip mono">—</span>
+          <span id="ds-unsaved-badge" class="badge badge-warn ds-unsaved-badge hidden">Unsaved</span>
+        </div>
+        <div class="ds-header-right">
+          <button
+            type="button"
+            id="ds-modal-close"
+            class="btn-icon-ghost ds-close-btn"
+            aria-label="Close Design Studio"
+            data-tooltip="Close (Esc)"
+          >×</button>
+        </div>
+      </header>
+
+      <div class="ds-mode-bar">
+        <div class="ds-segment-track" role="radiogroup" aria-label="Project aesthetic mode">
+          <button
+            type="button"
+            id="ds-mode-pragmatic-dark"
+            class="ds-segment-btn is-active"
+            role="radio"
+            aria-checked="true"
+            data-ds-mode="pragmatic-dark"
+          >Pragmatic · Dark (default)</button>
+          <button
+            type="button"
+            id="ds-mode-pragmatic-light"
+            class="ds-segment-btn"
+            role="radio"
+            aria-checked="false"
+            data-ds-mode="pragmatic-light"
+          >Pragmatic · Light (default)</button>
+          <button
+            type="button"
+            id="ds-mode-custom"
+            class="ds-segment-btn"
+            role="radio"
+            aria-checked="false"
+            data-ds-mode="custom"
+          >Custom Design Studio</button>
+        </div>
+      </div>
+
+      <nav id="ds-step-bar" class="ds-step-bar hidden" aria-label="Custom brand steps">
+        <button type="button" class="ds-step-btn is-active" data-ds-step="1" aria-current="step">
+          <span class="ds-step-num mono">1</span>
+          <span class="ds-step-label">Mood</span>
+        </button>
+        <button type="button" class="ds-step-btn" data-ds-step="2">
+          <span class="ds-step-num mono">2</span>
+          <span class="ds-step-label">Inspiration</span>
+        </button>
+        <button type="button" class="ds-step-btn" data-ds-step="3">
+          <span class="ds-step-num mono">3</span>
+          <span class="ds-step-label">UI Designer</span>
+        </button>
+        <button type="button" class="ds-step-btn" data-ds-step="4">
+          <span class="ds-step-num mono">4</span>
+          <span class="ds-step-label">Lock In</span>
+        </button>
+      </nav>
+
+      <div id="ds-alert-banner" class="ds-alert hidden" role="alert">
+        <span id="ds-alert-text" class="ds-alert-text"></span>
+        <button
+          type="button"
+          id="ds-alert-dismiss"
+          class="ds-alert-dismiss"
+          aria-label="Dismiss notice"
+          data-tooltip="Dismiss"
+        >×</button>
+      </div>
+
+      <div id="ds-stage" class="ds-stage">
+        <!-- Pragmatic Stage (Dark or Light) -->
+        <section id="ds-stage-pragmatic" class="ds-stage-panel" aria-label="Pragmatic mode preview">
+          <div class="ds-pragmatic-grid">
+            <div class="ds-card ds-pragmatic-preview-card">
+              <div class="ds-card-header-row">
+                <span id="ds-pragmatic-preview-label" class="ds-card-title">Pragmatic · Dark Preview</span>
+                <span class="ds-chip mono">WCAG AA >= 4.5:1</span>
+              </div>
+              <div id="ds-pragmatic-mini-ui" class="ds-mini-ui is-dark" aria-hidden="true">
+                <div class="ds-mini-topbar">
+                  <span class="ds-mini-brand mono">app-shell</span>
+                  <div class="ds-mini-controls">
+                    <span class="ds-mini-pill">Live</span>
+                    <span class="ds-mini-toggle">☀/☾</span>
+                  </div>
+                </div>
+                <div class="ds-mini-body">
+                  <div class="ds-mini-panel">
+                    <div class="ds-mini-line is-strong"></div>
+                    <div class="ds-mini-line is-muted"></div>
+                    <div class="ds-mini-cta-row">
+                      <span class="ds-mini-btn-primary">Primary Action</span>
+                      <span class="ds-mini-btn-secondary">Secondary</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div id="ds-pragmatic-swatches" class="ds-swatch-strip"></div>
+            </div>
+
+            <div class="ds-card ds-pragmatic-info-card">
+              <h3 id="ds-pragmatic-heading" class="ds-section-heading">Pragmatic · Dark (Default)</h3>
+              <p id="ds-pragmatic-desc" class="ds-muted-copy">
+                Uses the shared Nostromo Pragmatic dual-theme tokens with Dark as the default lighting.
+              </p>
+              <ul id="ds-pragmatic-facts" class="ds-fact-list">
+                <li>Persisted user Dark / Light theme switch always enabled</li>
+                <li>Zero-flash theme initialization on load</li>
+                <li id="ds-pragmatic-file-fact">Removes <code>.design/BRAND.md</code> to restore default Pragmatic Dark</li>
+              </ul>
+              <label class="toggle-control ds-switch-row" for="ds-pragmatic-restyle-switch">
+                <span class="ds-switch-copy">
+                  <span class="ds-switch-title">Queue restyle ticket after saving</span>
+                  <span class="ds-switch-sub">Creates a follow-up ticket in nostromo-tickets</span>
+                </span>
+                <input
+                  type="checkbox"
+                  id="ds-pragmatic-restyle-switch"
+                  class="ds-switch-input"
+                  role="switch"
+                >
+                <span class="ds-switch-track" aria-hidden="true">
+                  <span class="ds-switch-thumb"></span>
+                </span>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <!-- Custom Step 1: Mood & Character -->
+        <section id="ds-stage-step-1" class="ds-stage-panel hidden" aria-label="Step 1: Mood and character">
+          <div id="ds-mood-grid" class="ds-mood-grid" role="radiogroup" aria-label="Mood presets"></div>
+          <div class="ds-step1-footer-row">
+            <label class="ds-field ds-vibe-field" for="ds-vibe-input">
+              <span class="ds-field-label">1-line vibe note</span>
+              <input
+                type="text"
+                id="ds-vibe-input"
+                class="ds-input"
+                maxlength="240"
+                placeholder="e.g. Warm editorial bakery feel with crisp tables and zero neon glow…"
+              >
+            </label>
+            <div class="ds-field ds-lighting-field">
+              <span class="ds-field-label">Default lighting</span>
+              <div class="ds-segment-track ds-segment-compact" role="radiogroup" aria-label="Custom default lighting">
+                <button
+                  type="button"
+                  id="ds-custom-theme-light"
+                  class="ds-segment-btn"
+                  role="radio"
+                  aria-checked="false"
+                  data-ds-theme="light"
+                >Light</button>
+                <button
+                  type="button"
+                  id="ds-custom-theme-dark"
+                  class="ds-segment-btn is-active"
+                  role="radio"
+                  aria-checked="true"
+                  data-ds-theme="dark"
+                >Dark</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Custom Step 2: Inspiration -->
+        <section id="ds-stage-step-2" class="ds-stage-panel hidden" aria-label="Step 2: Inspiration">
+          <div class="ds-step2-grid">
+            <div class="ds-card ds-step2-col">
+              <div class="ds-card-header-row">
+                <span class="ds-card-title">Example URLs</span>
+                <span class="ds-muted-hint">Metadata only · never fetched</span>
+              </div>
+              <form id="ds-url-form" class="ds-url-form" novalidate>
+                <input
+                  type="url"
+                  id="ds-url-input"
+                  class="ds-input"
+                  placeholder="Paste inspiration site URL (e.g. linear.app)"
+                  aria-label="Example inspiration URL"
+                >
+                <button type="submit" id="ds-url-add-btn" class="btn-secondary ds-btn">Add</button>
+              </form>
+              <div id="ds-url-list" class="ds-url-list" role="list" aria-label="Saved example URLs"></div>
+            </div>
+
+            <div class="ds-card ds-step2-col">
+              <div class="ds-card-header-row">
+                <span class="ds-card-title">Reference Screenshots</span>
+                <span class="ds-muted-hint mono">PNG/JPEG/WebP &lt;= 5 MiB</span>
+              </div>
+              <div
+                id="ds-ref-dropzone"
+                class="ds-dropzone"
+                role="button"
+                tabindex="0"
+                aria-label="Upload reference screenshot"
+                data-tooltip="Drop or select PNG, JPEG, or WebP screenshots (max 5 MiB)"
+              >
+                <input
+                  type="file"
+                  id="ds-ref-file-input"
+                  class="sr-only"
+                  accept="image/png,image/jpeg,image/webp"
+                  multiple
+                >
+                <span class="ds-dropzone-title">Drop screenshots here or click to browse</span>
+                <span class="ds-dropzone-sub mono">Saved to .design/refs/</span>
+              </div>
+              <div id="ds-ref-grid" class="ds-ref-grid" role="list" aria-label="Uploaded reference screenshots"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Custom Step 3: Tune with UI Designer -->
+        <section id="ds-stage-step-3" class="ds-stage-panel hidden" aria-label="Step 3: Tune with UI Designer">
+          <div class="ds-step3-mobile-toggle" role="group" aria-label="Designer chat or live brief">
+            <button
+              type="button"
+              id="ds-step3-tab-chat"
+              class="ds-segment-btn is-active"
+              aria-pressed="true"
+              data-ds-pane="chat"
+            >Chat</button>
+            <button
+              type="button"
+              id="ds-step3-tab-brief"
+              class="ds-segment-btn"
+              aria-pressed="false"
+              data-ds-pane="brief"
+            >Brief Preview</button>
+          </div>
+          <div id="ds-step3-grid" class="ds-step3-grid" data-mobile-pane="chat">
+            <div class="ds-card ds-chat-pane">
+              <div class="ds-starter-chips" role="group" aria-label="Quick designer prompts">
+                <button type="button" class="ds-starter-chip" data-ds-prompt="Draft brief from mood & refs">Draft brief from mood &amp; refs</button>
+                <button type="button" class="ds-starter-chip" data-ds-prompt="Make the palette warmer & lighter">Warmer &amp; lighter</button>
+                <button type="button" class="ds-starter-chip" data-ds-prompt="Tighten contrast and keep chrome calmer">Tighten contrast</button>
+              </div>
+              <div
+                id="ds-chat-log"
+                class="ds-chat-log"
+                role="log"
+                aria-live="polite"
+                aria-label="UI Designer consultation chat"
+              ></div>
+              <form id="ds-chat-form" class="ds-chat-composer" novalidate>
+                <input
+                  type="text"
+                  id="ds-chat-input"
+                  class="ds-input ds-chat-input"
+                  placeholder="Ask UI Designer to refine colors, fonts, or rules…"
+                  aria-label="Message UI Designer"
+                >
+                <button
+                  type="submit"
+                  id="ds-chat-send-btn"
+                  class="btn-secondary ds-btn ds-chat-send-btn"
+                >Ask</button>
+              </form>
+            </div>
+
+            <div class="ds-card ds-brief-pane" aria-label="Live Brand Brief preview">
+              <div class="ds-card-header-row">
+                <span class="ds-card-title">Live Brand Brief</span>
+                <span id="ds-brief-theme-chip" class="ds-chip mono">Dark</span>
+              </div>
+              <div id="ds-brief-preview" class="ds-brief-preview">
+                <div class="ds-brief-block">
+                  <span class="ds-brief-label">Palette</span>
+                  <div id="ds-brief-swatches" class="ds-swatch-strip"></div>
+                </div>
+                <div class="ds-brief-block">
+                  <span class="ds-brief-label">Typography</span>
+                  <div id="ds-brief-typography" class="ds-brief-value">—</div>
+                </div>
+                <div class="ds-brief-block">
+                  <span class="ds-brief-label">Mood Summary</span>
+                  <p id="ds-brief-mood" class="ds-brief-copy">—</p>
+                </div>
+                <div class="ds-brief-block">
+                  <span class="ds-brief-label">Style Rules</span>
+                  <ul id="ds-brief-rules" class="ds-brief-rules"></ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Custom Step 4: Lock In & Apply -->
+        <section id="ds-stage-step-4" class="ds-stage-panel hidden" aria-label="Step 4: Lock in and apply">
+          <div class="ds-step4-meta-strip">
+            <div class="ds-step4-meta-left">
+              <span class="ds-chip mono">.design/BRAND.md</span>
+              <span id="ds-step4-summary-meta" class="ds-muted-hint mono">Custom · Dark · 0 refs</span>
+            </div>
+            <div class="ds-segment-track ds-segment-compact" role="group" aria-label="Brand document mode">
+              <button
+                type="button"
+                id="ds-brand-mode-preview"
+                class="ds-segment-btn is-active"
+                aria-pressed="true"
+              >Preview</button>
+              <button
+                type="button"
+                id="ds-brand-mode-edit"
+                class="ds-segment-btn"
+                aria-pressed="false"
+              >Edit</button>
+            </div>
+          </div>
+
+          <div class="ds-brand-box">
+            <div id="ds-brand-preview-box" class="ds-brand-preview md-prose"></div>
+            <textarea
+              id="ds-brand-edit-textarea"
+              class="ds-brand-textarea mono hidden"
+              aria-label="Edit .design/BRAND.md Markdown"
+              spellcheck="false"
+            ></textarea>
+          </div>
+
+          <label class="toggle-control ds-switch-row ds-step4-restyle-row" for="ds-custom-restyle-switch">
+            <span class="ds-switch-copy">
+              <span class="ds-switch-title">Queue restyle ticket after saving</span>
+              <span id="ds-custom-restyle-sub" class="ds-switch-sub">Creates "Restyle project using .design/BRAND.md" in nostromo-tickets</span>
+            </span>
+            <input
+              type="checkbox"
+              id="ds-custom-restyle-switch"
+              class="ds-switch-input"
+              role="switch"
+            >
+            <span class="ds-switch-track" aria-hidden="true">
+              <span class="ds-switch-thumb"></span>
+            </span>
+          </label>
+        </section>
+      </div>
+
+      <footer class="ds-footer">
+        <div class="ds-footer-left">
+          <button type="button" id="ds-footer-back-btn" class="btn-secondary ds-btn hidden">← Back</button>
+          <span id="ds-footer-hint" class="ds-footer-hint mono">.design/BRAND.md</span>
+        </div>
+        <div class="ds-footer-right">
+          <button type="button" id="ds-footer-cancel-btn" class="btn-secondary ds-btn">Cancel</button>
+          <button type="button" id="ds-footer-primary-btn" class="ds-btn ds-btn-primary">Save Pragmatic Config</button>
+        </div>
+      </footer>
+    </div>
+  </div>
+

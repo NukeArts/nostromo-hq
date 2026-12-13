@@ -25,6 +25,9 @@ from nostromo_hq.models import (
     WorkloadsPayload,
     WorkspacesPayload,
 )
+from tests._static_bundle import (
+    materialized_app_js_path,
+)
 
 
 def _find_node_binary() -> str | None:
@@ -511,7 +514,7 @@ def test_html_css_v16_cache_fixed_height_wcag_aa_and_hygiene(tmp_path: Path) -> 
     node_bin = _find_node_binary()
     assert node_bin is not None, "Node.js binary is required for JS verification"
     proc = subprocess.run(
-        [node_bin, "--check", str(Path("src/nostromo_hq/static/app.js"))],
+        [node_bin, "--check", str(materialized_app_js_path())],
         capture_output=True,
         text=True,
         check=False,
@@ -1369,7 +1372,7 @@ def test_frontend_behavioral_overview_crews_slot_pinning_navigation_and_multi_cr
     driver_file.write_text(_VM_TEST_DRIVER, encoding="utf-8")
 
     proc = subprocess.run(
-        [node_bin, str(driver_file), str(Path("src/nostromo_hq/static/app.js").resolve())],
+        [node_bin, str(driver_file), str(materialized_app_js_path())],
         capture_output=True,
         text=True,
         check=False,

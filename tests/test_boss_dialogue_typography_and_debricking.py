@@ -14,6 +14,9 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
+from tests._static_bundle import (
+    materialized_app_js_path,
+)
 
 
 class _HtmlAuditParser(HTMLParser):
@@ -665,7 +668,7 @@ def test_static_v23_parity_security_and_node_syntax_check(tmp_path: Path) -> Non
 
     # Validate app.js syntax directly with Node.js
     node_bin = _find_node_binary()
-    app_js_path = Path(__file__).resolve().parents[1] / "src" / "nostromo_hq" / "static" / "app.js"
+    app_js_path = materialized_app_js_path()
     syntax = subprocess.run(
         [node_bin, "--check", str(app_js_path)],
         capture_output=True,

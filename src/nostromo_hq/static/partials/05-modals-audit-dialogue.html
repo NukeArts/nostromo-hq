@@ -1,0 +1,149 @@
+    <div
+      id="sec-audit-modal"
+      class="project-modal sec-audit-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="sec-audit-title"
+      tabindex="-1"
+    >
+      <div class="project-modal-header">
+        <div class="project-modal-title-group">
+          <h2 id="sec-audit-title" class="project-modal-title">Security Audit Report</h2>
+          <span id="sec-audit-project-badge" class="badge badge-info mono">—</span>
+          <span id="sec-audit-updated-meta" class="panel-meta mono"></span>
+        </div>
+        <div class="project-modal-header-actions">
+          <div
+            id="sec-audit-view-switch"
+            class="metrics-window-switch"
+            role="group"
+            aria-label="Audit report view mode"
+          >
+            <button type="button" class="metrics-window-btn is-active" data-sec-view="findings" aria-pressed="true">Actionable Findings</button>
+            <button type="button" class="metrics-window-btn" data-sec-view="full" aria-pressed="false">Full Report</button>
+          </div>
+          <button
+            type="button"
+            id="sec-audit-font-btn"
+            class="btn-ghost sec-audit-font-btn"
+            aria-label="Cycle report text size"
+            data-tooltip="Increase report text size (Normal / Large / XL)"
+          >A+</button>
+          <button
+            type="button"
+            id="sec-audit-close"
+            class="btn-icon-ghost project-modal-close-btn"
+            aria-label="Close security audit report"
+            data-tooltip="Close (Esc)"
+          >×</button>
+        </div>
+      </div>
+
+      <div id="sec-audit-toolbar" class="sec-audit-toolbar">
+        <div
+          id="sec-audit-severity-filters"
+          class="sec-audit-severity-filters"
+          role="group"
+          aria-label="Filter findings by severity"
+        ></div>
+        <div class="sec-audit-bulk-actions">
+          <div
+            id="sec-audit-scope-switch"
+            class="metrics-window-switch"
+            role="group"
+            aria-label="Bulk fix severity scope"
+          >
+            <button type="button" class="metrics-window-btn is-active" data-sec-scope="high_plus" aria-pressed="true">High+</button>
+            <button type="button" class="metrics-window-btn" data-sec-scope="medium_plus" aria-pressed="false">Med+</button>
+            <button type="button" class="metrics-window-btn" data-sec-scope="all" aria-pressed="false">All</button>
+          </div>
+          <button
+            type="button"
+            id="sec-audit-tickets-high-btn"
+            class="btn-secondary sec-audit-bulk-btn"
+            data-tooltip="Create bugfix tickets in nostromo-tickets for the selected severity scope"
+          >Create Tickets</button>
+          <button
+            type="button"
+            id="sec-audit-fix-high-btn"
+            class="btn-accent sec-audit-bulk-btn"
+            data-tooltip="Create bugfix tickets for the selected severity scope and dispatch Crews immediately"
+          >Fix All</button>
+        </div>
+      </div>
+
+      <div id="sec-audit-feedback" class="alert-banner hidden" role="status"></div>
+
+      <div id="sec-audit-body" class="project-modal-body sec-audit-body">
+        <div class="empty-state">Loading security audit report…</div>
+      </div>
+    </div>
+  </div>
+
+  <div
+    id="boss-dialogue-modal-backdrop"
+    class="boss-dialogue-modal-backdrop hidden"
+    aria-hidden="true"
+  >
+    <div
+      id="boss-dialogue-modal"
+      class="boss-dialogue-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="boss-dialogue-modal-title"
+      tabindex="-1"
+    >
+      <div class="boss-dialogue-modal-header">
+        <div class="boss-dialogue-modal-title-group">
+          <span id="boss-dialogue-modal-key" class="badge badge-info mono">—</span>
+          <h2 id="boss-dialogue-modal-title" class="boss-dialogue-modal-title">—</h2>
+        </div>
+        <div class="boss-dialogue-modal-header-controls">
+          <button
+            type="button"
+            class="btn-ghost text-size-btn js-text-size-toggle"
+            aria-pressed="false"
+            aria-label="Toggle larger reading text"
+            data-tooltip="Toggle larger reading text"
+          >A+</button>
+          <div class="boss-dialogue-mode-group" role="group" aria-label="Expanded dialogue timeline filter">
+            <button
+              type="button"
+              id="boss-dialogue-modal-mode-chat"
+              class="artifact-project-btn is-active"
+              aria-pressed="true"
+            >Author Dialogue</button>
+            <button
+              type="button"
+              id="boss-dialogue-modal-mode-all"
+              class="artifact-project-btn"
+              aria-pressed="false"
+            >Full Timeline</button>
+          </div>
+          <span id="boss-dialogue-modal-count" class="panel-meta mono">0 messages</span>
+          <button
+            type="button"
+            id="boss-dialogue-modal-close"
+            class="btn-icon-ghost boss-dialogue-modal-close-btn"
+            aria-label="Close expanded dialogue view"
+            data-tooltip="Close (Esc)"
+          >×</button>
+        </div>
+      </div>
+
+      <div
+        id="boss-dialogue-modal-body"
+        class="boss-dialogue-modal-body"
+        role="region"
+        aria-label="Expanded ticket dialogue"
+      >
+        <ol id="boss-dialogue-modal-thread" class="boss-dialogue-modal-thread"></ol>
+      </div>
+    </div>
+  </div>
+
+  <div
+    id="design-studio-backdrop"
+    class="ds-backdrop hidden"
+    aria-hidden="true"
+  >

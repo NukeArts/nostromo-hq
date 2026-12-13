@@ -1,0 +1,394 @@
+      <section
+        id="panel-tab-boss"
+        class="agent-view tab-panel hidden"
+        role="tabpanel"
+        aria-labelledby="tab-boss"
+        data-agent-role="boss"
+        hidden
+      >
+        <section
+          id="boss-active-crews"
+          class="panel boss-active-crews is-idle"
+          aria-labelledby="boss-active-crews-title"
+          aria-live="polite"
+        >
+          <div class="boss-active-crews-header">
+            <div class="boss-active-crews-header-left active-crews-header-left">
+              <span id="boss-active-crews-dot" class="boss-active-crews-dot" aria-hidden="true"></span>
+              <h2 id="boss-active-crews-title" class="boss-active-crews-title">Active Crews</h2>
+              <span id="boss-active-crews-summary" class="panel-meta mono">Checking active crews…</span>
+              <span id="boss-active-crews-badge" class="badge badge-neutral">Loading</span>
+            </div>
+            <div
+              id="boss-autopilot-controls"
+              class="autopilot-controls"
+              role="group"
+              aria-label="Autopilot controls"
+              data-autopilot-scope="boss"
+              data-autopilot-state="loading"
+            >
+              <label
+                id="boss-autopilot-toggle-wrap"
+                class="toggle-control autopilot-toggle is-paused"
+                for="boss-autopilot-switch"
+                data-tooltip="Pausing suppresses future sweeps without stopping running crews"
+              >
+                <span class="autopilot-toggle-ident">
+                  <span id="boss-autopilot-dot" class="autopilot-dot is-paused" aria-hidden="true"></span>
+                  <span id="boss-autopilot-label" class="autopilot-label">Autopilot · Checking…</span>
+                </span>
+                <input
+                  type="checkbox"
+                  id="boss-autopilot-switch"
+                  class="autopilot-switch"
+                  role="switch"
+                  aria-checked="false"
+                  aria-label="Toggle Autopilot sweeps"
+                  disabled
+                >
+              </label>
+              <span
+                id="boss-autopilot-meta"
+                class="autopilot-meta mono"
+                tabindex="0"
+                data-tooltip="Checking Autopilot schedule…"
+              >Checking…</span>
+              <span
+                id="boss-autopilot-sweep-wrap"
+                class="autopilot-sweep-wrap is-disabled"
+                data-tooltip="Checking Autopilot status…"
+              >
+                <button
+                  type="button"
+                  id="boss-autopilot-sweep-btn"
+                  class="btn-ghost autopilot-sweep-btn"
+                  aria-disabled="true"
+                  disabled
+                >Sweep Now</button>
+              </span>
+            </div>
+          </div>
+          <div id="boss-active-crews-notice" class="alert-banner boss-active-crews-alert hidden" role="status"></div>
+          <div id="boss-active-crews-grid" class="boss-active-crews-grid hidden"></div>
+        </section>
+
+        <section
+          id="boss-tickets-panel"
+          class="panel boss-tickets-panel"
+          aria-labelledby="boss-tickets-title"
+          data-mobile-view="list"
+        >
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <h2 id="boss-tickets-title" class="panel-title">Ticket Overview &amp; Author Dialogue</h2>
+              <span id="boss-tickets-summary" class="panel-meta mono">nostromo-tickets</span>
+            </div>
+            <span id="boss-tickets-status-badge" class="badge badge-neutral">Loading</span>
+          </div>
+
+          <div id="boss-tickets-notice" class="alert-banner hidden" role="status"></div>
+
+          <div id="boss-tickets-status-bar" class="boss-status-strip" role="group" aria-label="Filter tickets by status"></div>
+
+          <div class="boss-tickets-grid">
+            <div class="boss-ticket-list-col">
+              <div id="boss-ticket-list" class="boss-ticket-list" role="list">
+                <div class="empty-state">Loading tickets from nostromo-tickets…</div>
+              </div>
+              <div id="boss-ticket-list-disclosure" class="table-disclosure-bar hidden"></div>
+            </div>
+
+            <div class="boss-ticket-dialogue-col">
+              <div
+                id="boss-mobile-detail-bar"
+                class="boss-mobile-detail-bar"
+                role="navigation"
+                aria-label="Ticket detail navigation"
+              >
+                <button
+                  type="button"
+                  id="boss-mobile-back-btn"
+                  class="boss-mobile-back-btn"
+                >← Back to tickets</button>
+                <span id="boss-mobile-detail-ticket-key" class="badge badge-neutral mono">—</span>
+              </div>
+
+              <div id="boss-dialogue-empty" class="empty-state">
+                <span class="badge badge-neutral">Select a Ticket</span>
+                <span class="empty-state-title">Select a ticket to review its reasoning and start a Boss ↔ Author dialogue.</span>
+              </div>
+
+              <div id="boss-dialogue-detail" class="boss-dialogue-detail hidden">
+                <div class="boss-dialogue-header">
+                  <div class="boss-dialogue-meta-group">
+                    <span id="boss-ticket-key" class="badge badge-info mono">—</span>
+                    <button
+                      type="button"
+                      id="boss-open-tickets-btn"
+                      class="btn-ghost boss-open-tickets-btn hidden"
+                      aria-label="Open ticket in nostromo-tickets"
+                      data-tooltip="Open this ticket in nostromo-tickets (:8081)"
+                    >Open in Tickets ↗</button>
+                    <span id="boss-ticket-status" class="badge badge-neutral">—</span>
+                    <span id="boss-ticket-duration" class="boss-ticket-duration mono hidden"></span>
+                    <span class="boss-ticket-meta-pair mono">
+                      <span id="boss-ticket-project" class="meta-inline mono">—</span>
+                      <span class="meta-sep" aria-hidden="true">·</span>
+                      <span id="boss-ticket-type" class="meta-inline mono">—</span>
+                    </span>
+                  </div>
+                  <div class="boss-dialogue-mode-group" role="group" aria-label="Dialogue timeline filter">
+                    <button type="button" id="text-size-toggle-btn" class="btn-ghost text-size-btn js-text-size-toggle" aria-pressed="false" aria-label="Toggle larger reading text" data-tooltip="Toggle larger reading text">A+</button>
+                    <button type="button" id="boss-dialogue-mode-chat" class="artifact-project-btn is-active" aria-pressed="true">Author Dialogue</button>
+                    <button type="button" id="boss-dialogue-mode-all" class="artifact-project-btn" aria-pressed="false">Full Timeline</button>
+                  </div>
+                </div>
+
+                <h3 id="boss-ticket-title" class="boss-ticket-detail-title">—</h3>
+                <div id="boss-ticket-branch-row" class="boss-ticket-branch-row mono hidden"></div>
+
+                <div class="boss-crew-bar" role="region" aria-label="Agent crew dispatch">
+                  <div class="boss-crew-controls">
+                    <button type="button" id="boss-start-crew-btn" class="btn-primary">Start Crew</button>
+                    <button type="button" id="boss-reopen-ticket-btn" class="btn-secondary hidden">Reopen Ticket</button>
+                    <div id="boss-rerun-done-wrap" class="boss-rerun-done-wrap hidden">
+                      <button type="button" id="boss-rerun-done-btn" class="btn-ghost boss-rerun-done-btn">Rerun</button>
+                      <div id="boss-rerun-done-confirm" class="boss-rerun-done-confirm hidden" role="group" aria-label="Confirm rerun of completed ticket">
+                        <span class="boss-rerun-done-prompt">Rerun completed ticket?</span>
+                        <button type="button" id="boss-rerun-done-confirm-btn" class="boss-rerun-done-confirm-btn">Confirm Rerun</button>
+                        <button type="button" id="boss-rerun-done-cancel-btn" class="boss-rerun-done-cancel-btn">Cancel</button>
+                      </div>
+                    </div>
+                    <label id="boss-crew-skip-toggle" class="toggle-control boss-crew-skip-toggle" for="boss-crew-skip-ui">
+                      <input type="checkbox" id="boss-crew-skip-ui" role="switch">
+                      <span>Skip UI Grader</span>
+                    </label>
+                  </div>
+                  <div class="boss-crew-status-group">
+                    <button type="button" id="boss-bump-ticket-btn" class="btn-secondary boss-bump-ticket-btn hidden">Bump ↑</button>
+                    <span id="boss-crew-meta" class="boss-crew-meta mono hidden"></span>
+                    <span id="boss-crew-status-badge" class="badge badge-neutral">Ready</span>
+                  </div>
+                </div>
+
+                <div
+                  id="boss-crew-stepper"
+                  class="crew-stepper hidden"
+                  role="region"
+                  aria-label="Crew pipeline progress"
+                >
+                  <ol id="boss-crew-stepper-list" class="crew-stepper-list"></ol>
+                  <div
+                    id="boss-workflow-graph"
+                    class="workflow-graph hidden"
+                    role="group"
+                    aria-label="Crew workflow and cycle bounce graph"
+                  ></div>
+                </div>
+
+                <div id="boss-crew-friction" class="crew-friction hidden" role="status">
+                  <span id="boss-crew-friction-label" class="crew-friction-label"></span>
+                  <div class="crew-friction-body">
+                    <span id="boss-crew-friction-text" class="crew-friction-text"></span>
+                    <div id="boss-crew-friction-actions" class="clamp-toggle-slot"></div>
+                  </div>
+                  <div id="boss-crew-friction-cta" class="crew-friction-cta hidden"></div>
+                </div>
+
+                <div id="boss-crew-notice" class="alert-banner hidden" role="status"></div>
+
+                <div id="boss-crew-log-box" class="boss-crew-log-box hidden">
+                  <details id="boss-crew-log-details" class="crew-log-disclosure">
+                    <summary class="crew-log-summary">
+                      <span class="crew-log-summary-left">
+                        <span class="agent-subsection-title">Crew Output</span>
+                        <span id="boss-crew-log-meta" class="panel-meta mono">—</span>
+                      </span>
+                      <span class="disclosure-summary-cue" aria-hidden="true"></span>
+                    </summary>
+                    <pre id="boss-crew-log-tail" class="boss-crew-log mono">Waiting for crew output…</pre>
+                  </details>
+                </div>
+
+                <div class="boss-reasoning-box">
+                  <span class="agent-latest-title">Original Ticket Reasoning / Description</span>
+                  <div id="boss-ticket-description" class="boss-reasoning-text md-prose">—</div>
+                  <div id="boss-ticket-description-actions" class="clamp-toggle-slot"></div>
+                </div>
+
+                <div class="boss-dialogue-thread-wrap">
+                  <div class="agent-subsection-header boss-dialogue-thread-header">
+                    <h4 id="boss-dialogue-heading" class="agent-subsection-title">Boss ↔ Ticket Author Dialogue</h4>
+                    <div class="boss-dialogue-thread-header-actions">
+                      <div class="boss-dialogue-thread-meta">
+                        <span
+                          id="boss-dialogue-triage-status"
+                          class="boss-triage-pill hidden"
+                          role="status"
+                          aria-live="polite"
+                          data-triage-state="none"
+                          tabindex="0"
+                        ></span>
+                        <span id="boss-dialogue-count" class="panel-meta mono">0 messages</span>
+                      </div>
+                      <button
+                        type="button"
+                        id="boss-dialogue-expand-btn"
+                        class="btn-ghost boss-dialogue-expand-btn"
+                        aria-label="Expand full dialogue reading view"
+                        data-tooltip="Open spacious reading view"
+                      >Expand</button>
+                    </div>
+                  </div>
+                  <div class="boss-dialogue-chat-shell">
+                    <div
+                      id="boss-dialogue-viewport"
+                      class="boss-dialogue-viewport"
+                      role="region"
+                      aria-label="Ticket dialogue messages"
+                    >
+                      <div id="boss-dialogue-disclosure-bar" class="table-disclosure-bar boss-dialogue-disclosure-bar hidden"></div>
+                      <ol id="boss-dialogue-thread" class="boss-dialogue-thread"></ol>
+                    </div>
+                    <button
+                      type="button"
+                      id="boss-dialogue-jump-latest"
+                      class="boss-dialogue-jump-latest hidden"
+                      aria-label="Jump to latest message"
+                    >↓ Jump to latest</button>
+                  </div>
+                </div>
+
+                <div id="boss-dialogue-error" class="alert-banner alert-danger hidden" role="alert"></div>
+
+                <form id="boss-dialogue-form" class="boss-dialogue-form" novalidate>
+                  <div class="boss-dialogue-form-top">
+                    <label class="filter-field boss-role-select-wrap" for="boss-dialogue-role">
+                      <span>Speak as</span>
+                      <select id="boss-dialogue-role">
+                        <option value="user" selected>Ticket Author (You)</option>
+                        <option value="boss">Boss (ask / clarify reasoning)</option>
+                      </select>
+                    </label>
+                    <button type="button" id="boss-ask-reasoning-btn" class="btn-secondary">Ask author about reasoning</button>
+                  </div>
+
+                  <div class="boss-dialogue-field">
+                    <div class="boss-composer-header">
+                      <div class="boss-composer-label-group">
+                        <label class="boss-composer-label" for="boss-dialogue-input">Message</label>
+                        <span class="boss-composer-hint">Markdown supported</span>
+                      </div>
+                      <div
+                        class="artifact-mode-toggle boss-composer-mode-toggle"
+                        role="group"
+                        aria-label="Message composer display mode"
+                      >
+                        <button
+                          type="button"
+                          id="boss-dialogue-mode-write"
+                          class="artifact-mode-btn is-active"
+                          data-composer-mode="write"
+                          aria-pressed="true"
+                        >Write</button>
+                        <button
+                          type="button"
+                          id="boss-dialogue-mode-preview"
+                          class="artifact-mode-btn"
+                          data-composer-mode="preview"
+                          aria-pressed="false"
+                        >Preview</button>
+                      </div>
+                    </div>
+                    <textarea
+                      id="boss-dialogue-input"
+                      class="boss-dialogue-textarea"
+                      rows="2"
+                      placeholder="Ask the author why this ticket was created, clarify goals, or reply as the author…"
+                      required
+                    ></textarea>
+                    <div
+                      id="boss-dialogue-preview"
+                      class="boss-dialogue-preview md-prose hidden"
+                      aria-live="polite"
+                    ></div>
+                  </div>
+
+                  <div class="boss-dialogue-actions">
+                    <button type="submit" id="boss-dialogue-submit-btn" class="btn-primary">Send Message</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <details id="boss-agent-details" class="disclosure-panel">
+          <summary class="disclosure-panel-summary">
+            <div class="disclosure-summary-left">
+              <span class="disclosure-summary-title">Boss Agent Telemetry &amp; SPEC.md Preview</span>
+              <span id="boss-agent-details-meta" class="panel-meta mono">SPEC.md</span>
+            </div>
+            <span class="disclosure-summary-cue" aria-hidden="true"></span>
+          </summary>
+          <div id="boss-agent-core" class="agent-view-subgrid disclosure-panel-body">
+            <div class="empty-state">Loading Boss agent progress…</div>
+          </div>
+        </details>
+      </section>
+
+      <section
+        id="panel-tab-ui-designer"
+        class="agent-view tab-panel hidden"
+        role="tabpanel"
+        aria-labelledby="tab-ui-designer"
+        data-agent-role="ui-designer"
+        hidden
+      >
+        <div class="empty-state">Loading UI-Designer agent progress…</div>
+      </section>
+
+      <section
+        id="panel-tab-dev"
+        class="agent-view tab-panel hidden"
+        role="tabpanel"
+        aria-labelledby="tab-dev"
+        data-agent-role="dev"
+        hidden
+      >
+        <div class="empty-state">Loading Dev agent progress…</div>
+      </section>
+
+      <section
+        id="panel-tab-qa"
+        class="agent-view tab-panel hidden"
+        role="tabpanel"
+        aria-labelledby="tab-qa"
+        data-agent-role="qa"
+        hidden
+      >
+        <div class="empty-state">Loading QA agent progress…</div>
+      </section>
+
+      <section
+        id="panel-tab-ui-grader"
+        class="agent-view tab-panel hidden"
+        role="tabpanel"
+        aria-labelledby="tab-ui-grader"
+        data-agent-role="ui-grader"
+        hidden
+      >
+        <div class="empty-state">Loading UI-Grader agent progress…</div>
+      </section>
+    </main>
+
+    <footer class="dashboard-footer" role="contentinfo">
+      <div class="footer-item">
+        <span class="footer-label">Commit</span>
+        <span id="footer-git-commit" class="footer-value mono">—</span>
+      </div>
+      <div class="footer-item">
+        <span class="footer-label">Host uptime</span>
+        <span id="footer-host-uptime" class="footer-value mono">—</span>
+      </div>
+    </footer>

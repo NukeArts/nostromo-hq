@@ -1,0 +1,756 @@
+@media (max-width: 767px) {
+  .overview-active-crews-header,
+  .boss-active-crews-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .active-crews-header-left {
+    width: 100%;
+    justify-content: space-between;
+    min-height: 24px;
+  }
+
+  .boss-active-crews-header-left {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .boss-active-crews-header-left #boss-active-crews-badge {
+    margin-left: auto;
+  }
+
+  .autopilot-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 8px;
+    row-gap: 4px;
+    align-items: center;
+    width: 100%;
+  }
+
+  .toggle-control.autopilot-toggle {
+    width: 100%;
+    min-width: 0;
+    min-height: 36px;
+    justify-content: space-between;
+    padding: 0 10px;
+  }
+
+  .autopilot-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .autopilot-sweep-wrap {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .autopilot-sweep-btn {
+    min-height: 36px;
+    min-width: 96px;
+    padding: 0 10px;
+  }
+
+  .autopilot-meta {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-height: 18px;
+    min-width: 0;
+    text-align: left;
+    font-size: 0.75rem;
+    padding: 0 2px;
+  }
+
+  .boss-active-crews {
+    padding: 8px 10px;
+  }
+
+  .boss-active-crews.is-idle {
+    padding: 7px 10px;
+  }
+
+  .boss-active-crews-header {
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .boss-active-crews.is-idle .boss-active-crews-header {
+    margin-bottom: 0;
+  }
+
+  .boss-active-crews-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .crew-slot-card-idle {
+    display: none;
+  }
+
+  .crew-slot-card {
+    flex: 1 1 calc(50% - 4px);
+    width: auto;
+    min-width: 148px;
+    min-height: 48px;
+    padding: 7px 10px;
+    gap: 3px;
+  }
+
+  .crew-slot-ident {
+    gap: 5px;
+  }
+
+  .crew-slot-stage {
+    font-size: 0.75rem;
+  }
+
+  .crew-slot-card .crew-slot-project,
+  .crew-slot-card .crew-slot-origin,
+  .crew-slot-card .crew-slot-title,
+  .crew-slot-card .crew-slot-env {
+    display: none;
+  }
+
+  #boss-tickets-panel:not([data-mobile-view="detail"]) > .panel-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 4px;
+  }
+
+  #boss-tickets-panel:not([data-mobile-view="detail"]) > .panel-header > .panel-title-wrap {
+    display: contents;
+  }
+
+  #boss-tickets-title {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+  }
+
+  #boss-tickets-status-badge {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  #boss-tickets-summary {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  #boss-tickets-panel[data-mobile-view="list"] .boss-ticket-dialogue-col {
+    display: none;
+  }
+
+  #boss-tickets-panel[data-mobile-view="detail"] > .panel-header,
+  #boss-tickets-panel[data-mobile-view="detail"] #boss-tickets-status-bar,
+  #boss-tickets-panel[data-mobile-view="detail"] .boss-ticket-list-col {
+    display: none;
+  }
+
+  #boss-tickets-panel[data-mobile-view="detail"] .boss-ticket-dialogue-col {
+    display: block;
+    scroll-margin-top: 10px;
+  }
+
+  #boss-tickets-panel[data-mobile-view="detail"] .boss-mobile-detail-bar {
+    display: flex;
+  }
+
+  .crew-slot-card.overview-crew-slot-card {
+    flex: initial;
+    width: 100%;
+    min-width: 0;
+    height: 82px;
+    min-height: 82px;
+    max-height: 82px;
+    padding: 7px 11px;
+    gap: 3px;
+  }
+
+  .crew-slot-card.overview-crew-slot-card .crew-slot-project,
+  .crew-slot-card.overview-crew-slot-card .crew-slot-env {
+    display: block;
+  }
+
+  .crew-slot-card.overview-crew-slot-card .crew-slot-origin {
+    display: inline-flex;
+  }
+
+  .crew-slot-card.overview-crew-slot-card .crew-slot-title {
+    display: block;
+  }
+
+  .agent-running-strip {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .agent-running-row {
+    min-height: 48px;
+    padding: 9px 10px;
+    gap: 5px;
+  }
+
+  .agent-running-row-top {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    column-gap: 6px;
+  }
+
+  .agent-running-badges {
+    gap: 5px;
+    max-width: 100%;
+  }
+
+  .agent-running-badges .badge {
+    padding: 1px 6px;
+    font-size: 0.7rem;
+  }
+
+  .agent-running-telemetry {
+    order: 2;
+    margin-left: auto;
+    gap: 6px;
+    max-width: 100%;
+  }
+
+  .agent-running-stage,
+  .agent-running-elapsed,
+  .agent-running-jump {
+    font-size: 0.75rem;
+  }
+
+  .agent-running-elapsed {
+    min-width: 4.5ch;
+  }
+
+  .agent-running-title {
+    order: 3;
+    flex: 1 0 100%;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-size: 0.88rem;
+  }
+
+  .crew-friction.is-fix-loop-spotlight {
+    flex-direction: column;
+    gap: 6px;
+    padding: 9px 10px;
+  }
+
+  .crew-friction.is-fix-loop-spotlight .crew-friction-body {
+    flex: 0 1 auto;
+    flex-direction: column;
+    align-items: flex-start;
+    width: 100%;
+    gap: 6px;
+  }
+
+  .crew-friction.is-fix-loop-spotlight .crew-friction-text {
+    flex: 0 1 auto;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .crew-friction.is-fix-loop-spotlight #boss-crew-friction-actions {
+    margin-left: 0;
+    width: 100%;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .crew-friction-jump-btn {
+    min-height: 36px;
+    padding: 6px 12px;
+    font-size: 0.8rem;
+  }
+
+  .containers-viewport {
+    height: 204px;
+  }
+
+  .containers-list-head {
+    display: none;
+  }
+
+  .container-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 4px;
+    column-gap: 8px;
+    padding: 8px 10px;
+    align-items: center;
+  }
+
+  .container-name {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .container-state-cell {
+    grid-column: 2;
+    grid-row: 1;
+    justify-content: flex-end;
+  }
+
+  .container-meta-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px 12px;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .container-meta-group .container-cell {
+    max-width: 100%;
+    font-size: 0.76rem;
+  }
+}
+
+@media (max-width: 519px) {
+  .agent-running-hint-suffix,
+  .agent-running-jump-label {
+    display: none;
+  }
+
+  .agent-running-elapsed {
+    min-width: auto;
+  }
+}
+
+@media (max-width: 720px) {
+  .panel.overview-active-crews {
+    padding: 10px 12px;
+  }
+
+  .overview-active-crews-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .crew-slot-card.overview-crew-slot-card,
+  .overview-crew-slot-idle {
+    height: 80px;
+    min-height: 80px;
+    max-height: 80px;
+    padding: 6px 10px;
+  }
+
+  .crew-slot-card.overview-crew-slot-card {
+    gap: 3px;
+  }
+}
+
+@media (max-width: 340px) {
+  #telemetry-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Project Overview Drawer / Modal (TKT-0053) */
+body.has-open-modal {
+  overflow: hidden;
+}
+
+.project-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background-color: rgba(5, 9, 15, 0.72);
+  backdrop-filter: blur(2px);
+}
+
+.project-modal-backdrop.hidden {
+  display: none;
+}
+
+.project-modal {
+  width: 100%;
+  max-width: 620px;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.project-modal:focus {
+  outline: none;
+}
+
+.project-modal-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.project-modal-title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.project-modal-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.project-modal-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.project-modal-open-app {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  font-size: 0.84rem;
+  padding: 6px 12px;
+  min-height: 34px;
+  white-space: nowrap;
+}
+
+.project-modal-open-app.hidden {
+  display: none;
+}
+
+.project-modal-close-btn {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.project-modal-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+}
+
+.project-modal-error.hidden {
+  display: none;
+}
+
+.project-modal-error-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.project-modal-retry-btn {
+  flex: 0 0 auto;
+}
+
+.project-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.project-modal-body.hidden {
+  display: none;
+}
+
+.project-modal-about-section {
+  min-height: 44px;
+}
+
+.project-modal-description {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.project-modal-description.is-muted {
+  color: var(--text-muted);
+}
+
+.project-modal-status-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.project-modal-meta-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  min-width: 0;
+  min-height: 82px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.project-modal-meta-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.project-modal-meta-heading {
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.project-modal-boss-link {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  border: none;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border-radius: 4px;
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.project-modal-boss-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.project-modal-boss-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.project-modal-meta-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 0.82rem;
+}
+
+.project-modal-placeholder,
+.project-modal-meta-muted {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.project-modal-git-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 0.82rem;
+}
+
+.project-modal-git-branch {
+  color: var(--text-primary);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.project-modal-meta-sep {
+  color: var(--text-muted);
+}
+
+.project-modal-git-status.is-clean {
+  color: var(--ok-text);
+  font-weight: 600;
+}
+
+.project-modal-git-status.is-dirty {
+  color: var(--warn-text);
+  font-weight: 600;
+}
+
+.project-modal-commit-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.8rem;
+}
+
+.project-modal-commit-subject {
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.project-modal-meta-sub {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.project-modal-tickets-summary {
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.project-modal-crew-strip {
+  min-width: 0;
+}
+
+.project-modal-crew-strip.hidden {
+  display: none;
+}
+
+.project-modal-crew-btn {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  background-color: var(--info-bg);
+  border: 1px solid var(--info-border);
+  border-radius: var(--radius-md);
+  color: var(--info-text);
+  font-size: 0.82rem;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.project-modal-crew-btn:hover {
+  background-color: #183659;
+  border-color: var(--accent);
+}
+
+.project-modal-crew-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.project-modal-crew-left {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.project-modal-crew-ident {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.project-modal-crew-stage {
+  color: var(--info-text);
+  font-weight: 600;
+}
+
+.project-modal-crew-cta {
+  color: var(--accent);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.project-modal-downloads-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.project-modal-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.project-modal-section-title {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.project-modal-downloads-empty {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.project-downloads-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.project-download-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  min-width: 0;
+}
+

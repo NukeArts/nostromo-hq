@@ -28,6 +28,9 @@ from nostromo_hq.models import (
     WorkloadsPayload,
     WorkspacesPayload,
 )
+from tests._static_bundle import (
+    materialized_app_js_path,
+)
 
 
 class _FakeProcess:
@@ -573,7 +576,7 @@ def test_godel_node_vm_ticket_switching_reopen_busy_focus_and_malformed_research
     if not node_bin:
         pytest.skip("Node.js binary not available in test environment")
 
-    app_js_path = Path(__file__).resolve().parents[1] / "src" / "nostromo_hq" / "static" / "app.js"
+    app_js_path = materialized_app_js_path()
     harness = r"""
 const fs = require("fs");
 const vm = require("vm");

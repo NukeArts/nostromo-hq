@@ -23,6 +23,9 @@ from nostromo_hq.models import (
     TicketsOverviewPayload,
     WorkloadsPayload,
 )
+from tests._static_bundle import (
+    materialized_index_html_path,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -690,7 +693,7 @@ def test_qa_containers_read_only_routes_and_v26_repo_consistency(tmp_path: Path)
     assert "shell=False" in collector_src
 
     # Source index.html on disk keeps unversioned asset paths (zero hardcoded ?v= tokens).
-    index_on_disk = REPO_ROOT / "src" / "nostromo_hq" / "static" / "index.html"
+    index_on_disk = materialized_index_html_path()
     assert "?v=" not in index_on_disk.read_text(encoding="utf-8")
 
 

@@ -16,12 +16,17 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
+from tests._static_bundle import (
+    materialized_app_js_path,
+    materialized_index_html_path,
+    materialized_styles_css_path,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 STATIC_DIR = REPO_ROOT / "src" / "nostromo_hq" / "static"
-INDEX_HTML_PATH = STATIC_DIR / "index.html"
-APP_JS_PATH = STATIC_DIR / "app.js"
-STYLES_CSS_PATH = STATIC_DIR / "styles.css"
+INDEX_HTML_PATH = materialized_index_html_path()
+APP_JS_PATH = materialized_app_js_path()
+STYLES_CSS_PATH = materialized_styles_css_path()
 
 
 def _make_client(tmp_path: Path) -> TestClient:

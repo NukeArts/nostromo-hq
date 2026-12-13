@@ -35,6 +35,10 @@ import importlib.util
 from pathlib import Path
 from typing import Any
 
+from tests._static_bundle import (
+    materialized_app_js_path,
+)
+
 
 def _load_dev_helpers() -> Any:
     helper_path = Path(__file__).with_name("test_clickable_ticket_and_artifact_jump_links.py")
@@ -47,7 +51,7 @@ def _load_dev_helpers() -> Any:
 
 _DEV_HELPERS = _load_dev_helpers()
 _run_node_harness = _DEV_HELPERS._run_node_harness
-_APP_JS_PATH = Path("src/nostromo_hq/static/app.js").resolve()
+_APP_JS_PATH = materialized_app_js_path()
 
 
 def test_qa_initial_deeplink_single_fetch_scroll_and_missing_or_direct_ticket(

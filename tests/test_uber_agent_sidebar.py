@@ -24,6 +24,9 @@ from nostromo_hq.collectors.uber_agent import (
 )
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import UberAgentMessageRequest
+from tests._static_bundle import (
+    materialized_app_js_path,
+)
 
 PNG_BYTES = (
     b"\x89PNG\r\n\x1a\n"
@@ -1214,7 +1217,7 @@ def test_frontend_uber_agent_sidebar_runtime_behavior(tmp_path: Path) -> None:
     if node_bin is None:
         pytest.skip("Node.js runtime not found")
 
-    app_js = Path(__file__).resolve().parents[1] / "src" / "nostromo_hq" / "static" / "app.js"
+    app_js = materialized_app_js_path()
     harness = tmp_path / "uber_sidebar_harness.js"
     harness.write_text(_NODE_SIDEBAR_HARNESS, encoding="utf-8")
 

@@ -10,6 +10,12 @@ from pathlib import Path
 
 import pytest
 
+from tests._static_bundle import (
+    materialized_app_js_path,
+    materialized_index_html_path,
+    materialized_styles_css_path,
+)
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 STATIC_DIR = REPO_ROOT / "src" / "nostromo_hq" / "static"
 
@@ -59,9 +65,9 @@ def _extract_block(css: str, pattern: str) -> str:
 
 def test_des1_decluttered_header_and_contextual_text_size_sync() -> None:
     """DES-1: Zero A+ in header; contextual A+ aligns at 30px and syncs across surfaces."""
-    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
-    css = (STATIC_DIR / "styles.css").read_text(encoding="utf-8")
-    js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    html = (materialized_index_html_path()).read_text(encoding="utf-8")
+    css = (materialized_styles_css_path()).read_text(encoding="utf-8")
+    js = (materialized_app_js_path()).read_text(encoding="utf-8")
 
     header_section = html.split('<div class="header-controls"', 1)[1].split("</header>", 1)[0]
     assert "js-text-size-toggle" not in header_section
@@ -186,7 +192,7 @@ for (const b of toggles) {
 }
 """
     proc = subprocess.run(
-        [node, "-e", script, str(STATIC_DIR / "app.js")],
+        [node, "-e", script, str(materialized_app_js_path())],
         capture_output=True,
         text=True,
         check=False,
@@ -196,7 +202,7 @@ for (const b of toggles) {
 
 def test_des2_light_dark_switches_and_wcag_aa_contrast() -> None:
     """DES-2: Light switches, dirty pill, hover states, and reading/diff tokens >= 4.5:1."""
-    css = (STATIC_DIR / "styles.css").read_text(encoding="utf-8")
+    css = (materialized_styles_css_path()).read_text(encoding="utf-8")
 
     # Light-theme switch specificity fix (unchecked + checked track & thumb)
     light_sw = _extract_block(
@@ -262,8 +268,8 @@ def test_des2_light_dark_switches_and_wcag_aa_contrast() -> None:
 
 def test_des3_semantic_inline_git_diff_renderer() -> None:
     """DES-3: Unified git diff renders semantic add/del/hunk/meta/ctx lines safely."""
-    css = (STATIC_DIR / "styles.css").read_text(encoding="utf-8")
-    js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    css = (materialized_styles_css_path()).read_text(encoding="utf-8")
+    js = (materialized_app_js_path()).read_text(encoding="utf-8")
     assert "innerHTML" not in js
     assert "function renderUnifiedDiffLines(" in js
 
@@ -360,7 +366,7 @@ assert.deepStrictEqual(classes, [
 assert.strictEqual(pre.children[4].textContent, "-<script>alert(1)</script>");
 """
     proc = subprocess.run(
-        [node, "-e", script, str(STATIC_DIR / "app.js")],
+        [node, "-e", script, str(materialized_app_js_path())],
         capture_output=True,
         text=True,
         check=False,
@@ -370,7 +376,7 @@ assert.strictEqual(pre.children[4].textContent, "-<script>alert(1)</script>");
 
 def test_des4_calm_markdown_typography_and_quiet_inline_code() -> None:
     """DES-4: Comfortable >= 15px Markdown scale (>= 17px large), 14px tables, calm code."""
-    css = (STATIC_DIR / "styles.css").read_text(encoding="utf-8")
+    css = (materialized_styles_css_path()).read_text(encoding="utf-8")
 
     prose = _extract_block(css, r"\n\.md-prose")
     assert "font-size: 15px;" in prose
@@ -400,8 +406,8 @@ def test_des4_calm_markdown_typography_and_quiet_inline_code() -> None:
 
 def test_des5_des6_des7_layout_balance_concentric_radii_and_crews_header() -> None:
     """DES-5/6/7: Compact cards/Studio, concentric radii, single Sweeping label, 34px headers."""
-    css = (STATIC_DIR / "styles.css").read_text(encoding="utf-8")
-    js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    css = (materialized_styles_css_path()).read_text(encoding="utf-8")
+    js = (materialized_app_js_path()).read_text(encoding="utf-8")
 
     # DES-5: Compact workspace bottom row & tight Design Studio Pragmatic preview
     assert "workspace-bottom-row" in js
@@ -497,7 +503,7 @@ assert.strictEqual(
 assert.strictEqual(vm1.sweepDisabled, true);
 """
     proc = subprocess.run(
-        [node, "-e", script, str(STATIC_DIR / "app.js")],
+        [node, "-e", script, str(materialized_app_js_path())],
         capture_output=True,
         text=True,
         check=False,
@@ -507,8 +513,8 @@ assert.strictEqual(vm1.sweepDisabled, true);
 
 def test_des8_des9_mobile_ergonomics_touch_targets_and_modal_escape_back() -> None:
     """DES-8/9: Mobile 1-col crews, top-right close pin, >= 34px targets, and Escape/Back."""
-    css = (STATIC_DIR / "styles.css").read_text(encoding="utf-8")
-    js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    css = (materialized_styles_css_path()).read_text(encoding="utf-8")
+    js = (materialized_app_js_path()).read_text(encoding="utf-8")
 
     # Mobile rules present and hex-free in the TKT-0082 section
     marker = "/* Mobile Layout & >= 34px Touch Target Enforcement (TKT-0082) */"
@@ -653,7 +659,7 @@ assert.strictEqual(api.state.archivedProjectsModalOpen, false);
 assert.strictEqual(api.els.archivedProjectsBackdrop.classList.contains("hidden"), true);
 """
     proc = subprocess.run(
-        [node, "-e", script, str(STATIC_DIR / "app.js")],
+        [node, "-e", script, str(materialized_app_js_path())],
         capture_output=True,
         text=True,
         check=False,

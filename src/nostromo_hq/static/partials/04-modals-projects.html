@@ -1,0 +1,260 @@
+  </div>
+
+  <div
+    id="project-overview-backdrop"
+    class="project-modal-backdrop hidden"
+    aria-hidden="true"
+  >
+    <div
+      id="project-overview-modal"
+      class="project-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="project-modal-title"
+      tabindex="-1"
+    >
+      <div class="project-modal-header">
+        <div class="project-modal-title-group">
+          <h2 id="project-modal-title" class="project-modal-title mono">—</h2>
+          <span id="project-modal-version-badge" class="badge badge-info mono hidden"></span>
+          <span id="project-modal-service-badge" class="badge badge-neutral">Checking…</span>
+        </div>
+        <div class="project-modal-header-actions">
+          <a
+            id="project-modal-open-app"
+            class="btn-primary project-modal-open-app hidden"
+            href="#"
+            target="_blank"
+            rel="noopener noreferrer"
+          >Open App ↗</a>
+          <button
+            type="button"
+            id="project-modal-close"
+            class="btn-icon-ghost project-modal-close-btn"
+            aria-label="Close project overview"
+            data-tooltip="Close (Esc)"
+          >×</button>
+        </div>
+      </div>
+
+      <div id="project-modal-error" class="alert-banner alert-danger project-modal-error hidden" role="alert"></div>
+
+      <div id="project-modal-body" class="project-modal-body">
+        <section class="project-modal-section project-modal-about-section" aria-label="About project">
+          <p id="project-modal-description" class="project-modal-description">Loading project details…</p>
+        </section>
+
+        <section class="project-modal-status-grid" aria-label="Project status">
+          <div class="project-modal-meta-card" id="project-modal-git-card">
+            <div class="project-modal-meta-heading">Git</div>
+            <div id="project-modal-git-body" class="project-modal-meta-body"></div>
+          </div>
+          <div class="project-modal-meta-card" id="project-modal-tickets-card">
+            <div class="project-modal-meta-heading-row">
+              <span class="project-modal-meta-heading">Tickets</span>
+              <button type="button" id="project-modal-view-boss" class="project-modal-boss-link">View in Boss →</button>
+            </div>
+            <div id="project-modal-tickets-body" class="project-modal-meta-body"></div>
+          </div>
+        </section>
+
+        <div id="project-modal-crew-strip" class="project-modal-crew-strip hidden"></div>
+
+        <section
+          id="project-modal-design-strip"
+          class="project-modal-design-strip"
+          aria-label="Project design mode"
+        >
+          <div class="project-modal-design-meta">
+            <span class="project-modal-meta-heading">Design Mode</span>
+            <span id="project-modal-design-chip" class="ds-mode-chip is-pragmatic">Pragmatic · Dark</span>
+            <span class="project-modal-design-path mono">.design/BRAND.md</span>
+          </div>
+          <button
+            type="button"
+            id="project-modal-open-design-studio"
+            class="btn-secondary ds-btn project-modal-design-btn"
+            data-tooltip="Configure Pragmatic theme or Custom Brand Brief"
+          >Open Design Studio</button>
+        </section>
+
+        <section
+          id="project-modal-security-strip"
+          class="project-modal-design-strip project-modal-security-strip"
+          aria-label="Project security audit"
+        >
+          <div class="project-modal-design-meta">
+            <span class="project-modal-meta-heading">Security Audit</span>
+            <span id="project-modal-sec-chip" class="ds-mode-chip">Not run</span>
+            <span class="project-modal-design-path mono">.agent-board/SECURITY_AUDIT.md</span>
+          </div>
+          <div class="project-modal-sec-actions">
+            <button
+              type="button"
+              id="project-modal-sec-tickets-toggle"
+              class="btn-ghost project-modal-sec-toggle"
+              aria-pressed="false"
+              data-tooltip="Toggle whether to also file Medium+ remediation tickets in nostromo-tickets"
+            >Report only</button>
+            <button
+              type="button"
+              id="project-modal-sec-view-btn"
+              class="btn-ghost project-modal-design-btn hidden"
+              data-tooltip="Open full-size Security Audit Report with 1-click ticket & crew fix actions"
+            >Open Report</button>
+            <button
+              type="button"
+              id="project-modal-sec-run-btn"
+              class="btn-secondary ds-btn project-modal-design-btn"
+              data-tooltip="Run read-only Senior Application Security Auditor on this project"
+            >Run Security Audit</button>
+          </div>
+        </section>
+
+        <section class="project-modal-section project-modal-downloads-section" aria-labelledby="project-modal-downloads-heading">
+          <div class="project-modal-section-header">
+            <h3 id="project-modal-downloads-heading" class="project-modal-section-title">Downloads</h3>
+          </div>
+          <div id="project-modal-downloads-body" class="project-modal-downloads-body"></div>
+        </section>
+
+        <section
+          id="project-modal-docs-section"
+          class="project-modal-section project-modal-docs-section hidden"
+          aria-labelledby="project-modal-docs-heading"
+        >
+          <div class="project-modal-section-header project-modal-docs-header">
+            <h3 id="project-modal-docs-heading" class="project-modal-section-title">Documentation</h3>
+            <div class="project-modal-docs-tabs" role="group" aria-label="Project documentation">
+              <button
+                type="button"
+                class="btn-ghost text-size-btn js-text-size-toggle"
+                aria-pressed="false"
+                aria-label="Toggle larger reading text"
+                data-tooltip="Toggle larger reading text"
+              >A+</button>
+              <button
+                type="button"
+                id="project-modal-tab-readme"
+                class="artifact-project-btn is-active"
+                aria-pressed="true"
+              >README.md</button>
+              <button
+                type="button"
+                id="project-modal-tab-changelog"
+                class="artifact-project-btn hidden"
+                aria-pressed="false"
+              >CHANGELOG.md</button>
+            </div>
+          </div>
+          <div id="project-modal-docs-body" class="project-modal-docs-body md-prose"></div>
+        </section>
+
+        <section
+          id="project-modal-archive-section"
+          class="project-modal-section project-modal-archive-section hidden"
+          aria-label="Workspace lifecycle"
+        >
+          <div class="project-modal-archive-row">
+            <span class="project-modal-archive-note">Workspace files &amp; service only — ticket history in nostromo-tickets is managed independently.</span>
+            <div id="project-modal-archive-actions" class="project-modal-archive-actions"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div
+    id="archived-projects-backdrop"
+    class="project-modal-backdrop hidden"
+    aria-hidden="true"
+  >
+    <div
+      id="archived-projects-modal"
+      class="project-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="archived-projects-title"
+      tabindex="-1"
+    >
+      <div class="project-modal-header">
+        <div class="project-modal-title-group">
+          <h2 id="archived-projects-title" class="project-modal-title">Archived Workspace Projects</h2>
+          <span id="archived-projects-count-badge" class="badge badge-neutral mono">0</span>
+        </div>
+        <div class="project-modal-header-actions">
+          <button
+            type="button"
+            id="archived-projects-close"
+            class="btn-icon-ghost project-modal-close-btn"
+            aria-label="Close archived workspace projects"
+            data-tooltip="Close (Esc)"
+          >×</button>
+        </div>
+      </div>
+      <div id="archived-projects-error" class="alert-banner alert-danger hidden" role="alert"></div>
+      <div class="project-modal-body">
+        <p class="project-modal-archive-note">Workspace files &amp; service only — ticket history in nostromo-tickets is managed independently.</p>
+        <div id="archived-projects-list" class="archived-projects-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <div
+    id="metrics-report-backdrop"
+    class="project-modal-backdrop hidden"
+    aria-hidden="true"
+  >
+    <div
+      id="metrics-report-modal"
+      class="project-modal metrics-report-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="metrics-report-title"
+      tabindex="-1"
+    >
+      <div class="project-modal-header">
+        <div class="project-modal-title-group">
+          <h2 id="metrics-report-title" class="project-modal-title">Health Metrics Historical Report</h2>
+          <span id="metrics-report-meta" class="badge badge-neutral mono">—</span>
+        </div>
+        <div class="project-modal-header-actions">
+          <div
+            id="metrics-report-window-switch"
+            class="metrics-window-switch"
+            role="group"
+            aria-label="Historical report timeframe"
+          >
+            <button type="button" class="metrics-window-btn" data-report-window="15m" aria-pressed="false">15m</button>
+            <button type="button" class="metrics-window-btn" data-report-window="1h" aria-pressed="false">1h</button>
+            <button type="button" class="metrics-window-btn" data-report-window="6h" aria-pressed="false">6h</button>
+            <button type="button" class="metrics-window-btn is-active" data-report-window="24h" aria-pressed="true">24h</button>
+            <button type="button" class="metrics-window-btn" data-report-window="7d" aria-pressed="false">7d</button>
+          </div>
+          <button
+            type="button"
+            id="metrics-report-csv-btn"
+            class="btn-secondary metrics-report-csv-btn"
+            data-tooltip="Download raw samples as CSV"
+          >Export CSV</button>
+          <button
+            type="button"
+            id="metrics-report-close"
+            class="btn-icon-ghost project-modal-close-btn"
+            aria-label="Close health metrics report"
+            data-tooltip="Close (Esc)"
+          >×</button>
+        </div>
+      </div>
+      <div id="metrics-report-error" class="alert-banner alert-danger hidden" role="alert"></div>
+      <div id="metrics-report-body" class="project-modal-body metrics-report-body">
+        <div class="empty-state">Loading historical report…</div>
+      </div>
+    </div>
+  </div>
+
+  <div
+    id="sec-audit-backdrop"
+    class="project-modal-backdrop hidden"
+    aria-hidden="true"
+  >

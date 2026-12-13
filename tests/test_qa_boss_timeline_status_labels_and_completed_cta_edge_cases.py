@@ -29,6 +29,9 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
+from tests._static_bundle import (
+    materialized_index_html_path,
+)
 
 
 def _make_client(tmp_path: Path) -> TestClient:
@@ -1132,5 +1135,4 @@ def test_godel_probe4_css_cascade_override_audit_scope_isolation_and_cache_hygie
     assert _contrast_ratio("#eef3f9", "#182231") >= 4.5  # .btn-secondary enabled
 
     # 4. Source index.html on disk keeps unversioned static asset paths (zero ?v= tokens)
-    static_dir = Path(__file__).resolve().parent.parent / "src" / "nostromo_hq" / "static"
-    assert "?v=" not in (static_dir / "index.html").read_text(encoding="utf-8")
+    assert "?v=" not in (materialized_index_html_path()).read_text(encoding="utf-8")

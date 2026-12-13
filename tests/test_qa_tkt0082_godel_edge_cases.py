@@ -12,6 +12,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
+from tests._static_bundle import (
+    materialized_app_js_path,
+    materialized_index_html_path,
+    materialized_styles_css_path,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 STATIC_DIR = REPO_ROOT / "src" / "nostromo_hq" / "static"
@@ -246,7 +251,7 @@ for (const b of toggles) {
 }
 """
     proc = subprocess.run(
-        [node, "-e", script, str(STATIC_DIR / "index.html"), str(STATIC_DIR / "app.js")],
+        [node, "-e", script, str(materialized_index_html_path()), str(materialized_app_js_path())],
         capture_output=True,
         text=True,
         check=False,
@@ -256,7 +261,7 @@ for (const b of toggles) {
 
 def test_godel_exhaustive_dual_theme_contrast_and_concentric_radii() -> None:
     """GÖDEL Probe 2: Exhaustive Light/Dark WCAG AA contrast, zero pill-in-box 999px clashes."""
-    css = (STATIC_DIR / "styles.css").read_text(encoding="utf-8")
+    css = (materialized_styles_css_path()).read_text(encoding="utf-8")
 
     light_block = re.findall(r'html\[data-theme="light"\]\s*\{([^}]+)\}', css)[0]
     dark_block = re.findall(r"\n:root\s*\{([^}]+)\}", css)[0]
@@ -335,7 +340,7 @@ def test_godel_exhaustive_dual_theme_contrast_and_concentric_radii() -> None:
 
 def test_godel_modal_stacking_escape_popstate_idempotency_and_zindex_parity() -> None:
     """GÖDEL Probe 3: Multi-overlay stacking, z-index==Escape order, idempotent close, R guard."""
-    css = (STATIC_DIR / "styles.css").read_text(encoding="utf-8")
+    css = (materialized_styles_css_path()).read_text(encoding="utf-8")
 
     # Verify visual z-index layering strictly matches Escape close precedence
     def _z(selector_pat: str) -> int:
@@ -497,7 +502,7 @@ assert.strictEqual(api.state.projectModalOpen, false);
 assert.strictEqual(historyStack.length, 1);
 """
     proc = subprocess.run(
-        [node, "-e", script, str(STATIC_DIR / "app.js")],
+        [node, "-e", script, str(materialized_app_js_path())],
         capture_output=True,
         text=True,
         check=False,
@@ -507,7 +512,7 @@ assert.strictEqual(historyStack.length, 1);
 
 def test_godel_floating_modal_viewport_clamp_and_mobile_reset() -> None:
     """GÖDEL Probe 4: Open floating modals clamp on resize and reset cleanly on mobile."""
-    css = (STATIC_DIR / "styles.css").read_text(encoding="utf-8")
+    css = (materialized_styles_css_path()).read_text(encoding="utf-8")
 
     # Mobile media query MUST override inline floating/maximized coords with !important
     mobile_modal_block = re.search(
@@ -630,7 +635,7 @@ assert.ok(left >= 8 && left + width <= 800 - 8, `Dialog escaped X: left=${left},
 assert.ok(top >= 8 && top <= 600 - 120, `Dialog escaped Y: top=${top}, h=${height}`);
 """
     proc = subprocess.run(
-        [node, "-e", script, str(STATIC_DIR / "app.js")],
+        [node, "-e", script, str(materialized_app_js_path())],
         capture_output=True,
         text=True,
         check=False,
@@ -760,7 +765,7 @@ render(pre3, bigLines.join("\n"));
 assert.strictEqual(pre3.children.length, 1502);
 """
     proc = subprocess.run(
-        [node, "-e", script, str(STATIC_DIR / "app.js")],
+        [node, "-e", script, str(materialized_app_js_path())],
         capture_output=True,
         text=True,
         check=False,

@@ -13,6 +13,10 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
+from tests._static_bundle import (
+    materialized_app_js_path,
+    materialized_styles_css_path,
+)
 
 
 def _make_client(tmp_path: Path) -> TestClient:
@@ -1097,9 +1101,8 @@ def test_godel_probe8_cycle2_nonpass_variants_mixed_notes_and_static_security_hy
     assert css_res.headers.get("cache-control") == "no-cache"
     assert js_res.headers.get("cache-control") == "no-cache"
 
-    static_dir = Path(__file__).resolve().parent.parent / "src" / "nostromo_hq" / "static"
-    assert css_res.content == (static_dir / "styles.css").read_bytes()
-    assert js_res.content == (static_dir / "app.js").read_bytes()
+    assert css_res.content == (materialized_styles_css_path()).read_bytes()
+    assert js_res.content == (materialized_app_js_path()).read_bytes()
     assert css_match.group(1) == hashlib.sha256(css_res.content).hexdigest()[:8]
     assert js_match.group(1) == hashlib.sha256(js_res.content).hexdigest()[:8]
 

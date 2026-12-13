@@ -13,6 +13,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from nostromo_hq.app import DashboardSettings, create_app
+from tests._static_bundle import materialized_app_js_path
 
 
 def _make_client(tmp_path: Path) -> TestClient:
@@ -504,7 +505,7 @@ def test_app_js_zero_native_title_writes_and_unsafe_html_sinks(tmp_path: Path) -
 
     # Node syntax check on app.js
     node_bin = _find_node_binary()
-    app_js_path = Path(__file__).resolve().parents[1] / "src/nostromo_hq/static/app.js"
+    app_js_path = materialized_app_js_path()
     proc = subprocess.run(
         [node_bin, "--check", str(app_js_path)],
         capture_output=True,
