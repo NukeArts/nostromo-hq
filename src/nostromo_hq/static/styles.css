@@ -1299,6 +1299,10 @@ html[data-theme="light"] .toggle-control input[type="checkbox"]:checked::after {
   grid-column: span 12;
 }
 
+.panel-local-services {
+  grid-column: span 12;
+}
+
 .panel-containers {
   grid-column: span 12;
 }
