@@ -23559,9 +23559,15 @@
           if (!Number.isFinite(nextHours) || nextHours < 1 || nextHours > 168) {
             return;
           }
+          const wasZoomed = Math.abs((state.timeline.zoom || 1) - 1) > 0.001;
+          const sameRange = state.timeline.rangeHours === nextHours;
           state.timeline.rangeHours = nextHours;
+          state.timeline.zoom = 1;
           state.timeline.pinnedToLive = true;
           syncTimelineRangeButtons();
+          if (wasZoomed && sameRange && state.timeline.data) {
+            renderActivityTimeline(state.timeline.data, { preserveScroll: false });
+          }
           void fetchTimeline({ preserveScroll: false });
         });
       });
