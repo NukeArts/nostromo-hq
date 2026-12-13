@@ -23039,6 +23039,8 @@
     dev: "Dev",
     qa: "QA",
     "ui-grader": "UI-Grader",
+    "security-auditor": "Security Audit",
+    "design-checkup": "Design Checkup",
   };
 
   function getTimelineRailWidthPx() {
@@ -23138,7 +23140,7 @@
     if (normalized === "boss") {
       return "tl-role-boss";
     }
-    if (normalized === "ui-designer" || normalized === "design") {
+    if (normalized === "ui-designer" || normalized === "design" || normalized === "security-auditor" || normalized === "design-checkup") {
       return "tl-role-design";
     }
     if (normalized === "qa") {

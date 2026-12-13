@@ -794,6 +794,7 @@ def create_app(
                 hours=hours,
                 start=start,
                 end=end,
+                standalone_runs=security_audit_manager.list_active_runs(),
             )
         except TimelineQueryError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc

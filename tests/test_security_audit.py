@@ -330,3 +330,41 @@ def test_collect_agent_resources_isolates_standalone_security_auditor(tmp_path: 
     hub_lane = by_group["services:hub"]
     assert hub_lane.process_count == 1
     assert hub_lane.cpu_percent == 1.2
+
+
+def test_timeline_includes_live_and_historical_standalone_audits(tmp_path: Path) -> None:
+    from datetime import UTC, datetime
+
+    from nostromo_hq.collectors.timeline import collect_timeline
+    from nostromo_hq.models import StandaloneAgentRun
+
+    settings = DashboardSettings(workspace_dir=tmp_path)
+    now_dt = datetime(2026, 12, 13, 18, 0, 0, tzinfo=UTC)
+    live_run = StandaloneAgentRun(
+        run_id="security-auditor:yt-debloat",
+        agent_type="security-auditor",
+        agent_label="Security Auditor",
+        project="yt-debloat",
+        started_at="2026-12-13T17:55:00Z",
+        source="ui",
+    )
+    payload = collect_timeline(
+        settings,
+        hours=2,
+        now=now_dt,
+        crew_timeline_path=tmp_path / "empty-timeline.jsonl",
+        crew_state_dir=tmp_path / "empty-state",
+        runs_jsonl_path=tmp_path / "empty-runs.jsonl",
+        transcripts_dir=tmp_path / "empty-transcripts",
+        proc_net_dev_path=tmp_path / "empty-net-dev",
+        net_counters_path=tmp_path / "empty-net.jsonl",
+        standalone_runs=[live_run],
+    )
+    lane_ids = [lane.crew_id for lane in payload.lanes]
+    assert lane_ids == ["Crew 1", "Crew 2", "Standalone"]
+    standalone_spans = payload.lanes[2].spans
+    assert len(standalone_spans) == 1
+    assert standalone_spans[0].project == "yt-debloat"
+    assert standalone_spans[0].role == "security-auditor"
+    assert standalone_spans[0].is_live is True
+    assert standalone_spans[0].duration_sec == 300.0

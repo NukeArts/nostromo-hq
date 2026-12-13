@@ -225,6 +225,10 @@ def _canonical_role(raw: str) -> str:
         return "qa"
     if lowered in {"ui-grader", "grader"}:
         return "ui-grader"
+    if lowered in {"security-auditor", "security-audit", "auditor"}:
+        return "security-auditor"
+    if lowered in {"design-checkup"}:
+        return "design-checkup"
     return lowered or "dev"
 
 
@@ -542,7 +546,12 @@ def _read_runs_jsonl_backfill(
                     or ts > window_end_ts + MAX_RUNS_FALLBACK_DURATION_SEC
                 ):
                     continue
-                crew_id = _normalize_crew_id(rec.get("crew"))
+                role = _canonical_role(str(rec.get("role") or "dev"))
+                raw_crew = rec.get("crew")
+                if not raw_crew and role in {"security-auditor", "design-checkup"}:
+                    crew_id = "Standalone"
+                else:
+                    crew_id = _normalize_crew_id(raw_crew)
                 notes = str(rec.get("notes") or "")
                 ticket_key = _normalize_ticket_key(rec.get("ticket")) or _extract_ticket_from_text(
                     notes
@@ -553,7 +562,6 @@ def _read_runs_jsonl_backfill(
                     if isinstance(project_raw, str) and project_raw.strip()
                     else None
                 )
-                role = _canonical_role(str(rec.get("role") or "dev"))
                 outcome = _normalize_outcome(rec.get("status"))
                 parsed_rows.append((ts, crew_id, ticket_key, project, role, outcome))
     except OSError as exc:
@@ -1163,6 +1171,7 @@ def collect_timeline(
     transcripts_dir: Path | None = None,
     proc_net_dev_path: Path | None = None,
     net_counters_path: Path | None = None,
+    standalone_runs: list[Any] | None = None,
 ) -> TimelinePayload:
     """Aggregate ManicTime-style timeline lanes, system busy/idle spans, Cloud/Local, and Net IO."""
     if (
@@ -1213,10 +1222,34 @@ def collect_timeline(
     resolved_proc_net_dev = proc_net_dev_path or settings.proc_net_dev_path
     resolved_net_counters = net_counters_path or settings.net_counters_path
 
-    # 1. Ingest stage intervals from all 3 sources
+    # 1. Ingest stage intervals from all sources (including live standalone runs)
     timeline_spans = _read_crew_timeline_jsonl(resolved_timeline_path)
     state_spans = _read_crew_state_dir(resolved_state_dir, now_ts)
-    primary_spans = _deduplicate_spans(timeline_spans + state_spans)
+    live_standalone_spans: list[_RawSpan] = []
+    for s_run in standalone_runs or []:
+        started_dt = _parse_iso_dt(getattr(s_run, "started_at", None))
+        start_ts = (
+            started_dt.timestamp() if started_dt is not None else max(now_ts - 60.0, win_start_ts)
+        )
+        end_ts = max(now_ts, start_ts + 1.0)
+        agent_type = _canonical_role(str(getattr(s_run, "agent_type", "") or "security-auditor"))
+        proj = str(getattr(s_run, "project", "") or "").strip() or None
+        stage_lbl = "SECURITY-AUDIT" if agent_type == "security-auditor" else agent_type.upper()
+        live_standalone_spans.append(
+            _RawSpan(
+                crew_id="Standalone",
+                ticket_key=None,
+                project=proj,
+                stage=stage_lbl,
+                role=agent_type,
+                outcome="running",
+                start_ts=start_ts,
+                end_ts=end_ts,
+                is_live=True,
+                source_priority=1,
+            )
+        )
+    primary_spans = _deduplicate_spans(timeline_spans + state_spans + live_standalone_spans)
     backfill_spans = _read_runs_jsonl_backfill(
         resolved_runs_path,
         primary_spans,
