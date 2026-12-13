@@ -66,6 +66,13 @@ from nostromo_hq.models.agents import (
     WorkloadsPayload,
 )
 from nostromo_hq.models.dashboard import DashboardPayload
+from nostromo_hq.models.ide_mirror import (
+    IdeHandoffRequest,
+    IdeLiveMessage,
+    IdeLiveSessionPayload,
+    IdeLiveSessionSummary,
+    IdeLiveStatus,
+)
 from nostromo_hq.models.metrics import (
     CgroupMetrics,
     CoreCpuUsage,
@@ -163,6 +170,11 @@ __all__ = [
     "HealthResponse",
     "HostPulseSnapshot",
     "HostPulseUptime",
+    "IdeHandoffRequest",
+    "IdeLiveMessage",
+    "IdeLiveSessionPayload",
+    "IdeLiveSessionSummary",
+    "IdeLiveStatus",
     "LastCommit",
     "LocalServiceInfo",
     "LocalServicesSnapshot",

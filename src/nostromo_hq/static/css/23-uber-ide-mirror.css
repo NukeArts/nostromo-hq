@@ -1,0 +1,390 @@
+/* ==========================================================================
+   Uber Agent IDE Live Mirror & 1-Click Continue (TKT-0113)
+   All colors strictly use semantic CSS custom properties (var(--...)).
+   ========================================================================== */
+
+.uber-mode-switcher {
+  flex: 0 0 auto;
+  height: 38px;
+  min-height: 38px;
+  padding: 4px 12px;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-panel);
+}
+
+.uber-mode-tray {
+  width: 100%;
+  height: 30px;
+  padding: 2px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  border-radius: 6px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+}
+
+.uber-mode-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.uber-mode-tab:hover:not(.is-active) {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.uber-mode-tab.is-active {
+  background-color: var(--bg-card);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.uber-mode-tab:focus-visible,
+.uber-ide-session-select:focus-visible,
+.uber-ide-handoff-btn:focus-visible,
+.uber-handoff-summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.uber-ide-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background-color: var(--accent);
+  animation: uberPulse 1.4s ease-in-out infinite;
+}
+
+.uber-ide-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overscroll-behavior: contain;
+}
+
+.uber-ide-session-bar {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 5px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+}
+
+.uber-ide-session-left {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.uber-ide-session-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.uber-ide-session-select {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-input);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.uber-ide-session-select:hover {
+  border-color: var(--border-strong);
+}
+
+.uber-ide-status-meta {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.uber-ide-status-meta.is-live {
+  color: var(--accent);
+}
+
+.uber-ide-activity-bar {
+  flex: 0 0 auto;
+  height: 28px;
+  min-height: 28px;
+  max-height: 28px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-input);
+  overflow: hidden;
+}
+
+.uber-ide-activity-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.uber-ide-thread-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.uber-ide-thread {
+  padding: 14px 14px 20px;
+  gap: 16px;
+}
+
+.uber-ide-empty-state {
+  margin: auto 0;
+  padding: 24px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+
+.uber-ide-empty-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.uber-ide-empty-sub {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text-muted);
+  max-width: 34ch;
+}
+
+.uber-ide-action-dock {
+  flex: 0 0 auto;
+  min-height: 60px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--border-subtle);
+  background-color: var(--bg-panel);
+  display: flex;
+  align-items: center;
+}
+
+.uber-ide-handoff-btn {
+  width: 100%;
+  height: 38px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background-color: var(--accent-strong);
+  color: var(--accent-ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.14s ease, opacity 0.14s ease;
+}
+
+.uber-ide-handoff-btn:hover:not(:disabled) {
+  background-color: var(--accent-strong-hover);
+}
+
+.uber-ide-handoff-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+/* Imported IDE Handoff Card in Uber Chat */
+.uber-handoff-card {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--info-border);
+  background-color: var(--bg-card);
+  gap: 6px;
+}
+
+.uber-handoff-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.uber-handoff-card-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--info-border);
+  background-color: var(--info-bg);
+  color: var(--info-text);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+}
+
+.uber-handoff-headline {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.uber-handoff-details {
+  margin-top: 2px;
+}
+
+.uber-handoff-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--info-text);
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+}
+
+.uber-handoff-summary::-webkit-details-marker {
+  display: none;
+}
+
+.uber-handoff-chevron {
+  display: inline-block;
+  flex: 0 0 auto;
+  line-height: 1;
+  transition: transform 0.14s ease;
+}
+
+.uber-handoff-details[open] .uber-handoff-chevron {
+  transform: rotate(90deg);
+}
+
+.uber-handoff-details-body.md-prose {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.uber-handoff-details-body.md-prose p {
+  margin: 0 0 6px;
+}
+
+.uber-handoff-details-body.md-prose p:last-child {
+  margin-bottom: 0;
+}
+
+.uber-handoff-details-body.md-prose ul,
+.uber-handoff-details-body.md-prose ol {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.uber-handoff-details-body.md-prose li {
+  margin-bottom: 4px;
+}
+
+.uber-handoff-details-body.md-prose li:last-child {
+  margin-bottom: 0;
+}
+
+@media (max-width: 640px) {
+  .uber-mode-switcher {
+    height: 46px;
+    min-height: 46px;
+    padding: 2px 10px;
+  }
+
+  .uber-mode-tray {
+    height: 41px;
+    padding: 1px;
+  }
+
+  .uber-mode-tab {
+    font-size: 13px;
+  }
+
+  .uber-ide-session-bar {
+    min-height: 41px;
+    padding: 2px 10px;
+  }
+
+  .uber-ide-session-select {
+    height: 36px;
+    font-size: 13px;
+  }
+
+  .uber-ide-activity-bar {
+    height: 24px;
+    min-height: 24px;
+    max-height: 24px;
+  }
+
+  .uber-ide-action-dock {
+    min-height: 48px;
+    padding: 4px 10px calc(5px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .uber-ide-handoff-btn {
+    height: 38px;
+    min-height: 38px;
+  }
+}

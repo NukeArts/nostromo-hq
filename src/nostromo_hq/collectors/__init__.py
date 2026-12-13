@@ -21,6 +21,11 @@ from nostromo_hq.collectors.design_studio import (
     save_project_design_ref,
     summarize_project_design,
 )
+from nostromo_hq.collectors.ide_mirror import (
+    IdeMirrorError,
+    build_ide_handoff_snapshot,
+    collect_ide_live_session,
+)
 from nostromo_hq.collectors.metadata import collect_app_commit
 from nostromo_hq.collectors.metrics import collect_metrics
 from nostromo_hq.collectors.metrics_history import MetricsHistoryStore
@@ -85,12 +90,14 @@ __all__ = [
     "DEFAULT_DESIGN_CHAT_TIMEOUT_SECONDS",
     "DesignChatRunner",
     "DesignStudioError",
+    "IdeMirrorError",
     "ProjectOverviewError",
     "TicketsServiceError",
     "TimelineQueryError",
     "UberAgentError",
     "UberAgentManager",
     "archive_project",
+    "build_ide_handoff_snapshot",
     "bump_ticket",
     "clear_timeline_caches",
     "collect_agents",
@@ -98,6 +105,7 @@ __all__ = [
     "collect_app_commit",
     "collect_autopilot_status",
     "collect_containers",
+    "collect_ide_live_session",
     "collect_metrics",
     "collect_project_overview",
     "collect_telemetry",

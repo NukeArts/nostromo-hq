@@ -32,6 +32,7 @@ from nostromo_hq.collectors import (
     collect_app_commit,
     collect_autopilot_status,
     collect_containers,
+    collect_ide_live_session,  # noqa: F401
     collect_metrics,
     collect_project_overview,  # noqa: F401
     collect_telemetry,

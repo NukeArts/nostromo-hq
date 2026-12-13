@@ -10,10 +10,16 @@ from fastapi.responses import FileResponse
 
 from nostromo_hq.collectors import (
     AutopilotControlError,
+    IdeMirrorError,
     OvernightPoolError,
     TicketsServiceError,
     TimelineQueryError,
     UberAgentError,
+)
+from nostromo_hq.collectors.ide_mirror import (
+    DEFAULT_IDE_LIMIT,
+    MAX_IDE_LIMIT,
+    MIN_IDE_LIMIT,
 )
 from nostromo_hq.collectors.telemetry import MAX_LIMIT
 from nostromo_hq.collectors.timeline import (
@@ -30,6 +36,8 @@ from nostromo_hq.models import (
     CrewRunInfo,
     CrewRunsPayload,
     CrewStartRequest,
+    IdeHandoffRequest,
+    IdeLiveSessionPayload,
     LocalServicesSnapshot,
     OvernightPoolState,
     OvernightPoolUpdate,
@@ -340,6 +348,32 @@ def register_operations_routes(
         try:
             return uber_agent_manager.reset()
         except UberAgentError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.get("/api/uber-agent/ide-live", response_model=IdeLiveSessionPayload)
+    def get_uber_agent_ide_live(
+        conversation_id: str | None = Query(default=None),
+        limit: int = Query(default=DEFAULT_IDE_LIMIT, ge=MIN_IDE_LIMIT, le=MAX_IDE_LIMIT),
+    ) -> IdeLiveSessionPayload:
+        resolved_conv_id = None if conversation_id == "" else conversation_id
+        try:
+            return facade.collect_ide_live_session(
+                settings,
+                conversation_id=resolved_conv_id,
+                limit=limit,
+            )
+        except IdeMirrorError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.post("/api/uber-agent/handoff-from-ide", response_model=UberAgentState)
+    def post_uber_agent_handoff_from_ide(
+        payload: IdeHandoffRequest | None = None,
+    ) -> UberAgentState:
+        try:
+            return uber_agent_manager.handoff_from_ide(
+                conversation_id=payload.conversation_id if payload else None,
+            )
+        except (UberAgentError, IdeMirrorError) as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
     @app.get("/api/agents", response_model=AgentsPayload)

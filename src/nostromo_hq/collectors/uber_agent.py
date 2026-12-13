@@ -13,6 +13,11 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
+from nostromo_hq.collectors.ide_mirror import (
+    IdeMirrorError,
+    build_ide_handoff_snapshot,
+    collect_ide_live_session,
+)
 from nostromo_hq.collectors.uber_agent_io import (
     _MEDIA_TYPE_BY_EXT,
     _UPLOAD_FILENAME_RE,
@@ -204,11 +209,15 @@ class UberAgentManager:
         is_first_turn: bool,
         attachment_paths: list[Path],
         context: UberAgentViewContext | None,
+        handoff_context: str | None = None,
     ) -> str:
         """Assemble the prompt sent to agy for Turn 1 or continuation turns."""
         sections: list[str] = []
         if is_first_turn:
             sections.append(TURN_1_PREAMBLE)
+
+        if handoff_context and handoff_context.strip():
+            sections.append(handoff_context.strip())
 
         user_body = message.strip()
         if user_body:
@@ -336,11 +345,13 @@ class UberAgentManager:
                 raise UberAgentError(409, "Uber Agent is already running a turn.")
 
             existing_conversation_id = self._state.conversation_id
+            pending_handoff = self._state.handoff_context
             prompt = self._build_prompt(
                 request.message,
                 is_first_turn=existing_conversation_id is None,
                 attachment_paths=attachment_paths,
                 context=request.context,
+                handoff_context=pending_handoff,
             )
             argv = self._build_argv(prompt, existing_conversation_id)
 
@@ -352,6 +363,7 @@ class UberAgentManager:
                 attachments=resolved_attachments,
             )
             self._state.messages.append(user_msg)
+            self._state.handoff_context = None
             self._state.status = "running"
             self._state.activity_ticker = "Thinking…"
             self._state.started_at = now_iso
@@ -642,6 +654,60 @@ class UberAgentManager:
                 pass
 
         return self.get_state()
+
+    def handoff_from_ide(
+        self,
+        *,
+        conversation_id: str | None = None,
+        brain_dir: Path | None = None,
+    ) -> UberAgentState:
+        """Snapshot recent IDE conversation turns into Uber Agent state for the next turn."""
+        with self._lock:
+            if self._state.status == "running" or (
+                self._active_task is not None and not self._active_task.done()
+            ):
+                raise UberAgentError(
+                    409,
+                    "Cannot hand off from IDE while Uber Agent is running. Stop the turn first.",
+                )
+
+        try:
+            payload = collect_ide_live_session(
+                self._settings,
+                conversation_id=conversation_id,
+                brain_dir=brain_dir,
+            )
+        except IdeMirrorError as exc:
+            raise UberAgentError(exc.status_code, exc.detail) from exc
+
+        if not payload.available or not payload.conversation_id or not payload.messages:
+            raise UberAgentError(404, "No readable Antigravity IDE conversation found.")
+
+        handoff_context, summary_markdown = build_ide_handoff_snapshot(payload)
+        now_iso = _now_iso()
+
+        with self._lock:
+            if self._state.status == "running" or (
+                self._active_task is not None and not self._active_task.done()
+            ):
+                raise UberAgentError(
+                    409,
+                    "Cannot hand off from IDE while Uber Agent is running. Stop the turn first.",
+                )
+            self._state.messages.append(
+                UberAgentMessage(
+                    id=uuid.uuid4().hex,
+                    role="assistant",
+                    content=summary_markdown,
+                    timestamp=now_iso,
+                    is_handoff=True,
+                )
+            )
+            self._state.handoff_context = handoff_context
+            self._state.error = None
+            self._state.updated_at = now_iso
+            self._persist_state_unlocked(self._state)
+            return self._state.model_copy(deep=True)
 
     def reset(self) -> UberAgentState:
         """Reset conversation_id and persisted message history (409 if a turn is running)."""

@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.4.0] — 2026-12-13
+
+### Added
+- **IDE Live Mirror & 1-Click Continue in Uber Chat (`TKT-0113`)**: Added a fast tail-seeking (`<= 512 KiB`) Antigravity IDE transcript collector (`ide_mirror.py`, `NOSTROMO_HQ_IDE_BRAIN_DIR`), `GET /api/uber-agent/ide-live` and `POST /api/uber-agent/handoff-from-ide` endpoints with strict path-traversal/symlink guards, one-shot `<= 12 KiB` UTF-8 `handoff_context` injection in `UberAgentManager`, and a segmented **`Uber Chat` | `IDE Live`** drawer mode switcher with 3s open-only polling, scroll preservation, collapsed tool traces, and a 1-click **`Continue in Uber Chat →`** action bar.
+
 ## [v0.3.0] — 2026-12-13
 
 ### Added

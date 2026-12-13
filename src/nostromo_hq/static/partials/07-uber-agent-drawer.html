@@ -48,6 +48,39 @@
     </header>
 
     <div
+      id="uber-mode-switcher"
+      class="uber-mode-switcher"
+      role="group"
+      aria-label="Uber Agent view mode"
+    >
+      <div class="uber-mode-tray">
+        <button
+          type="button"
+          id="uber-mode-tab-chat"
+          class="uber-mode-tab is-active"
+          aria-pressed="true"
+          data-uber-mode="chat"
+        >
+          <span>Uber Chat</span>
+        </button>
+        <button
+          type="button"
+          id="uber-mode-tab-ide"
+          class="uber-mode-tab"
+          aria-pressed="false"
+          data-uber-mode="ide"
+        >
+          <span>IDE Live</span>
+          <span
+            id="uber-ide-live-dot"
+            class="uber-ide-live-dot hidden"
+            aria-hidden="true"
+          ></span>
+        </button>
+      </div>
+    </div>
+
+    <div
       id="uber-agent-reset-confirm"
       class="uber-reset-confirm hidden"
       role="group"
@@ -64,7 +97,7 @@
       </div>
     </div>
 
-    <div class="uber-thread-wrap">
+    <div id="uber-chat-thread-wrap" class="uber-thread-wrap">
       <div
         id="uber-agent-thread"
         class="uber-thread"
@@ -91,6 +124,50 @@
       </button>
     </div>
 
+    <div id="uber-ide-pane" class="uber-ide-pane hidden" aria-label="Antigravity IDE live mirror">
+      <div id="uber-ide-session-bar" class="uber-ide-session-bar">
+        <div class="uber-ide-session-left">
+          <span id="uber-ide-session-title" class="uber-ide-session-title">Antigravity IDE</span>
+          <select
+            id="uber-ide-session-select"
+            class="uber-ide-session-select hidden"
+            aria-label="Select Antigravity IDE conversation"
+          ></select>
+        </div>
+        <span id="uber-ide-status-meta" class="uber-ide-status-meta">Idle</span>
+      </div>
+      <div id="uber-ide-activity-bar" class="uber-ide-activity-bar hidden" aria-live="polite">
+        <span class="uber-ide-live-dot" aria-hidden="true"></span>
+        <span id="uber-ide-activity-text" class="uber-ide-activity-text"></span>
+      </div>
+      <div class="uber-thread-wrap uber-ide-thread-wrap">
+        <div
+          id="uber-ide-thread"
+          class="uber-thread uber-ide-thread"
+          role="log"
+          aria-live="polite"
+          aria-relevant="additions text"
+        ></div>
+        <button
+          type="button"
+          id="uber-ide-scroll-bottom-btn"
+          class="uber-scroll-bottom-btn hidden"
+          aria-label="Scroll IDE transcript to bottom"
+          data-tooltip="Scroll to bottom"
+        >
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path
+              d="M8 3v9.5M4 8.5 8 12.5l4-4"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+      </div>
+    </div>
+
     <div id="uber-agent-error" class="uber-error-banner hidden" role="alert">
       <span id="uber-agent-error-text" class="uber-error-text"></span>
       <button
@@ -102,7 +179,7 @@
       >×</button>
     </div>
 
-    <div class="uber-composer-dock">
+    <div id="uber-composer-dock" class="uber-composer-dock">
       <form id="uber-agent-composer-form" class="uber-composer-shell" novalidate>
         <input
           type="file"
@@ -165,6 +242,16 @@
           </div>
         </div>
       </form>
+    </div>
+
+    <div id="uber-ide-action-dock" class="uber-ide-action-dock hidden">
+      <button
+        type="button"
+        id="uber-ide-handoff-btn"
+        class="uber-ide-handoff-btn"
+        disabled
+        data-tooltip="Snapshot recent IDE turns into Uber Chat"
+      >Continue in Uber Chat →</button>
     </div>
   </aside>
 

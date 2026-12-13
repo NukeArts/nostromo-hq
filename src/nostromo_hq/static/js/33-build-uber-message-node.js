@@ -1,3 +1,16 @@
+  function appendUberMarkdownProse(container, markdownText, { highlight = false, project = "" } = {}) {
+    if (!container || typeof markdownText !== "string" || !markdownText.trim()) {
+      return;
+    }
+    if (container.classList) {
+      container.classList.add("md-prose");
+    }
+    container.appendChild(renderMarkdownToFragment(markdownText, ""));
+    if (highlight && typeof highlightDialogueTechnicalTokensInElement === "function") {
+      highlightDialogueTechnicalTokensInElement(container, "", { project: project || "" });
+    }
+  }
+
   function buildUberMessageNode(msg) {
     if (msg.role === "user") {
       const turn = el("div", "uber-turn-user");
@@ -34,6 +47,49 @@
       return turn;
     }
 
+    if (msg.is_handoff) {
+      const card = el("article", "uber-turn-assistant uber-handoff-card");
+      card.setAttribute("data-message-id", msg.id || "");
+      card.setAttribute("data-uber-handoff", "true");
+
+      const header = el("div", "uber-handoff-card-header");
+      header.appendChild(el("span", "uber-handoff-card-badge", "IDE Handoff"));
+      const relTime = formatUberRelativeTime(msg.timestamp);
+      if (relTime) {
+        const timeEl = el("time", "uber-msg-time", relTime);
+        if (msg.timestamp) {
+          timeEl.setAttribute("datetime", msg.timestamp);
+        }
+        header.appendChild(timeEl);
+      }
+      card.appendChild(header);
+
+      const rawText = typeof msg.content === "string" ? msg.content.trim() : "";
+      const rawLines = rawText ? rawText.split("\n") : [];
+      const firstLine = rawLines.length > 0
+        ? rawLines[0].replace(/[`*]/g, "").trim()
+        : "Imported IDE conversation context.";
+      const detailText = rawLines.slice(1).join("\n").trim();
+      card.appendChild(el("p", "uber-handoff-headline", firstLine));
+
+      if (detailText) {
+        const details = el("details", "uber-handoff-details");
+        const summary = el("summary", "uber-handoff-summary");
+        summary.appendChild(
+          el("span", "uber-handoff-summary-label", "View imported context details")
+        );
+        const chevron = el("span", "uber-handoff-chevron", "▸");
+        chevron.setAttribute("aria-hidden", "true");
+        summary.appendChild(chevron);
+        details.appendChild(summary);
+        const body = el("div", "uber-handoff-details-body md-prose");
+        appendUberMarkdownProse(body, detailText);
+        details.appendChild(body);
+        card.appendChild(details);
+      }
+      return card;
+    }
+
     const turn = el("article", "uber-turn-assistant");
     turn.setAttribute("data-message-id", msg.id || "");
 
@@ -68,11 +124,8 @@
 
     if (typeof msg.content === "string" && msg.content.trim()) {
       const body = el("div", "uber-assistant-body md-prose");
-      body.appendChild(renderMarkdownToFragment(msg.content, ""));
-      if (typeof highlightDialogueTechnicalTokensInElement === "function") {
-        const ctx = getCurrentUberViewContext();
-        highlightDialogueTechnicalTokensInElement(body, "", { project: ctx.project || "" });
-      }
+      const ctx = getCurrentUberViewContext();
+      appendUberMarkdownProse(body, msg.content, { highlight: true, project: ctx.project || "" });
       turn.appendChild(body);
     }
 
@@ -327,6 +380,7 @@
         ts: m.timestamp,
         dur: m.duration_seconds,
         int: m.interrupted,
+        handoff: Boolean(m.is_handoff),
         steps: Array.isArray(m.steps) ? m.steps.length : 0,
         atts: Array.isArray(m.attachments) ? m.attachments.map((a) => a.filename) : [],
       })),
@@ -686,8 +740,12 @@
       renderUberAgentState(state.uberAgent.stateData);
     }
     void fetchUberAgentState({ silent: false });
+    if (typeof onUberDrawerOpenForIdeMirror === "function") {
+      onUberDrawerOpenForIdeMirror();
+    }
 
-    if (focusInput && els.uberAgentInput && typeof els.uberAgentInput.focus === "function") {
+    const inIdeMode = typeof isUberIdeModeActive === "function" && isUberIdeModeActive();
+    if (!inIdeMode && focusInput && els.uberAgentInput && typeof els.uberAgentInput.focus === "function") {
       els.uberAgentInput.focus();
     }
   }

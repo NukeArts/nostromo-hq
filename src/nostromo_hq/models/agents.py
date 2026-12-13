@@ -560,6 +560,7 @@ class UberAgentMessage(BaseModel):
     duration_seconds: float | None = Field(default=None, ge=0.0)
     steps: list[UberAgentStep] = Field(default_factory=list)
     interrupted: bool = False
+    is_handoff: bool = False
 
 
 class UberAgentMessageRequest(BaseModel):
@@ -588,6 +589,7 @@ class UberAgentState(BaseModel):
     partial_reply: str = ""
     active_steps: list[UberAgentStep] = Field(default_factory=list)
     messages: list[UberAgentMessage] = Field(default_factory=list)
+    handoff_context: str | None = None
     error: str | None = None
     updated_at: str | None = None
 

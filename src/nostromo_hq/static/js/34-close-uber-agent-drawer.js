@@ -10,6 +10,9 @@
     hideDarkTooltip();
     closeUberLightbox({ restoreFocus: false });
     setUberResetConfirmOpen(false);
+    if (typeof onUberDrawerCloseForIdeMirror === "function") {
+      onUberDrawerCloseForIdeMirror();
+    }
     state.uberAgent.open = false;
 
     if (els.uberAgentDrawer) {
@@ -361,6 +364,9 @@
 
     updateUberContextPill();
     updateUberComposerControls();
+    if (typeof bindUberIdeMirrorEvents === "function") {
+      bindUberIdeMirrorEvents();
+    }
   }
 
   /* ========================================================================

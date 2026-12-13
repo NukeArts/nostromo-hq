@@ -1,6 +1,6 @@
 # nostromo-hq
 
-<!-- AUTO:VERSION --> **Current Version:** `v0.3.0` <!-- /AUTO:VERSION -->
+<!-- AUTO:VERSION --> **Current Version:** `v0.4.0` <!-- /AUTO:VERSION -->
 
 Lightweight, read-only local operational dashboard for the `nostromo` host and agent ecosystem.
 
@@ -13,6 +13,7 @@ Lightweight, read-only local operational dashboard for the `nostromo` host and a
 - **Agent Telemetry & Run History** — parses `~/.agent-telemetry/runs.jsonl` with summary stats and interactive filtering.
 - **Active Agent Workloads** — monitors live `pytest` and `chromium` processes plus rootless `podman ps` containers.
 - **Per-Agent Progress Tabs (`Boss`, `UI-Designer`, `Dev`, `QA`, `UI-Grader`)** — top-level dashboard tabs showing each agent's status, telemetry run history, matching live workloads, `.agent-board/` document previews (`SPEC.md`, `DESIGN.md`, `DEV_HANDOFF.md`, `QA_REPORT.md`, `UI_GRADE.md`) with contextual `A+` / `A−` reading controls synced with `nostromo-tickets`, Pragmatic Dark/Light WCAG AA dual-theme parity, mobile-friendly (`>= 34px`) ergonomics, and the Boss ticket workspace with a compact bounded chat viewport, docked reply composer, history/jump-to-latest controls, expandable deep-reading modal, and a zero-network **Telemetry-Calibrated Effort & Scheduling Advisor** (`GET /api/tickets/estimates`, card effort pills with unclipped dark tooltips, and 1-click `Move to Overnight` Pool recommendations calibrated from local `crew-state` & `runs.jsonl`).
+- **Uber Agent Drawer & Antigravity IDE Live Mirror** — collapsible right-hand chat drawer with a segmented **`Uber Chat` | `IDE Live`** mode switcher (`GET /api/uber-agent/ide-live`, `POST /api/uber-agent/handoff-from-ide`) that tails the active Antigravity IDE `transcript.jsonl` (`<= 512 KiB` seek), shows live running status/tool traces every 3s while open, and provides a 1-click **`Continue in Uber Chat →`** handoff that snapshots recent visible IDE turns (`<= 12 KiB` UTF-8) into Uber Agent history and auto-prepends them once to the next `agy` turn.
 
 ## Running Locally
 
@@ -33,6 +34,7 @@ By default, the server binds to `http://127.0.0.1:8080`.
 | — | `NOSTROMO_HQ_TELEMETRY_FILE` | `~/.agent-telemetry/runs.jsonl` |
 | — | `NOSTROMO_HQ_CREW_TIMELINE_FILE` | `~/.local/share/nostromo-hq/crew-timeline.jsonl` |
 | — | `NOSTROMO_HQ_TRANSCRIPTS_DIR` | `~/.gemini/antigravity-cli/brain` |
+| — | `NOSTROMO_HQ_IDE_BRAIN_DIR` | `~/.gemini/antigravity/brain` |
 | — | `NOSTROMO_HQ_PROC_NET_DEV_FILE` | `/proc/net/dev` |
 | — | `NOSTROMO_HQ_NET_COUNTERS_FILE` | `~/.local/share/nostromo-hq/net-counters.jsonl` |
 | — | `NOSTROMO_HQ_SECURITY_LOOPS_DIR` | `~/.local/share/nostromo-hq/security-loops` |
