@@ -84,35 +84,73 @@
           <div class="overnight-pool-left">
             <span class="overnight-pool-title">🌙 Overnight Pool</span>
             <span id="overnight-pool-status-badge" class="badge badge-neutral overnight-pool-status">Loading</span>
-            <span id="overnight-pool-count" class="overnight-pool-count mono">0 queued</span>
+            <button
+              type="button"
+              id="overnight-pool-count"
+              class="btn-ghost overnight-pool-count mono"
+              data-tooltip="View queued Overnight Pool tickets in Boss tab"
+            >0 queued</button>
           </div>
           <div class="overnight-pool-controls">
-            <div class="overnight-window-form" role="group" aria-label="Overnight window hours">
-              <label for="overnight-start-input" class="sr-only">Overnight start time</label>
-              <input
-                type="time"
-                id="overnight-start-input"
-                class="overnight-time-input"
-                value="22:00"
-                aria-label="Overnight window start time"
-                data-tooltip="Local start time for the Autopilot Overnight Pool"
-              >
-              <span class="overnight-time-sep" aria-hidden="true">–</span>
-              <label for="overnight-end-input" class="sr-only">Overnight end time</label>
-              <input
-                type="time"
-                id="overnight-end-input"
-                class="overnight-time-input"
-                value="07:00"
-                aria-label="Overnight window end time"
-                data-tooltip="Local end time for the Autopilot Overnight Pool"
-              >
+            <div class="overnight-window-picker-wrap">
               <button
                 type="button"
-                id="overnight-save-window-btn"
-                class="btn-secondary overnight-pool-btn"
-                data-tooltip="Save overnight window hours"
-              >Save</button>
+                id="overnight-window-trigger"
+                class="btn-secondary overnight-pool-btn overnight-window-trigger mono"
+                aria-haspopup="dialog"
+                aria-expanded="false"
+                aria-controls="overnight-window-popover"
+                data-tooltip="Configure Autopilot Overnight Pool hours"
+              >
+                <span id="overnight-window-label">22:00 – 07:00</span>
+                <span class="overnight-caret" aria-hidden="true">▾</span>
+              </button>
+              <div
+                id="overnight-window-popover"
+                class="overnight-window-popover hidden"
+                role="dialog"
+                aria-label="Configure overnight window"
+              >
+                <div class="overnight-popover-head">
+                  <span class="overnight-popover-title">Night Window (Local 24h)</span>
+                  <span id="overnight-popover-duration" class="overnight-popover-duration mono">9h</span>
+                </div>
+                <div class="overnight-visual-bar" aria-hidden="true">
+                  <div id="overnight-visual-seg-a" class="overnight-visual-seg"></div>
+                  <div id="overnight-visual-seg-b" class="overnight-visual-seg hidden"></div>
+                </div>
+                <div class="overnight-visual-scale mono" aria-hidden="true">
+                  <span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span>
+                </div>
+                <div class="overnight-presets" role="group" aria-label="Quick overnight presets">
+                  <button type="button" class="btn-ghost overnight-preset-btn mono" data-overnight-preset="22:00-07:00">22:00–07:00</button>
+                  <button type="button" class="btn-ghost overnight-preset-btn mono" data-overnight-preset="23:00-06:00">23:00–06:00</button>
+                  <button type="button" class="btn-ghost overnight-preset-btn mono" data-overnight-preset="20:00-08:00">20:00–08:00</button>
+                  <button type="button" class="btn-ghost overnight-preset-btn mono" data-overnight-preset="00:00-07:00">00:00–07:00</button>
+                </div>
+                <div class="overnight-steppers">
+                  <div class="overnight-stepper-row">
+                    <span class="overnight-stepper-label">Start</span>
+                    <div class="overnight-stepper-ctrl">
+                      <button type="button" id="overnight-start-dec" class="btn-secondary overnight-step-btn" aria-label="Decrease start time by 30 minutes">−</button>
+                      <span id="overnight-start-display" class="overnight-time-display mono">22:00</span>
+                      <button type="button" id="overnight-start-inc" class="btn-secondary overnight-step-btn" aria-label="Increase start time by 30 minutes">+</button>
+                    </div>
+                  </div>
+                  <div class="overnight-stepper-row">
+                    <span class="overnight-stepper-label">End</span>
+                    <div class="overnight-stepper-ctrl">
+                      <button type="button" id="overnight-end-dec" class="btn-secondary overnight-step-btn" aria-label="Decrease end time by 30 minutes">−</button>
+                      <span id="overnight-end-display" class="overnight-time-display mono">07:00</span>
+                      <button type="button" id="overnight-end-inc" class="btn-secondary overnight-step-btn" aria-label="Increase end time by 30 minutes">+</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="overnight-popover-footer">
+                  <button type="button" id="overnight-cancel-window-btn" class="btn-ghost overnight-pool-btn">Cancel</button>
+                  <button type="button" id="overnight-save-window-btn" class="btn-secondary overnight-pool-btn is-active-pool">Apply Window</button>
+                </div>
+              </div>
             </div>
             <button
               type="button"

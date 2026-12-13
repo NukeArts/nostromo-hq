@@ -1,3 +1,95 @@
+  const overnightDraft = {
+    open: false,
+    startTime: "22:00",
+    endTime: "07:00",
+  };
+
+  function parseHhmmToMinutes(raw, fallbackMinutes) {
+    const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(raw || "").trim());
+    if (!m) return fallbackMinutes;
+    return Number(m[1]) * 60 + Number(m[2]);
+  }
+
+  function minutesToHhmm(totalMinutes) {
+    const wrapped = ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
+    const h = Math.floor(wrapped / 60);
+    const m = wrapped % 60;
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  }
+
+  function formatWindowDuration(startMin, endMin) {
+    let diff = endMin - startMin;
+    if (diff <= 0) diff += 1440;
+    const hours = Math.floor(diff / 60);
+    const mins = diff % 60;
+    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  }
+
+  function renderOvernightWindowPopover() {
+    const startMin = parseHhmmToMinutes(overnightDraft.startTime, 22 * 60);
+    const endMin = parseHhmmToMinutes(overnightDraft.endTime, 7 * 60);
+    if (els.overnightStartDisplay) {
+      els.overnightStartDisplay.textContent = overnightDraft.startTime;
+    }
+    if (els.overnightEndDisplay) {
+      els.overnightEndDisplay.textContent = overnightDraft.endTime;
+    }
+    if (els.overnightPopoverDuration) {
+      els.overnightPopoverDuration.textContent = formatWindowDuration(startMin, endMin);
+    }
+    if (els.overnightVisualSegA && els.overnightVisualSegB) {
+      if (startMin === endMin) {
+        els.overnightVisualSegA.style.left = "0%";
+        els.overnightVisualSegA.style.width = "100%";
+        els.overnightVisualSegB.classList.add("hidden");
+      } else if (startMin < endMin) {
+        els.overnightVisualSegA.style.left = `${(startMin / 1440) * 100}%`;
+        els.overnightVisualSegA.style.width = `${((endMin - startMin) / 1440) * 100}%`;
+        els.overnightVisualSegB.classList.add("hidden");
+      } else {
+        els.overnightVisualSegA.style.left = `${(startMin / 1440) * 100}%`;
+        els.overnightVisualSegA.style.width = `${((1440 - startMin) / 1440) * 100}%`;
+        els.overnightVisualSegB.style.left = "0%";
+        els.overnightVisualSegB.style.width = `${(endMin / 1440) * 100}%`;
+        els.overnightVisualSegB.classList.remove("hidden");
+      }
+    }
+    if (els.overnightWindowPopover && typeof els.overnightWindowPopover.querySelectorAll === "function") {
+      const currentKey = `${overnightDraft.startTime}-${overnightDraft.endTime}`;
+      for (const btn of els.overnightWindowPopover.querySelectorAll("[data-overnight-preset]")) {
+        btn.classList.toggle("is-selected", btn.getAttribute("data-overnight-preset") === currentKey);
+      }
+    }
+  }
+
+  function setOvernightPopoverOpen(open) {
+    overnightDraft.open = Boolean(open);
+    if (overnightDraft.open && state.overnightPool) {
+      overnightDraft.startTime = String(state.overnightPool.start_time || "22:00");
+      overnightDraft.endTime = String(state.overnightPool.end_time || "07:00");
+      renderOvernightWindowPopover();
+    }
+    if (els.overnightWindowPopover) {
+      els.overnightWindowPopover.classList.toggle("hidden", !overnightDraft.open);
+    }
+    if (els.overnightWindowTrigger) {
+      els.overnightWindowTrigger.setAttribute("aria-expanded", String(overnightDraft.open));
+    }
+  }
+
+  function closeOvernightPopoverIfOpen() {
+    if (!overnightDraft.open) return false;
+    setOvernightPopoverOpen(false);
+    return true;
+  }
+
+  function stepOvernightDraft(field, deltaMinutes) {
+    const key = field === "end" ? "endTime" : "startTime";
+    const curMin = parseHhmmToMinutes(overnightDraft[key], field === "end" ? 7 * 60 : 22 * 60);
+    overnightDraft[key] = minutesToHhmm(curMin + deltaMinutes);
+    renderOvernightWindowPopover();
+  }
+
   function renderOvernightPoolBar(poolState) {
     if (!els.overnightPoolBar) return;
     if (!poolState) {
@@ -27,27 +119,21 @@
 
     if (els.overnightPoolCount) {
       els.overnightPoolCount.textContent = `${queuedCount} queued`;
+      els.overnightPoolCount.classList.toggle("has-queued", queuedCount > 0);
       setCustomTooltip(
         els.overnightPoolCount,
         queuedCount > 0
-          ? `${queuedCount} open ticket(s) waiting in the Overnight Pool`
+          ? `${queuedCount} open ticket(s) waiting in the Overnight Pool — click to view in Boss`
           : "No open tickets currently in the Overnight Pool"
       );
     }
 
-    if (
-      els.overnightStartInput &&
-      document.activeElement !== els.overnightStartInput &&
-      els.overnightStartInput.value !== startTime
-    ) {
-      els.overnightStartInput.value = startTime;
+    if (els.overnightWindowLabel) {
+      els.overnightWindowLabel.textContent = `${startTime} – ${endTime}`;
     }
-    if (
-      els.overnightEndInput &&
-      document.activeElement !== els.overnightEndInput &&
-      els.overnightEndInput.value !== endTime
-    ) {
-      els.overnightEndInput.value = endTime;
+    if (!overnightDraft.open) {
+      overnightDraft.startTime = startTime;
+      overnightDraft.endTime = endTime;
     }
 
     if (els.overnightScheduleBtn) {
@@ -272,11 +358,66 @@
   }
 
   function bindOvernightPoolEvents() {
+    if (els.overnightPoolCount) {
+      els.overnightPoolCount.addEventListener("click", () => {
+        state.bossTicketStatusFilter = "overnight";
+        if (typeof setActiveTab === "function") {
+          setActiveTab("boss");
+        }
+        if (state.latestTickets && typeof renderBossTicketList === "function") {
+          renderBossTicketList(state.latestTickets);
+        }
+      });
+    }
+    if (els.overnightWindowTrigger) {
+      els.overnightWindowTrigger.addEventListener("click", (event) => {
+        event.stopPropagation();
+        setOvernightPopoverOpen(!overnightDraft.open);
+      });
+    }
+    if (els.overnightStartDec) {
+      els.overnightStartDec.addEventListener("click", () => stepOvernightDraft("start", -30));
+    }
+    if (els.overnightStartInc) {
+      els.overnightStartInc.addEventListener("click", () => stepOvernightDraft("start", 30));
+    }
+    if (els.overnightEndDec) {
+      els.overnightEndDec.addEventListener("click", () => stepOvernightDraft("end", -30));
+    }
+    if (els.overnightEndInc) {
+      els.overnightEndInc.addEventListener("click", () => stepOvernightDraft("end", 30));
+    }
+    if (els.overnightWindowPopover && typeof els.overnightWindowPopover.querySelectorAll === "function") {
+      for (const presetBtn of els.overnightWindowPopover.querySelectorAll("[data-overnight-preset]")) {
+        presetBtn.addEventListener("click", () => {
+          const val = String(presetBtn.getAttribute("data-overnight-preset") || "");
+          const parts = val.split("-");
+          if (parts.length === 2) {
+            overnightDraft.startTime = parts[0];
+            overnightDraft.endTime = parts[1];
+            renderOvernightWindowPopover();
+          }
+        });
+      }
+    }
+    if (els.overnightCancelWindowBtn) {
+      els.overnightCancelWindowBtn.addEventListener("click", () => setOvernightPopoverOpen(false));
+    }
     if (els.overnightSaveWindowBtn) {
       els.overnightSaveWindowBtn.addEventListener("click", () => {
-        const startVal = els.overnightStartInput ? els.overnightStartInput.value.trim() : "22:00";
-        const endVal = els.overnightEndInput ? els.overnightEndInput.value.trim() : "07:00";
-        void updateOvernightPool({ start_time: startVal, end_time: endVal });
+        setOvernightPopoverOpen(false);
+        void updateOvernightPool({
+          start_time: overnightDraft.startTime,
+          end_time: overnightDraft.endTime,
+        });
+      });
+    }
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      document.addEventListener("click", (event) => {
+        if (!overnightDraft.open) return;
+        const target = event.target instanceof Element ? event.target : null;
+        if (target && target.closest(".overnight-window-picker-wrap")) return;
+        setOvernightPopoverOpen(false);
       });
     }
     if (els.overnightScheduleBtn) {

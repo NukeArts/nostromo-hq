@@ -1,4 +1,4 @@
-/* Autopilot Overnight Pool bar, Boss overnight controls & modal scroll containment */
+/* Autopilot Overnight Pool bar, custom window popover, Boss overnight controls & modal scroll containment */
 
 html.is-modal-open,
 body.is-modal-open {
@@ -22,7 +22,7 @@ body.is-modal-open {
   justify-content: space-between;
   gap: 8px 12px;
   margin-top: 10px;
-  padding: 8px 10px;
+  padding: 7px 10px;
   background-color: var(--bg-input);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -50,37 +50,184 @@ body.is-modal-open {
 }
 
 .overnight-pool-count {
+  min-height: 24px;
+  padding: 1px 8px;
   font-size: 0.72rem;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
-.overnight-window-form {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+.overnight-pool-count.has-queued {
+  color: var(--info-text);
+  border-color: var(--info-border);
+  background-color: var(--info-bg);
 }
 
-.overnight-time-input {
-  height: 28px;
-  padding: 2px 6px;
-  background-color: var(--bg-card);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  color: var(--text-primary);
-  font-family: var(--font-mono);
-  font-size: 0.74rem;
+.overnight-window-picker-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.overnight-window-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-variant-numeric: tabular-nums;
 }
 
-.overnight-time-input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+.overnight-caret {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  line-height: 1;
 }
 
-.overnight-time-sep {
-  color: var(--text-muted);
+.overnight-window-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 420;
+  width: 280px;
+  max-width: calc(100vw - 24px);
+  padding: 12px;
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: 0 14px 36px var(--shadow-color, var(--border-strong));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.overnight-window-popover.hidden {
+  display: none;
+}
+
+.overnight-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.overnight-popover-title {
   font-size: 0.76rem;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.overnight-popover-duration {
+  font-size: 0.72rem;
+  color: var(--info-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.overnight-visual-bar {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+
+.overnight-visual-seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background-color: var(--accent);
+}
+
+.overnight-visual-seg.hidden {
+  display: none;
+}
+
+.overnight-visual-scale {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.64rem;
+  color: var(--text-muted);
+  margin-top: -6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.overnight-presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.overnight-preset-btn {
+  min-height: 26px;
+  padding: 2px 6px;
+  font-size: 0.71rem;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+  color: var(--text-secondary);
+}
+
+.overnight-preset-btn.is-selected {
+  background-color: var(--info-bg);
+  border-color: var(--info-border);
+  color: var(--info-text);
+}
+
+.overnight-steppers {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.overnight-stepper-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.overnight-stepper-label {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  font-weight: 550;
+}
+
+.overnight-stepper-ctrl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.overnight-step-btn {
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.88rem;
+  line-height: 1;
+}
+
+.overnight-time-display {
+  min-width: 48px;
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 650;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.overnight-popover-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
 .overnight-pool-btn {
@@ -126,5 +273,10 @@ body.is-modal-open {
 
   .overnight-pool-controls {
     justify-content: flex-start;
+  }
+
+  .overnight-window-popover {
+    left: 0;
+    right: auto;
   }
 }

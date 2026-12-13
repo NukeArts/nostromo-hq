@@ -224,10 +224,11 @@ def test_ux_fixes_static_assets_and_js_syntax(tmp_path: Path) -> None:
         js = client.get("/static/app.js").text
         css = client.get("/static/styles.css").text
 
-        # Overnight pool controls & Boss overnight button
+        # Overnight pool controls (custom popover, zero native <input type="time">) & Boss button
         assert 'id="overview-overnight-pool-bar"' in html
-        assert 'id="overnight-start-input"' in html
-        assert 'id="overnight-end-input"' in html
+        assert 'id="overnight-window-trigger"' in html
+        assert 'id="overnight-window-popover"' in html
+        assert 'type="time"' not in html
         assert 'id="overnight-run-toggle-btn"' in html
         assert 'id="boss-overnight-ticket-btn"' in html
 

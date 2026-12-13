@@ -160,8 +160,6 @@ def test_html_unique_ids_complete_form_inventory_and_no_shortcut_collisions(
     # Known dashboard form controls across Header, Overview, Boss, Design Studio, and Uber Agent.
     assert parser.form_control_ids["input"] == {
         "overview-autopilot-switch",
-        "overnight-start-input",
-        "overnight-end-input",
         "boss-autopilot-switch",
         "boss-crew-skip-ui",
         "ds-pragmatic-restyle-switch",

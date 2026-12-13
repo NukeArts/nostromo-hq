@@ -516,6 +516,9 @@
 
     if (event && event.key === "Escape") {
       hideDarkTooltip();
+      if (typeof closeOvernightPopoverIfOpen === "function" && closeOvernightPopoverIfOpen()) {
+        return;
+      }
       if (state && state.boardLightbox && state.boardLightbox.open) {
         closeBoardScreenshotLightbox({ restoreFocus: true });
         return;
