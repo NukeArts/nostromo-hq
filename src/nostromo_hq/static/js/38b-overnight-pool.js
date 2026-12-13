@@ -65,9 +65,11 @@
 
   function setOvernightPopoverOpen(open) {
     overnightDraft.open = Boolean(open);
-    if (overnightDraft.open && state.overnightPool) {
-      overnightDraft.startTime = String(state.overnightPool.start_time || "01:00");
-      overnightDraft.endTime = String(state.overnightPool.end_time || "10:00");
+    if (overnightDraft.open) {
+      if (state.overnightPool) {
+        overnightDraft.startTime = String(state.overnightPool.start_time || "01:00");
+        overnightDraft.endTime = String(state.overnightPool.end_time || "10:00");
+      }
       renderOvernightWindowPopover();
     }
     if (els.overnightWindowPopover) {
