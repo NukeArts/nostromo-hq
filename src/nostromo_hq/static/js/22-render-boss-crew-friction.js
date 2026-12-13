@@ -704,6 +704,28 @@
     return null;
   }
 
+  function findStageTimingStartedAt(run, nodeKind, cycleNum) {
+    if (!run || !Array.isArray(run.stage_timings) || run.stage_timings.length === 0) {
+      return null;
+    }
+    const kind = String(nodeKind || "").toLowerCase();
+    for (const entry of run.stage_timings) {
+      if (!entry || !entry.stage) continue;
+      const st = String(entry.stage).toUpperCase();
+      let matched = false;
+      if (kind === "spec" && (st === "BOSS-PLAN" || st === "RESEARCH")) matched = true;
+      else if (kind === "design" && st === "UI-DESIGNER") matched = true;
+      else if (kind === "dev" && cycleNum && st === `DEV-C${cycleNum}`) matched = true;
+      else if (kind === "qa" && cycleNum && st.includes(`QA-C${cycleNum}`)) matched = true;
+      else if (kind === "ui" && cycleNum && st.includes(`UI-GRADER-C${cycleNum}`)) matched = true;
+      else if (kind === "ship" && st === "BOSS-SHIP") matched = true;
+      if (matched && !entry.finished_at && entry.started_at) {
+        return String(entry.started_at);
+      }
+    }
+    return null;
+  }
+
   function formatCrewSlotElapsedLabel(stageStartIso, runStartIso) {
     const stageSec = computeElapsedSeconds(stageStartIso || runStartIso);
     const totalSec = computeElapsedSeconds(runStartIso);

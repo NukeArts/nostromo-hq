@@ -173,6 +173,9 @@
       ) {
         scheduleWorkflowBounceAlignment(graphEl);
       }
+      if (typeof syncCrewElapsedTicker === "function") {
+        syncCrewElapsedTicker();
+      }
       return;
     }
 
@@ -243,7 +246,15 @@
       head.appendChild(glyph);
       head.appendChild(el("span", "wf-node-label", node.label));
       nodeEl.appendChild(head);
-      nodeEl.appendChild(el("span", "wf-node-status mono", statusLabel));
+      const statusSpan = el("span", "wf-node-status mono", statusLabel);
+      if (node.state === "active" && node.liveStartedAt) {
+        statusSpan.setAttribute("data-crew-elapsed-run", node.liveStartedAt);
+        statusSpan.setAttribute("data-crew-elapsed-prefix", `${node.statusText} · `);
+        if (node.tooltip) {
+          nodeEl.setAttribute("data-wf-tooltip-base", node.tooltip);
+        }
+      }
+      nodeEl.appendChild(statusSpan);
       return nodeEl;
     };
 
@@ -253,6 +264,24 @@
       const sec = findStageTimingSeconds(runForGraph, nodeObj.kind, nodeObj.cycle);
       if (sec !== null) {
         nodeObj.durationSec = sec;
+      }
+      if (nodeObj.state === "active") {
+        const liveStart =
+          (typeof findStageTimingStartedAt === "function"
+            ? findStageTimingStartedAt(runForGraph, nodeObj.kind, nodeObj.cycle)
+            : null) ||
+          (runForGraph.status === "running"
+            ? runForGraph.stage_started_at || runForGraph.started_at || null
+            : null);
+        if (liveStart) {
+          nodeObj.liveStartedAt = String(liveStart);
+          if (nodeObj.durationSec === undefined || nodeObj.durationSec === null) {
+            const liveSec = computeElapsedSeconds(nodeObj.liveStartedAt);
+            if (liveSec !== null) {
+              nodeObj.durationSec = liveSec;
+            }
+          }
+        }
       }
     };
     for (const n of graph.initialNodes) attachNodeDurations(n);
@@ -369,6 +398,9 @@
 
     if (graph.bounces.length > 0) {
       scheduleWorkflowBounceAlignment(graphEl);
+    }
+    if (typeof syncCrewElapsedTicker === "function") {
+      syncCrewElapsedTicker();
     }
   }
 

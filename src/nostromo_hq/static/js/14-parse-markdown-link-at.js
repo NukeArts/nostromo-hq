@@ -737,6 +737,7 @@
       stopAgentElapsedTicker();
       return;
     }
+    tickAgentRunningElapsed();
     if (state.agentElapsedTimerId === null && typeof window.setInterval === "function") {
       state.agentElapsedTimerId = window.setInterval(tickAgentRunningElapsed, 1000);
     }

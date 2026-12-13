@@ -8,6 +8,7 @@ from fastapi import FastAPI, HTTPException, Request
 
 from nostromo_hq.collectors.refactor_audit import RefactorAuditError
 from nostromo_hq.config import DashboardSettings
+from nostromo_hq.routes.http_utils import read_bounded_json_object
 
 
 def register_refactor_audit_routes(
@@ -34,27 +35,17 @@ def register_refactor_audit_routes(
         request: Request,
     ) -> dict[str, object]:
         file_tickets = False
-        raw = await request.body()
-        if raw and raw.strip():
-            try:
-                body = await request.json()
-            except Exception as exc:
+        body = await read_bounded_json_object(
+            request,
+            invalid_object_detail="Refactor audit payload must be a JSON object.",
+        )
+        if body and "file_tickets" in body and body["file_tickets"] is not None:
+            if not isinstance(body["file_tickets"], bool):
                 raise HTTPException(
                     status_code=400,
-                    detail=f"Invalid JSON payload: {exc}",
-                ) from exc
-            if not isinstance(body, dict):
-                raise HTTPException(
-                    status_code=400,
-                    detail="Refactor audit payload must be a JSON object.",
+                    detail="file_tickets must be a boolean.",
                 )
-            if "file_tickets" in body and body["file_tickets"] is not None:
-                if not isinstance(body["file_tickets"], bool):
-                    raise HTTPException(
-                        status_code=400,
-                        detail="file_tickets must be a boolean.",
-                    )
-                file_tickets = body["file_tickets"]
+            file_tickets = body["file_tickets"]
         if refactor_audit_loop_manager.is_running(project_name):
             raise HTTPException(
                 status_code=409,
@@ -91,20 +82,11 @@ def register_refactor_audit_routes(
         all_high_plus = False
         scope: str | None = None
         start_crew = False
-        raw = await request.body()
-        if raw and raw.strip():
-            try:
-                body = await request.json()
-            except Exception as exc:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Invalid JSON payload: {exc}",
-                ) from exc
-            if not isinstance(body, dict):
-                raise HTTPException(
-                    status_code=400,
-                    detail="Refactor audit fix payload must be a JSON object.",
-                )
+        body = await read_bounded_json_object(
+            request,
+            invalid_object_detail="Refactor audit fix payload must be a JSON object.",
+        )
+        if body:
             raw_ids = body.get("finding_ids")
             if raw_ids is not None:
                 if not isinstance(raw_ids, list):
@@ -151,20 +133,11 @@ def register_refactor_audit_routes(
         target_severity: Any = "medium"
         max_rounds: Any = 3
         stop_on_no_progress = True
-        raw = await request.body()
-        if raw and raw.strip():
-            try:
-                body = await request.json()
-            except Exception as exc:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Invalid JSON payload: {exc}",
-                ) from exc
-            if not isinstance(body, dict):
-                raise HTTPException(
-                    status_code=400,
-                    detail="Refactor loop payload must be a JSON object.",
-                )
+        body = await read_bounded_json_object(
+            request,
+            invalid_object_detail="Refactor loop payload must be a JSON object.",
+        )
+        if body:
             if "target_severity" in body and body["target_severity"] is not None:
                 target_severity = body["target_severity"]
             if "max_rounds" in body and body["max_rounds"] is not None:

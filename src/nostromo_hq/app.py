@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import hashlib
 import logging
@@ -115,6 +116,32 @@ _STATIC_ASSET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("styles.css", re.compile(r"/static/styles\.css(?:\?v=[^\"'\s>]+)?")),
     ("app.js", re.compile(r"/static/app\.js(?:\?v=[^\"'\s>]+)?")),
 )
+_INLINE_SCRIPT_RE = re.compile(r"<script>(.*?)</script>", re.DOTALL)
+
+
+def _build_content_security_policy(static_dir: Path) -> str:
+    """Build strict CSP allowing 'self' plus the SHA-256 hash of index.html's init script."""
+    script_sources = ["'self'"]
+    index_path = static_dir / "index.html"
+    try:
+        if index_path.is_file() and not index_path.is_symlink():
+            html = index_path.read_text(encoding="utf-8")
+            for match in _INLINE_SCRIPT_RE.finditer(html):
+                digest = base64.b64encode(hashlib.sha256(match.group(1).encode("utf-8")).digest())
+                script_sources.append(f"'sha256-{digest.decode('ascii')}'")
+    except OSError:
+        pass
+    return (
+        "default-src 'self'; "
+        f"script-src {' '.join(script_sources)}; "
+        "style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: blob:; "
+        "font-src 'self' data:; "
+        "connect-src 'self'; "
+        "frame-ancestors 'none'; "
+        "base-uri 'self'; "
+        "form-action 'self'"
+    )
 
 
 def _hash_file_bytes(path: Path) -> str:
@@ -250,6 +277,8 @@ def create_app(
 
     app.state.list_standalone_runs = _collect_standalone_runs
 
+    csp_header = _build_content_security_policy(STATIC_DIR)
+
     @app.middleware("http")
     async def _no_stale_static_cache(
         request: Request,
@@ -258,6 +287,15 @@ def create_app(
         response = await call_next(request)
         if request.url.path == "/" or request.url.path.startswith("/static/"):
             response.headers["Cache-Control"] = "no-cache"
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault(
+            "Permissions-Policy",
+            "camera=(), microphone=(), geolocation=()",
+        )
+        if not request.url.path.startswith("/api/docs"):
+            response.headers.setdefault("Content-Security-Policy", csp_header)
         return response
 
     @app.get("/static/app.js", include_in_schema=False)

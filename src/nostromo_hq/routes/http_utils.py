@@ -1,0 +1,73 @@
+"""Bounded JSON body parsing and safe HTTP header helpers for nostromo-hq routes."""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+from fastapi import HTTPException, Request, status
+
+MAX_JSON_BODY_BYTES = 64 * 1024  # 64 KiB cap for control/audit JSON payloads
+
+_UNSAFE_FILENAME_RE = re.compile(r'[\x00-\x1f\x7f"\\/]+')
+
+
+def sanitize_download_filename(filename: str) -> str:
+    """Return a Content-Disposition safe filename without CR/LF, quotes, or path separators."""
+    cleaned = _UNSAFE_FILENAME_RE.sub("_", str(filename or "")).strip(" ._")
+    return cleaned or "download"
+
+
+async def read_bounded_json_object(
+    request: Request,
+    *,
+    max_bytes: int = MAX_JSON_BODY_BYTES,
+    invalid_object_detail: str = "Request payload must be a JSON object.",
+    allow_invalid_json: bool = False,
+) -> dict[str, Any]:
+    """Read an optional JSON object body via bounded streaming (413 if oversized)."""
+    content_length_raw = request.headers.get("content-length")
+    if content_length_raw:
+        try:
+            if int(content_length_raw) > max_bytes:
+                raise HTTPException(
+                    status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                    detail=f"Request payload exceeds maximum size of {max_bytes // 1024} KiB.",
+                )
+        except ValueError:
+            pass
+
+    chunks = bytearray()
+    async for chunk in request.stream():
+        if not chunk:
+            continue
+        chunks.extend(chunk)
+        if len(chunks) > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail=f"Request payload exceeds maximum size of {max_bytes // 1024} KiB.",
+            )
+
+    raw = bytes(chunks)
+    if not raw or not raw.strip():
+        return {}
+
+    try:
+        parsed = json.loads(raw.decode("utf-8"))
+    except Exception as exc:
+        if allow_invalid_json:
+            return {}
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid JSON payload: {exc}",
+        ) from exc
+
+    if not isinstance(parsed, dict):
+        if allow_invalid_json:
+            return {}
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=invalid_object_detail,
+        )
+    return parsed

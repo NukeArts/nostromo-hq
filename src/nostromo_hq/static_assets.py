@@ -88,8 +88,15 @@ def _assemble_bundle(
     """Assemble and cache a modular static bundle (or fall back to a single file)."""
     resolved_dir = static_dir.resolve()
     subdir = resolved_dir / subdir_name
-    if subdir.is_dir():
-        parts = sorted(p for p in subdir.iterdir() if p.is_file() and p.suffix == suffix)
+    if subdir.is_dir() and not subdir.is_symlink():
+        parts = sorted(
+            p
+            for p in subdir.iterdir()
+            if not p.is_symlink()
+            and p.is_file()
+            and p.suffix == suffix
+            and p.resolve().is_relative_to(resolved_dir)
+        )
     else:
         parts = []
 

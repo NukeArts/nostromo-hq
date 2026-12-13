@@ -28,6 +28,8 @@ from nostromo_hq.models import (
 logger = logging.getLogger(__name__)
 
 _CANONICAL_STATUSES = ("open", "in_progress", "in_review", "blocked", "done")
+MAX_TICKETS_RESPONSE_BYTES = 10 * 1024 * 1024  # 10 MiB upstream JSON safety cap
+MAX_TICKETS_ERROR_BYTES = 64 * 1024  # 64 KiB error body cap
 
 
 class TicketsServiceError(RuntimeError):
@@ -81,10 +83,22 @@ def _request_json(
     req = Request(url, data=data_bytes, headers=headers, method=method)
     try:
         with urlopen(req, timeout=timeout) as resp:
-            raw = resp.read()
+            try:
+                raw = resp.read(MAX_TICKETS_RESPONSE_BYTES + 1)
+            except TypeError:
+                raw = resp.read()
+            if len(raw) > MAX_TICKETS_RESPONSE_BYTES:
+                limit_mib = MAX_TICKETS_RESPONSE_BYTES // (1024 * 1024)
+                raise TicketsServiceError(
+                    502,
+                    f"Tickets service response exceeded {limit_mib} MiB limit.",
+                )
             return json.loads(raw.decode("utf-8"))
     except HTTPError as exc:
-        err_body = exc.read()
+        try:
+            err_body = exc.read(MAX_TICKETS_ERROR_BYTES)
+        except TypeError:
+            err_body = exc.read()
         detail = _extract_error_detail(err_body, f"Tickets service returned HTTP {exc.code}")
         raise TicketsServiceError(exc.code, detail) from exc
     except (URLError, TimeoutError, OSError) as exc:
@@ -142,9 +156,7 @@ def collect_tickets_overview(settings: DashboardSettings) -> TicketsOverviewPayl
 def fetch_ticket_detail(settings: DashboardSettings, ticket_id: str) -> TicketDetailProxy:
     """Fetch a single ticket with its chronological context & Boss-Author dialogue."""
     base_url = settings.tickets_api_url.rstrip("/")
-    safe_id = quote(ticket_id.strip(), safe="")
-    if not safe_id:
-        raise TicketsServiceError(422, "Ticket ID must not be empty")
+    safe_id = _validate_ticket_id(ticket_id)
     url = f"{base_url}/api/tickets/{safe_id}"
     data = _request_json(url, timeout=settings.subprocess_timeout)
     try:
@@ -161,9 +173,7 @@ def post_ticket_dialogue(
 ) -> TicketContextEntry:
     """Post a Boss or Author reasoning message to a ticket's context timeline."""
     base_url = settings.tickets_api_url.rstrip("/")
-    safe_id = quote(ticket_id.strip(), safe="")
-    if not safe_id:
-        raise TicketsServiceError(422, "Ticket ID must not be empty")
+    safe_id = _validate_ticket_id(ticket_id)
     url = f"{base_url}/api/tickets/{safe_id}/context"
     data = _request_json(
         url,

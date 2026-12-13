@@ -68,7 +68,15 @@
     ident.appendChild(ticketKeySpan);
     ident.appendChild(el("span", "crew-slot-project mono", run.project || "—"));
     top.appendChild(ident);
-    top.appendChild(el("span", "badge badge-neutral crew-slot-origin", originLabel));
+    const originEl = el("span", "badge crew-slot-origin mono", `Via ${originLabel}`);
+    const originTip =
+      originLabel === "Autopilot"
+        ? "Started automatically by Autopilot"
+        : originLabel === "Boss UI"
+          ? "Started manually from the Boss UI"
+          : `Started via ${originLabel}`;
+    setCustomTooltip(originEl, originTip);
+    top.appendChild(originEl);
     card.appendChild(top);
 
     card.appendChild(el("p", "crew-slot-title", displayTitle));

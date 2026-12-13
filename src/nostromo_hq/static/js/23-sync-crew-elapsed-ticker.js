@@ -31,17 +31,35 @@
         const runStart = elNode.getAttribute("data-crew-elapsed-run") || "";
         const stageStart = elNode.getAttribute("data-crew-elapsed-stage") || "";
         const prefix = elNode.getAttribute("data-crew-elapsed-prefix") || "";
-        const label =
-          prefix === "Running · "
-            ? `Running · ${formatCompactElapsed(computeElapsedSeconds(runStart))}`
-            : prefix === "standalone"
-              ? formatCompactElapsed(computeElapsedSeconds(runStart))
-              : formatCrewSlotElapsedLabel(stageStart, runStart);
+        const elapsedCompact = formatCompactElapsed(computeElapsedSeconds(runStart));
+        let label = "";
+        if (prefix === "Running · ") {
+          label = `Running · ${elapsedCompact}`;
+        } else if (prefix === "standalone") {
+          label = elapsedCompact;
+        } else if (prefix) {
+          label = `${prefix}${elapsedCompact}`;
+        } else {
+          label = formatCrewSlotElapsedLabel(stageStart, runStart);
+        }
         if (label && elNode.textContent !== label) {
           elNode.textContent = label;
         }
+        const parentNode = elNode.parentNode;
+        if (
+          parentNode &&
+          typeof parentNode.getAttribute === "function" &&
+          parentNode.getAttribute("data-wf-tooltip-base")
+        ) {
+          const baseTip = parentNode.getAttribute("data-wf-tooltip-base");
+          const nextTip = `${baseTip}\nDuration: ${elapsedCompact}`;
+          if (parentNode.getAttribute("data-tooltip") !== nextTip) {
+            setCustomTooltip(parentNode, nextTip);
+          }
+        }
       }
     };
+    tick();
     if (state.crewElapsedTimerId === null && typeof setInterval === "function") {
       state.crewElapsedTimerId = setInterval(tick, 1000);
     }

@@ -633,7 +633,8 @@ def _read_optional_project_text(
         resolved = candidate.resolve()
         if not resolved.is_relative_to(project_dir.resolve()):
             return None
-        raw = resolved.read_bytes()[:max_bytes]
+        with resolved.open("rb") as handle:
+            raw = handle.read(max_bytes)
         text = raw.decode("utf-8", errors="replace").strip()
         return text or None
     except OSError:

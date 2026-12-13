@@ -35,6 +35,10 @@ from nostromo_hq.models import (
     ProjectRestoreRequest,
     WorkspacesPayload,
 )
+from nostromo_hq.routes.http_utils import (
+    read_bounded_json_object,
+    sanitize_download_filename,
+)
 
 _ALLOWED_SCREENSHOT_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif"})
 
@@ -128,8 +132,9 @@ def register_project_routes(
         except ProjectOverviewError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
+        safe_filename = sanitize_download_filename(resolved.filename)
         headers = {
-            "Content-Disposition": f'attachment; filename="{resolved.filename}"',
+            "Content-Disposition": f'attachment; filename="{safe_filename}"',
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "no-store",
         }
@@ -166,15 +171,8 @@ def register_project_routes(
         project_name: str,
         request: Request,
     ) -> dict[str, object]:
-        file_tickets = False
-        try:
-            raw = await request.body()
-            if raw and raw.strip():
-                body = await request.json()
-                if isinstance(body, dict):
-                    file_tickets = bool(body.get("file_tickets", False))
-        except Exception:
-            file_tickets = False
+        body = await read_bounded_json_object(request, allow_invalid_json=True)
+        file_tickets = bool(body.get("file_tickets", False))
         if security_audit_loop_manager.is_running(project_name):
             raise HTTPException(
                 status_code=409,
@@ -211,24 +209,18 @@ def register_project_routes(
         all_high_plus = False
         scope: str | None = None
         start_crew = False
-        try:
-            raw = await request.body()
-            if raw and raw.strip():
-                body = await request.json()
-                if isinstance(body, dict):
-                    raw_ids = body.get("finding_ids")
-                    if isinstance(raw_ids, list):
-                        finding_ids = [str(item).strip() for item in raw_ids if str(item).strip()]
-                    all_high_plus = bool(body.get("all_high_plus", False))
-                    raw_scope = body.get("scope")
-                    if isinstance(raw_scope, str) and raw_scope.strip():
-                        scope = raw_scope.strip()
-                    start_crew = bool(body.get("start_crew", False))
-        except Exception as exc:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Invalid JSON payload: {exc}",
-            ) from exc
+        body = await read_bounded_json_object(
+            request,
+            invalid_object_detail="Security audit fix payload must be a JSON object.",
+        )
+        raw_ids = body.get("finding_ids")
+        if isinstance(raw_ids, list):
+            finding_ids = [str(item).strip() for item in raw_ids if str(item).strip()]
+        all_high_plus = bool(body.get("all_high_plus", False))
+        raw_scope = body.get("scope")
+        if isinstance(raw_scope, str) and raw_scope.strip():
+            scope = raw_scope.strip()
+        start_crew = bool(body.get("start_crew", False))
         try:
             return security_audit_manager.create_fix_tickets(
                 project_name,
@@ -256,20 +248,11 @@ def register_project_routes(
         target_severity: Any = "medium"
         max_rounds: Any = 3
         stop_on_no_progress = True
-        raw = await request.body()
-        if raw and raw.strip():
-            try:
-                body = await request.json()
-            except Exception as exc:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Invalid JSON payload: {exc}",
-                ) from exc
-            if not isinstance(body, dict):
-                raise HTTPException(
-                    status_code=400,
-                    detail="Security harden loop payload must be a JSON object.",
-                )
+        body = await read_bounded_json_object(
+            request,
+            invalid_object_detail="Security harden loop payload must be a JSON object.",
+        )
+        if body:
             if "target_severity" in body and body["target_severity"] is not None:
                 target_severity = body["target_severity"]
             if "max_rounds" in body and body["max_rounds"] is not None:
@@ -422,9 +405,17 @@ def register_project_routes(
             raise HTTPException(status_code=400, detail="Invalid screenshot path.")
 
         workspace_root = settings.workspace_dir.resolve()
-        screenshots_dir = (
-            workspace_root / clean_project / ".agent-board" / "screenshots"
-        ).resolve()
+        project_dir_raw = workspace_root / clean_project
+        board_dir_raw = project_dir_raw / ".agent-board"
+        screenshots_dir_raw = board_dir_raw / "screenshots"
+        if (
+            project_dir_raw.is_symlink()
+            or board_dir_raw.is_symlink()
+            or screenshots_dir_raw.is_symlink()
+        ):
+            raise HTTPException(status_code=400, detail="Symlinked screenshot path is not allowed.")
+
+        screenshots_dir = screenshots_dir_raw.resolve()
         try:
             screenshots_dir.relative_to(workspace_root)
         except ValueError as exc:
@@ -433,7 +424,10 @@ def register_project_routes(
         if not screenshots_dir.is_dir():
             raise HTTPException(status_code=404, detail="Screenshots directory not found.")
 
-        candidate = (screenshots_dir / clean_rel).resolve()
+        candidate_raw = screenshots_dir / clean_rel
+        if candidate_raw.is_symlink():
+            raise HTTPException(status_code=400, detail="Symlinked screenshot path is not allowed.")
+        candidate = candidate_raw.resolve()
         try:
             candidate.relative_to(screenshots_dir)
         except ValueError as exc:
