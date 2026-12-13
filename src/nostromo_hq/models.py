@@ -817,6 +817,20 @@ class CrewRunInfo(BaseModel):
     updated_at: str | None = None
 
 
+class StandaloneAgentRun(BaseModel):
+    """Live standalone agent process running outside the 2-slot crew workflow."""
+
+    run_id: str
+    agent_type: str
+    agent_label: str
+    project: str
+    status: Literal["running"] = "running"
+    pid: int | None = None
+    started_at: str | None = None
+    source: Literal["ui", "cli"] = "ui"
+    summary: str = ""
+
+
 class CrewRunsPayload(BaseModel):
     """Response model for GET /api/crew and dashboard.crew."""
 
@@ -825,6 +839,7 @@ class CrewRunsPayload(BaseModel):
     active_projects: list[str] = Field(default_factory=list)
     max_concurrent_crews: int = 2
     runs: list[CrewRunInfo] = Field(default_factory=list)
+    standalone_runs: list[StandaloneAgentRun] = Field(default_factory=list)
 
 
 class AutopilotStatus(BaseModel):

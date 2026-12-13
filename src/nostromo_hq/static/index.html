@@ -355,6 +355,11 @@
             <span class="overview-crew-slot-idle-text">Crew 2 · Checking…</span>
           </div>
         </div>
+        <div
+          id="overview-standalone-agents"
+          class="overview-standalone-agents hidden"
+          aria-label="Standalone agents"
+        ></div>
       </section>
 
       <!-- Panel 0.5: Compact ManicTime-Style Activity Timeline -->
@@ -1248,8 +1253,8 @@
               type="button"
               id="project-modal-sec-view-btn"
               class="btn-ghost project-modal-design-btn hidden"
-              data-tooltip="Open .agent-board/SECURITY_AUDIT.md report"
-            >View Report</button>
+              data-tooltip="Open full-size Security Audit Report with 1-click ticket & crew fix actions"
+            >Open Report</button>
             <button
               type="button"
               id="project-modal-sec-run-btn"
@@ -1258,14 +1263,6 @@
             >Run Security Audit</button>
           </div>
         </section>
-
-        <div id="project-modal-sec-report-box" class="project-modal-sec-report hidden">
-          <div class="project-modal-sec-report-head">
-            <span id="project-modal-sec-report-meta" class="mono">SECURITY_AUDIT.md</span>
-            <button type="button" id="project-modal-sec-report-close" class="btn-ghost">Hide Report</button>
-          </div>
-          <div id="project-modal-sec-report-body" class="md-prose"></div>
-        </div>
 
         <section class="project-modal-section project-modal-downloads-section" aria-labelledby="project-modal-downloads-heading">
           <div class="project-modal-section-header">
@@ -1405,6 +1402,83 @@
       <div id="metrics-report-error" class="alert-banner alert-danger hidden" role="alert"></div>
       <div id="metrics-report-body" class="project-modal-body metrics-report-body">
         <div class="empty-state">Loading historical report…</div>
+      </div>
+    </div>
+  </div>
+
+  <div
+    id="sec-audit-backdrop"
+    class="project-modal-backdrop hidden"
+    aria-hidden="true"
+  >
+    <div
+      id="sec-audit-modal"
+      class="project-modal sec-audit-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="sec-audit-title"
+      tabindex="-1"
+    >
+      <div class="project-modal-header">
+        <div class="project-modal-title-group">
+          <h2 id="sec-audit-title" class="project-modal-title">Security Audit Report</h2>
+          <span id="sec-audit-project-badge" class="badge badge-info mono">—</span>
+          <span id="sec-audit-updated-meta" class="panel-meta mono"></span>
+        </div>
+        <div class="project-modal-header-actions">
+          <div
+            id="sec-audit-view-switch"
+            class="metrics-window-switch"
+            role="group"
+            aria-label="Audit report view mode"
+          >
+            <button type="button" class="metrics-window-btn is-active" data-sec-view="findings" aria-pressed="true">Actionable Findings</button>
+            <button type="button" class="metrics-window-btn" data-sec-view="full" aria-pressed="false">Full Report</button>
+          </div>
+          <button
+            type="button"
+            id="sec-audit-font-btn"
+            class="btn-ghost sec-audit-font-btn"
+            aria-label="Cycle report text size"
+            data-tooltip="Increase report text size (Normal / Large / XL)"
+          >A+</button>
+          <button
+            type="button"
+            id="sec-audit-close"
+            class="btn-icon-ghost project-modal-close-btn"
+            aria-label="Close security audit report"
+            data-tooltip="Close (Esc)"
+          >×</button>
+        </div>
+      </div>
+
+      <div id="sec-audit-toolbar" class="sec-audit-toolbar">
+        <div
+          id="sec-audit-severity-filters"
+          class="sec-audit-severity-filters"
+          role="group"
+          aria-label="Filter findings by severity"
+        ></div>
+        <div class="sec-audit-bulk-actions">
+          <button
+            type="button"
+            id="sec-audit-tickets-high-btn"
+            class="btn-secondary sec-audit-bulk-btn"
+            data-tooltip="Create bug tickets in nostromo-tickets for all Critical &amp; High findings"
+          >Create High+ Tickets</button>
+          <button
+            type="button"
+            id="sec-audit-fix-high-btn"
+            class="btn-accent sec-audit-bulk-btn"
+            data-tooltip="Create tickets for all Critical &amp; High findings and dispatch a Crew immediately"
+          >Fix All High+</button>
+        </div>
+      </div>
+
+      <div id="sec-audit-feedback" class="alert-banner hidden" role="status"></div>
+
+      <div id="sec-audit-body" class="project-modal-body sec-audit-body">
+        <div class="empty-state">Loading security audit report…</div>
       </div>
     </div>
   </div>

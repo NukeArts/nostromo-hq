@@ -459,8 +459,52 @@ def create_app(
 
     @app.get("/api/projects/{project_name}/security-audit/report")
     def get_project_security_audit_report(project_name: str) -> dict[str, object]:
+        existing_tickets: list[object] = []
         try:
-            return security_audit_manager.get_report(project_name)
+            overview = collect_tickets_overview(resolved_settings)
+            if overview.status == "ok":
+                existing_tickets = list(overview.tickets)
+        except Exception:
+            existing_tickets = []
+        try:
+            return security_audit_manager.get_report(
+                project_name,
+                existing_tickets=existing_tickets,
+            )
+        except SecurityAuditError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.post("/api/projects/{project_name}/security-audit/fix")
+    async def post_project_security_audit_fix(
+        project_name: str,
+        request: Request,
+    ) -> dict[str, object]:
+        finding_ids: list[str] = []
+        all_high_plus = False
+        start_crew = False
+        try:
+            raw = await request.body()
+            if raw and raw.strip():
+                body = await request.json()
+                if isinstance(body, dict):
+                    raw_ids = body.get("finding_ids")
+                    if isinstance(raw_ids, list):
+                        finding_ids = [str(item).strip() for item in raw_ids if str(item).strip()]
+                    all_high_plus = bool(body.get("all_high_plus", False))
+                    start_crew = bool(body.get("start_crew", False))
+        except Exception as exc:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid JSON payload: {exc}",
+            ) from exc
+        try:
+            return security_audit_manager.create_fix_tickets(
+                project_name,
+                finding_ids=finding_ids,
+                all_high_plus=all_high_plus,
+                start_crew=start_crew,
+                crew_manager=crew_manager,
+            )
         except SecurityAuditError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
@@ -646,6 +690,7 @@ def create_app(
         payload = collect_workloads(resolved_settings)
         if payload.processes_status == "ok" and not payload.agent_resources:
             crew = crew_manager.list_runs()
+            crew.standalone_runs = security_audit_manager.list_active_runs()
             resources, host_total_mib = collect_agent_resources(resolved_settings, crew.runs)
             payload.agent_resources = resources
             payload.host_memory_total_mib = host_total_mib
@@ -715,7 +760,9 @@ def create_app(
 
     @app.get("/api/crew", response_model=CrewRunsPayload)
     def get_crew_runs() -> CrewRunsPayload:
-        return crew_manager.list_runs()
+        payload = crew_manager.list_runs()
+        payload.standalone_runs = security_audit_manager.list_active_runs()
+        return payload
 
     @app.get("/api/timeline", response_model=TimelinePayload)
     def get_timeline(
@@ -888,6 +935,7 @@ def create_app(
             tickets = tickets_future.result()
 
         crew = crew_manager.list_runs()
+        crew.standalone_runs = security_audit_manager.list_active_runs()
         return collect_agents(
             resolved_settings,
             workspaces=workspaces,
@@ -994,6 +1042,7 @@ def create_app(
             )
 
         crew = crew_manager.list_runs()
+        crew.standalone_runs = security_audit_manager.list_active_runs()
         if workloads.processes_status == "ok" and not workloads.agent_resources:
             resources, host_total_mib = collect_agent_resources(resolved_settings, crew.runs)
             workloads.agent_resources = resources

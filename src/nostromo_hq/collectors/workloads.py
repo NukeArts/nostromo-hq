@@ -76,6 +76,109 @@ _SERVICE_KEYWORDS = (
     "nostromo-autopilot",
 )
 
+# Standalone agents launched outside the 2-slot nostromo-crew pipeline.
+_STANDALONE_AGENT_DEFS: tuple[tuple[str, str, str], ...] = (
+    ("nostromo-security-audit", "security-auditor", "Security Auditor"),
+    ("nostromo-design-checkup", "design-checkup", "Design Checkup"),
+)
+
+
+def _match_standalone_agent(command: str) -> tuple[str, str, str] | None:
+    """Return (cli_name, agent_type, agent_label) if command runs a standalone agent CLI."""
+    tokens = _tokenize_command(command)
+    if not tokens:
+        return None
+    for token in tokens[:4]:
+        base = Path(token).name.lower()
+        for cli_name, agent_type, agent_label in _STANDALONE_AGENT_DEFS:
+            if base == cli_name:
+                return cli_name, agent_type, agent_label
+    return None
+
+
+def _extract_standalone_project(command: str, cli_name: str, workspace_dir: Path | None) -> str:
+    """Extract the target project name from a standalone agent CLI command line."""
+    tokens = _tokenize_command(command)
+    cli_idx = -1
+    for idx, token in enumerate(tokens):
+        if Path(token).name.lower() == cli_name:
+            cli_idx = idx
+            break
+    args = tokens[cli_idx + 1 :] if cli_idx >= 0 else tokens[1:]
+
+    ws_resolved: Path | None = None
+    if workspace_dir is not None:
+        try:
+            ws_resolved = workspace_dir.expanduser().resolve()
+        except OSError:
+            ws_resolved = None
+
+    skip_next = False
+    positional: list[str] = []
+    for idx, tok in enumerate(args):
+        if skip_next:
+            skip_next = False
+            continue
+        if tok in {"--project", "-p"} and idx + 1 < len(args):
+            return Path(args[idx + 1]).name
+        if tok.startswith("--project="):
+            return Path(tok.split("=", 1)[1]).name
+        if tok in {"--model", "--timeout", "--output"}:
+            skip_next = True
+            continue
+        if tok.startswith("-"):
+            continue
+        positional.append(tok)
+
+    for candidate in positional:
+        if ws_resolved is not None:
+            try:
+                resolved = Path(candidate).expanduser().resolve()
+                if resolved.is_relative_to(ws_resolved) and resolved != ws_resolved:
+                    return resolved.relative_to(ws_resolved).parts[0]
+            except OSError:
+                pass
+        name = Path(candidate.rstrip("/")).name
+        if name and name not in {".", ".."}:
+            return name
+    return ""
+
+
+def detect_standalone_agent_roots(
+    procs: dict[int, dict[str, Any]],
+    workspace_dir: Path | None = None,
+) -> list[dict[str, Any]]:
+    """Detect top-level standalone agent root processes from a process-tree snapshot."""
+    matched: dict[int, tuple[str, str, str, str]] = {}
+    for pid, info in procs.items():
+        args = str(info.get("args") or "")
+        hit = _match_standalone_agent(args)
+        if hit is None:
+            continue
+        cli_name, agent_type, agent_label = hit
+        project = _extract_standalone_project(args, cli_name, workspace_dir)
+        matched[pid] = (cli_name, agent_type, agent_label, project)
+
+    # Keep only outermost root PIDs (ignore child wrappers whose parent also matched).
+    roots: list[dict[str, Any]] = []
+    for pid in sorted(matched):
+        parent_pid = int(procs[pid].get("ppid") or 0)
+        if parent_pid in matched:
+            continue
+        cli_name, agent_type, agent_label, project = matched[pid]
+        args = str(procs[pid].get("args") or "")
+        roots.append(
+            {
+                "pid": pid,
+                "cli_name": cli_name,
+                "agent_type": agent_type,
+                "agent_label": agent_label,
+                "project": project,
+                "args": args,
+            }
+        )
+    return roots
+
 
 def _tokenize_command(command: str) -> list[str]:
     """Tokenize a process command line safely."""
@@ -888,6 +991,59 @@ def collect_agent_resources(
                 reasoning_ticker=ticker,
                 current_action=action,
                 reasoning_updated_at=updated_at,
+            )
+        )
+
+    # Detect standalone agents (e.g. Security Auditor, Design Checkup) before Local Services & Hub
+    for root in detect_standalone_agent_roots(procs, settings.workspace_dir):
+        root_pid = int(root["pid"])
+        if root_pid in claimed_pids:
+            continue
+        subtree_pids = _collect_subtree_pids(root_pid, children_map)
+        unique_pids = subtree_pids - claimed_pids
+        if not unique_pids:
+            continue
+        claimed_pids.update(unique_pids)
+
+        cpu_sum = 0.0
+        rss_kb_sum = 0
+        mem_sum = 0.0
+        tags_found: set[str] = set()
+        for pid in unique_pids:
+            info = procs[pid]
+            cpu_sum += info["cpu"]
+            rss_kb_sum += info["rss_kb"]
+            mem_sum += info["mem"]
+            cat = _classify_process(pid, info["args"])
+            if cat is not None:
+                tags_found.add(cat)
+            elif "podman" in info["comm"].lower():
+                tags_found.add("podman")
+            else:
+                comm_low = info["comm"].lower()
+                args_low = info["args"].lower()
+                if comm_low == "agy" or "/agy " in args_low or "antigravity" in args_low:
+                    tags_found.add("agy")
+
+        agent_type = str(root["agent_type"])
+        agent_label = str(root["agent_label"])
+        project_name = str(root["project"]) or None
+        label = f"{agent_label} · {project_name}" if project_name else agent_label
+        resources.append(
+            AgentResourceUsage(
+                group_key=f"standalone:{agent_type}:{project_name or root_pid}",
+                label=label,
+                role=f"standalone:{agent_type}",
+                crew_id="Standalone",
+                ticket_key=None,
+                project=project_name,
+                stage=agent_label,
+                pid=root_pid,
+                cpu_percent=round(cpu_sum, 1),
+                rss_mib=round(rss_kb_sum / 1024.0, 1),
+                mem_percent=round(mem_sum, 1),
+                process_count=len(unique_pids),
+                child_tags=sorted(tags_found),
             )
         )
 

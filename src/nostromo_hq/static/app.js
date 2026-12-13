@@ -295,6 +295,7 @@
     overviewActiveCrewsBadge: document.getElementById("overview-active-crews-badge"),
     overviewActiveCrewsNotice: document.getElementById("overview-active-crews-notice"),
     overviewActiveCrewsGrid: document.getElementById("overview-active-crews-grid"),
+    overviewStandaloneAgents: document.getElementById("overview-standalone-agents"),
     overviewAutopilotControls: document.getElementById("overview-autopilot-controls"),
     overviewAutopilotToggleWrap: document.getElementById("overview-autopilot-toggle-wrap"),
     overviewAutopilotDot: document.getElementById("overview-autopilot-dot"),
@@ -497,10 +498,19 @@
     projectModalSecTicketsToggle: document.getElementById("project-modal-sec-tickets-toggle"),
     projectModalSecViewBtn: document.getElementById("project-modal-sec-view-btn"),
     projectModalSecRunBtn: document.getElementById("project-modal-sec-run-btn"),
-    projectModalSecReportBox: document.getElementById("project-modal-sec-report-box"),
-    projectModalSecReportMeta: document.getElementById("project-modal-sec-report-meta"),
-    projectModalSecReportBody: document.getElementById("project-modal-sec-report-body"),
-    projectModalSecReportClose: document.getElementById("project-modal-sec-report-close"),
+    secAuditBackdrop: document.getElementById("sec-audit-backdrop"),
+    secAuditModal: document.getElementById("sec-audit-modal"),
+    secAuditProjectBadge: document.getElementById("sec-audit-project-badge"),
+    secAuditUpdatedMeta: document.getElementById("sec-audit-updated-meta"),
+    secAuditViewSwitch: document.getElementById("sec-audit-view-switch"),
+    secAuditFontBtn: document.getElementById("sec-audit-font-btn"),
+    secAuditClose: document.getElementById("sec-audit-close"),
+    secAuditToolbar: document.getElementById("sec-audit-toolbar"),
+    secAuditSeverityFilters: document.getElementById("sec-audit-severity-filters"),
+    secAuditTicketsHighBtn: document.getElementById("sec-audit-tickets-high-btn"),
+    secAuditFixHighBtn: document.getElementById("sec-audit-fix-high-btn"),
+    secAuditFeedback: document.getElementById("sec-audit-feedback"),
+    secAuditBody: document.getElementById("sec-audit-body"),
     projectModalDownloadsBody: document.getElementById("project-modal-downloads-body"),
     projectModalArchiveSection: document.getElementById("project-modal-archive-section"),
     projectModalArchiveActions: document.getElementById("project-modal-archive-actions"),
@@ -7915,13 +7925,19 @@
 
   function createAgentResourceRow(res, hostTotalMib) {
     const isService = res.role === "services";
-    const row = el("div", `workload-resource-row${isService ? " is-services" : ""}`);
+    const isStandalone = typeof res.role === "string" && res.role.startsWith("standalone:");
+    const row = el(
+      "div",
+      `workload-resource-row${isService ? " is-services" : ""}${isStandalone ? " is-standalone" : ""}`
+    );
     row.setAttribute("data-resource-group", res.group_key || "");
 
     const main = el("div", "workload-resource-main");
     const ident = el("div", "workload-resource-ident");
 
-    if (res.crew_id) {
+    if (isStandalone) {
+      ident.appendChild(el("span", "badge badge-info is-live-running", "Standalone"));
+    } else if (res.crew_id) {
       ident.appendChild(el("span", "badge badge-info is-live-running", res.crew_id));
     } else if (isService) {
       ident.appendChild(el("span", "badge badge-neutral", "Hub"));
@@ -7938,11 +7954,23 @@
         }
       });
       ident.appendChild(ticketBtn);
+    } else if (isStandalone && res.project) {
+      const projBtn = el("button", "workload-resource-ticket", res.project);
+      projBtn.type = "button";
+      setCustomTooltip(projBtn, `Open ${res.project} project details`);
+      projBtn.addEventListener("click", () => {
+        if (typeof openProjectOverviewModal === "function") {
+          openProjectOverviewModal(res.project, projBtn);
+        }
+      });
+      ident.appendChild(projBtn);
     }
 
     const labelText = res.ticket_key
       ? [res.project, res.stage].filter(Boolean).join(" · ") || res.label
-      : res.label;
+      : isStandalone
+        ? res.stage || res.label
+        : res.label;
     ident.appendChild(el("span", "workload-resource-label", labelText || "Agent"));
 
     const childTags = Array.isArray(res.child_tags) ? res.child_tags : [];
@@ -16174,20 +16202,32 @@
     return idleCard;
   }
 
+  function getStandaloneAgentRuns(crewPayload) {
+    const payload = crewPayload !== undefined ? crewPayload : state.latestCrew;
+    return payload && Array.isArray(payload.standalone_runs) ? payload.standalone_runs : [];
+  }
+
   function renderOverviewTabCrewPill(crewPayload) {
     if (!els.tabStatusOverview) {
       return;
     }
     const maxSlots = getMaxConcurrentCrews();
     const liveRuns = getLiveCrewRuns();
-    if (liveRuns.length === 0) {
+    const standaloneRuns = getStandaloneAgentRuns(crewPayload);
+    if (liveRuns.length === 0 && standaloneRuns.length === 0) {
       els.tabStatusOverview.textContent = "";
       els.tabStatusOverview.className = "badge badge-info tab-badge is-live-running hidden";
       els.tabStatusOverview.setAttribute("aria-hidden", "true");
       setCustomTooltip(els.tabStatusOverview, null);
       return;
     }
-    els.tabStatusOverview.textContent = `${liveRuns.length}/${maxSlots}`;
+    if (liveRuns.length > 0 && standaloneRuns.length > 0) {
+      els.tabStatusOverview.textContent = `${liveRuns.length}/${maxSlots} +${standaloneRuns.length}`;
+    } else if (liveRuns.length > 0) {
+      els.tabStatusOverview.textContent = `${liveRuns.length}/${maxSlots}`;
+    } else {
+      els.tabStatusOverview.textContent = `${standaloneRuns.length} Agent`;
+    }
     els.tabStatusOverview.className = "badge badge-info tab-badge is-live-running";
     els.tabStatusOverview.setAttribute("aria-hidden", "false");
     const tipLines = liveRuns.map((run, idx) => {
@@ -16195,10 +16235,17 @@
       const stage = formatCrewLiveActorLabel(run);
       return [slot, run.ticket_key, stage].filter(Boolean).join(" · ");
     });
+    for (const sRun of standaloneRuns) {
+      tipLines.push(
+        ["Standalone", sRun.agent_label || sRun.agent_type, sRun.project]
+          .filter(Boolean)
+          .join(" · ")
+      );
+    }
     setCustomTooltip(
       els.tabStatusOverview,
       tipLines.join("\n"),
-      `${liveRuns.length} of ${maxSlots} active crews`
+      `${liveRuns.length} of ${maxSlots} active crews, ${standaloneRuns.length} standalone`
     );
   }
 
@@ -16614,13 +16661,76 @@
     const maxSlots = getMaxConcurrentCrews();
     const liveRuns = getLiveCrewRuns();
 
+    const standaloneRuns = getStandaloneAgentRuns(payload);
     if (els.overviewActiveCrewsBadge) {
-      if (liveRuns.length === 0) {
+      if (liveRuns.length === 0 && standaloneRuns.length === 0) {
         els.overviewActiveCrewsBadge.textContent = "Idle";
         els.overviewActiveCrewsBadge.className = "badge badge-neutral";
+      } else if (liveRuns.length === 0) {
+        els.overviewActiveCrewsBadge.textContent =
+          standaloneRuns.length === 1
+            ? "1 Standalone"
+            : `${standaloneRuns.length} Standalone`;
+        els.overviewActiveCrewsBadge.className = "badge badge-info is-live-running";
+      } else if (standaloneRuns.length > 0) {
+        els.overviewActiveCrewsBadge.textContent = `${liveRuns.length} / ${maxSlots} · +${standaloneRuns.length} Standalone`;
+        els.overviewActiveCrewsBadge.className = "badge badge-info is-live-running";
       } else {
         els.overviewActiveCrewsBadge.textContent = `${liveRuns.length} / ${maxSlots} Active`;
         els.overviewActiveCrewsBadge.className = "badge badge-info is-live-running";
+      }
+    }
+
+    if (els.overviewStandaloneAgents) {
+      if (standaloneRuns.length === 0) {
+        els.overviewStandaloneAgents.classList.add("hidden");
+        clearNode(els.overviewStandaloneAgents);
+      } else {
+        const sNodes = standaloneRuns.map((sRun) => {
+          const card = el("div", "overview-standalone-card");
+          const left = el("div", "overview-standalone-left");
+          left.appendChild(el("span", "badge badge-info is-live-running", "Standalone"));
+          left.appendChild(
+            el("span", "overview-standalone-title", sRun.agent_label || "Standalone Agent")
+          );
+          if (sRun.project) {
+            left.appendChild(el("span", "overview-standalone-project mono", sRun.project));
+          }
+          const metaBits = [];
+          if (sRun.summary) metaBits.push(sRun.summary);
+          if (sRun.pid) metaBits.push(`PID ${sRun.pid}`);
+          if (sRun.started_at) {
+            const elapsedSec = Math.max(
+              0,
+              Math.floor((Date.now() - Date.parse(sRun.started_at)) / 1000)
+            );
+            if (Number.isFinite(elapsedSec)) {
+              const mins = Math.floor(elapsedSec / 60);
+              const secs = elapsedSec % 60;
+              metaBits.push(mins > 0 ? `${mins}m ${secs}s` : `${secs}s`);
+            }
+          }
+          if (metaBits.length > 0) {
+            left.appendChild(el("span", "overview-standalone-meta mono", metaBits.join(" · ")));
+          }
+          card.appendChild(left);
+
+          const right = el("div", "overview-standalone-right");
+          if (sRun.project && sRun.project !== "workspace") {
+            const openBtn = el("button", "btn-ghost sec-finding-btn", "Open Project →");
+            openBtn.type = "button";
+            openBtn.addEventListener("click", () => {
+              if (typeof openProjectOverviewModal === "function") {
+                openProjectOverviewModal(sRun.project, openBtn);
+              }
+            });
+            right.appendChild(openBtn);
+          }
+          card.appendChild(right);
+          return card;
+        });
+        els.overviewStandaloneAgents.classList.remove("hidden");
+        replaceNodeChildren(els.overviewStandaloneAgents, ...sNodes);
       }
     }
 
@@ -19805,6 +19915,10 @@
         closeUberAgentDrawer({ restoreFocus: true });
         return;
       }
+      if (typeof secAuditUi !== "undefined" && secAuditUi && secAuditUi.modalOpen) {
+        closeSecurityAuditModal({ restoreFocus: true });
+        return;
+      }
       if (state && state.designStudio && state.designStudio.open) {
         closeDesignStudioModal({ restoreFocus: true });
         return;
@@ -19907,6 +20021,11 @@
         dialogSelector: "#metrics-report-modal",
         headerSelector: ".project-modal-header",
         closeSelector: "#metrics-report-close",
+      },
+      {
+        dialogSelector: "#sec-audit-modal",
+        headerSelector: ".project-modal-header",
+        closeSelector: "#sec-audit-close",
       },
       {
         dialogSelector: "#boss-dialogue-modal",
@@ -25043,6 +25162,14 @@
     pollTimer: null,
     fileTickets: false,
     running: false,
+    modalOpen: false,
+    project: "",
+    reportData: null,
+    viewMode: "findings",
+    severityFilter: "all",
+    fontStep: 0,
+    busyAction: false,
+    lastTriggerEl: null,
   };
 
   function stopProjectSecurityAuditPoll() {
@@ -25050,6 +25177,18 @@
       window.clearInterval(secAuditUi.pollTimer);
       secAuditUi.pollTimer = null;
     }
+  }
+
+  function formatSeveritySummaryChip(counts) {
+    if (!counts || typeof counts !== "object") {
+      return "Report ready";
+    }
+    const parts = [];
+    if (counts.critical > 0) parts.push(`${counts.critical} Crit`);
+    if (counts.high > 0) parts.push(`${counts.high} High`);
+    if (counts.medium > 0) parts.push(`${counts.medium} Med`);
+    if (counts.low > 0) parts.push(`${counts.low} Low`);
+    return parts.length > 0 ? parts.join(" · ") : "0 findings";
   }
 
   function applySecurityAuditStatus(data) {
@@ -25066,7 +25205,7 @@
         els.projectModalSecChip.textContent = "Last run failed";
       } else if (data.report_exists) {
         els.projectModalSecChip.classList.add("is-pragmatic");
-        els.projectModalSecChip.textContent = "Report ready";
+        els.projectModalSecChip.textContent = formatSeveritySummaryChip(data.severity_counts);
       } else {
         els.projectModalSecChip.textContent = "Not run";
       }
@@ -25077,6 +25216,11 @@
     }
     if (els.projectModalSecViewBtn) {
       els.projectModalSecViewBtn.classList.toggle("hidden", !data.report_exists);
+      const total = data.severity_counts && typeof data.severity_counts.total === "number"
+        ? data.severity_counts.total
+        : 0;
+      els.projectModalSecViewBtn.textContent =
+        total > 0 ? `Open Report (${total})` : "Open Report";
     }
     if (data.running) {
       if (secAuditUi.pollTimer === null) {
@@ -25094,8 +25238,8 @@
   }
 
   async function refreshProjectSecurityAudit(projectName, { resetReport = false } = {}) {
-    if (resetReport && els.projectModalSecReportBox) {
-      els.projectModalSecReportBox.classList.add("hidden");
+    if (resetReport) {
+      secAuditUi.reportData = null;
     }
     try {
       const resp = await fetch(`/api/projects/${encodeURIComponent(projectName)}/security-audit`, {
@@ -25131,6 +25275,9 @@
       const data = await resp.json().catch(() => null);
       if (resp.ok && data) {
         applySecurityAuditStatus(data);
+        if (typeof refreshDashboard === "function") {
+          void refreshDashboard({ silent: true });
+        }
       } else {
         if (els.projectModalSecChip) {
           els.projectModalSecChip.textContent = (data && data.detail) || "Unable to start audit";
@@ -25148,33 +25295,414 @@
     }
   }
 
-  async function openProjectSecurityAuditReport() {
-    const projectName = state.projectModalProject;
-    if (!projectName || !els.projectModalSecReportBox || !els.projectModalSecReportBody) {
+  function renderSecAuditMarkdown(container, mdText, fallbackText) {
+    if (!container) return;
+    container.className = "md-prose";
+    container.textContent = "";
+    container.appendChild(renderMarkdownToFragment(mdText || "", fallbackText || "Empty content."));
+  }
+
+  function setSecAuditFeedback(message, variant = "ok", ticketKeys = []) {
+    if (!els.secAuditFeedback) return;
+    if (!message) {
+      els.secAuditFeedback.className = "alert-banner hidden";
+      clearNode(els.secAuditFeedback);
       return;
     }
+    const cls =
+      variant === "danger"
+        ? "alert-banner alert-danger"
+        : variant === "warn"
+          ? "alert-banner alert-warn"
+          : "alert-banner alert-ok";
+    els.secAuditFeedback.className = cls;
+    clearNode(els.secAuditFeedback);
+    els.secAuditFeedback.appendChild(el("span", "", message));
+    if (Array.isArray(ticketKeys) && ticketKeys.length > 0) {
+      const linksWrap = el("span", "sec-audit-feedback-links");
+      for (const key of ticketKeys) {
+        const btn = el("button", "workload-resource-ticket", `${key} ↗`);
+        btn.type = "button";
+        btn.addEventListener("click", () => {
+          closeSecurityAuditModal({ restoreFocus: false });
+          if (state.projectModalOpen && typeof closeProjectOverviewModal === "function") {
+            closeProjectOverviewModal({ restoreFocus: false });
+          }
+          setActiveTab("boss");
+          if (typeof navigateToTicketKey === "function") {
+            void navigateToTicketKey(key);
+          }
+        });
+        linksWrap.appendChild(btn);
+      }
+      els.secAuditFeedback.appendChild(linksWrap);
+    }
+  }
+
+  function applySecAuditFontSize() {
+    if (!els.secAuditBody) return;
+    els.secAuditBody.classList.toggle("is-font-lg", secAuditUi.fontStep === 1);
+    els.secAuditBody.classList.toggle("is-font-xl", secAuditUi.fontStep === 2);
+    if (els.secAuditFontBtn) {
+      const labels = ["A+", "A++", "A"];
+      els.secAuditFontBtn.textContent = labels[secAuditUi.fontStep] || "A+";
+    }
+  }
+
+  function syncSecAuditViewButtons() {
+    if (els.secAuditViewSwitch && typeof els.secAuditViewSwitch.querySelectorAll === "function") {
+      const btns = els.secAuditViewSwitch.querySelectorAll("[data-sec-view]");
+      for (const btn of btns) {
+        const isActive = btn.getAttribute("data-sec-view") === secAuditUi.viewMode;
+        btn.classList.toggle("is-active", isActive);
+        btn.setAttribute("aria-pressed", String(isActive));
+      }
+    }
+  }
+
+  async function dispatchSecurityAuditFix({ findingIds = [], allHighPlus = false, startCrew = false }) {
+    const projectName = secAuditUi.project;
+    if (!projectName || secAuditUi.busyAction) {
+      return;
+    }
+    secAuditUi.busyAction = true;
+    setSecAuditFeedback(
+      startCrew
+        ? "Creating remediation ticket(s) and starting Crew…"
+        : "Creating remediation ticket(s) in nostromo-tickets…",
+      "warn"
+    );
+    renderSecurityAuditModalBody();
     try {
       const resp = await fetch(
-        `/api/projects/${encodeURIComponent(projectName)}/security-audit/report`,
-        { cache: "no-store" }
+        `/api/projects/${encodeURIComponent(projectName)}/security-audit/fix`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            finding_ids: findingIds,
+            all_high_plus: allHighPlus,
+            start_crew: startCrew,
+          }),
+        }
       );
-      if (!resp.ok) {
-        return;
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data) {
+        setSecAuditFeedback(
+          (data && data.detail) || `Failed to create fix ticket (HTTP ${resp.status}).`,
+          "danger"
+        );
+      } else {
+        const items = Array.isArray(data.items) ? data.items : [];
+        const keys = items.map((item) => item.ticket_key).filter(Boolean);
+        const parts = [];
+        if (data.created_count > 0) {
+          parts.push(`Created ${data.created_count} ticket${data.created_count === 1 ? "" : "s"}`);
+        }
+        if (data.reused_count > 0) {
+          parts.push(`Linked ${data.reused_count} existing ticket${data.reused_count === 1 ? "" : "s"}`);
+        }
+        if (data.started_count > 0) {
+          const startedSlots = items
+            .filter((i) => i.crew_started)
+            .map((i) => `${i.crew_slot || "Crew"} on ${i.ticket_key}`);
+          parts.push(`Started ${startedSlots.join(", ")}`);
+        }
+        if (data.queued_count > 0) {
+          parts.push(
+            `${data.queued_count} bumped & queued for Autopilot (all crew slots currently busy)`
+          );
+        }
+        setSecAuditFeedback(
+          parts.length > 0 ? `${parts.join(" · ")}.` : "Action completed.",
+          "ok",
+          keys
+        );
+        await fetchSecurityAuditReportData(projectName);
+        if (typeof refreshDashboard === "function") {
+          void refreshDashboard({ silent: true });
+        }
       }
-      const data = await resp.json();
-      if (els.projectModalSecReportMeta) {
-        els.projectModalSecReportMeta.textContent = data.updated_at
-          ? `SECURITY_AUDIT.md · updated ${data.updated_at.replace("T", " ").slice(0, 19)} UTC`
-          : "SECURITY_AUDIT.md";
-      }
-      els.projectModalSecReportBody.className = "md-prose";
-      els.projectModalSecReportBody.textContent = "";
-      els.projectModalSecReportBody.appendChild(
-        renderMarkdownToFragment(data.content || "", "Security audit report is empty.")
+    } catch (err) {
+      setSecAuditFeedback(
+        err instanceof Error ? err.message : "Network error while dispatching fix.",
+        "danger"
       );
-      els.projectModalSecReportBox.classList.remove("hidden");
-    } catch (_err) {
-      // ignore
+    } finally {
+      secAuditUi.busyAction = false;
+      renderSecurityAuditModalBody();
+    }
+  }
+
+  function renderSecurityAuditModalBody() {
+    if (!els.secAuditBody) return;
+    syncSecAuditViewButtons();
+    applySecAuditFontSize();
+
+    const data = secAuditUi.reportData;
+    if (!data) {
+      replaceNodeChildren(els.secAuditBody, el("div", "empty-state", "Loading security audit report…"));
+      return;
+    }
+
+    const findings = Array.isArray(data.findings) ? data.findings : [];
+    const counts = data.severity_counts || {
+      critical: 0,
+      high: 0,
+      medium: 0,
+      low: 0,
+      info: 0,
+      total: findings.length,
+    };
+
+    const highPlusCount = Number(counts.critical || 0) + Number(counts.high || 0);
+    if (els.secAuditTicketsHighBtn) {
+      els.secAuditTicketsHighBtn.disabled = secAuditUi.busyAction || highPlusCount === 0;
+      els.secAuditTicketsHighBtn.textContent =
+        highPlusCount > 0 ? `Create High+ Tickets (${highPlusCount})` : "No High+ Findings";
+    }
+    if (els.secAuditFixHighBtn) {
+      els.secAuditFixHighBtn.disabled = secAuditUi.busyAction || highPlusCount === 0;
+      els.secAuditFixHighBtn.textContent =
+        highPlusCount > 0 ? `Fix All High+ (${highPlusCount})` : "Fix All High+";
+    }
+
+    if (els.secAuditSeverityFilters) {
+      const filterSpecs = [
+        { key: "all", label: `All (${counts.total || findings.length})` },
+        { key: "critical", label: `Critical (${counts.critical || 0})` },
+        { key: "high", label: `High (${counts.high || 0})` },
+        { key: "medium", label: `Medium (${counts.medium || 0})` },
+        { key: "low", label: `Low (${counts.low || 0})` },
+      ];
+      if ((counts.info || 0) > 0) {
+        filterSpecs.push({ key: "info", label: `Info (${counts.info})` });
+      }
+      const fNodes = filterSpecs.map((spec) => {
+        const isActive = secAuditUi.severityFilter === spec.key;
+        const btn = el(
+          "button",
+          `sec-audit-filter-btn${isActive ? " is-active" : ""}`,
+          spec.label
+        );
+        btn.type = "button";
+        btn.setAttribute("aria-pressed", String(isActive));
+        btn.addEventListener("click", () => {
+          secAuditUi.severityFilter = spec.key;
+          secAuditUi.viewMode = "findings";
+          renderSecurityAuditModalBody();
+        });
+        return btn;
+      });
+      replaceNodeChildren(els.secAuditSeverityFilters, ...fNodes);
+    }
+
+    if (secAuditUi.viewMode === "full") {
+      const fullWrap = el("div", "sec-audit-full-report");
+      const prose = el("div", "md-prose");
+      renderSecAuditMarkdown(prose, data.content || "", "Security audit report is empty.");
+      fullWrap.appendChild(prose);
+      replaceNodeChildren(els.secAuditBody, fullWrap);
+      return;
+    }
+
+    const filtered =
+      secAuditUi.severityFilter === "all"
+        ? findings
+        : findings.filter((f) => f.severity === secAuditUi.severityFilter);
+
+    if (filtered.length === 0) {
+      replaceNodeChildren(
+        els.secAuditBody,
+        el(
+          "div",
+          "empty-state",
+          findings.length === 0
+            ? "No structured findings parsed — switch to Full Report to inspect SECURITY_AUDIT.md."
+            : `No ${secAuditUi.severityFilter} severity findings in this report.`
+        )
+      );
+      return;
+    }
+
+    const listEl = el("div", "sec-audit-findings-list");
+    for (const finding of filtered) {
+      const sev = String(finding.severity || "info").toLowerCase();
+      const card = el("article", `sec-finding-card is-sev-${sev}`);
+
+      const head = el("div", "sec-finding-head");
+      const titleWrap = el("div", "sec-finding-title-wrap");
+      titleWrap.appendChild(el("span", `sec-finding-sev is-${sev}`, sev.toUpperCase()));
+      titleWrap.appendChild(el("h3", "sec-finding-title", finding.title || "Finding"));
+      head.appendChild(titleWrap);
+
+      const actions = el("div", "sec-finding-actions");
+      const existingKey = finding.existing_ticket_id;
+      const existingStatus = String(finding.existing_ticket_status || "").toLowerCase();
+
+      if (existingKey) {
+        const tktBtn = el(
+          "button",
+          "workload-resource-ticket",
+          `${existingKey}${existingStatus ? ` · ${existingStatus}` : ""} ↗`
+        );
+        tktBtn.type = "button";
+        setCustomTooltip(tktBtn, `Inspect ${existingKey} in Boss tab`);
+        tktBtn.addEventListener("click", () => {
+          closeSecurityAuditModal({ restoreFocus: false });
+          if (state.projectModalOpen && typeof closeProjectOverviewModal === "function") {
+            closeProjectOverviewModal({ restoreFocus: false });
+          }
+          setActiveTab("boss");
+          if (typeof navigateToTicketKey === "function") {
+            void navigateToTicketKey(existingKey);
+          }
+        });
+        actions.appendChild(tktBtn);
+      } else {
+        const createBtn = el("button", "btn-secondary sec-finding-btn", "Create Ticket");
+        createBtn.type = "button";
+        createBtn.disabled = secAuditUi.busyAction;
+        setCustomTooltip(createBtn, "Create a bug ticket for this finding in nostromo-tickets");
+        createBtn.addEventListener("click", () => {
+          void dispatchSecurityAuditFix({ findingIds: [finding.id], startCrew: false });
+        });
+        actions.appendChild(createBtn);
+      }
+
+      if (!existingKey || (existingStatus !== "done" && existingStatus !== "in_progress")) {
+        const fixBtn = el(
+          "button",
+          "btn-accent sec-finding-btn",
+          existingKey ? "Start Crew" : "Fix Now"
+        );
+        fixBtn.type = "button";
+        fixBtn.disabled = secAuditUi.busyAction;
+        setCustomTooltip(
+          fixBtn,
+          existingKey
+            ? `Bump ${existingKey} and launch a Crew to fix it`
+            : "Create ticket, bump to #1, and launch a Crew to fix this finding"
+        );
+        fixBtn.addEventListener("click", () => {
+          void dispatchSecurityAuditFix({ findingIds: [finding.id], startCrew: true });
+        });
+        actions.appendChild(fixBtn);
+      }
+
+      head.appendChild(actions);
+      card.appendChild(head);
+
+      if (finding.location || finding.category) {
+        const meta = el("div", "sec-finding-meta");
+        if (finding.location) {
+          const cleanLoc = String(finding.location).replace(/`/g, "").trim();
+          const shortLoc = cleanLoc.length > 130 ? `${cleanLoc.slice(0, 129).trimEnd()}…` : cleanLoc;
+          const locSpan = el("span", "sec-finding-location mono", shortLoc);
+          if (cleanLoc.length > 130) {
+            setCustomTooltip(locSpan, cleanLoc);
+          }
+          meta.appendChild(locSpan);
+        }
+        if (finding.category) {
+          const cleanCat = String(finding.category).replace(/`/g, "").trim();
+          meta.appendChild(el("span", "", cleanCat));
+        }
+        card.appendChild(meta);
+      }
+
+      const details = document.createElement("details");
+      details.className = "sec-finding-details";
+      const summary = document.createElement("summary");
+      summary.textContent = "Root Cause, Impact & Remediation Code";
+      details.appendChild(summary);
+
+      const proseWrap = el("div", "sec-finding-prose");
+      const prose = el("div", "md-prose");
+      renderSecAuditMarkdown(prose, finding.body_markdown || "", "No details provided.");
+      proseWrap.appendChild(prose);
+      details.appendChild(proseWrap);
+      card.appendChild(details);
+
+      listEl.appendChild(card);
+    }
+
+    replaceNodeChildren(els.secAuditBody, listEl);
+  }
+
+  async function fetchSecurityAuditReportData(projectName) {
+    const resp = await fetch(
+      `/api/projects/${encodeURIComponent(projectName)}/security-audit/report`,
+      { cache: "no-store" }
+    );
+    if (!resp.ok) {
+      const errData = await resp.json().catch(() => null);
+      throw new Error((errData && errData.detail) || `Unable to load audit report (${resp.status})`);
+    }
+    const data = await resp.json();
+    secAuditUi.reportData = data;
+    if (els.secAuditProjectBadge) {
+      els.secAuditProjectBadge.textContent = data.project || projectName;
+    }
+    if (els.secAuditUpdatedMeta) {
+      els.secAuditUpdatedMeta.textContent = data.updated_at
+        ? `Updated ${data.updated_at.replace("T", " ").slice(0, 19)} UTC`
+        : "SECURITY_AUDIT.md";
+    }
+    return data;
+  }
+
+  async function openProjectSecurityAuditReport(projectOverride = null, triggerEl = null) {
+    const projectName = projectOverride || state.projectModalProject;
+    if (!projectName || !els.secAuditBackdrop || !els.secAuditModal) {
+      return;
+    }
+    secAuditUi.project = projectName;
+    secAuditUi.modalOpen = true;
+    secAuditUi.viewMode = "findings";
+    secAuditUi.severityFilter = "all";
+    secAuditUi.reportData = null;
+    secAuditUi.lastTriggerEl = triggerEl || els.projectModalSecViewBtn || null;
+    setSecAuditFeedback("");
+    if (els.secAuditProjectBadge) {
+      els.secAuditProjectBadge.textContent = projectName;
+    }
+    if (els.secAuditUpdatedMeta) {
+      els.secAuditUpdatedMeta.textContent = "Loading…";
+    }
+    els.secAuditBackdrop.classList.remove("hidden");
+    els.secAuditBackdrop.setAttribute("aria-hidden", "false");
+    renderSecurityAuditModalBody();
+    if (typeof els.secAuditModal.focus === "function") {
+      els.secAuditModal.focus();
+    }
+    try {
+      await fetchSecurityAuditReportData(projectName);
+      if (secAuditUi.modalOpen && secAuditUi.project === projectName) {
+        renderSecurityAuditModalBody();
+      }
+    } catch (err) {
+      setSecAuditFeedback(
+        err instanceof Error ? err.message : "Failed to load security audit report.",
+        "danger"
+      );
+      if (els.secAuditBody) {
+        replaceNodeChildren(
+          els.secAuditBody,
+          el("div", "empty-state", "Unable to load SECURITY_AUDIT.md.")
+        );
+      }
+    }
+  }
+
+  function closeSecurityAuditModal({ restoreFocus = true } = {}) {
+    secAuditUi.modalOpen = false;
+    if (els.secAuditBackdrop) {
+      els.secAuditBackdrop.classList.add("hidden");
+      els.secAuditBackdrop.setAttribute("aria-hidden", "true");
+    }
+    if (restoreFocus && secAuditUi.lastTriggerEl && typeof secAuditUi.lastTriggerEl.focus === "function") {
+      secAuditUi.lastTriggerEl.focus();
     }
   }
 
@@ -25199,12 +25727,50 @@
     }
     if (els.projectModalSecViewBtn) {
       els.projectModalSecViewBtn.addEventListener("click", () => {
-        void openProjectSecurityAuditReport();
+        void openProjectSecurityAuditReport(state.projectModalProject, els.projectModalSecViewBtn);
       });
     }
-    if (els.projectModalSecReportClose && els.projectModalSecReportBox) {
-      els.projectModalSecReportClose.addEventListener("click", () => {
-        els.projectModalSecReportBox.classList.add("hidden");
+    if (els.secAuditClose) {
+      els.secAuditClose.addEventListener("click", () => {
+        closeSecurityAuditModal({ restoreFocus: true });
+      });
+    }
+    if (els.secAuditBackdrop) {
+      els.secAuditBackdrop.addEventListener("click", (event) => {
+        if (event && event.target === els.secAuditBackdrop) {
+          if (Date.now() - lastModalWindowInteractAt < 250) {
+            return;
+          }
+          closeSecurityAuditModal({ restoreFocus: true });
+        }
+      });
+    }
+    if (els.secAuditFontBtn) {
+      els.secAuditFontBtn.addEventListener("click", () => {
+        secAuditUi.fontStep = (secAuditUi.fontStep + 1) % 3;
+        applySecAuditFontSize();
+      });
+    }
+    if (els.secAuditViewSwitch && typeof els.secAuditViewSwitch.querySelectorAll === "function") {
+      const vBtns = els.secAuditViewSwitch.querySelectorAll("[data-sec-view]");
+      for (const btn of vBtns) {
+        btn.addEventListener("click", () => {
+          const mode = btn.getAttribute("data-sec-view");
+          if (mode === "findings" || mode === "full") {
+            secAuditUi.viewMode = mode;
+            renderSecurityAuditModalBody();
+          }
+        });
+      }
+    }
+    if (els.secAuditTicketsHighBtn) {
+      els.secAuditTicketsHighBtn.addEventListener("click", () => {
+        void dispatchSecurityAuditFix({ allHighPlus: true, startCrew: false });
+      });
+    }
+    if (els.secAuditFixHighBtn) {
+      els.secAuditFixHighBtn.addEventListener("click", () => {
+        void dispatchSecurityAuditFix({ allHighPlus: true, startCrew: true });
       });
     }
 
