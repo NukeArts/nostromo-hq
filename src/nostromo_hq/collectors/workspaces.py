@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import socket
 import subprocess
 from collections.abc import Callable
@@ -88,17 +89,49 @@ def _run_git(
 
 
 def _list_agent_board_files(project_dir: Path) -> list[str]:
-    """Return sorted relative POSIX paths for files inside .agent-board/."""
+    """Return sorted relative POSIX paths for real files inside .agent-board/."""
     board_dir = project_dir / ".agent-board"
-    if not board_dir.is_dir():
+    try:
+        if board_dir.is_symlink() or not board_dir.is_dir():
+            return []
+        project_root = project_dir.resolve()
+        board_root = board_dir.resolve()
+    except (OSError, RuntimeError) as exc:
+        logger.warning("Failed to resolve .agent-board in %s: %s", project_dir, exc)
+        return []
+
+    if not board_root.is_relative_to(project_root) or board_root == project_root:
         return []
 
     files: list[str] = []
     try:
-        for item in board_dir.rglob("*"):
-            if item.is_file():
-                files.append(item.relative_to(board_dir).as_posix())
-    except OSError as exc:
+        for dirpath, dirnames, filenames in os.walk(board_root, topdown=True, followlinks=False):
+            current = Path(dirpath)
+            safe_dirs: list[str] = []
+            for dirname in sorted(dirnames):
+                subdir = current / dirname
+                try:
+                    if subdir.is_symlink():
+                        continue
+                    resolved_sub = subdir.resolve()
+                    if not resolved_sub.is_relative_to(board_root):
+                        continue
+                except (OSError, RuntimeError):
+                    continue
+                safe_dirs.append(dirname)
+            dirnames[:] = safe_dirs
+
+            for fname in sorted(filenames):
+                fpath = current / fname
+                try:
+                    if fpath.is_symlink() or not fpath.is_file():
+                        continue
+                    resolved = fpath.resolve()
+                    if resolved.is_relative_to(board_root) and resolved.is_file():
+                        files.append(resolved.relative_to(board_root).as_posix())
+                except (OSError, RuntimeError):
+                    continue
+    except (OSError, RuntimeError) as exc:
         logger.warning("Failed to scan .agent-board in %s: %s", project_dir, exc)
         return []
 
@@ -195,10 +228,18 @@ def collect_workspaces(settings: DashboardSettings) -> WorkspacesPayload:
         )
 
     try:
-        children = sorted(
-            (p for p in workspace_dir.iterdir() if p.is_dir() and not p.name.startswith(".")),
-            key=lambda p: p.name,
+        workspace_root = workspace_dir.resolve()
+    except (OSError, RuntimeError) as exc:
+        message = f"Failed to resolve workspace directory {workspace_dir}: {exc}"
+        logger.warning("%s", message)
+        return WorkspacesPayload(
+            status="unavailable",
+            error=message,
+            workspace_dir=str(workspace_dir),
         )
+
+    try:
+        raw_entries = list(workspace_dir.iterdir())
     except OSError as exc:
         message = f"Failed to list workspace directory {workspace_dir}: {exc}"
         logger.warning("%s", message)
@@ -208,12 +249,28 @@ def collect_workspaces(settings: DashboardSettings) -> WorkspacesPayload:
             workspace_dir=str(workspace_dir),
         )
 
+    children: list[tuple[Path, Path]] = []
+    for entry in raw_entries:
+        if entry.name.startswith("."):
+            continue
+        try:
+            if entry.is_symlink() or not entry.is_dir():
+                continue
+            resolved_child = entry.resolve()
+        except (OSError, RuntimeError):
+            continue
+        if not resolved_child.is_relative_to(workspace_root) or resolved_child == workspace_root:
+            continue
+        children.append((entry, resolved_child))
+
+    children.sort(key=lambda pair: pair[0].name)
+
     projects: list[WorkspaceProject] = []
     warnings: list[str] = []
 
-    for child in children:
-        agent_board_files = _list_agent_board_files(child)
-        is_git_repo = (child / ".git").exists()
+    for child, resolved_child in children:
+        agent_board_files = _list_agent_board_files(resolved_child)
+        is_git_repo = (resolved_child / ".git").exists()
 
         branch: str | None = None
         dirty = False
@@ -223,19 +280,19 @@ def collect_workspaces(settings: DashboardSettings) -> WorkspacesPayload:
 
         if is_git_repo:
             branch, dirty, dirty_files_count, dirty_files, last_commit, repo_err = (
-                _inspect_git_repo(child, settings.subprocess_timeout)
+                _inspect_git_repo(resolved_child, settings.subprocess_timeout)
             )
             if repo_err:
                 warnings.append(repo_err)
 
         from nostromo_hq.collectors.design_studio import summarize_project_design
 
-        design_mode, design_default_theme = summarize_project_design(child)
+        design_mode, design_default_theme = summarize_project_design(resolved_child)
 
         projects.append(
             WorkspaceProject(
                 name=child.name,
-                path=str(child.resolve()),
+                path=str(resolved_child),
                 is_git_repo=is_git_repo,
                 branch=branch,
                 dirty=dirty,

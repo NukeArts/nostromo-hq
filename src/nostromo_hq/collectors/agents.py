@@ -123,18 +123,35 @@ def _read_board_artifact(
 ) -> AgentArtifact | None:
     """Safely read an .agent-board/<filename> preview without escaping .agent-board."""
     board_dir = project_dir / ".agent-board"
-    if not board_dir.is_dir():
+    try:
+        if board_dir.is_symlink() or not board_dir.is_dir():
+            return None
+        project_root = project_dir.resolve()
+        board_root = board_dir.resolve()
+    except (OSError, RuntimeError) as exc:
+        logger.warning("Failed to resolve .agent-board in %s: %s", project_name, exc)
         return None
 
-    candidate = board_dir / filename
-    if not candidate.exists():
+    if not board_root.is_relative_to(project_root) or board_root == project_root:
         return None
 
+    candidate = board_root / filename
     relative_path = f".agent-board/{filename}"
     try:
-        board_root = board_dir.resolve()
+        if candidate.is_symlink():
+            message = f"Refused to read symlinked path outside .agent-board for {project_name}"
+            logger.warning("%s", message)
+            return AgentArtifact(
+                project=project_name,
+                filename=filename,
+                relative_path=relative_path,
+                related_files=related_files,
+                error=message,
+            )
+        if not candidate.exists():
+            return None
         resolved = candidate.resolve()
-    except OSError as exc:
+    except (OSError, RuntimeError) as exc:
         message = f"Failed to resolve {relative_path} in {project_name}: {exc}"
         logger.warning("%s", message)
         return AgentArtifact(

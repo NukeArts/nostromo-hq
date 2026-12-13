@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.6.1] — 2026-12-14
+
+### Fixed
+- **Block `.agent-board` & Workspace Symlink Escapes (`TKT-0131`)**: Hardened `collectors/workspaces.py` (`_list_agent_board_files`, `collect_workspaces`) and `collectors/agents.py` (`_read_board_artifact`) against CWE-59 symlink traversal by rejecting symlinked top-level workspace directories, symlinked `.agent-board` directories, symlinked subdirectories/cycles, and external, internal, or dangling symlinked artifact files across `/api/workspaces`, `/api/agents`, and `/api/dashboard`.
+
 ## [v0.6.0] — 2026-12-14
 
 ### Added

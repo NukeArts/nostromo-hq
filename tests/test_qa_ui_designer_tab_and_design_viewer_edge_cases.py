@@ -317,12 +317,20 @@ def test_godel_probe3_design_md_filesystem_boundaries_symlinks_directory_empty_u
     monkeypatch.setattr("nostromo_hq.collectors.crew.DEFAULT_PROC_ROOT", tmp_path / "empty-proc")
     workspace = tmp_path / "workspace"
 
-    # 1. Valid internal symlink inside .agent-board/ -> MUST be allowed
+    # 1. Internal symlink inside .agent-board/ -> MUST be refused under TKT-0131 (CWE-59)
     proj_internal = workspace / "proj-internal-link"
     (proj_internal / ".agent-board").mkdir(parents=True)
     target_inside = proj_internal / ".agent-board" / "design-v2.md"
-    target_inside.write_text("# Internal Symlink Design\r\n日本語 🎨\r\n", encoding="utf-8")
+    target_inside.write_text("# Internal Symlink Design\r\nINTERNAL_SECRET\r\n", encoding="utf-8")
     (proj_internal / ".agent-board" / "DESIGN.md").symlink_to("design-v2.md")
+
+    # 1b. Regular file with CRLF + Unicode -> MUST succeed and preserve Unicode
+    proj_unicode = workspace / "proj-unicode"
+    (proj_unicode / ".agent-board").mkdir(parents=True)
+    (proj_unicode / ".agent-board" / "DESIGN.md").write_text(
+        "# Regular Unicode Design\r\n日本語 🎨\r\n",
+        encoding="utf-8",
+    )
 
     # 2. Relative symlink escaping .agent-board/ via ../../ -> MUST be refused
     secret_file = tmp_path / "secret-outside.txt"
@@ -331,7 +339,7 @@ def test_godel_probe3_design_md_filesystem_boundaries_symlinks_directory_empty_u
     (proj_rel_escape / ".agent-board").mkdir(parents=True)
     (proj_rel_escape / ".agent-board" / "DESIGN.md").symlink_to("../../../secret-outside.txt")
 
-    # 3. Dangling symlink -> MUST be safely skipped (no crash, no error artifact)
+    # 3. Dangling symlink -> MUST be refused before exists() under TKT-0131 (empty preview)
     proj_dangling = workspace / "proj-dangling"
     (proj_dangling / ".agent-board").mkdir(parents=True)
     (proj_dangling / ".agent-board" / "DESIGN.md").symlink_to("does-not-exist.md")
@@ -355,10 +363,16 @@ def test_godel_probe3_design_md_filesystem_boundaries_symlinks_directory_empty_u
     designer = next(a for a in payload.agents if a.role == "ui-designer")
     by_proj = {art.project: art for art in designer.artifacts}
 
-    # Internal symlink works and preserves Unicode
-    assert by_proj["proj-internal-link"].error is None
-    assert "Internal Symlink Design" in by_proj["proj-internal-link"].preview
-    assert "日本語 🎨" in by_proj["proj-internal-link"].preview
+    # Internal symlink refused without reading target contents (TKT-0131 CWE-59 hardening)
+    assert by_proj["proj-internal-link"].error is not None
+    assert "outside .agent-board" in by_proj["proj-internal-link"].error
+    assert by_proj["proj-internal-link"].preview == ""
+    assert "INTERNAL_SECRET" not in payload.model_dump_json()
+
+    # Regular file works and preserves Unicode + CRLF
+    assert by_proj["proj-unicode"].error is None
+    assert "Regular Unicode Design" in by_proj["proj-unicode"].preview
+    assert "日本語 🎨" in by_proj["proj-unicode"].preview
 
     # Relative escape refused & secret never leaked
     assert by_proj["proj-rel-escape"].error is not None
@@ -366,8 +380,10 @@ def test_godel_probe3_design_md_filesystem_boundaries_symlinks_directory_empty_u
     assert by_proj["proj-rel-escape"].preview == ""
     assert "TOP_SECRET_MARKER_999" not in payload.model_dump_json()
 
-    # Dangling symlink skipped cleanly
-    assert "proj-dangling" not in by_proj
+    # Dangling symlink refused cleanly without crashing
+    assert by_proj["proj-dangling"].error is not None
+    assert "outside .agent-board" in by_proj["proj-dangling"].error
+    assert by_proj["proj-dangling"].preview == ""
 
     # Directory masquerading as file refused without crashing
     assert by_proj["proj-dir-trap"].error is not None
