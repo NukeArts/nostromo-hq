@@ -598,22 +598,6 @@ def collect_ide_live_session(
         )
         top_sessions = top_sessions[:MAX_AVAILABLE_SESSIONS]
 
-    from nostromo_hq.collectors.ide_bridge import (
-        get_ide_bridge_status,
-        load_ide_bridge_history,
-        merge_ide_and_bridge_messages,
-    )
-
-    bridge_armed, bridge_armed_at, _sock_path = get_ide_bridge_status(
-        settings,
-        selected_id,
-        now=now_utc,
-    )
-    merged_messages = merge_ide_and_bridge_messages(
-        parsed_messages,
-        load_ide_bridge_history(settings, selected_id),
-    )
-
     return IdeLiveSessionPayload(
         available=True,
         status=live_status,
@@ -621,9 +605,7 @@ def collect_ide_live_session(
         session_title=selected_title,
         updated_at=updated_iso,
         activity_ticker=activity_ticker,
-        bridge_armed=bridge_armed,
-        bridge_armed_at=bridge_armed_at,
-        messages=merged_messages[-bounded_limit:],
+        messages=parsed_messages[-bounded_limit:],
         available_sessions=top_sessions,
         error=None,
     )

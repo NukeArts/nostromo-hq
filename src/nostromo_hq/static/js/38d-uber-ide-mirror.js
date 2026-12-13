@@ -3,11 +3,9 @@
      ======================================================================== */
 
   const UBER_IDE_POLL_MS = 3000;
-  const UBER_MODE_STORAGE_KEY = "nostromo_uber_drawer_mode";
 
   const ideMirrorState = {
     mode: "chat", // "chat" | "ide"
-    userSelectedMode: false,
     selectedConversationId: null,
     payload: null,
     loading: false,
@@ -348,9 +346,6 @@
     }
 
     updateIdeHandoffButton();
-    if (typeof syncUberIdeBridgeUi === "function") {
-      syncUberIdeBridgeUi(payload);
-    }
 
     const thread = dom.ideThread;
     if (!thread) {
@@ -479,16 +474,6 @@
       ) {
         return;
       }
-      if (
-        !ideMirrorState.userSelectedMode &&
-        ideMirrorState.mode === "chat" &&
-        state.uberAgent.open &&
-        data &&
-        data.available &&
-        data.bridge_armed
-      ) {
-        setUberDrawerMode("ide", { userAction: false });
-      }
       ideMirrorState.loading = false;
       renderUberIdeLivePayload(data);
     } catch (err) {
@@ -508,23 +493,13 @@
     }
   }
 
-  function setUberDrawerMode(nextMode, { focusInput = false, userAction = false } = {}) {
+  function setUberDrawerMode(nextMode, { focusInput = false } = {}) {
     const dom = getIdeMirrorDom();
     if (!dom.switcher) {
       return;
     }
     const mode = nextMode === "ide" ? "ide" : "chat";
     ideMirrorState.mode = mode;
-    if (userAction) {
-      ideMirrorState.userSelectedMode = true;
-      try {
-        if (typeof localStorage !== "undefined") {
-          localStorage.setItem(UBER_MODE_STORAGE_KEY, mode);
-        }
-      } catch (_storageErr) {
-        // ignore private mode storage errors
-      }
-    }
 
     if (dom.tabChat) {
       dom.tabChat.classList.toggle("is-active", mode === "chat");
@@ -573,8 +548,14 @@
         void fetchUberIdeLiveSession({ silent: false });
         syncUberIdePolling();
       }
+      if (typeof syncUberPollingTimers === "function") {
+        syncUberPollingTimers();
+      }
     } else {
       stopUberIdePolling();
+      if (typeof syncUberPollingTimers === "function") {
+        syncUberPollingTimers();
+      }
       const isMobileViewport =
         typeof window !== "undefined" &&
         typeof window.matchMedia === "function" &&
@@ -656,20 +637,6 @@
     if (!dom.switcher) {
       return;
     }
-    if (!ideMirrorState.userSelectedMode) {
-      let savedMode = null;
-      try {
-        if (typeof localStorage !== "undefined") {
-          savedMode = localStorage.getItem(UBER_MODE_STORAGE_KEY);
-        }
-      } catch (_storageErr) {
-        savedMode = null;
-      }
-      if (savedMode === "ide" && ideMirrorState.mode !== "ide") {
-        setUberDrawerMode("ide", { userAction: false });
-        return;
-      }
-    }
     if (ideMirrorState.mode === "ide") {
       if (ideMirrorState.payload) {
         renderUberIdeLivePayload(ideMirrorState.payload);
@@ -700,12 +667,12 @@
 
     if (dom.tabChat) {
       dom.tabChat.addEventListener("click", () => {
-        setUberDrawerMode("chat", { focusInput: true, userAction: true });
+        setUberDrawerMode("chat", { focusInput: true });
       });
     }
     if (dom.tabIde) {
       dom.tabIde.addEventListener("click", () => {
-        setUberDrawerMode("ide", { userAction: true });
+        setUberDrawerMode("ide");
       });
     }
     if (dom.ideSessionSelect) {
@@ -735,8 +702,5 @@
     }
     if (typeof bindUberToIdeSyncEvents === "function") {
       bindUberToIdeSyncEvents();
-    }
-    if (typeof bindUberIdeBridgeEvents === "function") {
-      bindUberIdeBridgeEvents();
     }
   }

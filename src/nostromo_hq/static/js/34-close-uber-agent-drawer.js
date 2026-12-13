@@ -14,6 +14,9 @@
       onUberDrawerCloseForIdeMirror();
     }
     state.uberAgent.open = false;
+    if (typeof syncUberPollingTimers === "function") {
+      syncUberPollingTimers();
+    }
 
     if (els.uberAgentDrawer) {
       els.uberAgentDrawer.classList.add("hidden");

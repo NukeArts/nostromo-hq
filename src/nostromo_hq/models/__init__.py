@@ -67,8 +67,6 @@ from nostromo_hq.models.agents import (
 )
 from nostromo_hq.models.dashboard import DashboardPayload
 from nostromo_hq.models.ide_mirror import (
-    IdeBridgeSendRequest,
-    IdeBridgeSendResponse,
     IdeHandoffRequest,
     IdeLiveMessage,
     IdeLiveSessionPayload,
@@ -174,8 +172,6 @@ __all__ = [
     "HealthResponse",
     "HostPulseSnapshot",
     "HostPulseUptime",
-    "IdeBridgeSendRequest",
-    "IdeBridgeSendResponse",
     "IdeHandoffRequest",
     "IdeLiveMessage",
     "IdeLiveSessionPayload",

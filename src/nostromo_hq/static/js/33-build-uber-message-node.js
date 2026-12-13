@@ -414,10 +414,13 @@
     syncUberPollingTimers();
   }
 
+  const UBER_CHAT_LIVE_SYNC_MS = 2500;
+
   function stopUberPollingTimers() {
     if (state.uberAgent.pollTimerId !== null) {
       clearInterval(state.uberAgent.pollTimerId);
       state.uberAgent.pollTimerId = null;
+      state.uberAgent.pollIntervalMs = null;
     }
     if (state.uberAgent.elapsedTimerId !== null) {
       clearInterval(state.uberAgent.elapsedTimerId);
@@ -428,18 +431,30 @@
   function syncUberPollingTimers() {
     const isRunning =
       Boolean(state.uberAgent.stateData) && state.uberAgent.stateData.status === "running";
-    const isTerminalLive =
-      state.uberAgent.open &&
-      Boolean(state.uberAgent.stateData) &&
-      Boolean(state.uberAgent.stateData.terminal_active);
-    if (!isRunning && !isTerminalLive) {
+    const inIdeMode = typeof isUberIdeModeActive === "function" && isUberIdeModeActive();
+    const isChatOpenLive = Boolean(state.uberAgent.open) && !inIdeMode;
+    if (!isRunning && !isChatOpenLive) {
       stopUberPollingTimers();
       return;
     }
+    const desiredMs = isRunning ? UBER_AGENT_POLL_MS : UBER_CHAT_LIVE_SYNC_MS;
+    if (state.uberAgent.pollTimerId !== null && state.uberAgent.pollIntervalMs !== desiredMs) {
+      clearInterval(state.uberAgent.pollTimerId);
+      state.uberAgent.pollTimerId = null;
+      state.uberAgent.pollIntervalMs = null;
+    }
     if (state.uberAgent.pollTimerId === null) {
+      state.uberAgent.pollIntervalMs = desiredMs;
       state.uberAgent.pollTimerId = setInterval(() => {
+        if (
+          !isRunning &&
+          typeof document !== "undefined" &&
+          document.visibilityState === "hidden"
+        ) {
+          return;
+        }
         void fetchUberAgentState({ silent: true });
-      }, UBER_AGENT_POLL_MS);
+      }, desiredMs);
     }
     if (isRunning && state.uberAgent.elapsedTimerId === null) {
       state.uberAgent.elapsedTimerId = setInterval(() => {
@@ -747,6 +762,7 @@
       renderUberAgentState(state.uberAgent.stateData);
     }
     void fetchUberAgentState({ silent: false });
+    syncUberPollingTimers();
     if (typeof onUberDrawerOpenForIdeMirror === "function") {
       onUberDrawerOpenForIdeMirror();
     }
