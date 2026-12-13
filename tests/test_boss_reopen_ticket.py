@@ -503,7 +503,6 @@ def test_static_html_css_reopen_button_contract_contrast_and_v17_parity(tmp_path
         "boss-start-crew-btn",
         "boss-reopen-ticket-btn",
         "boss-rerun-done-wrap",
-        "boss-crew-skip-toggle",
     ]
 
     # Cache-Control: no-cache and byte parity for content-hashed static assets

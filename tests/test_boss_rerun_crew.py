@@ -699,7 +699,6 @@ def test_static_html_css_wcag_accent_budget_and_v25_hygiene(tmp_path: Path) -> N
         "boss-start-crew-btn",
         "boss-reopen-ticket-btn",
         "boss-rerun-done-wrap",
-        "boss-crew-skip-toggle",
     ]
 
     for required_id in (

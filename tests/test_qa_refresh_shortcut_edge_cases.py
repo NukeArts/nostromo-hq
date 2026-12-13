@@ -161,7 +161,6 @@ def test_html_unique_ids_complete_form_inventory_and_no_shortcut_collisions(
     assert parser.form_control_ids["input"] == {
         "overview-autopilot-switch",
         "boss-autopilot-switch",
-        "boss-crew-skip-ui",
         "ds-pragmatic-restyle-switch",
         "ds-vibe-input",
         "ds-url-input",

@@ -532,12 +532,11 @@ def test_godel_probe2_exhaustive_checkbox_and_markdown_container_coverage(
         "ds-ref-file-input",
         "uber-agent-file-input",
     ]
-    assert len(checkbox_inputs) == 5
+    assert len(checkbox_inputs) == 4
     input_ids = {attrs.get("id") for attrs, _ in checkbox_inputs}
     assert input_ids == {
         "overview-autopilot-switch",
         "boss-autopilot-switch",
-        "boss-crew-skip-ui",
         "ds-pragmatic-restyle-switch",
         "ds-custom-restyle-switch",
     }

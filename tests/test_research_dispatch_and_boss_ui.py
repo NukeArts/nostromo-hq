@@ -641,8 +641,8 @@ def test_static_assets_v22_security_css_and_wcag_aa(tmp_path: Path) -> None:
     assert len(parser.scripts) == 1
     assert re.fullmatch(r"/static/styles\.css\?v=[0-9a-f]{8}", parser.stylesheets[0])
     assert re.fullmatch(r"/static/app\.js\?v=[0-9a-f]{8}", parser.scripts[0])
-    assert "boss-crew-skip-toggle" in parser.ids
-    assert "boss-crew-skip-ui" in parser.ids
+    assert "boss-crew-skip-toggle" not in parser.ids
+    assert "boss-crew-skip-ui" not in parser.ids
     assert parser.native_titles == []
 
     for versioned, raw in (

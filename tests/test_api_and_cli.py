@@ -88,7 +88,7 @@ def test_static_and_health_routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert 'id="boss-tickets-panel"' in html
     assert 'id="boss-dialogue-form"' in html
     assert 'id="boss-start-crew-btn"' in html
-    assert 'id="boss-crew-skip-ui"' in html
+    assert 'id="boss-crew-skip-ui"' not in html
     assert 'id="boss-crew-log-box"' in html
     assert '<footer class="dashboard-footer" role="contentinfo">' in html
     assert 'id="footer-git-commit"' in html
