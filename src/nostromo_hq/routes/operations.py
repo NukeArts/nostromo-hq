@@ -16,6 +16,7 @@ from nostromo_hq.collectors import (
     TimelineQueryError,
     UberAgentError,
 )
+from nostromo_hq.collectors.ide_bridge import send_ide_bridge_message
 from nostromo_hq.collectors.ide_mirror import (
     DEFAULT_IDE_LIMIT,
     MAX_IDE_LIMIT,
@@ -36,6 +37,8 @@ from nostromo_hq.models import (
     CrewRunInfo,
     CrewRunsPayload,
     CrewStartRequest,
+    IdeBridgeSendRequest,
+    IdeBridgeSendResponse,
     IdeHandoffRequest,
     IdeLiveSessionPayload,
     LocalServicesSnapshot,
@@ -363,6 +366,23 @@ def register_operations_routes(
                 settings,
                 conversation_id=resolved_conv_id,
                 limit=limit,
+            )
+        except IdeMirrorError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.post(
+        "/api/uber-agent/ide-live/send",
+        response_model=IdeBridgeSendResponse,
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    def post_uber_agent_ide_live_send(
+        payload: IdeBridgeSendRequest,
+    ) -> IdeBridgeSendResponse:
+        try:
+            return send_ide_bridge_message(
+                settings,
+                conversation_id=payload.conversation_id,
+                message=payload.message,
             )
         except IdeMirrorError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc

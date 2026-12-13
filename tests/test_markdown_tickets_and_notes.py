@@ -164,6 +164,7 @@ def test_html_semantic_description_div_composer_gap_fix_and_v6_parity(tmp_path: 
         "boss-dialogue-input",
         "ds-brand-edit-textarea",
         "uber-agent-input",
+        "uber-ide-bridge-input",
     ]
     ta_tag, ta_attrs = parser.elements_by_id["boss-dialogue-input"]
     assert ta_tag == "textarea"

@@ -40,6 +40,8 @@ class IdeLiveSessionPayload(BaseModel):
     session_title: str = ""
     updated_at: str | None = None
     activity_ticker: str | None = None
+    bridge_armed: bool = False
+    bridge_armed_at: str | None = None
     messages: list[IdeLiveMessage] = Field(default_factory=list)
     available_sessions: list[IdeLiveSessionSummary] = Field(default_factory=list)
     error: str | None = None
@@ -77,3 +79,23 @@ class UberToIdeSyncAckRequest(BaseModel):
 
     last_message_id: str = Field(min_length=1, max_length=128)
     ide_conversation_id: str | None = Field(default=None, max_length=128)
+
+
+class IdeBridgeSendRequest(BaseModel):
+    """Request payload for POST /api/uber-agent/ide-live/send."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    conversation_id: str = Field(min_length=1, max_length=128)
+    message: str = Field(min_length=1, max_length=8000)
+
+
+class IdeBridgeSendResponse(BaseModel):
+    """Response payload for POST /api/uber-agent/ide-live/send."""
+
+    ok: bool = True
+    id: str
+    conversation_id: str
+    timestamp: str
+    woke_listener: bool = False
+    queued: bool = True

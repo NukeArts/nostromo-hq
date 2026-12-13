@@ -183,6 +183,7 @@ def test_html_unique_ids_complete_form_inventory_and_no_shortcut_collisions(
         "boss-dialogue-input",
         "ds-brand-edit-textarea",
         "uber-agent-input",
+        "uber-ide-bridge-input",
     }
 
     # Only #refresh-btn and #uber-agent-toggle-btn declare aria-keyshortcuts; zero collisions.

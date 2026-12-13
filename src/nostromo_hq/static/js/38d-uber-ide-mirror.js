@@ -346,6 +346,9 @@
     }
 
     updateIdeHandoffButton();
+    if (typeof syncUberIdeBridgeUi === "function") {
+      syncUberIdeBridgeUi(payload);
+    }
 
     const thread = dom.ideThread;
     if (!thread) {
@@ -687,5 +690,8 @@
     }
     if (typeof bindUberToIdeSyncEvents === "function") {
       bindUberToIdeSyncEvents();
+    }
+    if (typeof bindUberIdeBridgeEvents === "function") {
+      bindUberIdeBridgeEvents();
     }
   }
