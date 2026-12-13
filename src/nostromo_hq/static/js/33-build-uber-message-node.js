@@ -428,7 +428,11 @@
   function syncUberPollingTimers() {
     const isRunning =
       Boolean(state.uberAgent.stateData) && state.uberAgent.stateData.status === "running";
-    if (!isRunning) {
+    const isTerminalLive =
+      state.uberAgent.open &&
+      Boolean(state.uberAgent.stateData) &&
+      Boolean(state.uberAgent.stateData.terminal_active);
+    if (!isRunning && !isTerminalLive) {
       stopUberPollingTimers();
       return;
     }
@@ -437,7 +441,7 @@
         void fetchUberAgentState({ silent: true });
       }, UBER_AGENT_POLL_MS);
     }
-    if (state.uberAgent.elapsedTimerId === null) {
+    if (isRunning && state.uberAgent.elapsedTimerId === null) {
       state.uberAgent.elapsedTimerId = setInterval(() => {
         if (
           state.uberAgent.open &&
@@ -448,6 +452,9 @@
           renderUberLiveTurnInPlace(els.uberAgentThread, state.uberAgent.stateData);
         }
       }, 1000);
+    } else if (!isRunning && state.uberAgent.elapsedTimerId !== null) {
+      clearInterval(state.uberAgent.elapsedTimerId);
+      state.uberAgent.elapsedTimerId = null;
     }
   }
 

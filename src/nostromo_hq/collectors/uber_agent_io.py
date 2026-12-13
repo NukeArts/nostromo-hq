@@ -52,7 +52,12 @@ TURN_1_PREAMBLE = (
     "- Use the `tkt` CLI for ticket creation and updates (`TKT-XXXX`).\n"
     "- Never edit repositories directly while active crews hold worktrees.\n"
     "- If committing directly to a repository, acquire `flock` on "
-    "`~/.local/share/nostromo-worktrees/<repo>.merge.lock`."
+    "`~/.local/share/nostromo-worktrees/<repo>.merge.lock`.\n"
+    "- Your chat runs in a separate CLI session (`~/.gemini/antigravity-cli`) from "
+    "Antigravity IDE (`~/.gemini/antigravity`). Never claim to be live-synced with "
+    "the desktop IDE chat panel; remind the user they can pull Uber Chat into the IDE "
+    "with `/sync-uber`, resume this exact thread in the terminal with `uber-resume`, "
+    "or import IDE turns via `IDE Live -> Continue in Uber Chat`."
 )
 
 UberAgentRunner = Callable[[list[str], asyncio.Event], AsyncIterator[str | bytes]]

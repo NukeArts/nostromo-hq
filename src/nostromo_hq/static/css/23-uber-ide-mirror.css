@@ -246,6 +246,12 @@
   cursor: not-allowed;
 }
 
+#uber-agent-copy-ide-btn.is-copied {
+  color: var(--ok-text);
+  border-color: var(--ok-border);
+  background-color: var(--ok-bg);
+}
+
 /* Imported IDE Handoff Card in Uber Chat */
 .uber-handoff-card {
   padding: 10px 12px;

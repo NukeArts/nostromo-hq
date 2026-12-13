@@ -51,6 +51,8 @@ from nostromo_hq.models import (
     UberAgentAttachment,
     UberAgentMessageRequest,
     UberAgentState,
+    UberToIdeHandoffPayload,
+    UberToIdeSyncAckRequest,
 )
 
 
@@ -372,6 +374,24 @@ def register_operations_routes(
         try:
             return uber_agent_manager.handoff_from_ide(
                 conversation_id=payload.conversation_id if payload else None,
+            )
+        except (UberAgentError, IdeMirrorError) as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.get("/api/uber-agent/handoff-to-ide", response_model=UberToIdeHandoffPayload)
+    def get_uber_agent_handoff_to_ide(
+        full: bool = Query(default=False, description="Include full recent tail instead of delta"),
+    ) -> UberToIdeHandoffPayload:
+        return uber_agent_manager.build_handoff_to_ide(full=full)
+
+    @app.post("/api/uber-agent/handoff-to-ide/ack", response_model=UberAgentState)
+    def post_uber_agent_handoff_to_ide_ack(
+        payload: UberToIdeSyncAckRequest,
+    ) -> UberAgentState:
+        try:
+            return uber_agent_manager.ack_ide_sync(
+                last_message_id=payload.last_message_id,
+                ide_conversation_id=payload.ide_conversation_id,
             )
         except (UberAgentError, IdeMirrorError) as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc

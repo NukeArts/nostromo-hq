@@ -561,6 +561,7 @@ class UberAgentMessage(BaseModel):
     steps: list[UberAgentStep] = Field(default_factory=list)
     interrupted: bool = False
     is_handoff: bool = False
+    origin: Literal["web", "terminal"] = "web"
 
 
 class UberAgentMessageRequest(BaseModel):
@@ -590,6 +591,14 @@ class UberAgentState(BaseModel):
     active_steps: list[UberAgentStep] = Field(default_factory=list)
     messages: list[UberAgentMessage] = Field(default_factory=list)
     handoff_context: str | None = None
+    last_ide_handoff_conv_id: str | None = None
+    last_ide_handoff_msg_id: str | None = None
+    last_synced_to_ide_msg_id: str | None = None
+    last_synced_to_ide_at: str | None = None
+    last_synced_to_ide_conv_id: str | None = None
+    last_cli_transcript_msg_id: str | None = None
+    terminal_active: bool = False
+    terminal_pid: int | None = None
     error: str | None = None
     updated_at: str | None = None
 

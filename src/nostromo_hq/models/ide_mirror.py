@@ -51,3 +51,29 @@ class IdeHandoffRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     conversation_id: str | None = Field(default=None, max_length=128)
+
+
+class UberToIdeHandoffPayload(BaseModel):
+    """Response model for GET /api/uber-agent/handoff-to-ide."""
+
+    available: bool = False
+    conversation_id: str | None = None
+    updated_at: str | None = None
+    total_messages: int = Field(default=0, ge=0)
+    new_messages_count: int = Field(default=0, ge=0)
+    since_message_id: str | None = None
+    last_message_id: str | None = None
+    is_delta: bool = False
+    touched_tickets: list[str] = Field(default_factory=list)
+    attachment_paths: list[str] = Field(default_factory=list)
+    handoff_markdown: str = ""
+    summary: str = ""
+
+
+class UberToIdeSyncAckRequest(BaseModel):
+    """Request payload for POST /api/uber-agent/handoff-to-ide/ack."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    last_message_id: str = Field(min_length=1, max_length=128)
+    ide_conversation_id: str | None = Field(default=None, max_length=128)

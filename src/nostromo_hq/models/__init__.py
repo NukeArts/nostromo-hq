@@ -72,6 +72,8 @@ from nostromo_hq.models.ide_mirror import (
     IdeLiveSessionPayload,
     IdeLiveSessionSummary,
     IdeLiveStatus,
+    UberToIdeHandoffPayload,
+    UberToIdeSyncAckRequest,
 )
 from nostromo_hq.models.metrics import (
     CgroupMetrics,
@@ -235,6 +237,8 @@ __all__ = [
     "UberAgentStatus",
     "UberAgentStep",
     "UberAgentViewContext",
+    "UberToIdeHandoffPayload",
+    "UberToIdeSyncAckRequest",
     "UptimeSource",
     "WorkloadCategory",
     "WorkloadsPayload",

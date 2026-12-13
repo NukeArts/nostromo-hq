@@ -524,6 +524,9 @@
     if (els.uberAgentNewChatBtn) {
       els.uberAgentNewChatBtn.classList.toggle("hidden", mode === "ide");
     }
+    if (typeof syncUberToIdeCopyButtonVisibility === "function") {
+      syncUberToIdeCopyButtonVisibility(mode);
+    }
     if (mode === "ide") {
       setUberResetConfirmOpen(false);
     }
@@ -681,5 +684,8 @@
       dom.ideHandoffBtn.addEventListener("click", () => {
         void handleIdeHandoff();
       });
+    }
+    if (typeof bindUberToIdeSyncEvents === "function") {
+      bindUberToIdeSyncEvents();
     }
   }

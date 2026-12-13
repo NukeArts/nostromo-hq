@@ -71,6 +71,10 @@ from nostromo_hq.collectors.uber_agent import (
     UberAgentManager,
     parse_upload_request_bytes,
 )
+from nostromo_hq.collectors.uber_handoff import (
+    build_uber_to_ide_handoff,
+    filter_ide_delta_payload,
+)
 from nostromo_hq.collectors.workloads import collect_agent_resources, collect_workloads
 from nostromo_hq.collectors.workspaces import (
     ProjectOverviewError,
@@ -98,6 +102,7 @@ __all__ = [
     "UberAgentManager",
     "archive_project",
     "build_ide_handoff_snapshot",
+    "build_uber_to_ide_handoff",
     "bump_ticket",
     "clear_timeline_caches",
     "collect_agents",
@@ -118,6 +123,7 @@ __all__ = [
     "delete_project_design_ref",
     "estimate_ticket",
     "fetch_ticket_detail",
+    "filter_ide_delta_payload",
     "list_archived_projects",
     "load_overnight_pool_state",
     "load_power_profile",

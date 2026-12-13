@@ -47,6 +47,16 @@ from nostromo_hq.collectors.uber_agent_io import (
     detect_image_format,
     parse_upload_request_bytes,
 )
+from nostromo_hq.collectors.uber_cli_sync import (
+    ensure_terminal_not_active,
+    read_latest_cli_transcript_msg_id,
+    refresh_state_with_cli_sync,
+)
+from nostromo_hq.collectors.uber_handoff import (
+    apply_ide_sync_ack,
+    build_uber_to_ide_handoff,
+    filter_ide_delta_payload,
+)
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import (
     UberAgentAttachment,
@@ -54,6 +64,7 @@ from nostromo_hq.models import (
     UberAgentMessageRequest,
     UberAgentState,
     UberAgentViewContext,
+    UberToIdeHandoffPayload,
 )
 
 logger = logging.getLogger(__name__)
@@ -86,6 +97,7 @@ class UberAgentManager:
         self._active_task: asyncio.Task[None] | None = None
         self._stop_event: asyncio.Event | None = None
         self._active_process: asyncio.subprocess.Process | None = None
+        self._last_cli_transcript_stat: tuple[int, int] | None = None
         self._state = self._load_state_from_disk()
 
     @property
@@ -152,8 +164,16 @@ class UberAgentManager:
             logger.error("Failed to persist Uber Agent state to %s: %s", self.chat_file, exc)
 
     def get_state(self) -> UberAgentState:
-        """Return a deep copy of the current live & persisted state."""
+        """Return a deep copy of the current live & persisted state (synced with CLI turns)."""
         with self._lock:
+            mutated, self._last_cli_transcript_stat = refresh_state_with_cli_sync(
+                self._state,
+                chat_file=self.chat_file,
+                transcripts_dir=self._settings.transcripts_dir,
+                last_stat=self._last_cli_transcript_stat,
+            )
+            if mutated:
+                self._persist_state_unlocked(self._state)
             return self._state.model_copy(deep=True)
 
     def save_upload(self, data: bytes, original_name: str | None = None) -> UberAgentAttachment:
@@ -343,6 +363,7 @@ class UberAgentManager:
                 self._active_task is not None and not self._active_task.done()
             ):
                 raise UberAgentError(409, "Uber Agent is already running a turn.")
+            ensure_terminal_not_active(self.chat_file, self._state.conversation_id)
 
             existing_conversation_id = self._state.conversation_id
             pending_handoff = self._state.handoff_context
@@ -627,6 +648,13 @@ class UberAgentManager:
             self._state.partial_reply = ""
             self._state.active_steps = []
             self._state.updated_at = finished_iso
+            latest_cli_id, latest_cli_stat = read_latest_cli_transcript_msg_id(
+                self._settings.transcripts_dir,
+                self._state.conversation_id,
+            )
+            if latest_cli_id:
+                self._state.last_cli_transcript_msg_id = latest_cli_id
+                self._last_cli_transcript_stat = latest_cli_stat
             self._stop_event = None
             self._active_task = None
             self._persist_state_unlocked(self._state)
@@ -670,6 +698,8 @@ class UberAgentManager:
                     409,
                     "Cannot hand off from IDE while Uber Agent is running. Stop the turn first.",
                 )
+            prev_conv_id = self._state.last_ide_handoff_conv_id
+            prev_msg_id = self._state.last_ide_handoff_msg_id
 
         try:
             payload = collect_ide_live_session(
@@ -683,7 +713,13 @@ class UberAgentManager:
         if not payload.available or not payload.conversation_id or not payload.messages:
             raise UberAgentError(404, "No readable Antigravity IDE conversation found.")
 
-        handoff_context, summary_markdown = build_ide_handoff_snapshot(payload)
+        delta_payload, _is_delta = filter_ide_delta_payload(
+            payload,
+            last_conv_id=prev_conv_id,
+            last_msg_id=prev_msg_id,
+        )
+        handoff_context, summary_markdown = build_ide_handoff_snapshot(delta_payload)
+        newest_ide_msg_id = payload.messages[-1].id
         now_iso = _now_iso()
 
         with self._lock:
@@ -704,8 +740,35 @@ class UberAgentManager:
                 )
             )
             self._state.handoff_context = handoff_context
+            self._state.last_ide_handoff_conv_id = payload.conversation_id
+            self._state.last_ide_handoff_msg_id = newest_ide_msg_id
             self._state.error = None
             self._state.updated_at = now_iso
+            self._persist_state_unlocked(self._state)
+            return self._state.model_copy(deep=True)
+
+    def build_handoff_to_ide(self, *, full: bool = False) -> UberToIdeHandoffPayload:
+        """Build a delta or full Uber Chat handoff snapshot for Antigravity IDE."""
+        snapshot = self.get_state()
+        return build_uber_to_ide_handoff(
+            snapshot,
+            uploads_dir=self.uploads_dir,
+            full=full,
+        )
+
+    def ack_ide_sync(
+        self,
+        *,
+        last_message_id: str,
+        ide_conversation_id: str | None = None,
+    ) -> UberAgentState:
+        """Record the newest Uber Chat message ID synced into Antigravity IDE."""
+        with self._lock:
+            apply_ide_sync_ack(
+                self._state,
+                last_message_id=last_message_id,
+                ide_conversation_id=ide_conversation_id,
+            )
             self._persist_state_unlocked(self._state)
             return self._state.model_copy(deep=True)
 
@@ -720,6 +783,7 @@ class UberAgentManager:
                     "Cannot start a new chat while Uber Agent is running. Stop the turn first.",
                 )
             self._state = UberAgentState(updated_at=_now_iso())
+            self._last_cli_transcript_stat = None
             self._persist_state_unlocked(self._state)
             return self._state.model_copy(deep=True)
 
