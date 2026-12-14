@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
 from tests._static_bundle import (
+    extract_agent_view_bundle,
     materialized_app_js_path,
 )
 
@@ -155,7 +156,7 @@ def _build_real_agent_bundle(js: str) -> str:
         _extract_js_function(js, "agentStatusBadgeMeta"),
         clamp_helpers,
         note_helpers,
-        _extract_js_function(js, "renderAgentView"),
+        extract_agent_view_bundle(js, _extract_js_function),
         _extract_js_function(js, "renderAgents"),
     ]
     return "\n\n".join(parts)

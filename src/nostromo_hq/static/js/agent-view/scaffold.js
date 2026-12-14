@@ -1,3 +1,21 @@
+  function ensureAgentViewScaffold(container, agent, summaryMeta) {
+    const meta = summaryMeta || {};
+    const hasLiveScaffold = Boolean(meta.hasLiveScaffold);
+    const existingSubviewBar = meta.existingSubviewBar || null;
+    const existingArtifactPanel = meta.existingArtifactPanel || null;
+    const existingArtifactHeader = meta.existingArtifactHeader || null;
+    const existingArtifactBody = meta.existingArtifactBody || null;
+    const existingActivityPanel = meta.existingActivityPanel || null;
+    const latestBox = meta.latestBox || null;
+    const isReportView = Boolean(meta.isReportView);
+    const reportLabel = meta.reportLabel || "";
+    const runCount = meta.runCount ?? 0;
+    const roleKey = String((agent && agent.role) || "agent");
+    const reportTabId = meta.reportTabId || `agent-${roleKey}-tab-report`;
+    const historyTabId = meta.historyTabId || `agent-${roleKey}-tab-history`;
+    const reportPanelId = meta.reportPanelId || `agent-${roleKey}-panel-report`;
+    const historyPanelId = meta.historyPanelId || `agent-${roleKey}-panel-history`;
+
     // Inline segmented view switcher: primary document first, Run History on demand
     let subviewBar;
     let reportViewBtn;
@@ -304,3 +322,20 @@
       });
     }
 
+    return {
+      scaffold,
+      subviewBar,
+      artifactPanel,
+      artifactHeader,
+      artifactBody,
+      activityPanel,
+      activityHeader,
+      activityBody,
+      workloadsSub,
+      workloadsSubMeta,
+      agentFreezeBtn,
+      agentClearBtn,
+      agentWlList,
+      historySub,
+    };
+  }

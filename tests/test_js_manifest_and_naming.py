@@ -1,18 +1,22 @@
-"""Guardrail & edge-case tests for semantic JS modules and JS_BUNDLE_ORDER (TKT-0176)."""
+"""Guardrail tests for semantic JS modules, nested manifest & syntax (TKT-0176 / TKT-0201)."""
 
 from __future__ import annotations
 
 import hashlib
 import os
 import re
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
-import pytest
 from fastapi.testclient import TestClient
 
+from nostromo_hq import static_assets
 from nostromo_hq.app import create_app
 from nostromo_hq.static_assets import (
     JS_BUNDLE_ORDER,
+    _assemble_bundle,
     clear_static_asset_cache,
     get_bundled_js,
     render_index_html,
@@ -27,17 +31,35 @@ _GENERIC_CHUNK_RE = re.compile(r"(?:-part|batch-\d+|step-\d+)\.js$")
 _SEMANTIC_FILENAME_RE = re.compile(r"^[a-z][a-z0-9-]*\.js$")
 _NUMBERED_JS_REF_RE = re.compile(r"\b\d+[a-z]?-[a-zA-Z0-9_-]+\.js\b")
 _SYNTHETIC_TMP_JS_FIXTURES = frozenset({"01-safe.js", "02-link.js", "01-a.js"})
+_JS_INCLUDE_DIRECTIVE_RE = re.compile(r"//\s*" + r"@include\b")
 
-_EXPECTED_BUNDLE_BYTES = 1229284
-_EXPECTED_BUNDLE_SHA8 = "114b079b"
-_EXPECTED_BUNDLE_SHA64 = "114b079b5ee59f0ed0499acb8af2e9d0248b4738e314b089de9fd25a39abe587"
+
+def _find_node_binary() -> str | None:
+    """Locate a local Node.js runtime (PATH or Playwright bundled driver)."""
+    direct = shutil.which("node")
+    if direct:
+        return direct
+    for root in (
+        Path.home() / ".cache" / "uv",
+        Path("/usr/local/bin"),
+        Path("/usr/bin"),
+    ):
+        if root.exists():
+            for match in sorted(root.rglob("playwright/driver/node")):
+                if match.is_file() and os.access(match, os.X_OK):
+                    return str(match)
+    return None
 
 
 def test_js_bundle_order_manifest_bidirectional_parity() -> None:
-    """JS_BUNDLE_ORDER and static/js/*.js must have exact 1:1 parity with no duplicates."""
-    disk_files = sorted(p.name for p in JS_DIR.iterdir() if p.is_file() and p.suffix == ".js")
+    """JS_BUNDLE_ORDER and static/js/**/*.js must have exact 1:1 parity with no duplicates."""
+    disk_files = sorted(
+        p.relative_to(JS_DIR).as_posix()
+        for p in JS_DIR.rglob("*.js")
+        if p.is_file() and not p.is_symlink()
+    )
     assert len(JS_BUNDLE_ORDER) == len(set(JS_BUNDLE_ORDER)), "Duplicate entries in JS_BUNDLE_ORDER"
-    assert len(JS_BUNDLE_ORDER) == 53
+    assert len(JS_BUNDLE_ORDER) == 56
 
     manifest_set = set(JS_BUNDLE_ORDER)
     disk_set = set(disk_files)
@@ -45,6 +67,15 @@ def test_js_bundle_order_manifest_bidirectional_parity() -> None:
     unlisted_on_disk = disk_set - manifest_set
     assert not missing_from_disk, f"Manifest references missing JS files: {missing_from_disk}"
     assert not unlisted_on_disk, f"JS files on disk missing from manifest: {unlisted_on_disk}"
+
+    # Nested agent-view helper modules must appear directly before agent-view.js in order.
+    agent_view_idx = JS_BUNDLE_ORDER.index("agent-view.js")
+    assert JS_BUNDLE_ORDER[agent_view_idx - 3 : agent_view_idx + 1] == (
+        "agent-view/scaffold.js",
+        "agent-view/artifacts.js",
+        "agent-view/history.js",
+        "agent-view.js",
+    )
 
     # Alphabetical sorting of semantic filenames must diverge from JS_BUNDLE_ORDER,
     # confirming the manifest actively governs module load order.
@@ -59,10 +90,10 @@ def test_js_bundle_order_manifest_bidirectional_parity() -> None:
     )
 
 
-def test_js_module_naming_hygiene_and_line_budget() -> None:
-    """Every JS module (top-level and nested includes) uses kebab-case and <= 800 lines."""
+def test_js_module_naming_hygiene_line_budget_and_no_js_includes() -> None:
+    """Every JS module uses kebab-case, respects line budgets, and contains zero JS includes."""
     all_js_files = sorted(JS_DIR.rglob("*.js"))
-    assert len(all_js_files) == 56  # 53 top-level + 3 agent-view includes
+    assert len(all_js_files) == 56
 
     for js_path in all_js_files:
         name = js_path.name
@@ -72,46 +103,109 @@ def test_js_module_naming_hygiene_and_line_budget() -> None:
         assert _SEMANTIC_FILENAME_RE.match(name) is not None, (
             f"JS filename must be lowercase semantic kebab-case: {js_path}"
         )
-        line_count = len(js_path.read_text(encoding="utf-8").splitlines())
+        src = js_path.read_text(encoding="utf-8")
+        line_count = len(src.splitlines())
         assert line_count <= 800, f"{js_path.name} exceeded 800-line ceiling ({line_count} lines)"
 
-    agent_view_dir = JS_DIR / "agent-view"
-    assert sorted(p.name for p in agent_view_dir.iterdir() if p.is_file()) == [
-        "artifacts.js",
-        "history.js",
-        "scaffold.js",
-    ]
-    agent_view_src = (JS_DIR / "agent-view.js").read_text(encoding="utf-8")
-    for rel in ("scaffold.js", "artifacts.js", "history.js"):
-        assert f"// @include js/agent-view/{rel}" in agent_view_src
+    # Tighter modularity budgets and explicit top-level contracts for refactored agent-view modules.
+    budgets = {
+        "agent-view/scaffold.js": (350, "function ensureAgentViewScaffold("),
+        "agent-view/artifacts.js": (450, "function renderAgentArtifactsPanel("),
+        "agent-view/history.js": (360, "function renderAgentActivityAndHistory("),
+        "agent-view.js": (550, "function renderAgentView("),
+    }
+    for rel_path, (max_lines, expected_decl) in budgets.items():
+        text = (JS_DIR / rel_path).read_text(encoding="utf-8")
+        lines = len(text.splitlines())
+        assert lines <= max_lines, f"{rel_path} exceeded {max_lines}-line budget ({lines} lines)"
+        assert expected_decl in text, f"Missing {expected_decl} in {rel_path}"
+
+    # Zero JS include directives anywhere under src/ or tests/ (HTML partials remain allowed).
+    include_hits: list[str] = []
+    for root in (REPO_ROOT / "src", REPO_ROOT / "tests"):
+        for ext in ("*.js", "*.py"):
+            for path in sorted(root.rglob(ext)):
+                text = path.read_text(encoding="utf-8")
+                if _JS_INCLUDE_DIRECTIVE_RE.search(text):
+                    include_hits.append(str(path.relative_to(REPO_ROOT)))
+    assert not include_hits, f"Forbidden JS include directives found: {include_hits}"
+
+    # Removed preprocessor helpers must not remain in static_assets.py.
+    for removed_symbol in (
+        "_JS_INCLUDE_RE",
+        "_collect_js_include_files",
+        "_expand_js_includes",
+    ):
+        assert not hasattr(static_assets, removed_symbol), (
+            f"Deprecated JS include helper still present: {removed_symbol}"
+        )
 
 
-def test_js_bundle_exact_byte_and_sha256_parity_and_http_delivery() -> None:
-    """Assembled /static/app.js matches exact pre-refactor bytes and SHA-256 digest."""
+def test_all_js_modules_and_assembled_bundle_pass_standalone_node_check() -> None:
+    """Every static/js/**/*.js module and the assembled bundle parse cleanly via node --check."""
+    node_bin = _find_node_binary()
+    assert node_bin is not None, "Expected local Node.js runtime for JS syntax validation"
+
+    all_js_files = sorted(JS_DIR.rglob("*.js"))
+    assert len(all_js_files) == 56
+    for js_path in all_js_files:
+        proc = subprocess.run(
+            [node_bin, "--check", str(js_path)],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        assert proc.returncode == 0, (
+            f"Standalone syntax error in {js_path.relative_to(REPO_ROOT)}:\n{proc.stderr}"
+        )
+
+    clear_static_asset_cache()
+    bundled = get_bundled_js(STATIC_DIR)
+    assert bundled is not None
+    payload, _ = bundled
+    with tempfile.NamedTemporaryFile(suffix=".js", delete=False) as tf:
+        tf.write(payload)
+        bundle_path = Path(tf.name)
+    try:
+        proc = subprocess.run(
+            [node_bin, "--check", str(bundle_path)],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        assert proc.returncode == 0, f"Assembled app.js syntax error:\n{proc.stderr}"
+    finally:
+        bundle_path.unlink(missing_ok=True)
+
+
+def test_js_bundle_content_hash_and_http_delivery() -> None:
+    """Assembled /static/app.js matches SHA-256 content hash, IIFE wrapper, and no-cache header."""
     clear_static_asset_cache()
     bundled = get_bundled_js(STATIC_DIR)
     assert bundled is not None
     payload, digest = bundled
 
-    assert len(payload) == _EXPECTED_BUNDLE_BYTES
-    assert digest == _EXPECTED_BUNDLE_SHA8
-    assert hashlib.sha256(payload).hexdigest() == _EXPECTED_BUNDLE_SHA64
+    expected_sha64 = hashlib.sha256(payload).hexdigest()
+    assert len(digest) == 8
+    assert expected_sha64.startswith(digest)
     assert payload.startswith(b'(() => {\n  "use strict";\n\n')
     assert payload.endswith(b"})();\n")
 
     rendered_html = render_index_html(STATIC_DIR)
-    assert f"/static/app.js?v={_EXPECTED_BUNDLE_SHA8}" in rendered_html
+    assert f"/static/app.js?v={digest}" in rendered_html
 
     client = TestClient(create_app())
     js_resp = client.get("/static/app.js")
     assert js_resp.status_code == 200
     assert js_resp.headers.get("cache-control") == "no-cache"
-    assert len(js_resp.content) == _EXPECTED_BUNDLE_BYTES
-    assert hashlib.sha256(js_resp.content).hexdigest() == _EXPECTED_BUNDLE_SHA64
+    assert js_resp.content == payload
+    assert hashlib.sha256(js_resp.content).hexdigest() == expected_sha64
 
     index_resp = client.get("/")
     assert index_resp.status_code == 200
-    assert f"/static/app.js?v={_EXPECTED_BUNDLE_SHA8}" in index_resp.text
+    assert f"/static/app.js?v={digest}" in index_resp.text
 
 
 def test_no_stale_numbered_repo_js_references_in_src_or_tests() -> None:
@@ -157,70 +251,107 @@ def test_tmp_path_manifest_ordering_missing_subset_and_unlisted_tail(tmp_path: P
     assert digest == hashlib.sha256(expected).hexdigest()[:8]
 
 
-def test_tmp_path_js_include_expansion_stat_cache_and_traversal(tmp_path: Path) -> None:
-    """// @include expands nested files, invalidates cache on mutation, and blocks traversal."""
+def test_tmp_path_nested_manifest_stat_cache_and_traversal_rejection(tmp_path: Path) -> None:
+    """Nested JS modules respect manifest order, bust stat cache on edit, and block traversal."""
     clear_static_asset_cache()
+    outside = tmp_path / "secret.js"
+    outside.write_text("const SECRET = 1;\n", encoding="utf-8")
+
     static_dir = tmp_path / "static"
     js_dir = static_dir / "js"
     nested_dir = js_dir / "agent-view"
     nested_dir.mkdir(parents=True)
 
-    include_file = nested_dir / "scaffold.js"
-    include_file.write_text("const PART = 'v1';\n", encoding="utf-8")
+    scaffold_file = nested_dir / "scaffold.js"
+    artifacts_file = nested_dir / "artifacts.js"
+    history_file = nested_dir / "history.js"
     main_file = js_dir / "agent-view.js"
-    main_file.write_text("// header\n// @include js/agent-view/scaffold.js\n", encoding="utf-8")
+
+    scaffold_file.write_text("/*1:scaffold-v1*/\n", encoding="utf-8")
+    artifacts_file.write_text("/*2:artifacts*/\n", encoding="utf-8")
+    history_file.write_text("/*3:history*/\n", encoding="utf-8")
+    main_file.write_text("/*4:main*/\n", encoding="utf-8")
 
     res1 = get_bundled_js(static_dir)
     assert res1 is not None
-    assert b"const PART = 'v1';\n" in res1[0]
-    assert b"@include" not in res1[0]
+    expected1 = (
+        b'(() => {\n  "use strict";\n\n'
+        b"/*1:scaffold-v1*/\n/*2:artifacts*/\n/*3:history*/\n/*4:main*/\n"
+        b"})();\n"
+    )
+    assert res1[0] == expected1
 
-    # Mutate nested include (content + mtime) without touching agent-view.js
-    include_file.write_text("const PART = 'v2-updated';\n", encoding="utf-8")
-    st = include_file.stat()
-    os.utime(include_file, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
+    # Mutate nested module (content + mtime) without touching agent-view.js -> cache busts.
+    scaffold_file.write_text("/*1:scaffold-v2-updated*/\n", encoding="utf-8")
+    st = scaffold_file.stat()
+    os.utime(scaffold_file, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
 
     res2 = get_bundled_js(static_dir)
     assert res2 is not None
-    assert b"const PART = 'v2-updated';\n" in res2[0]
+    assert b"/*1:scaffold-v2-updated*/\n" in res2[0]
     assert res2[1] != res1[1]
 
-    # Missing nested include causes stat signature failure -> returns None
-    main_file.write_text("// @include js/agent-view/missing.js\n", encoding="utf-8")
-    st_main = main_file.stat()
-    os.utime(main_file, ns=(st_main.st_atime_ns, st_main.st_mtime_ns + 1_000_000))
-    assert get_bundled_js(static_dir) is None
+    # Deleting a nested file evicts stale cache entry cleanly.
+    history_file.unlink()
+    res3 = get_bundled_js(static_dir)
+    assert res3 is not None
+    assert b"/*3:history*/" not in res3[0]
+    assert res3[1] != res2[1]
 
-    # Path traversal include escaping static_dir must raise FileNotFoundError
-    outside = tmp_path / "secret.js"
-    outside.write_text("const SECRET = 1;\n", encoding="utf-8")
-    main_file.write_text("// @include ../secret.js\n", encoding="utf-8")
-    st_main2 = main_file.stat()
-    os.utime(main_file, ns=(st_main2.st_atime_ns, st_main2.st_mtime_ns + 2_000_000))
-    with pytest.raises(FileNotFoundError, match="Missing JS include"):
-        get_bundled_js(static_dir)
+    # Adversarial manifest traversal entries must be strictly rejected and never leak outside.js.
+    adversarial_manifest = (
+        "../secret.js",
+        "../../secret.js",
+        "agent-view/../../secret.js",
+        "/etc/passwd",
+        "agent-view\\..\\..\\secret.js",
+        "agent-view/scaffold.js",
+        "agent-view.js",
+    )
+    res4 = _assemble_bundle(
+        static_dir,
+        kind="js",
+        subdir_name="js",
+        suffix=".js",
+        fallback_name="app.js",
+        wrap_iife=True,
+        manifest_order=adversarial_manifest,
+        allow_nested=True,
+    )
+    assert res4 is not None
+    assert b"SECRET" not in res4[0]
+    assert b"/*1:scaffold-v2-updated*/\n/*4:main*/\n/*2:artifacts*/\n" in res4[0]
 
 
 def test_tmp_path_symlink_escape_rejection_and_fallback(tmp_path: Path) -> None:
-    """Symlinked JS files (including manifest-named escapes) and js/ dirs are rejected."""
+    """Symlinked top-level files, nested files, nested dirs, and js/ dirs are all rejected."""
     clear_static_asset_cache()
     outside_secret = tmp_path / "outside.js"
     outside_secret.write_bytes(b"const SECRET_ESCAPE = true;\n")
+    outside_dir = tmp_path / "outside_dir"
+    outside_dir.mkdir()
+    (outside_dir / "scaffold.js").write_bytes(b"const DIR_SYMLINK_SECRET = true;\n")
 
     static_dir = tmp_path / "static"
     js_dir = static_dir / "js"
-    js_dir.mkdir(parents=True)
+    nested_dir = js_dir / "sub"
+    nested_dir.mkdir(parents=True)
     (js_dir / "project-modal.js").write_bytes(b"const SAFE = true;\n")
-    # Manifest-named symlink pointing outside static_dir must be excluded
+    # Top-level manifest-named symlink pointing outside static_dir must be excluded
     os.symlink(outside_secret, js_dir / "config-state.js")
     # Unlisted symlink pointing inside static_dir must also be excluded
     os.symlink(js_dir / "project-modal.js", js_dir / "alias.js")
+    # Nested symlinked file inside regular subdir must be excluded
+    os.symlink(outside_secret, nested_dir / "evil.js")
+    # Symlinked intermediate directory matching manifest path must be excluded
+    os.symlink(outside_dir, js_dir / "agent-view")
 
     result = get_bundled_js(static_dir)
     assert result is not None
     payload, _ = result
     assert payload == b'(() => {\n  "use strict";\n\nconst SAFE = true;\n})();\n'
     assert b"SECRET_ESCAPE" not in payload
+    assert b"DIR_SYMLINK_SECRET" not in payload
 
     # Symlinked js/ directory must be ignored and fall back to app.js
     static_sym = tmp_path / "static_sym"

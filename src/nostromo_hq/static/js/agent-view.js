@@ -1,130 +1,82 @@
-  function renderAgentView(agent, options) {
-    const container = els.agentContainers[agent.role];
-    if (!container) {
+  function swapAgentViewChildren(target, ...nodes) {
+    if (typeof replaceNodeChildren === "function") {
+      replaceNodeChildren(target, ...nodes);
       return;
     }
-
-    const resetPreviewScroll = Boolean(options && options.resetPreviewScroll);
-    if (state.latestAgentByRole) {
-      state.latestAgentByRole[agent.role] = agent;
+    if (!target) return;
+    if (typeof target.replaceChildren === "function") {
+      target.replaceChildren(...nodes);
+      return;
     }
-
-    const swapChildren =
-      typeof replaceNodeChildren === "function"
-        ? replaceNodeChildren
-        : (target, ...nodes) => {
-            if (!target) {
-              return;
-            }
-            if (typeof target.replaceChildren === "function") {
-              target.replaceChildren(...nodes);
-            } else {
-              clearNode(target);
-              for (const child of nodes) {
-                if (child !== null && child !== undefined) {
-                  const tag =
-                    typeof child.tagName === "string" ? child.tagName.toUpperCase() : "";
-                  if (
-                    (child.nodeType === 11 ||
-                      tag === "FRAGMENT" ||
-                      tag === "#FRAGMENT" ||
-                      tag === "#FRAG") &&
-                    Array.isArray(child.children)
-                  ) {
-                    for (const kid of child.children.slice()) {
-                      target.appendChild(kid);
-                    }
-                  } else {
-                    target.appendChild(child);
-                  }
-                }
-              }
-            }
-          };
-
-    const findDirectChildByClass = (parent, className) => {
-      if (!parent) {
-        return null;
+    clearNode(target);
+    for (const child of nodes) {
+      if (child === null || child === undefined) continue;
+      const tag = typeof child.tagName === "string" ? child.tagName.toUpperCase() : "";
+      if (
+        (child.nodeType === 11 || tag === "FRAGMENT" || tag === "#FRAGMENT" || tag === "#FRAG") &&
+        Array.isArray(child.children)
+      ) {
+        for (const kid of child.children.slice()) target.appendChild(kid);
+      } else {
+        target.appendChild(child);
       }
-      const list = parent.children || parent.childNodes || [];
-      for (let i = 0; i < list.length; i += 1) {
-        const child = list[i];
-        if (child && child.classList && child.classList.contains(className)) {
-          return child;
-        }
-      }
-      return null;
-    };
+    }
+  }
 
-    const computePreviewFp = (artifact, mode) => {
-      if (typeof buildArtifactPreviewFingerprint === "function") {
-        return buildArtifactPreviewFingerprint(artifact, mode);
-      }
-      if (!artifact) {
-        return "empty";
-      }
-      return [
-        artifact.project || "",
-        mode === "raw" ? "raw" : "rendered",
-        artifact.updated_at || "",
-        artifact.error || "",
-        artifact.truncated ? "1" : "0",
-        artifact.relative_path || "",
-        artifact.line_count ?? "",
-        artifact.size_bytes ?? "",
-        artifact.preview || "",
-      ].join("\u0000");
-    };
+  function findAgentViewChildByClass(parent, className) {
+    if (!parent) return null;
+    const list = parent.children || parent.childNodes || [];
+    for (let i = 0; i < list.length; i += 1) {
+      const child = list[i];
+      if (child && child.classList && child.classList.contains(className)) return child;
+    }
+    return null;
+  }
 
-    const existingSummaryPanel = findDirectChildByClass(container, "agent-summary-panel");
-    const existingSubviewBar = findDirectChildByClass(container, "agent-subview-bar");
-    const existingArtifactPanel = findDirectChildByClass(container, "agent-artifact-panel");
-    const existingActivityPanel = findDirectChildByClass(container, "agent-activity-panel");
-    const hasLiveScaffold = Boolean(
-      existingSummaryPanel &&
-        existingSubviewBar &&
-        existingArtifactPanel &&
-        existingActivityPanel &&
-        container._agentScaffold
-    );
+  function computeAgentPreviewFingerprint(artifact, mode) {
+    if (typeof buildArtifactPreviewFingerprint === "function") {
+      return buildArtifactPreviewFingerprint(artifact, mode);
+    }
+    if (!artifact) return "empty";
+    return [
+      artifact.project || "",
+      mode === "raw" ? "raw" : "rendered",
+      artifact.updated_at || "",
+      artifact.error || "",
+      artifact.truncated ? "1" : "0",
+      artifact.relative_path || "",
+      artifact.line_count ?? "",
+      artifact.size_bytes ?? "",
+      artifact.preview || "",
+    ].join("\u0000");
+  }
 
-    const existingArtifactHeader = existingArtifactPanel
-      ? findDirectChildByClass(existingArtifactPanel, "panel-header")
-      : null;
-    const existingArtifactBody = existingArtifactPanel
-      ? findDirectChildByClass(existingArtifactPanel, "panel-body")
-      : null;
+  function captureAgentViewScrollState(
+    container,
+    agent,
+    existingActivityPanel,
+    existingArtifactBody
+  ) {
+    const readScroll = (node, prop) =>
+      node && typeof node[prop] === "number" && Number.isFinite(node[prop]) ? node[prop] : 0;
+    const readAttr = (node, attr) =>
+      node && typeof node.getAttribute === "function" ? node.getAttribute(attr) || "" : "";
 
     let existingPreview = existingArtifactBody
-      ? findDirectChildByClass(existingArtifactBody, "artifact-preview")
+      ? findAgentViewChildByClass(existingArtifactBody, "artifact-preview")
       : null;
     if (!existingPreview && typeof container.querySelector === "function") {
       existingPreview = container.querySelector(".artifact-preview");
     }
 
-    let prevPreviewState = null;
-    if (existingPreview) {
-      prevPreviewState = {
-        project:
-          typeof existingPreview.getAttribute === "function"
-            ? existingPreview.getAttribute("data-artifact-project") || ""
-            : "",
-        mode:
-          typeof existingPreview.getAttribute === "function"
-            ? existingPreview.getAttribute("data-preview-mode") || ""
-            : "",
-        scrollTop:
-          typeof existingPreview.scrollTop === "number" &&
-          Number.isFinite(existingPreview.scrollTop)
-            ? existingPreview.scrollTop
-            : 0,
-        scrollLeft:
-          typeof existingPreview.scrollLeft === "number" &&
-          Number.isFinite(existingPreview.scrollLeft)
-            ? existingPreview.scrollLeft
-            : 0,
-      };
-    }
+    const prevPreviewState = existingPreview
+      ? {
+          project: readAttr(existingPreview, "data-artifact-project"),
+          mode: readAttr(existingPreview, "data-preview-mode"),
+          scrollTop: readScroll(existingPreview, "scrollTop"),
+          scrollLeft: readScroll(existingPreview, "scrollLeft"),
+        }
+      : null;
 
     let prevActivityTableScrollTop = 0;
     let prevActivityTableScrollLeft = 0;
@@ -138,16 +90,8 @@
     if (existingActivityPanel && typeof existingActivityPanel.querySelector === "function") {
       const existingTableScroll = existingActivityPanel.querySelector(".table-scroll");
       if (existingTableScroll) {
-        prevActivityTableScrollTop =
-          typeof existingTableScroll.scrollTop === "number" &&
-          Number.isFinite(existingTableScroll.scrollTop)
-            ? existingTableScroll.scrollTop
-            : 0;
-        prevActivityTableScrollLeft =
-          typeof existingTableScroll.scrollLeft === "number" &&
-          Number.isFinite(existingTableScroll.scrollLeft)
-            ? existingTableScroll.scrollLeft
-            : 0;
+        prevActivityTableScrollTop = readScroll(existingTableScroll, "scrollTop");
+        prevActivityTableScrollLeft = readScroll(existingTableScroll, "scrollLeft");
       }
       const existingWorkloadsList =
         existingActivityPanel.querySelector(".agent-workloads-list") ||
@@ -167,62 +111,24 @@
             state.workloadScrollTop[agent.role] = prevActivityWorkloadsScrollTop;
           }
         }
-        prevActivityWorkloadsScrollLeft =
-          typeof existingWorkloadsList.scrollLeft === "number" &&
-          Number.isFinite(existingWorkloadsList.scrollLeft)
-            ? existingWorkloadsList.scrollLeft
-            : 0;
+        prevActivityWorkloadsScrollLeft = readScroll(existingWorkloadsList, "scrollLeft");
       }
     }
 
-    if (state.workloadLatestAgentPayloads) {
-      state.workloadLatestAgentPayloads[agent.role] = agent;
-    }
+    return {
+      prevPreviewState,
+      prevActivityTableScrollTop,
+      prevActivityTableScrollLeft,
+      prevActivityWorkloadsScrollTop,
+      prevActivityWorkloadsScrollLeft,
+    };
+  }
 
-    const tabBadge = els.tabStatusBadges[agent.role];
-    const badgeMeta = agentStatusBadgeMeta(agent);
-    if (tabBadge) {
-      tabBadge.textContent = badgeMeta.label;
-      tabBadge.className = `badge badge-${badgeMeta.variant} tab-badge${badgeMeta.isLive ? " is-live-running" : ""}`;
-      setCustomTooltip(tabBadge, badgeMeta.title || null);
-    }
-
-    if (agent.role === "boss" && els.bossAgentDetailsMeta) {
-      const ratePart =
-        agent.success_rate_percent !== null ? formatPercent(agent.success_rate_percent) : "N/A";
-      els.bossAgentDetailsMeta.textContent = `${agent.total_runs} runs · ${ratePart} · ${agent.artifact_filename}`;
-    }
-
-    const allRuns = Array.isArray(agent.runs) ? agent.runs.filter(Boolean) : [];
-    const historyRuns =
-      allRuns.length > 0
-        ? allRuns
-        : agent.latest_run && typeof agent.latest_run === "object"
-          ? [agent.latest_run]
-          : [];
-    const resolvedLatestRun =
-      agent.latest_run && typeof agent.latest_run === "object"
-        ? agent.latest_run
-        : historyRuns[0] || null;
-    const resolvedIdleStatus =
-      agent.latest_status || (historyRuns[0] ? historyRuns[0].status : null);
-    const activeView = getAgentActiveView(agent.role);
-    const isReportView = activeView === "report";
-    const activeProcesses = Array.isArray(agent.active_processes) ? agent.active_processes : [];
-    const activeContainers = Array.isArray(agent.active_containers) ? agent.active_containers : [];
-    const activeWorkloads = [
-      ...activeProcesses.map((proc) => ({ kind: "process", data: proc })),
-      ...activeContainers.map((containerItem) => ({ kind: "container", data: containerItem })),
-    ];
-    const activeCount = activeWorkloads.length;
-
-    const runCount = Number.isFinite(agent.total_runs) ? agent.total_runs : historyRuns.length;
-    const reportLabel = getAgentReportLabel(agent);
-    const roleKey = String(agent.role || "agent");
-    const reportTabId = `agent-${roleKey}-tab-report`;
-    const historyTabId = `agent-${roleKey}-tab-history`;
-    const reportPanelId = `agent-${roleKey}-panel-report`;
-    const historyPanelId = `agent-${roleKey}-panel-history`;
+  function renderAgentSummaryPanel(ctx) {
+    const {
+      agent, hasLiveScaffold, existingSummaryPanel, badgeMeta, historyRuns,
+      resolvedLatestRun, resolvedIdleStatus, isReportView, activeCount, activeCrews,
+    } = ctx;
 
     // Window 1: Agent Summary & Latest Activity
     const summaryPanel = hasLiveScaffold
@@ -242,38 +148,24 @@
     );
     summaryHeader.appendChild(titleWrap);
 
-    const activeCrews = Array.isArray(agent.active_crews)
-      ? agent.active_crews.filter(
-          (item) =>
-            item &&
-            typeof item === "object" &&
-            typeof item.ticket_key === "string" &&
-            item.ticket_key.trim().length > 0
-        )
-      : [];
-
     const headerBadges = el("div", "workspace-badges agent-summary-status");
+    const stageTokenMap = {
+      RESEARCH: "Research",
+      "BOSS-PLAN": "Plan",
+      "BOSS-SHIP": "Ship",
+      "UI-DESIGNER": "Design",
+    };
     if (agent.is_running) {
       if (activeCrews.length >= 2) {
         const liveContextEl = el("span", "agent-live-context mono");
         const crewSegments = activeCrews
           .map((crew) => {
-            let stageToken = "";
             const stageUpper =
               typeof crew.stage === "string" ? crew.stage.trim().toUpperCase() : "";
-            if (crew.cycle !== null && crew.cycle !== undefined) {
-              stageToken = `C${crew.cycle}`;
-            } else if (stageUpper === "RESEARCH") {
-              stageToken = "Research";
-            } else if (stageUpper === "BOSS-PLAN") {
-              stageToken = "Plan";
-            } else if (stageUpper === "BOSS-SHIP") {
-              stageToken = "Ship";
-            } else if (stageUpper === "UI-DESIGNER") {
-              stageToken = "Design";
-            } else if (crew.stage) {
-              stageToken = String(crew.stage).trim();
-            }
+            const stageToken =
+              crew.cycle !== null && crew.cycle !== undefined
+                ? `C${crew.cycle}`
+                : stageTokenMap[stageUpper] || (crew.stage ? String(crew.stage).trim() : "");
             return [
               crew.crew_id && String(crew.crew_id).trim(),
               String(crew.ticket_key).trim(),
@@ -318,9 +210,7 @@
         }
       }
       const liveBadge = el("span", "badge badge-info is-live-running", badgeMeta.label);
-      if (badgeMeta.title) {
-        setCustomTooltip(liveBadge, badgeMeta.title);
-      }
+      if (badgeMeta.title) setCustomTooltip(liveBadge, badgeMeta.title);
       headerBadges.appendChild(liveBadge);
     } else if (resolvedIdleStatus) {
       headerBadges.appendChild(
@@ -367,9 +257,7 @@
         projectCounts[runItem.project] = (projectCounts[runItem.project] || 0) + 1;
       }
       const stLower = String((runItem && runItem.status) || "").trim().toLowerCase();
-      if (!lastPassRun && (stLower === "ok" || stLower === "pass")) {
-        lastPassRun = runItem;
-      }
+      if (!lastPassRun && (stLower === "ok" || stLower === "pass")) lastPassRun = runItem;
       if (!lastFailRun && (stLower === "fail" || stLower === "error" || stLower === "failed")) {
         lastFailRun = runItem;
       }
@@ -379,17 +267,12 @@
       .slice(0, 3)
       .map(([proj, cnt]) => `${proj} (${cnt})`)
       .join(", ");
-    const latestRunTs = resolvedLatestRun && resolvedLatestRun.ts ? formatTimestamp(resolvedLatestRun.ts) : "";
+    const latestRunTs =
+      resolvedLatestRun && resolvedLatestRun.ts ? formatTimestamp(resolvedLatestRun.ts) : "";
     const totalRunsTipParts = [];
-    if (topProjectsSummary) {
-      totalRunsTipParts.push(`By project: ${topProjectsSummary}`);
-    }
-    if (latestRunTs) {
-      totalRunsTipParts.push(`Latest run: ${latestRunTs}`);
-    }
-    if (agent.other_count > 0) {
-      totalRunsTipParts.push(`Other statuses: ${agent.other_count}`);
-    }
+    if (topProjectsSummary) totalRunsTipParts.push(`By project: ${topProjectsSummary}`);
+    if (latestRunTs) totalRunsTipParts.push(`Latest run: ${latestRunTs}`);
+    if (agent.other_count > 0) totalRunsTipParts.push(`Other statuses: ${agent.other_count}`);
 
     const okPassTotal = agent.ok_count + agent.pass_count;
     const okPassTipParts = [`OK: ${agent.ok_count} · Pass: ${agent.pass_count}`];
@@ -516,11 +399,126 @@
       const summaryFrag = document.createDocumentFragment();
       summaryFrag.appendChild(summaryHeader);
       summaryFrag.appendChild(summaryBody);
-      swapChildren(summaryPanel, summaryFrag);
+      swapAgentViewChildren(summaryPanel, summaryFrag);
     } else {
-      swapChildren(summaryPanel, summaryHeader, summaryBody);
+      swapAgentViewChildren(summaryPanel, summaryHeader, summaryBody);
     }
 
-    // @include js/agent-view/scaffold.js
-    // @include js/agent-view/artifacts.js
-    // @include js/agent-view/history.js
+    return { summaryPanel, latestBox };
+  }
+
+  function renderAgentView(agent, options) {
+    const container = els.agentContainers[agent.role];
+    if (!container) return;
+
+    const resetPreviewScroll = Boolean(options && options.resetPreviewScroll);
+    if (state.latestAgentByRole) state.latestAgentByRole[agent.role] = agent;
+    if (state.workloadLatestAgentPayloads) state.workloadLatestAgentPayloads[agent.role] = agent;
+
+    const existingSummaryPanel = findAgentViewChildByClass(container, "agent-summary-panel");
+    const existingSubviewBar = findAgentViewChildByClass(container, "agent-subview-bar");
+    const existingArtifactPanel = findAgentViewChildByClass(container, "agent-artifact-panel");
+    const existingActivityPanel = findAgentViewChildByClass(container, "agent-activity-panel");
+    const hasLiveScaffold = Boolean(
+      existingSummaryPanel &&
+        existingSubviewBar &&
+        existingArtifactPanel &&
+        existingActivityPanel &&
+        container._agentScaffold
+    );
+
+    const existingArtifactHeader = existingArtifactPanel
+      ? findAgentViewChildByClass(existingArtifactPanel, "panel-header")
+      : null;
+    const existingArtifactBody = existingArtifactPanel
+      ? findAgentViewChildByClass(existingArtifactPanel, "panel-body")
+      : null;
+
+    const prevScroll = captureAgentViewScrollState(
+      container,
+      agent,
+      existingActivityPanel,
+      existingArtifactBody
+    );
+
+    const tabBadge = els.tabStatusBadges[agent.role];
+    const badgeMeta = agentStatusBadgeMeta(agent);
+    if (tabBadge) {
+      tabBadge.textContent = badgeMeta.label;
+      tabBadge.className = `badge badge-${badgeMeta.variant} tab-badge${badgeMeta.isLive ? " is-live-running" : ""}`;
+      setCustomTooltip(tabBadge, badgeMeta.title || null);
+    }
+
+    if (agent.role === "boss" && els.bossAgentDetailsMeta) {
+      const ratePart =
+        agent.success_rate_percent !== null ? formatPercent(agent.success_rate_percent) : "N/A";
+      els.bossAgentDetailsMeta.textContent = `${agent.total_runs} runs · ${ratePart} · ${agent.artifact_filename}`;
+    }
+
+    const allRuns = Array.isArray(agent.runs) ? agent.runs.filter(Boolean) : [];
+    const historyRuns =
+      allRuns.length > 0
+        ? allRuns
+        : agent.latest_run && typeof agent.latest_run === "object"
+          ? [agent.latest_run]
+          : [];
+    const resolvedLatestRun =
+      agent.latest_run && typeof agent.latest_run === "object"
+        ? agent.latest_run
+        : historyRuns[0] || null;
+    const resolvedIdleStatus =
+      agent.latest_status || (historyRuns[0] ? historyRuns[0].status : null);
+    const isReportView = getAgentActiveView(agent.role) === "report";
+    const activeProcesses = Array.isArray(agent.active_processes) ? agent.active_processes : [];
+    const activeContainers = Array.isArray(agent.active_containers) ? agent.active_containers : [];
+    const activeWorkloads = [
+      ...activeProcesses.map((proc) => ({ kind: "process", data: proc })),
+      ...activeContainers.map((containerItem) => ({ kind: "container", data: containerItem })),
+    ];
+    const activeCount = activeWorkloads.length;
+    const runCount = Number.isFinite(agent.total_runs) ? agent.total_runs : historyRuns.length;
+    const reportLabel = getAgentReportLabel(agent);
+    const roleKey = String(agent.role || "agent");
+    const activeCrews = Array.isArray(agent.active_crews)
+      ? agent.active_crews.filter(
+          (item) =>
+            item &&
+            typeof item === "object" &&
+            typeof item.ticket_key === "string" &&
+            item.ticket_key.trim().length > 0
+        )
+      : [];
+
+    const { summaryPanel, latestBox } = renderAgentSummaryPanel({
+      agent, hasLiveScaffold, existingSummaryPanel, badgeMeta, historyRuns,
+      resolvedLatestRun, resolvedIdleStatus, isReportView, activeCount, activeCrews,
+    });
+
+    const scaffoldRefs = ensureAgentViewScaffold(container, agent, {
+      hasLiveScaffold, existingSubviewBar, existingArtifactPanel, existingArtifactHeader,
+      existingArtifactBody, existingActivityPanel, latestBox, isReportView, reportLabel,
+      runCount,
+      reportTabId: `agent-${roleKey}-tab-report`,
+      historyTabId: `agent-${roleKey}-tab-history`,
+      reportPanelId: `agent-${roleKey}-panel-report`,
+      historyPanelId: `agent-${roleKey}-panel-history`,
+    });
+
+    const artifactResult = renderAgentArtifactsPanel({
+      agent, hasLiveScaffold, resetPreviewScroll,
+      scaffold: scaffoldRefs.scaffold,
+      artifactHeader: scaffoldRefs.artifactHeader,
+      artifactBody: scaffoldRefs.artifactBody,
+      swapChildren: swapAgentViewChildren,
+      findDirectChildByClass: findAgentViewChildByClass,
+      computePreviewFp: computeAgentPreviewFingerprint,
+    });
+
+    renderAgentActivityAndHistory({
+      ...scaffoldRefs,
+      ...artifactResult,
+      container, agent, hasLiveScaffold, summaryPanel, historyRuns, runCount,
+      activeWorkloads, activeCount, activeCrews, resetPreviewScroll, prevScroll,
+      swapChildren: swapAgentViewChildren,
+    });
+  }

@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
+from tests._static_bundle import extract_agent_view_bundle
 
 
 def _make_client(tmp_path: Path, workspace_dir: Path | None = None) -> TestClient:
@@ -189,7 +190,7 @@ def test_markdown_renderer_zero_extended_xss_sinks_and_scoped_to_agent_board_onl
 
     preview_calls = re.findall(r"\bcreateArtifactPreviewElement\s*\(", js)
     assert len(preview_calls) == 3  # 1 definition + 2 calls inside renderAgentView
-    agent_view_fn = _extract_js_function(js, "renderAgentView")
+    agent_view_fn = extract_agent_view_bundle(js, _extract_js_function)
     assert len(re.findall(r"\bcreateArtifactPreviewElement\s*\(", agent_view_fn)) == 2
 
 
@@ -302,7 +303,7 @@ def test_artifact_error_empty_and_truncated_fence_payloads_and_refresh_persisten
 
     # Verify JS contract: toggle suppressed on error, idempotent swap, and refresh preserves mode.
     js = client.get("/static/app.js").text
-    agent_view_fn = _extract_js_function(js, "renderAgentView")
+    agent_view_fn = extract_agent_view_bundle(js, _extract_js_function)
     assert "if (activeArtifact && !activeArtifact.error)" in agent_view_fn
     assert 'previewNode.getAttribute("data-preview-mode") !== resolvedMode' in agent_view_fn
     assert "state.artifactPreviewMode[agent.role] = resolvedMode" in agent_view_fn

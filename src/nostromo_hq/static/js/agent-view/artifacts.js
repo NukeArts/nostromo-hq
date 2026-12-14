@@ -1,3 +1,21 @@
+  function renderAgentArtifactsPanel(ctx) {
+    const { agent, hasLiveScaffold, scaffold, artifactHeader, artifactBody, resetPreviewScroll } =
+      ctx;
+    const swapChildren =
+      ctx.swapChildren ||
+      (typeof swapAgentViewChildren === "function" ? swapAgentViewChildren : replaceNodeChildren);
+    const findDirectChildByClass =
+      ctx.findDirectChildByClass ||
+      (typeof findAgentViewChildByClass === "function" ? findAgentViewChildByClass : () => null);
+    const computePreviewFp =
+      ctx.computePreviewFp ||
+      (typeof computeAgentPreviewFingerprint === "function"
+        ? computeAgentPreviewFingerprint
+        : (artifact, mode) =>
+            typeof buildArtifactPreviewFingerprint === "function"
+              ? buildArtifactPreviewFingerprint(artifact, mode)
+              : "");
+
     const artifacts = agent.artifacts || [];
     let activeArtifact = null;
     if (artifacts.length > 0) {
@@ -418,3 +436,10 @@
       }
     }
 
+    return {
+      activeArtifact,
+      currentPreviewMode,
+      activePreviewNode,
+      previewWasReusedInPlace,
+    };
+  }

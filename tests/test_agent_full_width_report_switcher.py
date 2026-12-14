@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
+from tests._static_bundle import extract_agent_view_bundle
 
 
 class _IndexAssetAndBossParser(HTMLParser):
@@ -228,7 +229,7 @@ def test_v11_cache_hygiene_security_invariants_and_js_contracts(tmp_path: Path) 
     assert "artifactPreviewMode" not in refresh_fn
     assert "bossAgentDetails" not in refresh_fn
 
-    agent_fn = _extract_js_function(js, "renderAgentView")
+    agent_fn = extract_agent_view_bundle(js, _extract_js_function)
     assert "fetch(" not in agent_fn
     assert re.search(r"\bbossAgentDetails\b", agent_fn) is None
     assert len(re.findall(r"\bcreateArtifactPreviewElement\b", js)) == 3
@@ -330,7 +331,7 @@ def _build_agent_view_bundle(js: str) -> str:
         _extract_js_function(js, "agentStatusBadgeMeta"),
         _extract_js_function(js, "isSameRun"),
         _extract_js_function(js, "setCustomTooltip"),
-        _extract_js_function(js, "renderAgentView"),
+        extract_agent_view_bundle(js, _extract_js_function),
         _extract_js_function(js, "renderAgents"),
     ]
     return "\n\n".join(parts)

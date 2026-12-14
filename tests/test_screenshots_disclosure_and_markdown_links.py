@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
+from tests._static_bundle import extract_agent_view_bundle
 
 
 def _make_client(tmp_path: Path) -> TestClient:
@@ -158,7 +159,7 @@ def test_ac1_screenshots_disclosure_static_contract(tmp_path: Path) -> None:
 
     assert "artifactScreenshotsExpanded: Object.create(null)," in js
 
-    agent_view_fn = _extract_js_function(js, "renderAgentView")
+    agent_view_fn = extract_agent_view_bundle(js, _extract_js_function)
     assert "board-files-row artifact-screenshots-row" in agent_view_fn
     assert "board-files-disclosure artifact-screenshots-disclosure" in agent_view_fn
     assert "board-files-summary artifact-screenshots-summary" in agent_view_fn
@@ -183,7 +184,7 @@ def test_ac1_screenshots_disclosure_runtime_state_machine_and_xss(tmp_path: Path
 
     client = _make_client(tmp_path)
     js = client.get("/static/app.js").text
-    render_agent_view_src = _extract_js_function(js, "renderAgentView")
+    render_agent_view_src = extract_agent_view_bundle(js, _extract_js_function)
 
     harness = r"""
 const vm = require("vm");

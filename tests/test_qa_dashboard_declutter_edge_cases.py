@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
+from tests._static_bundle import extract_agent_view_bundle
 
 
 class _IdAndAssetAuditParser(HTMLParser):
@@ -298,7 +299,7 @@ def test_single_run_empty_and_hundred_run_agent_boundaries_and_dedup_fallback(
 
     # Verify JS handles 0 runs, 1 run at row 1, 100 runs disclosed, and latest_run fallback.
     js = client.get("/static/app.js").text
-    agent_fn = _extract_js_function(js, "renderAgentView")
+    agent_fn = extract_agent_view_bundle(js, _extract_js_function)
     assert "if (historyRuns.length === 0)" in agent_fn
     assert 'el("h4", "agent-subsection-title", "Run History")' in agent_fn
     assert "Showing ${visibleHistoryRuns.length} of ${historyRuns.length} runs" in agent_fn
@@ -437,7 +438,7 @@ def test_cycle2_boss_crew_log_state_machine_and_null_prototype_soundness(
     crew_fn = _extract_js_function(js, "renderBossCrewControls")
     start_fn = _extract_js_function(js, "handleStartCrewClick")
     bind_fn = _extract_js_function(js, "bindEvents")
-    agent_fn = _extract_js_function(js, "renderAgentView")
+    agent_fn = extract_agent_view_bundle(js, _extract_js_function)
     refresh_fn = _extract_js_function(js, "refreshDashboard")
 
     # 1. renderBossCrewControls stamps dataset.ticketId BEFORE checking/mutating .open,

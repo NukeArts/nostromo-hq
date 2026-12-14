@@ -1,3 +1,24 @@
+  function renderAgentActivityAndHistory(ctx) {
+    const {
+      container, agent, hasLiveScaffold, summaryPanel, subviewBar, artifactPanel, activityPanel,
+      activityHeader, workloadsSubMeta, agentFreezeBtn, agentClearBtn, agentWlList, historySub,
+      scaffold, historyRuns, runCount, activeWorkloads, activeCount, activeCrews, activeArtifact,
+      currentPreviewMode, activePreviewNode, previewWasReusedInPlace, resetPreviewScroll,
+    } = ctx;
+    const prevScroll = ctx.prevScroll || {};
+    const prevPreviewState = ctx.prevPreviewState ?? prevScroll.prevPreviewState ?? null;
+    const prevActivityTableScrollTop =
+      ctx.prevActivityTableScrollTop ?? prevScroll.prevActivityTableScrollTop ?? 0;
+    const prevActivityTableScrollLeft =
+      ctx.prevActivityTableScrollLeft ?? prevScroll.prevActivityTableScrollLeft ?? 0;
+    const prevActivityWorkloadsScrollTop =
+      ctx.prevActivityWorkloadsScrollTop ?? prevScroll.prevActivityWorkloadsScrollTop ?? 0;
+    const prevActivityWorkloadsScrollLeft =
+      ctx.prevActivityWorkloadsScrollLeft ?? prevScroll.prevActivityWorkloadsScrollLeft ?? 0;
+    const swapChildren =
+      ctx.swapChildren ||
+      (typeof swapAgentViewChildren === "function" ? swapAgentViewChildren : replaceNodeChildren);
+
     // Secondary View (On-Demand): Full-Width Live Workloads & Run History
     const activityTitleWrap = el("div", "panel-title-wrap");
     activityTitleWrap.appendChild(el("h3", "panel-title", "Process & Run History"));
@@ -325,4 +346,3 @@
       syncAgentElapsedTicker();
     }
   }
-

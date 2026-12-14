@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
+from tests._static_bundle import extract_agent_view_bundle
 
 
 class _StaticAuditParser(HTMLParser):
@@ -746,7 +747,7 @@ def test_activity_row_clamp_expand_collapse_refresh_persistence_and_table_wiring
     # while .agent-latest-box leaves activityRow disabled.
     tel_fn = _extract_js_function(js, "renderTelemetry")
     assert "activityRow: true" in tel_fn
-    agent_fn = _extract_js_function(js, "renderAgentView")
+    agent_fn = extract_agent_view_bundle(js, _extract_js_function)
     assert agent_fn.count("activityRow: true") == 1
 
     md_idx_slice = js[

@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
+from tests._static_bundle import extract_agent_view_bundle
 
 
 def _make_client(tmp_path: Path) -> TestClient:
@@ -743,7 +744,7 @@ def test_godel_probe4_screenshots_disclosure_close_roundtrip_prototype_keys_and_
     """GÖDEL Probe 4: Close-after-open round-trip, prototype keys, malformed payloads & Raw swap."""
     client = _make_client(tmp_path)
     js = client.get("/static/app.js").text
-    render_agent_view_src = _extract_js_function(js, "renderAgentView")
+    render_agent_view_src = extract_agent_view_bundle(js, _extract_js_function)
 
     harness = r"""
 const vm = require("vm");

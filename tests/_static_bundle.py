@@ -6,6 +6,7 @@ import hashlib
 import os
 import tempfile
 import threading
+from collections.abc import Callable
 from pathlib import Path
 
 from nostromo_hq.app import STATIC_DIR
@@ -83,3 +84,21 @@ def materialized_styles_css_path(static_dir: Path = STATIC_DIR) -> Path:
 def materialized_index_html_path(static_dir: Path = STATIC_DIR) -> Path:
     """Return a real filesystem path containing the assembled index.html."""
     return _write_if_changed(static_dir, "index.html", read_index_html(static_dir).encode("utf-8"))
+
+
+AGENT_VIEW_JS_FUNCTIONS: tuple[str, ...] = (
+    "ensureAgentViewScaffold",
+    "renderAgentArtifactsPanel",
+    "renderAgentActivityAndHistory",
+    "swapAgentViewChildren",
+    "findAgentViewChildByClass",
+    "computeAgentPreviewFingerprint",
+    "captureAgentViewScrollState",
+    "renderAgentSummaryPanel",
+    "renderAgentView",
+)
+
+
+def extract_agent_view_bundle(js: str, extractor: Callable[[str, str], str]) -> str:
+    """Extract renderAgentView together with its modular agent-view helper functions."""
+    return "\n\n".join(extractor(js, name) for name in AGENT_VIEW_JS_FUNCTIONS)

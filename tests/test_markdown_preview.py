@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
+from tests._static_bundle import extract_agent_view_bundle
 
 
 class _StaticAssetParser(HTMLParser):
@@ -260,7 +261,7 @@ def test_rendered_raw_toggle_state_and_zero_network_swap_contract(tmp_path: Path
     assert '"(Empty file)"' in preview_fn
     assert "renderMarkdownToFragment(" in preview_fn
 
-    agent_view_fn = _extract_js_function(js, "renderAgentView")
+    agent_view_fn = extract_agent_view_bundle(js, _extract_js_function)
     assert "artifact-header-actions" in agent_view_fn
     assert "artifact-mode-toggle" in agent_view_fn
     assert "artifact-mode-btn" in agent_view_fn

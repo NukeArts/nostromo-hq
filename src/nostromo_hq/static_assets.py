@@ -20,7 +20,6 @@ _BUNDLE_CACHE: dict[
 ] = {}
 
 _HTML_INCLUDE_RE = re.compile(r"<!--\s*@include\s+([A-Za-z0-9_./-]+)\s*-->")
-_JS_INCLUDE_RE = re.compile(r"^[ \t]*//[ \t]*@include[ \t]+([A-Za-z0-9_./-]+)[ \t]*\r?\n?", re.M)
 _STATIC_ASSET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("styles.css", re.compile(r"/static/styles\.css(?:\?v=[^\"'\s>]+)?")),
     ("app.js", re.compile(r"/static/app\.js(?:\?v=[^\"'\s>]+)?")),
@@ -81,6 +80,9 @@ JS_BUNDLE_ORDER: tuple[str, ...] = (
     "containers.js",
     "markdown.js",
     "agent-running-strip.js",
+    "agent-view/scaffold.js",
+    "agent-view/artifacts.js",
+    "agent-view/history.js",
     "agent-view.js",
     "agents.js",
     "crew-pipeline.js",
@@ -127,22 +129,69 @@ def _hash_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()[:_ASSET_HASH_LENGTH]
 
 
-def _collect_js_include_files(resolved_dir: Path, parts: list[Path]) -> list[Path]:
-    """Collect any nested ``// @include ...`` files referenced by JS modules for stat caching."""
-    extra: list[Path] = []
-    seen: set[Path] = set()
-    for part in parts:
+def _is_safe_manifest_entry(name: str, *, allow_nested: bool) -> bool:
+    """Validate that a manifest entry is a clean relative POSIX path with no traversal."""
+    if not name or "\\" in name or "\x00" in name:
+        return False
+    if name.startswith("/") or name.endswith("/"):
+        return False
+    parts = name.split("/")
+    if not allow_nested and len(parts) > 1:
+        return False
+    return all(part not in ("", ".", "..") for part in parts)
+
+
+def _discover_bundle_files(
+    resolved_dir: Path,
+    subdir: Path,
+    suffix: str,
+    *,
+    allow_nested: bool,
+) -> dict[str, Path]:
+    """Discover regular non-symlink bundle files under ``subdir``, keyed by POSIX relpath."""
+    try:
+        resolved_subdir = subdir.resolve(strict=True)
+    except OSError:
+        return {}
+    if not resolved_subdir.is_relative_to(resolved_dir):
+        return {}
+
+    discovered: dict[str, Path] = {}
+    stack: list[Path] = [subdir]
+    while stack:
+        current = stack.pop()
         try:
-            text = part.read_text(encoding="utf-8")
+            entries = sorted(current.iterdir(), key=lambda p: p.name)
         except OSError:
             continue
-        for match in _JS_INCLUDE_RE.finditer(text):
-            rel = match.group(1).strip().lstrip("/")
-            candidate = (resolved_dir / rel).resolve()
-            if candidate.is_relative_to(resolved_dir) and candidate not in seen:
-                seen.add(candidate)
-                extra.append(candidate)
-    return extra
+        for entry in entries:
+            if entry.is_symlink():
+                continue
+            if entry.is_dir():
+                if not allow_nested:
+                    continue
+                try:
+                    resolved_entry = entry.resolve(strict=True)
+                except OSError:
+                    continue
+                if resolved_entry.is_relative_to(resolved_subdir) and resolved_entry.is_relative_to(
+                    resolved_dir
+                ):
+                    stack.append(entry)
+                continue
+            if entry.is_file() and entry.suffix == suffix:
+                try:
+                    resolved_entry = entry.resolve(strict=True)
+                except OSError:
+                    continue
+                if not (
+                    resolved_entry.is_relative_to(resolved_subdir)
+                    and resolved_entry.is_relative_to(resolved_dir)
+                ):
+                    continue
+                rel_key = entry.relative_to(subdir).as_posix()
+                discovered[rel_key] = entry
+    return discovered
 
 
 def _stat_signature(paths: list[Path]) -> tuple[tuple[str, int, int, int], ...] | None:
@@ -158,19 +207,6 @@ def _stat_signature(paths: list[Path]) -> tuple[tuple[str, int, int, int], ...] 
     return tuple(sig)
 
 
-def _expand_js_includes(resolved_dir: Path, text: str) -> str:
-    """Expand ``// @include <relpath>`` directives inside a JS module."""
-
-    def _repl(match: re.Match[str]) -> str:
-        rel = match.group(1).strip().lstrip("/")
-        candidate = (resolved_dir / rel).resolve()
-        if not candidate.is_relative_to(resolved_dir) or not candidate.is_file():
-            raise FileNotFoundError(f"Missing JS include: {rel}")
-        return candidate.read_text(encoding="utf-8")
-
-    return _JS_INCLUDE_RE.sub(_repl, text)
-
-
 def _assemble_bundle(
     static_dir: Path,
     *,
@@ -180,37 +216,28 @@ def _assemble_bundle(
     fallback_name: str,
     wrap_iife: bool = False,
     manifest_order: tuple[str, ...] | None = None,
+    allow_nested: bool | None = None,
 ) -> tuple[bytes, str] | None:
     """Assemble and cache a modular static bundle (or fall back to a single file)."""
     resolved_dir = static_dir.resolve()
     subdir = resolved_dir / subdir_name
+    nested_allowed = (kind == "js") if allow_nested is None else allow_nested
     if subdir.is_dir() and not subdir.is_symlink():
-        discovered = [
-            p
-            for p in subdir.iterdir()
-            if not p.is_symlink()
-            and p.is_file()
-            and p.suffix == suffix
-            and p.resolve().is_relative_to(resolved_dir)
-        ]
+        by_rel = _discover_bundle_files(resolved_dir, subdir, suffix, allow_nested=nested_allowed)
         if manifest_order:
-            by_name = {p.name: p for p in discovered}
             ordered: list[Path] = []
             seen: set[str] = set()
             for name in manifest_order:
-                if name in seen:
+                if name in seen or not _is_safe_manifest_entry(name, allow_nested=nested_allowed):
                     continue
-                path = by_name.get(name)
+                path = by_rel.get(name)
                 if path is not None:
                     ordered.append(path)
                     seen.add(name)
-            unlisted = sorted(
-                (p for p in discovered if p.name not in seen),
-                key=lambda p: p.name,
-            )
+            unlisted = [path for rel, path in sorted(by_rel.items()) if rel not in seen]
             parts = ordered + unlisted
         else:
-            parts = sorted(discovered)
+            parts = [path for _, path in sorted(by_rel.items())]
     else:
         parts = []
 
@@ -223,11 +250,7 @@ def _assemble_bundle(
         parts = [fallback]
         wrap_iife = False
 
-    stat_paths = list(parts)
-    if kind == "js" and wrap_iife:
-        stat_paths.extend(_collect_js_include_files(resolved_dir, parts))
-
-    sig = _stat_signature(stat_paths)
+    sig = _stat_signature(parts)
     if sig is None:
         with _CACHE_LOCK:
             _BUNDLE_CACHE.pop((kind, resolved_dir), None)
@@ -240,10 +263,7 @@ def _assemble_bundle(
             return cached[1], cached[2]
 
         if kind == "js" and wrap_iife:
-            chunks = [
-                _expand_js_includes(resolved_dir, p.read_text(encoding="utf-8")).encode("utf-8")
-                for p in parts
-            ]
+            chunks = [p.read_bytes() for p in parts]
             payload = b'(() => {\n  "use strict";\n\n' + b"".join(chunks) + b"})();\n"
             digest = _hash_bytes(payload)
         elif not wrap_iife and len(parts) == 1 and parts[0].name == fallback_name:
@@ -265,7 +285,7 @@ def _assemble_bundle(
 
 
 def get_bundled_js(static_dir: Path) -> tuple[bytes, str] | None:
-    """Return ``(js_bytes, sha256_8)`` assembled from ``static/js/*.js`` (or ``app.js``)."""
+    """Return ``(js_bytes, sha256_8)`` assembled from ``static/js/**/*.js`` (or ``app.js``)."""
     return _assemble_bundle(
         static_dir,
         kind="js",
@@ -274,6 +294,7 @@ def get_bundled_js(static_dir: Path) -> tuple[bytes, str] | None:
         fallback_name="app.js",
         wrap_iife=True,
         manifest_order=JS_BUNDLE_ORDER,
+        allow_nested=True,
     )
 
 
@@ -287,6 +308,7 @@ def get_bundled_css(static_dir: Path) -> tuple[bytes, str] | None:
         fallback_name="styles.css",
         wrap_iife=False,
         manifest_order=CSS_BUNDLE_ORDER,
+        allow_nested=False,
     )
 
 

@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
+from tests._static_bundle import extract_agent_view_bundle
 
 
 class _DeclutterHtmlParser(HTMLParser):
@@ -370,7 +371,7 @@ def test_app_js_agent_deduplication_badge_discipline_and_idle_workloads(tmp_path
     for field in ("a.ts", "a.project", "a.role", "a.status", "a.notes"):
         assert field in same_fn
 
-    agent_fn = _extract_js_function(js, "renderAgentView")
+    agent_fn = extract_agent_view_bundle(js, _extract_js_function)
     assert 'el("h4", "agent-subsection-title", "Run History")' in agent_fn
     assert "run-row-latest" in agent_fn
     assert 'row.setAttribute("data-latest-run", "true")' in agent_fn

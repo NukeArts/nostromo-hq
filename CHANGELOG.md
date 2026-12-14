@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.7.3] — 2026-12-14
+
+### Changed
+- **Modular Agent View Renderer & Nested JS Manifest (`TKT-0201`):** Replaced the 1,577-line mid-function `// @include` splicing across `agent-view.js` and `agent-view/*.js` with four standalone, syntactically valid JS modules (`ensureAgentViewScaffold`, `renderAgentArtifactsPanel`, `renderAgentActivityAndHistory`, and a concise `renderAgentView` coordinator with `renderAgentSummaryPanel` / `captureAgentViewScrollState`), registered all three nested `agent-view/` helpers directly in `JS_BUNDLE_ORDER` (56 entries) with symlink/traversal-safe nested path discovery in `src/nostromo_hq/static_assets.py`, removed `_JS_INCLUDE_RE` / `_collect_js_include_files` / `_expand_js_includes`, and expanded standalone `node --check` + nested-manifest test guardrails.
+
 ## [v0.7.2] — 2026-12-14
 
 ### Changed

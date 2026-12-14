@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
+from tests._static_bundle import extract_agent_view_bundle
 
 
 class _AssetParser(HTMLParser):
@@ -508,7 +509,7 @@ def test_create_clampable_note_short_clamped_expanded_fallback_and_persistence(
     assert "createClampableNote(" in tel_fn
     assert "badge-link" in tel_fn
 
-    agent_fn = _extract_js_function(js, "renderAgentView")
+    agent_fn = extract_agent_view_bundle(js, _extract_js_function)
     assert "DEFAULT_AGENT_RUNS_LIMIT" in agent_fn
     assert "run-row-latest" in agent_fn
     assert agent_fn.count("createClampableNote(") >= 2

@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
+from tests._static_bundle import extract_agent_view_bundle
 
 
 def _make_client(tmp_path: Path) -> TestClient:
@@ -346,7 +347,7 @@ def test_structured_expanded_telemetry_notes_parser_and_dom_chipizer(tmp_path: P
 
     # Verify createClampableNote is invoked on Overview + Agent Latest + Agent Earlier Runs.
     assert "createClampableNote(" in _extract_js_function(js, "renderTelemetry")
-    agent_fn = _extract_js_function(js, "renderAgentView")
+    agent_fn = extract_agent_view_bundle(js, _extract_js_function)
     assert agent_fn.count("createClampableNote(") >= 2
 
     # Compact 2-line preview when collapsed; lazily populated structured view when expanded.

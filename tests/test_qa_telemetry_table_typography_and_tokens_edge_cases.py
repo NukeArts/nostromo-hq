@@ -404,10 +404,11 @@ const ctx = {
   parseMarkdownListItem: () => null,
   isMarkdownTableStart: () => false,
 };
+const payload = JSON.parse(require("fs").readFileSync(0, "utf8"));
 vm.createContext(ctx);
-vm.runInContext(process.env.COMBINED, ctx);
+vm.runInContext(payload.combined, ctx);
 
-const corpus = JSON.parse(process.env.CORPUS);
+const corpus = payload.corpus;
 let textMismatches = 0;
 let nestedCollapsed = 0;
 let nestedExpanded = 0;
@@ -441,7 +442,7 @@ console.log(JSON.stringify({
 """
     proc = subprocess.run(
         [node_bin, "-e", harness],
-        env={"COMBINED": combined, "CORPUS": json.dumps(corpus)},
+        input=json.dumps({"combined": combined, "corpus": corpus}),
         check=True,
         capture_output=True,
         text=True,
