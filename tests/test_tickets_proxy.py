@@ -228,8 +228,8 @@ def test_index_renders_dynamic_crew_slots_and_static_etag_gzip(tmp_path: Path) -
     client = TestClient(create_app(settings))
     index_full = client.get("/")
     assert index_full.status_code == 200
-    assert 'data-max-slots="4"' in index_full.text
-    for idx in range(1, 5):
+    assert 'data-max-slots="6"' in index_full.text
+    for idx in range(1, 7):
         assert f'data-crew-slot="Crew {idx}"' in index_full.text
 
     save_power_profile(settings, "quiet")

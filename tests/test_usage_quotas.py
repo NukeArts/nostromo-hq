@@ -351,7 +351,14 @@ def test_collect_usage_quotas_crews_pools_window_and_symlink_safety(tmp_path: Pa
         p24 = collect_usage_quotas(settings, window="24h", now_dt=now, now_mono=2000.0)
         assert p24.status == "ok"
         assert p24.window == "24h"
-        assert [c.crew_id for c in p24.crews] == ["Crew 1", "Crew 2", "Crew 3", "Crew 4"]
+        assert [c.crew_id for c in p24.crews] == [
+            "Crew 1",
+            "Crew 2",
+            "Crew 3",
+            "Crew 4",
+            "Crew 5",
+            "Crew 6",
+        ]
         by_crew = {c.crew_id: c for c in p24.crews}
         assert by_crew["Crew 1"].active is True
         assert by_crew["Crew 1"].active_ticket_key == "TKT-0101"
@@ -382,6 +389,8 @@ def test_collect_usage_quotas_crews_pools_window_and_symlink_safety(tmp_path: Pa
             "Crew 2",
             "Crew 3",
             "Crew 4",
+            "Crew 5",
+            "Crew 6",
             "IDE / Other",
         ]
         assert p7d.totals["total_tokens"] == 14100

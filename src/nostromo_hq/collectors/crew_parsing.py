@@ -29,12 +29,21 @@ def _effective_limit(name: str, default: int) -> int:
 
 MAX_TRACKED_RUNS = 25
 MAX_CONCURRENT_CREWS = 2
-CREW_SLOT_NAMES: tuple[str, ...] = ("Crew 1", "Crew 2", "Crew 3", "Crew 4")
+CREW_SLOT_NAMES: tuple[str, ...] = (
+    "Crew 1",
+    "Crew 2",
+    "Crew 3",
+    "Crew 4",
+    "Crew 5",
+    "Crew 6",
+)
 CREW_SLOT_DEFAULT_PORTS: dict[str, int] = {
     "Crew 1": 18082,
     "Crew 2": 18084,
     "Crew 3": 18086,
     "Crew 4": 18088,
+    "Crew 5": 18090,
+    "Crew 6": 18092,
 }
 DEFAULT_PROC_ROOT = Path("/proc")
 MAX_STATE_FILE_BYTES = 1 * 1024 * 1024
