@@ -25,6 +25,7 @@ from nostromo_hq.models import (
     TicketsOverviewPayload,
     WorkloadsPayload,
 )
+from tests._test_helpers import FAKE_DOM_JS_PATH
 from tests._test_helpers import contrast_ratio as _contrast_ratio
 from tests._test_helpers import find_node_binary as _find_node_binary
 
@@ -630,124 +631,20 @@ def test_js_containers_rendering_states_xss_and_scroll_preservation(tmp_path: Pa
     harness = f"""
 import {{ createRequire }} from "node:module";
 const require = createRequire(import.meta.url);
-
-class ClassList {{
-  constructor(node) {{ this.node = node; this.set = new Set(); }}
-  _sync() {{ this.node._className = Array.from(this.set).join(" "); }}
-  setFromString(val) {{
-    this.set = new Set(String(val || "").split(/\\s+/).filter(Boolean));
-    this._sync();
-  }}
-  add(...cls) {{ cls.forEach((c) => c && this.set.add(c)); this._sync(); }}
-  remove(...cls) {{ cls.forEach((c) => this.set.delete(c)); this._sync(); }}
-  contains(c) {{ return this.set.has(c); }}
-  toggle(c, force) {{
-    const next = force === undefined ? !this.set.has(c) : Boolean(force);
-    if (next) this.set.add(c); else this.set.delete(c);
-    this._sync();
-    return next;
-  }}
-}}
-
-class FakeNode {{
-  constructor(tagName, id = "") {{
-    this.nodeType = 1;
-    this.tagName = String(tagName || "div").toUpperCase();
-    this.id = id;
-    this.attrs = new Map();
-    if (id) this.attrs.set("id", id);
-    this.children = [];
-    this.parentNode = null;
-    this.parentElement = null;
-    this.style = {{}};
-    this.scrollTop = 0;
-    this.value = "";
-    this.disabled = false;
-    this.checked = false;
-    this._textContent = "";
-    this._className = "";
-    this.classList = new ClassList(this);
-  }}
-  get className() {{ return this._className; }}
-  set className(val) {{ this.classList.setFromString(val); }}
-  get textContent() {{
-    if (this.children.length === 0) return this._textContent;
-    return this.children.map((c) => c.textContent).join("");
-  }}
-  set textContent(val) {{
-    this.children = [];
-    this._textContent = String(val ?? "");
-  }}
-  get firstChild() {{ return this.children[0] || null; }}
-  appendChild(child) {{
-    child.parentNode = this;
-    child.parentElement = this;
-    this.children.push(child);
-    return child;
-  }}
-  removeChild(child) {{
-    const idx = this.children.indexOf(child);
-    if (idx >= 0) {{
-      this.children.splice(idx, 1);
-      child.parentNode = null;
-      child.parentElement = null;
-    }}
-    return child;
-  }}
-  setAttribute(k, v) {{
-    this.attrs.set(k, String(v));
-    if (k === "id") this.id = String(v);
-    if (k === "class") this.className = String(v);
-  }}
-  getAttribute(k) {{ return this.attrs.has(k) ? this.attrs.get(k) : null; }}
-  removeAttribute(k) {{ this.attrs.delete(k); }}
-  addEventListener() {{}}
-  getBoundingClientRect() {{
-    return {{ top: 100, bottom: 120, left: 100, width: 140, height: 20 }};
-  }}
-  closest(sel) {{
-    let cur = this;
-    while (cur) {{
-      if (sel.startsWith("#") && cur.id === sel.slice(1)) return cur;
-      if (sel.startsWith(".") && cur.classList.contains(sel.slice(1))) return cur;
-      cur = cur.parentElement;
-    }}
-    return null;
-  }}
-  querySelector(sel) {{
-    const cls = sel.startsWith(".") ? sel.slice(1) : null;
-    const stack = [...this.children];
-    while (stack.length) {{
-      const cur = stack.shift();
-      if (cls && cur.classList.contains(cls)) return cur;
-      stack.push(...cur.children);
-    }}
-    return null;
-  }}
-  querySelectorAll(sel) {{
-    const cls = sel.startsWith(".") ? sel.slice(1) : null;
-    const out = [];
-    const walk = (n) => {{
-      for (const c of n.children) {{
-        if (cls && c.classList.contains(cls)) out.push(c);
-        walk(c);
-      }}
-    }};
-    walk(this);
-    return out;
-  }}
-}}
+const {{ createEl }} = require({json.dumps(str(FAKE_DOM_JS_PATH))});
+const DEFAULT_RECT = {{ top: 100, bottom: 120, left: 100, width: 140, height: 20 }};
+const makeNode = (tagName, id = "") => createEl(tagName, id, {{ rect: DEFAULT_RECT }});
 
 const byId = new Map();
 function getOrCreate(id, tag = "div") {{
   if (!byId.has(id)) {{
-    const node = new FakeNode(tag, id);
+    const node = makeNode(tag, id);
     byId.set(id, node);
   }}
   return byId.get(id);
 }}
 
-const bodyNode = new FakeNode("body");
+const bodyNode = makeNode("body");
 const tooltipNode = getOrCreate("nostromo-tooltip", "div");
 tooltipNode.className = "nostromo-tooltip hidden";
 bodyNode.appendChild(tooltipNode);
@@ -776,7 +673,7 @@ globalThis.window = {{
 
 globalThis.document = {{
   body: bodyNode,
-  createElement(tag) {{ return new FakeNode(tag); }},
+  createElement(tag) {{ return makeNode(tag); }},
   getElementById(id) {{ return getOrCreate(id); }},
   querySelector(sel) {{
     if (sel === ".panel-workloads") return getOrCreate("workloads-panel", "section");

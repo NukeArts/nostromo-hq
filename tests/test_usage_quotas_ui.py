@@ -15,6 +15,7 @@ from nostromo_hq.static_assets import (
     read_bundled_css,
 )
 from tests._static_bundle import materialized_app_js_path
+from tests._test_helpers import FAKE_DOM_JS_PATH
 from tests._test_helpers import find_node_binary as _find_node_binary
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -116,79 +117,9 @@ assert(uqEnd !== -1, "Missing bindDesignStudioEvents boundary");
 const uqModule = fullJs.slice(uqStart, uqEnd);
 const handleKeydownSrc = extractFn("handleGlobalKeydown");
 
-function makeClassList(initial = []) {
-  const set = new Set(initial);
-  return {
-    add(...cls) { for (const c of cls) set.add(c); },
-    remove(...cls) { for (const c of cls) set.delete(c); },
-    toggle(c, force) {
-      if (force === undefined) {
-        if (set.has(c)) { set.delete(c); return false; }
-        set.add(c); return true;
-      }
-      if (force) set.add(c); else set.delete(c);
-      return Boolean(force);
-    },
-    contains(c) { return set.has(c); },
-  };
-}
-
-function makeNode(tag, id = "", classes = []) {
-  const listeners = Object.create(null);
-  const attrs = Object.create(null);
-  const node = {
-    tagName: tag.toUpperCase(),
-    nodeType: 1,
-    id,
-    className: classes.join(" "),
-    classList: makeClassList(classes),
-    children: [],
-    parentNode: null,
-    textContent: "",
-    style: {},
-    disabled: false,
-    focused: false,
-    isConnected: true,
-    setAttribute(k, v) { attrs[k] = String(v); },
-    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
-    removeAttribute(k) { delete attrs[k]; },
-    appendChild(child) {
-      child.parentNode = node;
-      node.children.push(child);
-      return child;
-    },
-    removeChild(child) {
-      const idx = node.children.indexOf(child);
-      if (idx >= 0) node.children.splice(idx, 1);
-      child.parentNode = null;
-      return child;
-    },
-    addEventListener(type, fn) {
-      if (!listeners[type]) listeners[type] = [];
-      listeners[type].push(fn);
-    },
-    dispatchEvent(type, ev = {}) {
-      for (const fn of (listeners[type] || [])) fn(ev);
-    },
-    click() { node.dispatchEvent("click", { target: node, preventDefault() {} }); },
-    focus() { node.focused = true; },
-    querySelectorAll(sel) {
-      const out = [];
-      const walk = (n) => {
-        for (const ch of n.children) {
-          if (sel === "[data-uq-window]" && ch.getAttribute("data-uq-window")) out.push(ch);
-          walk(ch);
-        }
-      };
-      walk(node);
-      return out;
-    },
-  };
-  Object.defineProperty(node, "firstChild", {
-    get() { return node.children.length > 0 ? node.children[0] : null; },
-  });
-  return node;
-}
+const { createEl } = require(process.argv[2]);
+const makeNode = (tag, id = "", classes = []) =>
+  createEl(tag, id, { className: Array.isArray(classes) ? classes.join(" ") : classes });
 
 function collectText(node) {
   let out = node.textContent || "";
@@ -501,7 +432,7 @@ vm.runInContext(
 });
 """
     proc = subprocess.run(
-        [node, "-e", script, str(app_js_path)],
+        [node, "-e", script, str(app_js_path), str(FAKE_DOM_JS_PATH)],
         capture_output=True,
         text=True,
         timeout=20,

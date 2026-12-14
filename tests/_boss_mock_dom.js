@@ -233,6 +233,9 @@ function createBossMockDom({ autoCreateOnGetById = false, extraNodes = [] } = {}
     get firstChild() {
       return this.children[0] || null;
     }
+    get childNodes() {
+      return this.children;
+    }
     appendChild(child) {
       if (!child) return child;
       if (child.tagName === "#FRAGMENT") {

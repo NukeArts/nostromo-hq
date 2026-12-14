@@ -17,39 +17,12 @@ from nostromo_hq.collectors.quality_chain import (
     QualityChainError,
     QualityChainManager,
 )
-from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models.cve_researcher import (
     CveFinding,
     CveResearcherStatusPayload,
     CveSeverityCounts,
 )
 from tests._test_helpers import make_settings
-
-
-def _make_settings(tmp_path: Path, projects: tuple[str, ...] = ("alpha-app",)) -> DashboardSettings:
-    ws = tmp_path / "workspace"
-    ws.mkdir(parents=True, exist_ok=True)
-    for proj in projects:
-        (ws / proj).mkdir(parents=True, exist_ok=True)
-    return make_settings(
-        tmp_path,
-        workspace_dir=ws,
-        telemetry_file=tmp_path / "runs.jsonl",
-        crew_log_dir=tmp_path / "crew-logs",
-        crew_state_dir=tmp_path / "crew-state",
-        crew_timeline_path=tmp_path / "crew-timeline.jsonl",
-        autopilot_state_dir=tmp_path / "autopilot",
-        uber_agent_chat_file=tmp_path / "uber-chat.json",
-        uber_agent_uploads_dir=tmp_path / "uber-uploads",
-        metrics_history_db=tmp_path / "metrics.db",
-        power_profile_file=tmp_path / "power-profile.json",
-        security_loops_dir=tmp_path / "security-loops",
-        refactor_loops_dir=tmp_path / "refactor-loops",
-        quality_chains_dir=tmp_path / "quality-chains",
-        cve_cache_dir=tmp_path / "cve-cache",
-        cve_report_file=tmp_path / "cve-report.json",
-        cve_watch_config_file=tmp_path / "cve-watch.json",
-    )
 
 
 class _FakeLoopManager:
@@ -203,7 +176,7 @@ def _wait_chain_terminal(
 
 def test_full_chain_order_and_commit_aware_head_skip_and_force_retrigger(tmp_path: Path) -> None:
     """Runs Refactor -> Security -> CVE -> Clean, skips unchanged HEAD in <1s, allows force."""
-    settings = _make_settings(tmp_path, ("alpha-app",))
+    settings = make_settings(tmp_path, projects=("alpha-app",))
     order: list[str] = []
     head_sha = "1234567890abcdef1234567890abcdef12345678"
 
@@ -268,7 +241,7 @@ def test_full_chain_order_and_commit_aware_head_skip_and_force_retrigger(tmp_pat
 
 def test_failure_propagation_stops_chain_cleanly_at_each_stage(tmp_path: Path) -> None:
     """Refactor/Security/CVE failures halt downstream stages and never mark HEAD clean."""
-    settings = _make_settings(tmp_path, ("proj-a", "proj-b", "proj-c"))
+    settings = make_settings(tmp_path, projects=("proj-a", "proj-b", "proj-c"))
     head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
     # 1. Refactor stalled -> Security & CVE never called
@@ -345,7 +318,7 @@ def test_failure_propagation_stops_chain_cleanly_at_each_stage(tmp_path: Path) -
 
 def test_preserve_for_resume_and_resume_interrupted_chains(tmp_path: Path) -> None:
     """Graceful shutdown preserves active stage and restart resumes without re-running refactor."""
-    settings = _make_settings(tmp_path, ("beta-svc",))
+    settings = make_settings(tmp_path, projects=("beta-svc",))
     head_sha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
     sec_gate = threading.Event()
     sec_started = threading.Event()
@@ -402,7 +375,7 @@ def test_preserve_for_resume_and_resume_interrupted_chains(tmp_path: Path) -> No
 
 def test_stop_chain_and_overnight_concurrency_cap(tmp_path: Path) -> None:
     """Stop halts active inner loop; overnight skips clean repos and caps concurrency."""
-    settings = _make_settings(tmp_path, ("app-1", "app-2", "app-3"))
+    settings = make_settings(tmp_path, projects=("app-1", "app-2", "app-3"))
     heads = {
         "app-1": "1111111111111111111111111111111111111111",
         "app-2": "2222222222222222222222222222222222222222",
@@ -452,7 +425,7 @@ def test_stop_chain_and_overnight_concurrency_cap(tmp_path: Path) -> None:
 
 def test_symlink_oversized_and_corrupt_state_files_handled_safely(tmp_path: Path) -> None:
     """Refuses symlinked dirs/files, ignores >256 KiB and corrupt JSON safely."""
-    settings = _make_settings(tmp_path, ("safe-app", "sym-app", "big-app", "bad-app"))
+    settings = make_settings(tmp_path, projects=("safe-app", "sym-app", "big-app", "bad-app"))
     chains_dir = settings.quality_chains_dir
     chains_dir.mkdir(parents=True, exist_ok=True)
 
@@ -491,7 +464,7 @@ def test_symlink_oversized_and_corrupt_state_files_handled_safely(tmp_path: Path
 
 def test_quality_chain_api_routes_and_csrf_host_protection(tmp_path: Path) -> None:
     """Tests GET/POST quality-chain routes plus CSRF & Host header middleware."""
-    settings = _make_settings(tmp_path, ("demo-app",))
+    settings = make_settings(tmp_path, projects=("demo-app",))
     app = create_app(settings)
     qcm = app.state.quality_chain_manager
     qcm._head_resolver = lambda _d: "dddddddddddddddddddddddddddddddddddddddd"

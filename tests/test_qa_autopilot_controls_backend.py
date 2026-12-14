@@ -20,10 +20,10 @@ from nostromo_hq.config import DashboardSettings
 from tests._qa_autopilot_helpers import (
     _DOM_HARNESS_PREAMBLE,
     _completed,
-    _make_settings,
     _stub_non_autopilot_collectors,
 )
 from tests._test_helpers import find_node_binary as _find_node_binary
+from tests._test_helpers import make_settings
 
 
 def test_godel_probe2_unreadable_autopilot_state_dir_never_causes_http_500(
@@ -39,7 +39,13 @@ def test_godel_probe2_unreadable_autopilot_state_dir_never_causes_http_500(
     os.chmod(locked_dir, 0o000)
 
     try:
-        settings = _make_settings(tmp_path, autopilot_dir=locked_dir)
+        settings = make_settings(
+            tmp_path,
+            ensure_workspace=True,
+            crew_log_dir=tmp_path / "crew-logs",
+            autopilot_state_dir=locked_dir,
+            subprocess_timeout=2.5,
+        )
         monkeypatch.setattr(
             "nostromo_hq.collectors.autopilot.subprocess.run",
             lambda _cmd, **_kw: _completed(stdout="ActiveState=active\nSubState=waiting\n"),
@@ -80,7 +86,15 @@ def test_godel_probe3_pause_sentinel_filesystem_paradoxes(
     dir_case = tmp_path / "case-dir"
     (dir_case / "PAUSED").mkdir(parents=True)
     client_a = TestClient(
-        create_app(_make_settings(tmp_path, autopilot_dir=dir_case)),
+        create_app(
+            make_settings(
+                tmp_path,
+                ensure_workspace=True,
+                crew_log_dir=tmp_path / "crew-logs",
+                autopilot_state_dir=dir_case,
+                subprocess_timeout=2.5,
+            )
+        ),
         raise_server_exceptions=False,
     )
     r_get_a = client_a.get("/api/autopilot")
@@ -95,7 +109,15 @@ def test_godel_probe3_pause_sentinel_filesystem_paradoxes(
     file_as_dir = tmp_path / "not-a-directory"
     file_as_dir.write_text("oops", encoding="utf-8")
     client_b = TestClient(
-        create_app(_make_settings(tmp_path, autopilot_dir=file_as_dir)),
+        create_app(
+            make_settings(
+                tmp_path,
+                ensure_workspace=True,
+                crew_log_dir=tmp_path / "crew-logs",
+                autopilot_state_dir=file_as_dir,
+                subprocess_timeout=2.5,
+            )
+        ),
         raise_server_exceptions=False,
     )
     r_get_b = client_b.get("/api/autopilot")
@@ -110,7 +132,15 @@ def test_godel_probe3_pause_sentinel_filesystem_paradoxes(
     broken_link = sym_case / "PAUSED"
     broken_link.symlink_to(tmp_path / "nonexistent-parent" / "PAUSED")
     client_c = TestClient(
-        create_app(_make_settings(tmp_path, autopilot_dir=sym_case)),
+        create_app(
+            make_settings(
+                tmp_path,
+                ensure_workspace=True,
+                crew_log_dir=tmp_path / "crew-logs",
+                autopilot_state_dir=sym_case,
+                subprocess_timeout=2.5,
+            )
+        ),
         raise_server_exceptions=False,
     )
     assert client_c.get("/api/autopilot").status_code == 200
@@ -127,7 +157,13 @@ def test_godel_probe4_foreign_timer_units_corrupt_json_partial_timeout_and_stdou
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """GÖDEL Probe 4: Never borrow foreign unit timestamps; preserve state on partial timeout."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path,
+        ensure_workspace=True,
+        crew_log_dir=tmp_path / "crew-logs",
+        autopilot_state_dir=tmp_path / "ap-state",
+        subprocess_timeout=2.5,
+    )
 
     # Case 1: list-timers contains ONLY an unrelated timer unit -> must NOT borrow its timestamps
     def foreign_unit_run(cmd: list[str], **kwargs: Any) -> Any:
@@ -247,7 +283,13 @@ def test_godel_probe7_real_symlink_loop_state_dir_never_returns_500(
     loop_a.symlink_to(loop_b)
     loop_b.symlink_to(loop_a)
 
-    settings = _make_settings(tmp_path, autopilot_dir=loop_a)
+    settings = make_settings(
+        tmp_path,
+        ensure_workspace=True,
+        crew_log_dir=tmp_path / "crew-logs",
+        autopilot_state_dir=loop_a,
+        subprocess_timeout=2.5,
+    )
     monkeypatch.setattr(
         "nostromo_hq.collectors.autopilot.subprocess.run",
         lambda _cmd, **_kw: _completed(stdout="ActiveState=active\nSubState=waiting\n"),
@@ -294,7 +336,13 @@ def test_godel_probe8_env_whitespace_tilde_and_409_drift_recovery(
     if node_bin is None:
         pytest.skip("Node.js runtime not available")
 
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path,
+        ensure_workspace=True,
+        crew_log_dir=tmp_path / "crew-logs",
+        autopilot_state_dir=tmp_path / "ap-state",
+        subprocess_timeout=2.5,
+    )
     client = TestClient(create_app(settings))
     app_js_path = tmp_path / "app.js"
     app_js_path.write_text(client.get("/static/app.js").text, encoding="utf-8")
@@ -429,7 +477,13 @@ def test_godel_probe9_timestamp_and_systemd_boundary_paradoxes_and_strict_422(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """GÖDEL Probe 9: Boolean/overflow epochs, mid-flight service timeout, & non-mutating 422s."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path,
+        ensure_workspace=True,
+        crew_log_dir=tmp_path / "crew-logs",
+        autopilot_state_dir=tmp_path / "ap-state",
+        subprocess_timeout=2.5,
+    )
 
     # Case 1: list-timers emits JSON booleans (True is int in Python!), overflow, etc.
     # Must NOT treat True as 1us (1970) or raise OverflowError; fall back to show timestamps.
@@ -562,7 +616,13 @@ def test_godel_probe11_e2e_contract_parity_no_cache_and_zero_host_state_leak(
     existed_before = real_host_pause.exists()
     mtime_before = real_host_pause.stat().st_mtime_ns if existed_before else None
 
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path,
+        ensure_workspace=True,
+        crew_log_dir=tmp_path / "crew-logs",
+        autopilot_state_dir=tmp_path / "ap-state",
+        subprocess_timeout=2.5,
+    )
     monkeypatch.setattr(
         "nostromo_hq.collectors.autopilot.subprocess.run",
         lambda cmd, **_kw: (

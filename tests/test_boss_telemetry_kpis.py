@@ -24,30 +24,6 @@ from tests._test_helpers import contrast_ratio as _contrast_ratio
 from tests._test_helpers import find_node_binary as _find_node_binary
 from tests._test_helpers import make_settings
 
-
-def _make_settings(
-    tmp_path: Path, records: list[dict[str, Any]] | None = None
-) -> DashboardSettings:
-    """Create isolated DashboardSettings backed by a temp runs.jsonl."""
-    telemetry_file = tmp_path / "runs.jsonl"
-    if records is None:
-        telemetry_file.write_text("", encoding="utf-8")
-    else:
-        telemetry_file.write_text(
-            "\n".join(json.dumps(r) for r in records) + "\n",
-            encoding="utf-8",
-        )
-    workspace_dir = tmp_path / "workspace"
-    workspace_dir.mkdir(exist_ok=True)
-    return make_settings(
-        tmp_path,
-        workspace_dir=workspace_dir,
-        telemetry_file=telemetry_file,
-        repo_dir=tmp_path / "repo",
-        proc_uptime_path=tmp_path / "proc_uptime",
-    )
-
-
 # ---------------------------------------------------------------------------
 # AC-1: Backend Additive Telemetry Breakdown & Backward Compatibility
 # ---------------------------------------------------------------------------
@@ -55,7 +31,7 @@ def _make_settings(
 
 def test_telemetry_additive_defaults_for_missing_and_empty_file(tmp_path: Path) -> None:
     missing = collect_telemetry(DashboardSettings(telemetry_file=tmp_path / "missing.jsonl"))
-    empty = collect_telemetry(_make_settings(tmp_path, []))
+    empty = collect_telemetry(make_settings(tmp_path, ensure_workspace=True, telemetry_records=[]))
 
     for payload in (missing, empty):
         assert payload.status == "ok"
@@ -144,7 +120,9 @@ def test_telemetry_24h_window_boundaries_and_timezones(tmp_path: Path) -> None:
         },
     ]
 
-    result = collect_telemetry(_make_settings(tmp_path, records), now=now)
+    result = collect_telemetry(
+        make_settings(tmp_path, ensure_workspace=True, telemetry_records=records), now=now
+    )
     assert result.total_runs == 7
     assert result.runs_24h == 3
     assert result.fails_24h == 1
@@ -272,7 +250,9 @@ def test_telemetry_avg_cycles_and_gate_pass_rates(tmp_path: Path) -> None:
         },
     ]
 
-    result = collect_telemetry(_make_settings(tmp_path, records), now=now)
+    result = collect_telemetry(
+        make_settings(tmp_path, ensure_workspace=True, telemetry_records=records), now=now
+    )
     # Dev cycles: TKT-0030 (2) + TKT-0031 (1) => 3 / 2 = 1.5
     assert result.avg_cycles == 1.5
     # QA: 2 pass, 1 fail => 66.7%
@@ -298,9 +278,10 @@ def test_telemetry_clean_streak_and_last_fail_states(tmp_path: Path) -> None:
 
     # 1. Zero failures ever
     all_clean = collect_telemetry(
-        _make_settings(
+        make_settings(
             tmp_path,
-            [
+            ensure_workspace=True,
+            telemetry_records=[
                 {
                     "ts": "2026-12-10T10:00:00Z",
                     "project": "nostromo-hq",
@@ -326,9 +307,10 @@ def test_telemetry_clean_streak_and_last_fail_states(tmp_path: Path) -> None:
 
     # 2. Historical fail (>24h ago) with 3 subsequent clean runs
     historical_fail = collect_telemetry(
-        _make_settings(
+        make_settings(
             tmp_path,
-            [
+            ensure_workspace=True,
+            telemetry_records=[
                 {
                     "ts": "2026-12-08T08:00:00Z",
                     "project": "nostromo-hq",
@@ -375,9 +357,10 @@ def test_telemetry_clean_streak_and_last_fail_states(tmp_path: Path) -> None:
 
     # 3. Head run is a failure => clean_streak == 0
     head_fail = collect_telemetry(
-        _make_settings(
+        make_settings(
             tmp_path,
-            [
+            ensure_workspace=True,
+            telemetry_records=[
                 {
                     "ts": "2026-12-10T10:00:00Z",
                     "project": "nostromo-hq",
@@ -438,7 +421,7 @@ def test_telemetry_truncation_and_filter_invariance_via_api(tmp_path: Path) -> N
             }
         )
 
-    settings = _make_settings(tmp_path, records)
+    settings = make_settings(tmp_path, ensure_workspace=True, telemetry_records=records)
     app = create_app(settings)
     client = TestClient(app)
 
@@ -542,7 +525,7 @@ class _TelemetryKpiAuditParser(HTMLParser):
 
 
 def test_static_html_css_wcag_and_v18_parity(tmp_path: Path) -> None:
-    app = create_app(_make_settings(tmp_path))
+    app = create_app(make_settings(tmp_path, ensure_workspace=True, telemetry_text=""))
     client = TestClient(app)
 
     index_resp = client.get("/")

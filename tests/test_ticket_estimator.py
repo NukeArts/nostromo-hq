@@ -24,20 +24,6 @@ from tests._test_helpers import find_node_binary as _find_node_binary
 from tests._test_helpers import make_settings
 
 
-def _make_settings(tmp_path: Path) -> DashboardSettings:
-    ws = tmp_path / "workspace"
-    ws.mkdir(exist_ok=True)
-    crew_state_dir = tmp_path / "crew-state"
-    crew_state_dir.mkdir(exist_ok=True)
-    return make_settings(
-        tmp_path,
-        workspace_dir=ws,
-        telemetry_file=tmp_path / "runs.jsonl",
-        crew_state_dir=crew_state_dir,
-        metrics_history_db=tmp_path / "metrics.db",
-    )
-
-
 def _sample_ticket_dict(
     ticket_id: int = 1,
     *,
@@ -76,7 +62,7 @@ def _sample_ticket(**kwargs: Any) -> TicketSummary:
 
 def test_telemetry_calibration_from_crew_state_and_runs_jsonl(tmp_path: Path) -> None:
     """Calibrates duration ranges from local crew-state JSON + runs.jsonl baselines."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, ensure_workspace=True, ensure_crew_state=True)
 
     # 3 completed runs for nostromo-hq feature (~40 min each via total_duration_sec & timestamps)
     (settings.crew_state_dir / "TKT-0001.json").write_text(
@@ -216,7 +202,7 @@ def test_corrupt_missing_and_malformed_telemetry_fallback_cleanly(tmp_path: Path
     assert 1 <= est_missing.est_minutes_min <= est_missing.est_minutes_max
 
     # Case 2: corrupt / truncated / weird JSON files and malformed runs.jsonl
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, ensure_workspace=True, ensure_crew_state=True)
     (settings.crew_state_dir / "truncated.json").write_text('{"status": "succeeded",', "utf-8")
     (settings.crew_state_dir / "list.json").write_text("[1, 2, 3]", encoding="utf-8")
     (settings.crew_state_dir / "bad_types.json").write_text(
@@ -313,7 +299,7 @@ def test_api_contract_route_precedence_and_foreign_estimate_safety(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Verifies /api/tickets/estimates precedence, ticket endpoints, and foreign estimate safety."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, ensure_workspace=True, ensure_crew_state=True)
     (settings.crew_state_dir / "TKT-0050.json").write_text(
         json.dumps(
             {
@@ -435,7 +421,7 @@ def test_estimates_endpoint_degrades_cleanly_when_tickets_offline(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """GET /api/tickets/estimates degrades to unavailable instead of 500 when offline."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, ensure_workspace=True, ensure_crew_state=True)
 
     def fail_request_json(_url: str, **_: Any) -> Any:
         raise TicketsServiceError(503, "Tickets service unreachable")
@@ -485,7 +471,9 @@ def test_frontend_static_guardrails_css_tokens_and_file_sizes(tmp_path: Path) ->
     assert re.search(r'(?:createElement|el)\s*\(\s*["\'](?:input|a)["\']', js_text) is None
     assert re.search(r'\.setAttribute\s*\(\s*["\']title["\']', js_text) is None
 
-    app = create_app(settings=_make_settings(tmp_path))
+    app = create_app(
+        settings=make_settings(tmp_path, ensure_workspace=True, ensure_crew_state=True)
+    )
     with TestClient(app) as client:
         html = client.get("/").text
         bundled_js = client.get("/static/app.js").text

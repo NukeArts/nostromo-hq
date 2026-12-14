@@ -11,7 +11,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
-from nostromo_hq.config import DashboardSettings
 from tests._static_bundle import (
     materialized_app_js_path,
     read_app_js,
@@ -22,19 +21,6 @@ from tests._test_helpers import find_node_binary as _find_node_binary
 from tests._test_helpers import make_settings
 
 _HARNESS_PATH = Path(__file__).resolve().parent / "_uber_swipe_open_harness.js"
-
-
-def _make_settings(tmp_path: Path) -> DashboardSettings:
-    return make_settings(
-        tmp_path,
-        workspace_dir=tmp_path / "ws",
-        telemetry_file=tmp_path / "runs.jsonl",
-        crew_log_dir=tmp_path / "crew-logs",
-        crew_state_dir=tmp_path / "crew-state",
-        autopilot_state_dir=tmp_path / "autopilot",
-        uber_agent_chat_file=tmp_path / "uber-agent-chat.json",
-        uber_agent_uploads_dir=tmp_path / "uber-uploads",
-    )
 
 
 def _run_swipe_scenario(tmp_path: Path, scenario: str) -> dict[str, object]:
@@ -75,7 +61,7 @@ def test_swipe_open_module_bundled_and_within_line_budget(tmp_path: Path) -> Non
     assert "swipe-edge-handle" not in html
     assert "uber-mobile-fab" not in html
 
-    app = create_app(_make_settings(tmp_path))
+    app = create_app(make_settings(tmp_path))
     with TestClient(app) as client:
         index_resp = client.get("/")
         assert index_resp.status_code == 200

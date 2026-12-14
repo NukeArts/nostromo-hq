@@ -17,6 +17,16 @@
 
 const fs = require("fs");
 const vm = require("vm");
+const {
+  matchesSimpleSelector,
+  matchesSelectorList,
+  setDataAttr,
+  deleteDataAttr,
+  createClassList,
+  createEl,
+  createSimpleNode,
+  createSimpleDoc,
+} = require("./_fake_dom_elements.js");
 
 const COLLAPSE_SENSITIVE_IDS = new Set([
   "panel-tab-qa",
@@ -30,77 +40,6 @@ const COLLAPSE_SENSITIVE_IDS = new Set([
   "workspaces-body",
   "metrics-body",
 ]);
-
-function matchesSimpleSelector(node, selector) {
-  if (!node || node.nodeType !== 1) return false;
-  const s = String(selector || "").trim();
-  if (!s) return false;
-  if (s === "[id]") return Boolean(node.id);
-  if (s.startsWith("#")) return node.id === s.slice(1);
-  if (s.startsWith(".")) {
-    const m = s.match(/^\.([a-zA-Z0-9_-]+)(?:\[([a-zA-Z0-9_-]+)\])?$/);
-    if (m) {
-      if (!node.classList.contains(m[1])) return false;
-      return m[2] ? node.getAttribute(m[2]) !== null : true;
-    }
-    return node.classList.contains(s.slice(1));
-  }
-  return node.tagName === s.toUpperCase();
-}
-
-function matchesSelectorList(node, selectorList) {
-  return String(selectorList || "")
-    .split(",")
-    .some((part) => matchesSimpleSelector(node, part));
-}
-
-function setDataAttr(dataset, key, val) {
-  if (String(key).startsWith("data-")) {
-    const camel = String(key)
-      .slice(5)
-      .replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
-    dataset[camel] = String(val);
-  }
-}
-
-function deleteDataAttr(dataset, key) {
-  if (String(key).startsWith("data-")) {
-    const camel = String(key)
-      .slice(5)
-      .replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
-    delete dataset[camel];
-  }
-}
-
-function createClassList(node, onChange = null) {
-  const getTokens = () =>
-    String(node._className || "")
-      .split(/\s+/)
-      .filter(Boolean);
-  const setTokens = (tokens) => {
-    node._className = Array.from(new Set(tokens)).join(" ");
-    if (typeof onChange === "function") onChange(node);
-  };
-  return {
-    add(...cls) {
-      setTokens([...getTokens(), ...cls.filter(Boolean)]);
-    },
-    remove(...cls) {
-      const drop = new Set(cls);
-      setTokens(getTokens().filter((t) => !drop.has(t)));
-    },
-    contains(cls) {
-      return getTokens().includes(cls);
-    },
-    toggle(cls, force) {
-      const has = getTokens().includes(cls);
-      const next = force !== undefined ? Boolean(force) : !has;
-      if (next) this.add(cls);
-      else this.remove(cls);
-      return next;
-    },
-  };
-}
 
 function createBrowserEnv({ viewportWidth = 1440, viewportHeight = 900 } = {}) {
   const byId = new Map();
@@ -580,151 +519,6 @@ function createBrowserEnv({ viewportWidth = 1440, viewportHeight = 900 } = {}) {
   };
 }
 
-function createSimpleNode(
-  tag,
-  id = "",
-  {
-    onInnerHtmlWrite = null,
-    clientWidth = 1200,
-    clientHeight = 100,
-    getClientWidth = null,
-    isHidden = null,
-    onClassListChange = null,
-  } = {}
-) {
-  const attrs = new Map();
-  const listeners = new Map();
-  const hiddenNow = (n) => typeof isHidden === "function" && Boolean(isHidden(n));
-  const node = {
-    tagName: String(tag || "div").toUpperCase(),
-    nodeType: 1,
-    id,
-    hidden: false,
-    _className: "",
-    dataset: {},
-    style: {},
-    childNodes: [],
-    parentNode: null,
-    parentElement: null,
-    _textContent: "",
-    _scrollLeft: 0,
-    _scrollTop: 0,
-    clientHeight,
-    get clientWidth() {
-      if (hiddenNow(this)) return 0;
-      return typeof getClientWidth === "function" ? getClientWidth(this) : clientWidth;
-    },
-    get scrollWidth() {
-      if (hiddenNow(this)) return 0;
-      const w = parseInt(this.style && this.style.width, 10);
-      if (Number.isFinite(w) && w > 0) return w;
-      const first = this.childNodes && this.childNodes[0];
-      if (first && first.style && first.style.width) {
-        const cw = parseInt(first.style.width, 10);
-        if (Number.isFinite(cw) && cw > 0) return cw;
-      }
-      return this.clientWidth;
-    },
-    get scrollLeft() {
-      return hiddenNow(this) ? 0 : this._scrollLeft;
-    },
-    set scrollLeft(v) {
-      if (hiddenNow(this)) {
-        this._scrollLeft = 0;
-        return;
-      }
-      this._scrollLeft = Math.max(0, Number(v) || 0);
-    },
-    get scrollTop() { return this._scrollTop; },
-    set scrollTop(v) { this._scrollTop = Math.max(0, Number(v) || 0); },
-    get textContent() {
-      if (this.childNodes.length === 0) return this._textContent;
-      return this._textContent + this.childNodes.map((c) => c.textContent || "").join("");
-    },
-    set textContent(v) {
-      this._textContent = String(v == null ? "" : v);
-      this.childNodes = [];
-    },
-    get innerHTML() { return ""; },
-    set innerHTML(v) {
-      if (typeof onInnerHtmlWrite === "function") onInnerHtmlWrite(v, this);
-    },
-    get className() { return this._className; },
-    set className(v) { this._className = String(v || ""); },
-    setAttribute(k, v) {
-      attrs.set(k, String(v));
-      if (k === "class") this._className = String(v);
-      setDataAttr(this.dataset, k, v);
-    },
-    getAttribute(k) {
-      return attrs.has(k) ? attrs.get(k) : null;
-    },
-    removeAttribute(k) {
-      attrs.delete(k);
-      deleteDataAttr(this.dataset, k);
-    },
-    hasAttribute(k) { return attrs.has(k); },
-    appendChild(child) {
-      if (!child) return child;
-      if (child.nodeType === 11) {
-        const kids = child.childNodes.slice();
-        child.childNodes = [];
-        kids.forEach((k) => this.appendChild(k));
-        return child;
-      }
-      child.parentNode = this;
-      child.parentElement = this;
-      this.childNodes.push(child);
-      return child;
-    },
-    replaceChildren(...items) {
-      this.childNodes = [];
-      items.forEach((item) => this.appendChild(item));
-    },
-    addEventListener(type, fn) {
-      if (!listeners.has(type)) listeners.set(type, []);
-      listeners.get(type).push(fn);
-    },
-    dispatch(type, event = {}) {
-      for (const fn of listeners.get(type) || []) fn(event);
-    },
-    getBoundingClientRect() {
-      return {
-        left: 0,
-        top: 0,
-        right: this.clientWidth,
-        bottom: this.clientHeight,
-        width: this.clientWidth,
-        height: this.clientHeight,
-      };
-    },
-    querySelectorAll(sel) {
-      const out = [];
-      const walk = (n) => {
-        for (const ch of n.childNodes || []) {
-          if (matchesSelectorList(ch, sel)) out.push(ch);
-          walk(ch);
-        }
-      };
-      walk(this);
-      return out;
-    },
-    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
-    focus() {},
-    scrollIntoView() {},
-    closest(sel) {
-      let cur = this;
-      while (cur && cur.nodeType === 1) {
-        if (matchesSelectorList(cur, sel)) return cur;
-        cur = cur.parentNode;
-      }
-      return null;
-    },
-  };
-  node.classList = createClassList(node, onClassListChange);
-  return node;
-}
-
 const DEFAULT_HQ_EXPORTS = [
   "state",
   "els",
@@ -786,7 +580,14 @@ async function flushMicrotasks(rounds = 6) {
 
 module.exports = {
   createBrowserEnv,
+  createClassList,
+  createEl,
+  createSimpleDoc,
   createSimpleNode,
-  loadAppJs,
+  deleteDataAttr,
   flushMicrotasks,
+  loadAppJs,
+  matchesSelectorList,
+  matchesSimpleSelector,
+  setDataAttr,
 };

@@ -10,6 +10,7 @@ import pytest
 
 from nostromo_hq.static_assets import read_assembled_index_html, read_bundled_css
 from tests._static_bundle import materialized_app_js_path
+from tests._test_helpers import FAKE_DOM_JS_PATH
 from tests._test_helpers import find_node_binary as _find_node_binary
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -90,70 +91,9 @@ function extractBetween(startMarker, endMarker) {
   return fullJs.slice(s, e);
 }
 
-function makeClassList(initial = []) {
-  const set = new Set(initial);
-  return {
-    add(...cls) { for (const c of cls) set.add(c); },
-    remove(...cls) { for (const c of cls) set.delete(c); },
-    toggle(c, force) {
-      if (force === undefined) {
-        if (set.has(c)) { set.delete(c); return false; }
-        set.add(c); return true;
-      }
-      if (force) set.add(c); else set.delete(c);
-      return Boolean(force);
-    },
-    contains(c) { return set.has(c); },
-  };
-}
-
-function makeNode(tag, id = "", classes = []) {
-  const listeners = Object.create(null);
-  const attrs = Object.create(null);
-  const node = {
-    tagName: tag.toUpperCase(),
-    id,
-    className: classes.join(" "),
-    classList: makeClassList(classes),
-    children: [],
-    parentNode: null,
-    textContent: "",
-    value: "",
-    href: "",
-    disabled: false,
-    setAttribute(k, v) { attrs[k] = String(v); },
-    getAttribute(k) {
-      return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null;
-    },
-    appendChild(ch) { ch.parentNode = node; node.children.push(ch); return ch; },
-    replaceChildren(...items) {
-      node.children = [];
-      for (const it of items) node.appendChild(it);
-    },
-    addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
-    click() {
-      for (const fn of listeners.click || []) fn({ target: node, preventDefault() {} });
-    },
-    querySelectorAll(sel) {
-      const out = [];
-      const walk = (cur) => {
-        for (const ch of cur.children) {
-          if (
-            (sel === "[data-deps-view]" && ch.getAttribute("data-deps-view") !== null) ||
-            (sel === "[data-deps-eco]" && ch.getAttribute("data-deps-eco") !== null) ||
-            (sel === "[data-cve-sev]" && ch.getAttribute("data-cve-sev") !== null)
-          ) {
-            out.push(ch);
-          }
-          walk(ch);
-        }
-      };
-      walk(node);
-      return out;
-    },
-  };
-  return node;
-}
+const { createEl } = require(process.argv[2]);
+const makeNode = (tag, id = "", classes = []) =>
+  createEl(tag, id, { className: Array.isArray(classes) ? classes.join(" ") : classes });
 
 const byId = Object.create(null);
 function reg(tag, id, classes = [], attrs = {}) {
@@ -535,7 +475,10 @@ function findNodes(root, pred, out = []) {
   assert.strictEqual(ticketPosted, 1);
   assert.ok(feedbackBanner.textContent.includes("Created 1 CVE ticket"));
   assert.strictEqual(
-    findNodes(listBody, (n) => n.textContent === "Ticket TKT-0999 created").length,
+    findNodes(
+      listBody,
+      (n) => n.children.length === 0 && n.textContent === "Ticket TKT-0999 created"
+    ).length,
     1
   );
 
@@ -554,7 +497,7 @@ function findNodes(root, pred, out = []) {
 });
 """
     proc = subprocess.run(
-        [node, "-e", script, str(app_js_path)],
+        [node, "-e", script, str(app_js_path), str(FAKE_DOM_JS_PATH)],
         capture_output=True,
         text=True,
         timeout=30,

@@ -2,25 +2,13 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 from pathlib import Path
-from typing import Any
 
+from tests._boss_dialogue_viewport_harness import _VIEWPORT_HARNESS, _run_node_harness
+from tests._static_bundle import materialized_app_js_path
 
-def _load_base_module() -> Any:
-    base_path = Path(__file__).resolve().parent / "test_boss_dialogue_viewport_and_modal.py"
-    spec = importlib.util.spec_from_file_location("_tkt0054_base", base_path)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-_BASE = _load_base_module()
-APP_JS_PATH: Path = _BASE.APP_JS_PATH
-_VIEWPORT_HARNESS: str = _BASE._VIEWPORT_HARNESS
-_run_node_harness = _BASE._run_node_harness
+APP_JS_PATH: Path = materialized_app_js_path()
 
 
 def _load_extended_app_snippet() -> str:

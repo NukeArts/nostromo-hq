@@ -13,7 +13,6 @@ from nostromo_hq.app import create_app
 from nostromo_hq.collectors._loop_resume import scan_resumable_loop_states
 from nostromo_hq.collectors.refactor_audit_loop import RefactorAuditLoopManager
 from nostromo_hq.collectors.security_audit_loop import SecurityAuditLoopManager
-from nostromo_hq.config import DashboardSettings
 from tests._test_helpers import make_settings
 
 _CLEAN_REPORT = "# Audit Report\n\nNo findings.\n"
@@ -30,29 +29,6 @@ _ONE_HIGH_REPORT = """# Audit Report
 """
 
 
-def _make_settings(tmp_path: Path) -> DashboardSettings:
-    ws = tmp_path / "workspace"
-    ws.mkdir(exist_ok=True)
-    proj = ws / "demo-app"
-    proj.mkdir(exist_ok=True)
-    return make_settings(
-        tmp_path,
-        workspace_dir=ws,
-        telemetry_file=tmp_path / "runs.jsonl",
-        crew_log_dir=tmp_path / "crew-runs",
-        crew_state_dir=tmp_path / "crew-state",
-        crew_timeline_path=tmp_path / "crew-timeline.jsonl",
-        autopilot_state_dir=tmp_path / "autopilot",
-        uber_agent_chat_file=tmp_path / "uber-chat.json",
-        uber_agent_uploads_dir=tmp_path / "uber-uploads",
-        archive_dir=tmp_path / "archive",
-        metrics_history_db=tmp_path / "metrics.db",
-        power_profile_file=tmp_path / "power-profile.json",
-        security_loops_dir=tmp_path / "security-loops",
-        refactor_loops_dir=tmp_path / "refactor-loops",
-    )
-
-
 def _wait_until(predicate, *, timeout: float = 4.0) -> bool:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -66,7 +42,7 @@ def test_security_loop_preserves_and_auto_resumes_waiting_crews_without_duplicat
     tmp_path: Path,
 ) -> None:
     """Graceful shutdown(preserve_for_resume=True) resumes waiting_crews cleanly at Round 2."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, projects=("demo-app",))
     proj_dir = settings.workspace_dir / "demo-app"
     board = proj_dir / ".agent-board"
     board.mkdir(parents=True, exist_ok=True)
@@ -147,7 +123,7 @@ def test_security_loop_preserves_and_auto_resumes_waiting_crews_without_duplicat
 
 def test_refactor_loop_preserves_and_auto_resumes_and_respects_manual_stop(tmp_path: Path) -> None:
     """Refactor loop auto-resumes on restart, while explicit stop_loop() never auto-resumes."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, projects=("demo-app",))
     proj_dir = settings.workspace_dir / "demo-app"
     board = proj_dir / ".agent-board"
     board.mkdir(parents=True, exist_ok=True)
@@ -246,7 +222,7 @@ def test_scan_resumable_skips_symlinks_corrupt_and_unflagged_crash_files(tmp_pat
 
 
 def test_app_lifespan_invokes_resume_on_startup_and_preserves_on_shutdown(tmp_path: Path) -> None:
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, projects=("demo-app",))
     app = create_app(settings)
     calls: list[str] = []
 

@@ -15,31 +15,15 @@ from nostromo_hq.collectors.tickets import (
     post_ticket_dialogue,
 )
 from nostromo_hq.collectors.workspaces_meta import _read_optional_project_text
-from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import TicketDialogueMessageCreate
 from nostromo_hq.routes.http_utils import MAX_JSON_BODY_BYTES, sanitize_download_filename
 from nostromo_hq.static_assets import get_bundled_js, read_assembled_index_html, read_bundled_js
 from tests._test_helpers import make_settings
 
 
-def _make_settings(tmp_path: Path) -> DashboardSettings:
-    ws = tmp_path / "workspace"
-    ws.mkdir()
-    proj = ws / "demo-app"
-    proj.mkdir()
-    return make_settings(
-        tmp_path,
-        workspace_dir=ws,
-        telemetry_file=tmp_path / "runs.jsonl",
-        crew_state_file=tmp_path / "crew-state.json",
-        crew_timeline_file=tmp_path / "crew-timeline.jsonl",
-        metrics_history_db=tmp_path / "metrics.sqlite",
-    )
-
-
 def test_global_security_headers_and_strict_sha256_csp(tmp_path: Path) -> None:
     """App emits nosniff, DENY framing, Referrer-Policy, Permissions-Policy, and strict CSP."""
-    app = create_app(_make_settings(tmp_path))
+    app = create_app(make_settings(tmp_path, projects=("demo-app",)))
     client = TestClient(app)
 
     res = client.get("/")
@@ -76,7 +60,7 @@ def test_audit_and_loop_post_routes_cap_oversized_json_bodies(
     endpoint: str,
 ) -> None:
     """All 6 audit/loop POST routes reject oversized JSON payloads with HTTP 413."""
-    app = create_app(_make_settings(tmp_path))
+    app = create_app(make_settings(tmp_path, projects=("demo-app",)))
     client = TestClient(app)
     huge_payload = '{"pad":"' + ("x" * (MAX_JSON_BODY_BYTES + 1024)) + '"}'
 
@@ -90,7 +74,7 @@ def test_audit_and_loop_post_routes_cap_oversized_json_bodies(
 
 def test_ticket_proxy_rejects_traversal_and_control_chars(tmp_path: Path) -> None:
     """fetch_ticket_detail and post_ticket_dialogue reject traversal and control chars."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, projects=("demo-app",))
     for bad_id in ("../etc", "TKT-1/evil", "TKT-1\r\nX-Inject: 1", "   "):
         with pytest.raises(TicketsServiceError) as exc_get:
             fetch_ticket_detail(settings, bad_id)
@@ -107,7 +91,7 @@ def test_ticket_proxy_rejects_traversal_and_control_chars(tmp_path: Path) -> Non
 
 def test_screenshot_route_rejects_symlinked_files_and_dirs(tmp_path: Path) -> None:
     """get_project_screenshot blocks symlinks inside screenshots or .agent-board."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, projects=("demo-app",))
     secret_img = tmp_path / "outside.png"
     secret_img.write_bytes(b"\x89PNG\r\n\x1a\n")
 
@@ -172,7 +156,7 @@ def test_ux_dialogue_toggle_proximity_origin_label_and_live_wf_ticker() -> None:
 
 def test_tickets_response_oversized_raises_502(tmp_path: Path) -> None:
     """Oversized upstream ticket payloads fail cleanly with HTTP 502."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, projects=("demo-app",))
 
     class _FakeResp:
         def __enter__(self) -> _FakeResp:

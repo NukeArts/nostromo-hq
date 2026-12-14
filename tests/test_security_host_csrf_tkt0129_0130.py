@@ -13,34 +13,6 @@ from nostromo_hq.security import is_allowed_host, parse_allowed_hosts
 from tests._test_helpers import make_settings
 
 
-def _make_settings(
-    tmp_path: Path,
-    *,
-    allowed_hosts: tuple[str, ...] = (),
-) -> DashboardSettings:
-    ws = tmp_path / "workspace"
-    ws.mkdir(exist_ok=True)
-    demo = ws / "demo-app"
-    demo.mkdir(exist_ok=True)
-    return make_settings(
-        tmp_path,
-        workspace_dir=ws,
-        telemetry_file=tmp_path / "runs.jsonl",
-        crew_log_dir=tmp_path / "crew-runs",
-        crew_state_dir=tmp_path / "crew-state",
-        crew_timeline_path=tmp_path / "crew-timeline.jsonl",
-        autopilot_state_dir=tmp_path / "autopilot",
-        uber_agent_chat_file=tmp_path / "uber-chat.json",
-        uber_agent_uploads_dir=tmp_path / "uber-uploads",
-        archive_dir=tmp_path / "archive",
-        metrics_history_db=tmp_path / "metrics.db",
-        power_profile_file=tmp_path / "power-profile.json",
-        security_loops_dir=tmp_path / "security-loops",
-        refactor_loops_dir=tmp_path / "refactor-loops",
-        allowed_hosts=allowed_hosts,
-    )
-
-
 @pytest.mark.parametrize(
     "host",
     [
@@ -99,7 +71,9 @@ def test_parse_allowed_hosts_and_env_override(monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_host_header_middleware_blocks_dns_rebinding_with_421(tmp_path: Path) -> None:
-    app = create_app(_make_settings(tmp_path, allowed_hosts=("hq.home.arpa",)))
+    app = create_app(
+        make_settings(tmp_path, projects=("demo-app",), allowed_hosts=("hq.home.arpa",))
+    )
     client = TestClient(app)
 
     blocked_get = client.get("/api/health", headers={"Host": "attacker.example:8080"})
@@ -140,7 +114,7 @@ def test_csrf_middleware_blocks_cross_site_mutations(
     method: str,
     path: str,
 ) -> None:
-    app = create_app(_make_settings(tmp_path))
+    app = create_app(make_settings(tmp_path, projects=("demo-app",)))
     client = TestClient(app)
 
     res_fetch_site = client.request(
@@ -206,7 +180,7 @@ def test_csrf_middleware_blocks_cross_site_mutations(
 
 
 def test_csrf_middleware_allows_safe_methods_same_origin_and_cli(tmp_path: Path) -> None:
-    app = create_app(_make_settings(tmp_path))
+    app = create_app(make_settings(tmp_path, projects=("demo-app",)))
     client = TestClient(app)
 
     # Safe GET requests are never blocked by CSRF guard
@@ -259,7 +233,7 @@ def test_audit_routes_reject_non_json_content_type_with_415(
     tmp_path: Path,
     endpoint: str,
 ) -> None:
-    app = create_app(_make_settings(tmp_path))
+    app = create_app(make_settings(tmp_path, projects=("demo-app",)))
     client = TestClient(app)
 
     res_text_plain = client.post(

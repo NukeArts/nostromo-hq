@@ -10,6 +10,7 @@ import pytest
 
 from nostromo_hq.static_assets import read_assembled_index_html, read_bundled_css
 from tests._static_bundle import materialized_app_js_path
+from tests._test_helpers import FAKE_DOM_JS_PATH
 from tests._test_helpers import find_node_binary as _find_node_binary
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -99,58 +100,9 @@ const fs = require("fs");
 const vm = require("vm");
 
 const qcJs = fs.readFileSync(process.argv[1], "utf8");
-
-function makeClassList(initial = []) {
-  const set = new Set(initial);
-  return {
-    add(...cls) { for (const c of cls) if (c) set.add(c); },
-    remove(...cls) { for (const c of cls) set.delete(c); },
-    toggle(c, force) {
-      if (force === undefined) {
-        if (set.has(c)) { set.delete(c); return false; }
-        set.add(c); return true;
-      }
-      if (force) set.add(c); else set.delete(c);
-      return Boolean(force);
-    },
-    contains(c) { return set.has(c); },
-    toString() { return Array.from(set).join(" "); },
-  };
-}
-
-function makeNode(tag, id = "", classes = []) {
-  const attrs = Object.create(null);
-  const listeners = Object.create(null);
-  const cl = makeClassList(classes);
-  const node = {
-    tagName: tag.toUpperCase(),
-    id,
-    classList: cl,
-    children: [],
-    parentNode: null,
-    textContent: "",
-    disabled: false,
-    tabIndex: 0,
-    get className() { return cl.toString(); },
-    set className(v) {
-      const next = makeClassList(String(v || "").split(/\s+/).filter(Boolean));
-      node.classList = next;
-    },
-    setAttribute(k, v) { attrs[k] = String(v); },
-    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
-    appendChild(ch) { ch.parentNode = node; node.children.push(ch); return ch; },
-    replaceChildren(...items) {
-      node.children = [];
-      for (const it of items) if (it) node.appendChild(it);
-    },
-    addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
-    click() {
-      if (node.disabled) return;
-      for (const fn of listeners.click || []) fn({ target: node, preventDefault() {} });
-    },
-  };
-  return node;
-}
+const { createEl } = require(process.argv[2]);
+const makeNode = (tag, id = "", classes = []) =>
+  createEl(tag, id, { className: Array.isArray(classes) ? classes.join(" ") : classes });
 
 const byId = Object.create(null);
 for (const [id, tag, cls] of [
@@ -323,7 +275,7 @@ vm.runInContext(qcJs, sandbox);
 """
     qc_js_path = STATIC_DIR / "js" / "quality-chain.js"
     proc = subprocess.run(
-        [node, "-e", script, str(qc_js_path)],
+        [node, "-e", script, str(qc_js_path), str(FAKE_DOM_JS_PATH)],
         capture_output=True,
         text=True,
         timeout=25,

@@ -29,7 +29,6 @@ from nostromo_hq.collectors.refactor_audit import RefactorAuditError, RefactorAu
 from nostromo_hq.collectors.refactor_audit_loop import RefactorAuditLoopManager
 from nostromo_hq.collectors.security_audit import SecurityAuditError, SecurityAuditManager
 from nostromo_hq.collectors.security_audit_loop import SecurityAuditLoopManager
-from nostromo_hq.config import DashboardSettings
 from nostromo_hq.routes import register_refactor_audit_routes, register_security_audit_routes
 from nostromo_hq.static_assets import get_bundled_css, get_bundled_js
 from tests._test_helpers import contrast_ratio as _contrast_ratio
@@ -52,17 +51,6 @@ _SAMPLE_REPORT = """# Audit Report
 - **Category:** Duplication
 - **Root Cause:** Copy-pasted parser.
 """
-
-
-def _make_settings(tmp_path: Path) -> DashboardSettings:
-    workspace = tmp_path / "workspace"
-    (workspace / "demo-app").mkdir(parents=True)
-    return make_settings(
-        tmp_path,
-        workspace_dir=workspace,
-        security_loops_dir=tmp_path / "security-loops",
-        refactor_loops_dir=tmp_path / "refactor-loops",
-    )
 
 
 def _srgb_channel(hex_byte: int) -> float:
@@ -128,7 +116,7 @@ def test_symlinked_agent_board_rejected_identically_for_security_and_refactor(
     slug: str,
 ) -> None:
     """Both Security and Refactor managers reject symlinked .agent-board in status & report."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, projects=("demo-app",))
     outside = tmp_path / "outside-board"
     outside.mkdir()
     (outside / report_name).write_text(_SAMPLE_REPORT, encoding="utf-8")
@@ -158,7 +146,7 @@ def test_symlinked_agent_board_rejected_identically_for_security_and_refactor(
 
 def test_auto_bump_restricted_to_security_critical_high_only(tmp_path: Path) -> None:
     """Only Security Critical/High auto-bumps; Security Medium and all Refactor stay unbumped."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, projects=("demo-app",))
     board = settings.workspace_dir / "demo-app" / ".agent-board"
     board.mkdir(parents=True)
     (board / "SECURITY_AUDIT.md").write_text(_SAMPLE_REPORT, encoding="utf-8")
@@ -213,7 +201,7 @@ def test_strict_http_400_validation_parity_across_security_and_refactor_routes(
     slug: str,
 ) -> None:
     """Invalid field types return HTTP 400 identically on Security and Refactor endpoints."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, projects=("demo-app",))
     board = settings.workspace_dir / "demo-app" / ".agent-board"
     board.mkdir(parents=True)
     (board / "SECURITY_AUDIT.md").write_text(_SAMPLE_REPORT, encoding="utf-8")
@@ -273,7 +261,7 @@ def test_decomposed_loop_round_transitions_and_fixing_restart_resume(
     loops_dir_attr: str,
 ) -> None:
     """Verify _resume_previous_round, _run_audit_round, and _dispatch_and_wait_round."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, projects=("demo-app",))
     board = settings.workspace_dir / "demo-app" / ".agent-board"
     board.mkdir(parents=True)
 
@@ -355,7 +343,7 @@ def test_decomposed_loop_round_transitions_and_fixing_restart_resume(
 
 def test_direct_base_round_helpers_fail_cleanly_on_empty_dispatch(tmp_path: Path) -> None:
     """_dispatch_and_wait_round finalizes to failed with domain-specific ticket noun."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, projects=("demo-app",))
     mgr = SecurityAuditLoopManager(
         settings,
         fix_dispatcher=lambda _p, _s, _ids: {"ticket_keys": []},
@@ -394,7 +382,7 @@ def test_resumed_cap_allows_restart_and_preserve_shutdown_survives_finally(
     tmp_path: Path,
 ) -> None:
     """Resuming at max_rounds finalizes cleanly without locking future runs or breaking preserve."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, projects=("demo-app",))
     settings.security_loops_dir.mkdir(parents=True, exist_ok=True)
     persisted_in = {
         "project": "demo-app",

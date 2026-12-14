@@ -15,7 +15,6 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.collectors.telemetry import _parse_crew, collect_telemetry
-from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import TelemetryPayload, TelemetryRun
 from tests._static_bundle import (
     materialized_app_js_path,
@@ -24,29 +23,6 @@ from tests._test_helpers import contrast_ratio as _contrast_ratio
 from tests._test_helpers import find_node_binary as _find_node_binary
 from tests._test_helpers import hex_to_rgb as _hex_to_rgb
 from tests._test_helpers import make_settings
-
-
-def _make_settings(
-    tmp_path: Path, records: list[dict[str, Any]] | None = None
-) -> DashboardSettings:
-    """Create isolated DashboardSettings backed by a temp runs.jsonl."""
-    telemetry_file = tmp_path / "runs.jsonl"
-    if records is None:
-        telemetry_file.write_text("", encoding="utf-8")
-    else:
-        telemetry_file.write_text(
-            "\n".join(json.dumps(r) for r in records) + "\n",
-            encoding="utf-8",
-        )
-    workspace_dir = tmp_path / "workspace"
-    workspace_dir.mkdir(exist_ok=True)
-    return make_settings(
-        tmp_path,
-        workspace_dir=workspace_dir,
-        telemetry_file=telemetry_file,
-        repo_dir=tmp_path / "repo",
-        proc_uptime_path=tmp_path / "proc_uptime",
-    )
 
 
 def _blend_rgba(
@@ -256,7 +232,7 @@ def test_collect_telemetry_parses_malformed_crew_values_and_natural_sorts(tmp_pa
             "notes": "dict crew",
         },
     ]
-    settings = _make_settings(tmp_path, records)
+    settings = make_settings(tmp_path, ensure_workspace=True, telemetry_records=records)
     result = collect_telemetry(settings)
 
     assert result.status == "ok"
@@ -322,7 +298,7 @@ def test_collect_telemetry_crew_filtering_case_insensitive_and_kpis_preserved(
             "notes": "legacy qa no crew",
         },
     ]
-    settings = _make_settings(tmp_path, records)
+    settings = make_settings(tmp_path, ensure_workspace=True, telemetry_records=records)
 
     filtered = collect_telemetry(settings, crew="  crew 2 ")
     assert filtered.total_runs == 4
@@ -391,7 +367,7 @@ def test_api_endpoints_serialize_crew_and_isolate_dashboard_agents(
             "notes": "legacy grader no crew",
         },
     ]
-    settings = _make_settings(tmp_path, records)
+    settings = make_settings(tmp_path, ensure_workspace=True, telemetry_records=records)
 
     # Stub external host/network collectors for deterministic API test
     from nostromo_hq import app as app_module
@@ -470,7 +446,7 @@ def test_api_endpoints_serialize_crew_and_isolate_dashboard_agents(
 
 def test_static_html_css_v16_parity_contrast_and_hygiene(tmp_path: Path) -> None:
     """AC-4 & DES-1..DES-8: Verify hash parity, filter-bar order, CSS tokens, and WCAG AA."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, ensure_workspace=True, telemetry_text="")
     client = TestClient(create_app(settings))
 
     index_resp = client.get("/")

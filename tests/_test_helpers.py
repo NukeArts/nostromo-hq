@@ -21,7 +21,17 @@ BOSS_MOCK_DOM_JS_PATH = TESTS_DIR / "_boss_mock_dom.js"
 RGBTuple = tuple[int | float, int | float, int | float]
 
 
-def make_settings(tmp_path: Path, **overrides: Any) -> DashboardSettings:
+def make_settings(
+    tmp_path: Path,
+    *,
+    ensure_workspace: bool = False,
+    projects: Sequence[str] = (),
+    ensure_crew_state: bool = False,
+    telemetry_records: Sequence[dict[str, Any]] | None = None,
+    telemetry_text: str | None = None,
+    create_crew_bin: bool = False,
+    **overrides: Any,
+) -> DashboardSettings:
     """Create an isolated DashboardSettings instance rooted under ``tmp_path``."""
     defaults: dict[str, Any] = {
         "workspace_dir": tmp_path / "workspace",
@@ -51,6 +61,30 @@ def make_settings(tmp_path: Path, **overrides: Any) -> DashboardSettings:
         "cve_watch_config_file": tmp_path / "cve-watch-config.json",
     }
     defaults.update(overrides)
+    if ensure_workspace or projects:
+        ws = Path(defaults["workspace_dir"])
+        ws.mkdir(parents=True, exist_ok=True)
+        for proj in projects:
+            (ws / proj).mkdir(parents=True, exist_ok=True)
+    if ensure_crew_state:
+        Path(defaults["crew_state_dir"]).mkdir(parents=True, exist_ok=True)
+    if telemetry_text is not None:
+        tel = Path(defaults["telemetry_file"])
+        tel.parent.mkdir(parents=True, exist_ok=True)
+        tel.write_text(telemetry_text, encoding="utf-8")
+    elif telemetry_records is not None:
+        tel = Path(defaults["telemetry_file"])
+        tel.parent.mkdir(parents=True, exist_ok=True)
+        payload = (
+            "\n".join(json.dumps(r) for r in telemetry_records) + "\n" if telemetry_records else ""
+        )
+        tel.write_text(payload, encoding="utf-8")
+    if create_crew_bin and "crew_bin" not in overrides:
+        crew_bin = tmp_path / "bin" / "nostromo-crew"
+        crew_bin.parent.mkdir(parents=True, exist_ok=True)
+        crew_bin.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        crew_bin.chmod(0o755)
+        defaults["crew_bin"] = str(crew_bin)
     return DashboardSettings(**defaults)
 
 

@@ -32,22 +32,12 @@ from tests._test_helpers import find_node_binary as _find_node_binary
 from tests._test_helpers import make_settings
 
 
-def _make_settings(tmp_path: Path) -> DashboardSettings:
-    workspace = tmp_path / "workspace"
-    workspace.mkdir(exist_ok=True)
-    telemetry_file = tmp_path / "runs.jsonl"
-    telemetry_file.write_text("", encoding="utf-8")
-    return make_settings(
-        tmp_path,
-        workspace_dir=workspace,
-        telemetry_file=telemetry_file,
-        workload_user="agent",
-        crew_state_dir=tmp_path / "crew-state",
-    )
-
-
 def _make_client(tmp_path: Path) -> TestClient:
-    return TestClient(create_app(_make_settings(tmp_path)))
+    return TestClient(
+        create_app(
+            make_settings(tmp_path, ensure_workspace=True, telemetry_text="", workload_user="agent")
+        )
+    )
 
 
 def _make_run(
@@ -113,7 +103,9 @@ def test_collect_agents_aggregates_two_crews_in_same_role_and_orders_determinist
     tmp_path: Path,
 ) -> None:
     """AC-4: Two crews in the same role (ui-grader & boss) populate active_crews sorted by slot."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path, ensure_workspace=True, telemetry_text="", workload_user="agent"
+    )
     sources = _empty_sources(settings)
 
     # Put Crew 2 before Crew 1 and include an unslotted run to verify deterministic sorting.
@@ -216,7 +208,9 @@ def test_collect_agents_deduplicates_ticket_key_and_preserves_pre_cycle_none(
     tmp_path: Path,
 ) -> None:
     """AC-4: Duplicate ticket_key collapses to richest entry; boss/ui-designer cycle=None."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path, ensure_workspace=True, telemetry_text="", workload_user="agent"
+    )
     sources = _empty_sources(settings)
 
     crew = CrewRunsPayload(

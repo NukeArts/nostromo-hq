@@ -3,18 +3,15 @@
 from __future__ import annotations
 
 import subprocess
-from pathlib import Path
 from typing import Any
 
 import pytest
 
-from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import (
     MetricsPayload,
     TicketsOverviewPayload,
     WorkloadsPayload,
 )
-from tests._test_helpers import make_settings
 
 _DOM_HARNESS_PREAMBLE = r"""
 const fs = require("fs");
@@ -234,20 +231,6 @@ def _completed(stdout: str = "", stderr: str = "", returncode: int = 0) -> Any:
         returncode=returncode,
         stdout=stdout,
         stderr=stderr,
-    )
-
-
-def _make_settings(tmp_path: Path, autopilot_dir: Path | None = None) -> DashboardSettings:
-    ws = tmp_path / "workspace"
-    ws.mkdir(exist_ok=True)
-    return make_settings(
-        tmp_path,
-        workspace_dir=ws,
-        telemetry_file=tmp_path / "runs.jsonl",
-        crew_log_dir=tmp_path / "crew-logs",
-        crew_state_dir=tmp_path / "crew-state",
-        autopilot_state_dir=autopilot_dir if autopilot_dir is not None else tmp_path / "ap-state",
-        subprocess_timeout=2.5,
     )
 
 

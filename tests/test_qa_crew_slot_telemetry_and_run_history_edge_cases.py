@@ -43,27 +43,22 @@ from tests._static_bundle import (
     materialized_index_html_path,
     materialized_styles_css_path,
 )
-from tests._test_helpers import contrast_ratio as _contrast_ratio
-from tests._test_helpers import find_node_binary as _find_node_binary
-from tests._test_helpers import hex_to_rgb as _hex_to_rgb
+from tests._test_helpers import (
+    contrast_ratio as _contrast_ratio,
+)
+from tests._test_helpers import (
+    find_node_binary as _find_node_binary,
+)
+from tests._test_helpers import (
+    hex_to_rgb as _hex_to_rgb,
+)
+from tests._test_helpers import (
+    make_settings,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SRC_ROOT = REPO_ROOT / "src" / "nostromo_hq"
 STATIC_DIR = SRC_ROOT / "static"
-
-
-def _make_settings_from_lines(tmp_path: Path, lines: list[str] | None) -> DashboardSettings:
-    telemetry_file = tmp_path / "runs.jsonl"
-    if lines is not None:
-        telemetry_file.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
-    workspace_dir = tmp_path / "workspace"
-    workspace_dir.mkdir(exist_ok=True)
-    return DashboardSettings(
-        workspace_dir=workspace_dir,
-        telemetry_file=telemetry_file,
-        repo_dir=tmp_path / "repo",
-        proc_uptime_path=tmp_path / "proc_uptime",
-    )
 
 
 def _stub_external_collectors(monkeypatch: pytest.MonkeyPatch, settings: DashboardSettings) -> None:
@@ -184,7 +179,11 @@ def test_godel_probe1_non_string_crew_malformed_lines_legacy_only_and_whitespace
         "{broken json line",
         "[1, 2, 3]",
     ]
-    settings = _make_settings_from_lines(tmp_path, lines)
+    settings = make_settings(
+        tmp_path,
+        ensure_workspace=True,
+        telemetry_text="\n".join(lines) + ("\n" if lines else ""),
+    )
     result = collect_telemetry(settings)
 
     # Only the 2 genuinely malformed JSON lines count as malformed
@@ -202,19 +201,21 @@ def test_godel_probe1_non_string_crew_malformed_lines_legacy_only_and_whitespace
     # Legacy-only telemetry file (zero crew fields anywhere)
     legacy_dir = tmp_path / "legacy_only"
     legacy_dir.mkdir()
-    legacy_settings = _make_settings_from_lines(
+    legacy_lines = [
+        json.dumps(
+            {
+                "ts": "2026-12-10T04:00:00+01:00",
+                "project": "nostromo-hq",
+                "role": "dev",
+                "status": "ok",
+                "notes": "old run",
+            }
+        )
+    ]
+    legacy_settings = make_settings(
         legacy_dir,
-        [
-            json.dumps(
-                {
-                    "ts": "2026-12-10T04:00:00+01:00",
-                    "project": "nostromo-hq",
-                    "role": "dev",
-                    "status": "ok",
-                    "notes": "old run",
-                }
-            )
-        ],
+        ensure_workspace=True,
+        telemetry_text="\n".join(legacy_lines) + "\n",
     )
     legacy_res = collect_telemetry(legacy_settings, crew="Crew 1")
     assert legacy_res.status == "ok"
@@ -227,7 +228,7 @@ def test_godel_probe1_non_string_crew_malformed_lines_legacy_only_and_whitespace
     # Missing telemetry file
     missing_dir = tmp_path / "missing"
     missing_dir.mkdir()
-    missing_settings = _make_settings_from_lines(missing_dir, None)
+    missing_settings = make_settings(missing_dir, ensure_workspace=True)
     missing_res = collect_telemetry(missing_settings, crew="Crew 1")
     assert missing_res.status == "ok"
     assert missing_res.available_crews == []
@@ -295,7 +296,11 @@ def test_godel_probe2_natural_sort_variants_and_limit_truncation_invariance(
             rec["crew"] = crew_val
         lines.append(json.dumps(rec))
 
-    settings = _make_settings_from_lines(tmp_path, lines)
+    settings = make_settings(
+        tmp_path,
+        ensure_workspace=True,
+        telemetry_text="\n".join(lines) + ("\n" if lines else ""),
+    )
     limited = collect_telemetry(settings, crew="crew 2", limit=2)
     assert limited.total_runs == 30
     assert limited.filtered_runs == 10
@@ -339,7 +344,11 @@ def test_godel_probe3_dashboard_high_volume_crew_limit_and_nonexistent_isolation
             rec["crew"] = crew_val
         lines.append(json.dumps(rec))
 
-    settings = _make_settings_from_lines(tmp_path, lines)
+    settings = make_settings(
+        tmp_path,
+        ensure_workspace=True,
+        telemetry_text="\n".join(lines) + ("\n" if lines else ""),
+    )
     _stub_external_collectors(monkeypatch, settings)
     client = TestClient(create_app(settings))
 
@@ -1153,7 +1162,9 @@ def test_godel_probe6_dynamic_css_token_contrast_layout_and_asset_parity(tmp_pat
     assert "outerHTML" not in js
     assert "insertAdjacentHTML" not in js
 
-    client = TestClient(create_app(_make_settings_from_lines(tmp_path, [])))
+    client = TestClient(
+        create_app(make_settings(tmp_path, ensure_workspace=True, telemetry_text=""))
+    )
     root_resp = client.get("/")
     assert root_resp.status_code == 200
     assert root_resp.headers.get("cache-control") == "no-cache"

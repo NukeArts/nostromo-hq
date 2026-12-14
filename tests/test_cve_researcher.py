@@ -74,23 +74,6 @@ class _FakeHttpResponse:
         self._buf.close()
 
 
-def _make_settings(tmp_path: Path, workspace_dir: Path | None = None) -> DashboardSettings:
-    ws = workspace_dir or (tmp_path / "workspace")
-    ws.mkdir(parents=True, exist_ok=True)
-    return make_settings(
-        tmp_path,
-        workspace_dir=ws,
-        telemetry_file=tmp_path / "runs.jsonl",
-        metrics_history_db=tmp_path / "metrics.sqlite",
-        security_loops_dir=tmp_path / "sec-loops",
-        refactor_loops_dir=tmp_path / "ref-loops",
-        cve_cache_dir=tmp_path / "cve-cache",
-        cve_report_file=tmp_path / "cve-report.json",
-        cve_watch_config_file=tmp_path / "cve-watch-config.json",
-        systemd_user_dir=tmp_path / "systemd-user",
-    )
-
-
 def _create_polyglot_ws(tmp_path: Path) -> Path:
     ws = tmp_path / "workspace"
     ws.mkdir(parents=True, exist_ok=True)
@@ -365,7 +348,12 @@ def test_https_citation_sanitization_and_severity_extractors() -> None:
 
 def test_polyglot_cve_scan_caching_and_report_size_cap(tmp_path: Path) -> None:
     ws = _create_polyglot_ws(tmp_path)
-    settings = _make_settings(tmp_path, ws)
+    settings = make_settings(
+        tmp_path,
+        workspace_dir=ws,
+        ensure_workspace=True,
+        systemd_user_dir=tmp_path / "systemd-user",
+    )
     calls: list[str] = []
 
     mgr = CveResearcherManager(
@@ -465,7 +453,12 @@ def test_polyglot_cve_scan_caching_and_report_size_cap(tmp_path: Path) -> None:
 
 def test_api_cve_routes_ticket_dedup_and_standalone_strip(tmp_path: Path) -> None:
     ws = _create_polyglot_ws(tmp_path)
-    settings = _make_settings(tmp_path, ws)
+    settings = make_settings(
+        tmp_path,
+        workspace_dir=ws,
+        ensure_workspace=True,
+        systemd_user_dir=tmp_path / "systemd-user",
+    )
     calls: list[str] = []
 
     app = create_app(settings)
@@ -595,7 +588,12 @@ def test_api_cve_routes_ticket_dedup_and_standalone_strip(tmp_path: Path) -> Non
 
 def test_running_scan_conflict_and_standalone_agent_visibility(tmp_path: Path) -> None:
     ws = _create_polyglot_ws(tmp_path)
-    settings = _make_settings(tmp_path, ws)
+    settings = make_settings(
+        tmp_path,
+        workspace_dir=ws,
+        ensure_workspace=True,
+        systemd_user_dir=tmp_path / "systemd-user",
+    )
     gate = threading.Event()
     entered = threading.Event()
 
@@ -632,7 +630,12 @@ def test_cve_watch_cli_quiet_when_clean_loud_on_new_and_systemd_units(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     ws = _create_polyglot_ws(tmp_path)
-    settings = _make_settings(tmp_path, ws)
+    settings = make_settings(
+        tmp_path,
+        workspace_dir=ws,
+        ensure_workspace=True,
+        systemd_user_dir=tmp_path / "systemd-user",
+    )
     ntfy_posts: list[tuple[str, bytes]] = []
     calls: list[str] = []
     base_opener = _mock_osv_opener(calls)
@@ -692,7 +695,12 @@ def test_remediate_version_drift_happy_path_dedup_and_validation(tmp_path: Path)
     p_new.mkdir()
     (p_new / "requirements.txt").write_text("pyyaml==6.0.10\nrequests==2.32.3\n", encoding="utf-8")
 
-    settings = _make_settings(tmp_path, ws)
+    settings = make_settings(
+        tmp_path,
+        workspace_dir=ws,
+        ensure_workspace=True,
+        systemd_user_dir=tmp_path / "systemd-user",
+    )
     app = create_app(settings)
     client = TestClient(app)
 

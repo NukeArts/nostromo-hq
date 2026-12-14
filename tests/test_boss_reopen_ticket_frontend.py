@@ -77,6 +77,9 @@ function runScheduledTimers(minMs = 0) {
     }
   }
 }
+function countScheduledTimers(minMs = 0) {
+  return Array.from(activeTimers.values()).filter((entry) => entry.ms >= minMs).length;
+}
 
 const ticketsById = {
   1: {
@@ -737,11 +740,11 @@ function getStatusFilterButton(statusKey) {
   assert.strictEqual(getStatusFilterButton("done").textContent, "Done (0)");
 
   // Switch tickets BEFORE confirmation timer fires -> timer cancelled, no stale notice on return
-  assert.strictEqual(activeTimers.size > 0, true);
+  assert.strictEqual(countScheduledTimers(4000), 1);
   getTicketCardByKey("TKT-0004").click();
   await flush();
   assert.strictEqual(
-    activeTimers.size,
+    countScheduledTimers(4000),
     0,
     "Switching tickets cancels pending reopen auto-dismiss timer"
   );

@@ -21,28 +21,13 @@ from nostromo_hq.collectors.ticket_estimator import (
     load_telemetry_baseline,
 )
 from nostromo_hq.collectors.tickets import create_ticket
-from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import TicketDetailProxy, TicketEstimate, TicketSummary
+from tests._test_helpers import FAKE_DOM_JS_PATH, make_settings
 from tests._test_helpers import contrast_ratio as _contrast_ratio
 from tests._test_helpers import find_node_binary as _find_node_binary
-from tests._test_helpers import make_settings
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 STATIC_DIR = REPO_ROOT / "src" / "nostromo_hq" / "static"
-
-
-def _make_settings(tmp_path: Path) -> DashboardSettings:
-    ws = tmp_path / "workspace"
-    ws.mkdir(exist_ok=True)
-    crew_state_dir = tmp_path / "crew-state"
-    crew_state_dir.mkdir(exist_ok=True)
-    return make_settings(
-        tmp_path,
-        workspace_dir=ws,
-        telemetry_file=tmp_path / "runs.jsonl",
-        crew_state_dir=crew_state_dir,
-        metrics_history_db=tmp_path / "metrics.db",
-    )
 
 
 def _ticket_dict(
@@ -97,7 +82,7 @@ def test_godel_probe_1_route_precedence_and_status_lifecycle_transitions(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """GÖDEL Probe 1: /api/tickets/estimates precedence plus open<->done and create transitions."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, ensure_workspace=True, ensure_crew_state=True)
     ticket_state = {
         "open_tkt": _ticket_dict(
             1,
@@ -190,7 +175,7 @@ def test_godel_probe_2_hostile_crew_state_symlinks_nan_tz_and_oversized_files(
     tmp_path: Path,
 ) -> None:
     """GÖDEL Probe 2: Broken symlinks, dirs named *.json, NaN/Inf, >512KB, and mixed TZ."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, ensure_workspace=True, ensure_crew_state=True)
 
     # 1. Broken symlink ending in .json
     (settings.crew_state_dir / "broken.json").symlink_to(tmp_path / "does-not-exist.json")
@@ -324,7 +309,9 @@ def test_godel_probe_4_frontend_error_recovery_ticket_switch_running_and_xss(
     tmp_path: Path,
 ) -> None:
     """GÖDEL Probe 4: Error recovery, mid-flight ticket switch, running suppression, & XSS."""
-    app = create_app(settings=_make_settings(tmp_path))
+    app = create_app(
+        settings=make_settings(tmp_path, ensure_workspace=True, ensure_crew_state=True)
+    )
     with TestClient(app) as client:
         bundled_js = client.get("/static/app.js").text
 
@@ -491,78 +478,13 @@ const __results = {};
     harness = r"""
 const fs = require("fs");
 const vm = require("vm");
+const { createEl } = require(process.argv[1]);
 const code = fs.readFileSync(0, "utf8");
 function makeNode(tag, id = "") {
-  const attrs = new Map();
-  const classes = new Set();
-  const listeners = new Map();
-  return {
-    nodeType: 1, tagName: String(tag || "div").toUpperCase(), id, type: "", value: "",
-    disabled: false, hidden: false, checked: false, open: false,
-    scrollTop: 0, scrollLeft: 0, scrollHeight: 100, clientHeight: 100,
-    dataset: {}, style: {}, children: [], parentNode: null, parentElement: null, _text: "",
-    get className() { return Array.from(classes).join(" "); },
-    set className(v) {
-      classes.clear();
-      for (const tok of String(v || "").split(/\s+/).filter(Boolean)) classes.add(tok);
-    },
-    classList: {
-      add(...xs) { for (const x of xs) if (x) classes.add(x); },
-      remove(...xs) { for (const x of xs) classes.delete(x); },
-      toggle(x, force) {
-        if (force === undefined) {
-          if (classes.has(x)) { classes.delete(x); return false; }
-          classes.add(x); return true;
-        }
-        if (force) classes.add(x); else classes.delete(x);
-        return Boolean(force);
-      },
-      contains(x) { return classes.has(x); },
-    },
-    get textContent() {
-      if (this.children.length === 0) return this._text;
-      return this.children.map((c) => c.textContent).join(" ");
-    },
-    set textContent(v) { this.children = []; this._text = String(v ?? ""); },
-    get firstChild() { return this.children[0] || null; },
-    appendChild(child) {
-      if (!child) return child;
-      if (child.__isFrag) {
-        for (const c of child.children) this.appendChild(c);
-        child.children = [];
-        return child;
-      }
-      child.parentNode = this; child.parentElement = this;
-      this.children.push(child); return child;
-    },
-    removeChild(child) {
-      const idx = this.children.indexOf(child);
-      if (idx >= 0) this.children.splice(idx, 1);
-      return child;
-    },
-    replaceChildren(...nodes) {
-      this.children = []; this._text = "";
-      for (const n of nodes) if (n) this.appendChild(n);
-    },
-    setAttribute(k, v) { attrs.set(k, String(v)); if (k === "id") this.id = String(v); },
-    getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
-    removeAttribute(k) { attrs.delete(k); },
-    addEventListener(ev, fn) {
-      if (!listeners.has(ev)) listeners.set(ev, []);
-      listeners.get(ev).push(fn);
-    },
-    dispatchClick() {
-      for (const fn of (listeners.get("click") || [])) {
-        fn({ preventDefault() {}, stopPropagation() {}, target: this, currentTarget: this });
-      }
-    },
-    querySelector() { return null; },
-    querySelectorAll() { return []; },
-    closest() { return null; },
-    getBoundingClientRect() {
-      return { top: 0, left: 0, right: 100, bottom: 20, width: 100, height: 20 };
-    },
-  };
+  const node = createEl(tag, id, { clientWidth: 100, clientHeight: 20 });
+  node.scrollHeight = 100;
+  node.dispatchClick = () => node.dispatchEvent("click");
+  return node;
 }
 const byId = new Map();
 const doc = {
@@ -573,10 +495,10 @@ const doc = {
   },
   createElement(tag) { return makeNode(tag); },
   createTextNode(text) {
-    const n = makeNode("#text"); n.nodeType = 3; n._text = String(text ?? ""); return n;
+    const n = createEl("#text"); n._textContent = String(text ?? ""); return n;
   },
   createDocumentFragment() {
-    return { __isFrag: true, children: [], appendChild(c) { this.children.push(c); return c; } };
+    return createEl("#fragment");
   },
   querySelector() { return null; },
   querySelectorAll() { return []; },
@@ -606,7 +528,7 @@ ctx.globalThis = ctx;
 vm.runInContext(code, ctx, { timeout: 5000 });
 """
     proc = subprocess.run(
-        [_find_node_binary(), "-e", harness],
+        [_find_node_binary(), "-e", harness, str(FAKE_DOM_JS_PATH)],
         input=instrumented_js,
         capture_output=True,
         text=True,

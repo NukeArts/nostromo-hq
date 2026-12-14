@@ -20,7 +20,6 @@ from nostromo_hq.collectors.refactor_audit import RefactorAuditError, RefactorAu
 from nostromo_hq.collectors.refactor_audit_loop import RefactorAuditLoopManager
 from nostromo_hq.collectors.security_audit import SecurityAuditError, SecurityAuditManager
 from nostromo_hq.collectors.security_audit_loop import SecurityAuditLoopManager
-from nostromo_hq.config import DashboardSettings
 from nostromo_hq.static_assets import get_bundled_css, get_bundled_js
 from tests._test_helpers import find_node_binary as _find_node_binary
 from tests._test_helpers import make_settings
@@ -35,17 +34,6 @@ _REPORT_MD = """# Audit Report
 - **Category:** Sensitive Data
 - **Root Cause:** Raw token logged on retry.
 """
-
-
-def _make_settings(tmp_path: Path) -> DashboardSettings:
-    workspace = tmp_path / "workspace"
-    (workspace / "demo-app").mkdir(parents=True)
-    return make_settings(
-        tmp_path,
-        workspace_dir=workspace,
-        security_loops_dir=tmp_path / "security-loops",
-        refactor_loops_dir=tmp_path / "refactor-loops",
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -72,7 +60,7 @@ def test_godel_loop_resume_at_max_rounds_never_leaves_zombie_running_state(
     Invariant: When _run_loop_worker exits, running MUST be False, phase MUST be terminal,
     is_running() MUST be False, and list_active_runs() MUST be empty (never a zombie 409 lock).
     """
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, projects=("demo-app",))
     loops_dir: Path = getattr(settings, loops_dir_attr)
     loops_dir.mkdir(parents=True, exist_ok=True)
 
@@ -308,7 +296,7 @@ def test_godel_symlink_race_during_active_loop_and_report_symlink_rejection(
     report_name: str,
 ) -> None:
     """Symlink swaps mid-loop or symlinked report files must be rejected without leaking content."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, projects=("demo-app",))
     proj_dir = settings.workspace_dir / "demo-app"
     outside = tmp_path / "outside-secret"
     outside.mkdir()
@@ -408,7 +396,7 @@ def test_godel_strict_http_validation_boundary_paradoxes(
     loop_start_path: str,
 ) -> None:
     """Verify bool-as-int max_rounds, invalid JSON, non-object JSON, 415, and 413 on both stacks."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, projects=("demo-app",))
     board = settings.workspace_dir / "demo-app" / ".agent-board"
     board.mkdir(parents=True)
     (board / "SECURITY_AUDIT.md").write_text(_REPORT_MD, encoding="utf-8")

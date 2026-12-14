@@ -40,23 +40,6 @@ JPEG_BYTES = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\
 WEBP_BYTES = b"RIFF\x1a\x00\x00\x00WEBPVP8 \x0e\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
 
 
-def _make_settings(tmp_path: Path, **overrides: object) -> DashboardSettings:
-    defaults: dict[str, object] = {
-        "workspace_dir": tmp_path / "ws",
-        "telemetry_file": tmp_path / "runs.jsonl",
-        "crew_log_dir": tmp_path / "crew-logs",
-        "crew_state_dir": tmp_path / "crew-state",
-        "autopilot_state_dir": tmp_path / "autopilot",
-        "uber_agent_chat_file": tmp_path / "uber-agent-chat.json",
-        "uber_agent_uploads_dir": tmp_path / "uber-uploads",
-    }
-    defaults.update(overrides)
-    return make_settings(
-        tmp_path,
-        **defaults,
-    )
-
-
 def _wait_until_idle(client: TestClient, timeout: float = 3.0) -> dict[str, object]:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -86,7 +69,7 @@ def test_settings_env_vars_for_uber_agent(
 
 def test_persistence_reconciles_stale_running_and_corrupt_json(tmp_path: Path) -> None:
     """AC-1: Restart reconciles stale running status safely and recovers from corrupt JSON."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, uber_agent_chat_file=tmp_path / "uber-agent-chat.json")
     settings.uber_agent_chat_file.parent.mkdir(parents=True, exist_ok=True)
 
     # 1. Corrupt JSON recovers cleanly to idle
@@ -149,7 +132,7 @@ def test_multi_turn_streaming_preamble_context_and_persistence(tmp_path: Path) -
             {"type": "result", "conversation_id": "11111111-2222-3333-4444-555555555555"}
         )
 
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, uber_agent_chat_file=tmp_path / "uber-agent-chat.json")
     app = create_app(settings, uber_agent_runner=fake_runner)
 
     with TestClient(app) as client:
@@ -246,7 +229,7 @@ def test_single_flight_409_live_streaming_stop_and_reset_guard(tmp_path: Path) -
         while not stop_event.is_set() and not release_gate.is_set():
             await asyncio.sleep(0.01)
 
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, uber_agent_chat_file=tmp_path / "uber-agent-chat.json")
     app = create_app(settings, uber_agent_runner=slow_runner)
 
     with TestClient(app) as client:
@@ -295,7 +278,9 @@ def test_error_event_and_turn_timeout_handling(tmp_path: Path) -> None:
         yield json.dumps({"type": "agent_response", "text_delta": "Starting analysis..."})
         yield json.dumps({"type": "error", "error": "Upstream quota exceeded"})
 
-    settings_err = _make_settings(tmp_path / "err_case")
+    settings_err = make_settings(
+        tmp_path / "err_case", uber_agent_chat_file=tmp_path / "err_case" / "uber-agent-chat.json"
+    )
     app_err = create_app(settings_err, uber_agent_runner=error_runner)
     with TestClient(app_err) as client:
         assert (
@@ -311,7 +296,10 @@ def test_error_event_and_turn_timeout_handling(tmp_path: Path) -> None:
         yield json.dumps({"type": "agent_response", "text_delta": "Slow partial"})
         await asyncio.sleep(5.0)
 
-    settings_to = _make_settings(tmp_path / "timeout_case")
+    settings_to = make_settings(
+        tmp_path / "timeout_case",
+        uber_agent_chat_file=tmp_path / "timeout_case" / "uber-agent-chat.json",
+    )
     mgr = UberAgentManager(settings_to, runner=timeout_runner, turn_timeout_seconds=0.15)
 
     async def _run_timeout() -> None:
@@ -344,7 +332,9 @@ def test_real_subprocess_orphan_group_termination_on_stop(tmp_path: Path) -> Non
     )
     fake_agy.chmod(0o755)
 
-    settings = _make_settings(tmp_path, agy_bin=str(fake_agy))
+    settings = make_settings(
+        tmp_path, uber_agent_chat_file=tmp_path / "uber-agent-chat.json", agy_bin=str(fake_agy)
+    )
     mgr = UberAgentManager(settings, turn_timeout_seconds=15.0)
 
     async def _run() -> None:
@@ -382,7 +372,7 @@ def test_uploads_validation_magic_bytes_multipart_raw_and_traversal(tmp_path: Pa
         recorded_prompts.append(argv[argv.index("-p") + 1])
         yield json.dumps({"type": "result", "result": "Looked at screenshot."})
 
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, uber_agent_chat_file=tmp_path / "uber-agent-chat.json")
     app = create_app(settings, uber_agent_runner=capture_runner)
 
     assert detect_image_format(PNG_BYTES) == (".png", "image/png")
@@ -534,7 +524,9 @@ class _SidebarHtmlParser(HTMLParser):
 
 def test_sidebar_html_css_tokens_wcag_and_security_invariants(tmp_path: Path) -> None:
     """AC-4, AC-5, AC-8 & DES-1..8: Markup, zero hard-coded CSS colors, WCAG AA >= 4.5:1."""
-    app = create_app(_make_settings(tmp_path))
+    app = create_app(
+        make_settings(tmp_path, uber_agent_chat_file=tmp_path / "uber-agent-chat.json")
+    )
     client = TestClient(app)
 
     index_resp = client.get("/")

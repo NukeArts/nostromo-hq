@@ -19,7 +19,6 @@ from nostromo_hq.collectors.overnight_pool import (
     update_overnight_pool_state,
 )
 from nostromo_hq.collectors.timeline import collect_timeline
-from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import (
     OvernightPoolUpdate,
     TicketDetailProxy,
@@ -27,20 +26,6 @@ from nostromo_hq.models import (
     TicketSummary,
 )
 from tests._test_helpers import make_settings
-
-
-def _make_settings(tmp_path: Path) -> DashboardSettings:
-    ws = tmp_path / "workspace"
-    ws.mkdir()
-    crew_state_dir = tmp_path / "hq-data" / "crew-state"
-    crew_state_dir.mkdir(parents=True)
-    return make_settings(
-        tmp_path,
-        workspace_dir=ws,
-        telemetry_file=tmp_path / "runs.jsonl",
-        crew_state_dir=crew_state_dir,
-        metrics_history_db=tmp_path / "metrics.db",
-    )
 
 
 def test_overnight_window_midnight_wrap_and_same_day() -> None:
@@ -60,7 +45,12 @@ def test_overnight_window_midnight_wrap_and_same_day() -> None:
 
 def test_overnight_pool_start_stop_and_persistence(tmp_path: Path) -> None:
     """Default window is 01:00-10:00; Start activates manually; Stop deactivates even in window."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path,
+        ensure_workspace=True,
+        ensure_crew_state=True,
+        crew_state_dir=tmp_path / "hq-data" / "crew-state",
+    )
     empty_brain = tmp_path / "empty_brain"
     daytime = datetime(2026, 12, 13, 14, 0, tzinfo=UTC)
     nighttime = datetime(2026, 12, 14, 2, 30, tzinfo=UTC)
@@ -113,7 +103,12 @@ def test_overnight_pool_start_stop_and_persistence(tmp_path: Path) -> None:
 
 def test_overnight_pool_defers_15_minutes_on_user_activity(tmp_path: Path) -> None:
     """Recent Superboss/HQ activity dynamically defers overnight start by +15m."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path,
+        ensure_workspace=True,
+        ensure_crew_state=True,
+        crew_state_dir=tmp_path / "hq-data" / "crew-state",
+    )
     empty_brain = tmp_path / "empty_brain"
     at_01_05 = datetime(2026, 12, 14, 1, 5, tzinfo=UTC)
 
@@ -159,7 +154,12 @@ def test_overnight_pool_defers_15_minutes_on_user_activity(tmp_path: Path) -> No
 
 def test_overnight_pool_and_ticket_proxy_routes(tmp_path: Path) -> None:
     """GET/POST /api/autopilot/overnight and ticket overnight proxy routes work cleanly."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path,
+        ensure_workspace=True,
+        ensure_crew_state=True,
+        crew_state_dir=tmp_path / "hq-data" / "crew-state",
+    )
     app = create_app(settings=settings)
     overview = TicketsOverviewPayload(
         status="ok",
@@ -237,7 +237,12 @@ def test_overnight_pool_and_ticket_proxy_routes(tmp_path: Path) -> None:
 
 def test_timeline_marks_dead_pid_crew_state_not_live(tmp_path: Path) -> None:
     """Dead PID in crew-state JSON must NOT render as a live span stretching to now."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path,
+        ensure_workspace=True,
+        ensure_crew_state=True,
+        crew_state_dir=tmp_path / "hq-data" / "crew-state",
+    )
     now = datetime(2026, 12, 13, 19, 10, 0, tzinfo=UTC)
     started = (now - timedelta(minutes=8)).isoformat()
     updated = (now - timedelta(minutes=7)).isoformat()
@@ -282,7 +287,12 @@ def test_timeline_marks_dead_pid_crew_state_not_live(tmp_path: Path) -> None:
 
 def test_ux_fixes_static_assets_and_js_syntax(tmp_path: Path) -> None:
     """Verify Health History, scroll-lock, tooltips, services, timeline, and overnight UI assets."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path,
+        ensure_workspace=True,
+        ensure_crew_state=True,
+        crew_state_dir=tmp_path / "hq-data" / "crew-state",
+    )
     app = create_app(settings=settings)
     with TestClient(app) as client:
         html = client.get("/").text

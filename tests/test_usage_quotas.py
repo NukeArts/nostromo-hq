@@ -24,7 +24,7 @@ from nostromo_hq.config import DashboardSettings
 from tests._test_helpers import make_settings
 
 
-def _make_settings(tmp_path: Path, *, max_crews_profile: str = "full") -> DashboardSettings:
+def _build_quota_settings(tmp_path: Path, *, max_crews_profile: str = "full") -> DashboardSettings:
     power_file = tmp_path / "power-profile.json"
     power_file.write_text(
         json.dumps({"profile": max_crews_profile, "thermal_guard_c": 75.0}),
@@ -37,16 +37,11 @@ def _make_settings(tmp_path: Path, *, max_crews_profile: str = "full") -> Dashbo
     fake_proc.mkdir(parents=True, exist_ok=True)
     return make_settings(
         tmp_path,
-        ide_brain_dir=tmp_path / "ide-brain",
         transcripts_dir=tmp_path / "cli-brain",
         codex_sessions_dir=tmp_path / "codex-sessions",
-        crew_state_dir=tmp_path / "crew-state",
-        crew_log_dir=tmp_path / "crew-runs",
-        autopilot_state_dir=tmp_path / "autopilot",
         procfs_root=fake_proc,
         power_profile_file=power_file,
         agy_bin=str(fake_agy),
-        metrics_history_db=tmp_path / "metrics.db",
     )
 
 
@@ -126,7 +121,7 @@ def test_parse_agy_usage_output_tab_separated_iso_timestamps() -> None:
 def test_quota_snapshot_ttl_cache_and_refresh_bypass(tmp_path: Path) -> None:
     """60s TTL cache reuses snapshot until expired or refresh=True bypasses it."""
     clear_usage_quotas_caches()
-    settings = _make_settings(tmp_path)
+    settings = _build_quota_settings(tmp_path)
     out_v1 = "Gemini Models\tWeekly Limit Remaining\t70%\t2026-12-19T21:51:49Z\n"
     out_v2 = "Gemini Models\tWeekly Limit Remaining\t65%\t2026-12-19T21:51:49Z\n"
 
@@ -165,7 +160,7 @@ def test_quota_snapshot_ttl_cache_and_refresh_bypass(tmp_path: Path) -> None:
 def test_quota_snapshot_unavailable_fallbacks(tmp_path: Path) -> None:
     """Missing agy binary, non-zero exit, and timeout degrade cleanly to unavailable."""
     clear_usage_quotas_caches()
-    missing_settings = _make_settings(tmp_path)
+    missing_settings = _build_quota_settings(tmp_path)
     missing_settings.agy_bin = str(tmp_path / "does-not-exist-agy")
 
     snap_missing = collect_quota_snapshot(missing_settings)
@@ -173,7 +168,7 @@ def test_quota_snapshot_unavailable_fallbacks(tmp_path: Path) -> None:
     assert snap_missing.buckets == []
     assert snap_missing.error
 
-    settings = _make_settings(tmp_path)
+    settings = _build_quota_settings(tmp_path)
     with patch(
         "nostromo_hq.collectors.usage_quotas.subprocess.run",
         side_effect=subprocess.TimeoutExpired(cmd=["agy", "usage"], timeout=10.0),
@@ -194,7 +189,7 @@ def test_quota_snapshot_unavailable_fallbacks(tmp_path: Path) -> None:
 def test_collect_usage_quotas_crews_pools_window_and_symlink_safety(tmp_path: Path) -> None:
     """Aggregates Crew 1..4 + IDE/Other, rejects symlinks, filters windows, and hydrates active."""
     clear_usage_quotas_caches()
-    settings = _make_settings(tmp_path, max_crews_profile="full")
+    settings = _build_quota_settings(tmp_path, max_crews_profile="full")
     now = datetime(2026, 12, 14, 12, 0, 0, tzinfo=UTC)
     now_ts = now.timestamp()
 
@@ -406,7 +401,7 @@ def test_collect_usage_quotas_crews_pools_window_and_symlink_safety(tmp_path: Pa
 def test_usage_quotas_api_route_and_query_validation(tmp_path: Path) -> None:
     """GET /api/usage-quotas supports window + refresh_quota and rejects invalid windows."""
     clear_usage_quotas_caches()
-    settings = _make_settings(tmp_path, max_crews_profile="balanced")
+    settings = _build_quota_settings(tmp_path, max_crews_profile="balanced")
     app = create_app(settings)
     app.state.crew_manager = CrewManager(settings, proc_root=settings.procfs_root)
     client = TestClient(app)
@@ -482,7 +477,7 @@ def test_codex_sessions_dir_from_env(tmp_path: Path, monkeypatch: object) -> Non
 def test_codex_session_token_normalization_rate_limits_and_symlink_safety(tmp_path: Path) -> None:
     """Normalizes Codex cached input, merges 6 quota buckets, and rejects symlinks."""
     clear_usage_quotas_caches()
-    settings = _make_settings(tmp_path, max_crews_profile="full")
+    settings = _build_quota_settings(tmp_path, max_crews_profile="full")
     now = datetime(2026, 12, 14, 12, 10, 0, tzinfo=UTC)
     now_ts = now.timestamp()
 

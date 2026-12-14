@@ -18,21 +18,9 @@ from nostromo_hq.collectors.dependencies import (
     collect_dependencies,
 )
 from nostromo_hq.collectors.dependencies_sbom import csv_safe_cell
-from nostromo_hq.config import DashboardSettings
 from tests._test_helpers import make_settings
 
 STATIC_DIR = Path(__file__).resolve().parents[1] / "src" / "nostromo_hq" / "static"
-
-
-def _make_settings(tmp_path: Path, workspace_dir: Path) -> DashboardSettings:
-    return make_settings(
-        tmp_path,
-        workspace_dir=workspace_dir,
-        telemetry_file=tmp_path / "runs.jsonl",
-        metrics_history_db=tmp_path / "metrics.sqlite",
-        security_loops_dir=tmp_path / "sec-loops",
-        refactor_loops_dir=tmp_path / "ref-loops",
-    )
 
 
 def _create_polyglot_workspace(tmp_path: Path) -> Path:
@@ -307,7 +295,7 @@ packages:
 
 def test_polyglot_parsing_direct_vs_transitive_and_pep503_drift(tmp_path: Path) -> None:
     ws = _create_polyglot_workspace(tmp_path)
-    settings = _make_settings(tmp_path, ws)
+    settings = make_settings(tmp_path, workspace_dir=ws)
     payload = collect_dependencies(settings)
 
     assert payload.status == "ok"
@@ -441,7 +429,7 @@ def test_security_symlink_xxe_malformed_oversized_and_depth_bounds(tmp_path: Pat
     deep.mkdir(parents=True)
     (deep / "requirements.txt").write_text("too-deep==1.0.0\n", encoding="utf-8")
 
-    settings = _make_settings(tmp_path, ws)
+    settings = make_settings(tmp_path, workspace_dir=ws)
     payload = collect_dependencies(settings, max_file_bytes=1024, max_depth=2)
 
     assert payload.status == "ok"
@@ -481,7 +469,7 @@ def test_api_endpoints_and_sbom_exports_with_csv_injection_guard(tmp_path: Path)
         encoding="utf-8",
     )
 
-    settings = _make_settings(tmp_path, ws)
+    settings = make_settings(tmp_path, workspace_dir=ws)
     app = create_app(settings)
     client = TestClient(app)
 
@@ -648,7 +636,7 @@ __metadata:
         encoding="utf-8",
     )
 
-    payload = collect_dependencies(_make_settings(tmp_path, ws))
+    payload = collect_dependencies(make_settings(tmp_path, workspace_dir=ws))
     pkg_map = {(p.ecosystem, p.normalized_name): p for p in payload.packages}
 
     assert "python" not in {p.normalized_name for p in payload.packages if p.ecosystem == "pypi"}

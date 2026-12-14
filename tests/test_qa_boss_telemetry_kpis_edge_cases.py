@@ -20,35 +20,6 @@ from tests._static_bundle import (
 from tests._test_helpers import find_node_binary as _find_node_binary
 from tests._test_helpers import make_settings
 
-
-def _make_settings(
-    tmp_path: Path,
-    records: list[dict[str, Any]] | None = None,
-    raw_text: str | None = None,
-) -> DashboardSettings:
-    """Create isolated DashboardSettings backed by a temp runs.jsonl."""
-    tmp_path.mkdir(parents=True, exist_ok=True)
-    telemetry_file = tmp_path / "runs.jsonl"
-    if raw_text is not None:
-        telemetry_file.write_text(raw_text, encoding="utf-8")
-    elif records is None:
-        telemetry_file.write_text("", encoding="utf-8")
-    else:
-        telemetry_file.write_text(
-            "\n".join(json.dumps(r) for r in records) + "\n",
-            encoding="utf-8",
-        )
-    workspace_dir = tmp_path / "workspace"
-    workspace_dir.mkdir(exist_ok=True)
-    return make_settings(
-        tmp_path,
-        workspace_dir=workspace_dir,
-        telemetry_file=telemetry_file,
-        repo_dir=tmp_path / "repo",
-        proc_uptime_path=tmp_path / "proc_uptime",
-    )
-
-
 # ---------------------------------------------------------------------------
 # GÖDEL Probe 1: Exact Timestamp Boundaries, Tie-Breaking, Corrupt/Unreadable IO
 # ---------------------------------------------------------------------------
@@ -95,7 +66,7 @@ def test_godel_exact_24h_boundaries_tie_breaking_and_corrupt_files(tmp_path: Pat
         },
     ]
 
-    settings = _make_settings(tmp_path, records)
+    settings = make_settings(tmp_path, ensure_workspace=True, telemetry_records=records)
     res_utc = collect_telemetry(settings, now=now_utc)
     res_offset = collect_telemetry(settings, now=now_offset)
     res_naive = collect_telemetry(settings, now=now_naive)
@@ -121,7 +92,10 @@ def test_godel_exact_24h_boundaries_tie_breaking_and_corrupt_files(tmp_path: Pat
             "notes": "later line ok at identical ts",
         },
     ]
-    tie_res = collect_telemetry(_make_settings(tmp_path / "tie", tie_records), now=now_utc)
+    tie_res = collect_telemetry(
+        make_settings(tmp_path / "tie", ensure_workspace=True, telemetry_records=tie_records),
+        now=now_utc,
+    )
     assert tie_res.clean_streak == 1
     assert tie_res.last_fail_ts == "2026-12-10T11:00:00Z"
     assert tie_res.last_fail_role == "qa"
@@ -154,7 +128,8 @@ def test_godel_exact_24h_boundaries_tie_breaking_and_corrupt_files(tmp_path: Pat
         ]
     )
     corrupt_res = collect_telemetry(
-        _make_settings(corrupt_dir, raw_text=raw_lines + "\n"), now=now_utc
+        make_settings(corrupt_dir, ensure_workspace=True, telemetry_text=raw_lines + "\n"),
+        now=now_utc,
     )
     assert corrupt_res.status == "degraded"
     assert corrupt_res.malformed_lines_count == 2
@@ -260,7 +235,10 @@ def test_godel_asymmetric_gates_non_gate_isolation_and_ticket_regex_boundaries(
         },
     ]
 
-    res = collect_telemetry(_make_settings(qa_only_dir, qa_only_records), now=now)
+    res = collect_telemetry(
+        make_settings(qa_only_dir, ensure_workspace=True, telemetry_records=qa_only_records),
+        now=now,
+    )
     # TKT-0030: 2 cycles, TKT-0031: 1 cycle => 1.5 (TKT-0029 secondary mention not double-counted;
     # ATKT-0099 and TKT-0099X ignored)
     assert res.avg_cycles == 1.5
@@ -311,7 +289,7 @@ def test_godel_multi_filter_and_dashboard_invariance(tmp_path: Path) -> None:
             }
         )
 
-    settings = _make_settings(tmp_path, records)
+    settings = make_settings(tmp_path, ensure_workspace=True, telemetry_records=records)
     app = create_app(settings)
     client = TestClient(app)
 

@@ -13,7 +13,6 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.collectors.security_audit_loop import SecurityAuditLoopManager
-from nostromo_hq.config import DashboardSettings
 from tests._test_helpers import find_node_binary as _find_node_binary
 from tests._test_helpers import make_settings
 
@@ -62,29 +61,18 @@ def _wait_done(
     raise AssertionError(f"Loop did not finish within {timeout}s: {mgr.get_status(project_name)}")
 
 
-def _make_settings(tmp_path: Path, *projects: str) -> DashboardSettings:
-    workspace = tmp_path / "workspace"
-    for name in projects:
-        (workspace / name).mkdir(parents=True, exist_ok=True)
-    return make_settings(
-        tmp_path,
-        workspace_dir=workspace,
-        security_loops_dir=tmp_path / "security-loops",
-        crew_state_dir=tmp_path / "crew-state",
-        telemetry_file=tmp_path / "runs.jsonl",
-    )
-
-
 def test_godel_c3_failure_modes_and_progress_invariants(tmp_path: Path) -> None:
     """GÖDEL Probe 9 (Cycle 3): Audit failures, empty dispatch, max_rounds=1, and non-stall."""
-    settings = _make_settings(
+    settings = make_settings(
         tmp_path,
-        "fail-exit",
-        "fail-missing",
-        "fail-empty-dispatch",
-        "same-count-progress",
-        "cap-one",
-        "no-stall-guard",
+        projects=(
+            "fail-exit",
+            "fail-missing",
+            "fail-empty-dispatch",
+            "same-count-progress",
+            "cap-one",
+            "no-stall-guard",
+        ),
     )
 
     # 1. Non-zero audit exit code with oversized error output -> failed cleanly, error capped <=240
@@ -218,7 +206,7 @@ def test_godel_c3_failure_modes_and_progress_invariants(tmp_path: Path) -> None:
 
 def test_godel_c3_api_fuzzing_and_live_standalone_visibility(tmp_path: Path) -> None:
     """GÖDEL Probe 10 (Cycle 3): Strict JSON type-confusion rejection + live endpoint wiring."""
-    settings = _make_settings(tmp_path, "demo-app")
+    settings = make_settings(tmp_path, projects=("demo-app",))
     app = create_app(settings=settings)
 
     started = threading.Event()

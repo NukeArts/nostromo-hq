@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.7.6] — 2026-12-14
+
+### Changed
+- **Eliminated Remaining `_make_settings` Wrappers, Extended Shared Fake-DOM Harness & Split All `>= 1,400`-Line Test Monoliths (`TKT-0249`):** Extended `tests._test_helpers.make_settings(...)` with opt-in workspace/project/crew-state/telemetry/crew-bin setup and migrated all 32 remaining local `_make_settings` / `_make_settings_from_lines` helpers across `tests/` (32 -> 0); extracted lightweight `createEl`, `createClassList`, and `createSimpleDoc` stubs into `tests/_fake_dom_elements.js` (re-exported by `tests/_fake_dom.js`) and migrated 11 inline fake-DOM VM test suites plus `tests/_research_dispatch_vm_harness.js` (`_boss_mock_dom.js`); split all 12 `>= 1,400`-line test monoliths cleanly along backend vs frontend/VM/Playwright boundaries (12 -> 0 files `>= 1,400` lines; `>= 1,000`-line files 50 -> 36; every new module `<= 800` lines), and added anti-regression guardrails in `tests/test_shared_test_helpers.py`.
+
 ## [v0.7.5] — 2026-12-14
 
 ### Changed

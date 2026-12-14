@@ -54,19 +54,6 @@ def _completed(stdout: str = "", stderr: str = "", returncode: int = 0) -> Any:
     )
 
 
-def _make_settings(tmp_path: Path) -> DashboardSettings:
-    ws = tmp_path / "workspace"
-    ws.mkdir(exist_ok=True)
-    return make_settings(
-        tmp_path,
-        workspace_dir=ws,
-        telemetry_file=tmp_path / "runs.jsonl",
-        crew_log_dir=tmp_path / "crew-logs",
-        crew_state_dir=tmp_path / "crew-state",
-        autopilot_state_dir=tmp_path / "autopilot-state",
-    )
-
-
 def _mock_systemctl(
     monkeypatch: pytest.MonkeyPatch,
     *,
@@ -202,7 +189,12 @@ def test_ac2_collector_monotonic_timer_and_oneshot_sweeping(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """AC-2: Parses list-timers epoch microseconds and detects Type=oneshot activating/start."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path,
+        ensure_workspace=True,
+        crew_log_dir=tmp_path / "crew-logs",
+        autopilot_state_dir=tmp_path / "autopilot-state",
+    )
     _mock_systemctl(
         monkeypatch,
         service_stdout=(
@@ -232,7 +224,12 @@ def test_ac2_collector_fallbacks_when_list_timers_malformed_or_missing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """AC-2 & GÖDEL Probe 4: Falls back cleanly to systemctl show timestamps on bad JSON."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path,
+        ensure_workspace=True,
+        crew_log_dir=tmp_path / "crew-logs",
+        autopilot_state_dir=tmp_path / "autopilot-state",
+    )
 
     # Case 1: Invalid JSON from list-timers -> falls back to systemctl show timestamps
     _mock_systemctl(
@@ -287,7 +284,12 @@ def test_ac2_read_api_and_dashboard_integration(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """AC-2: GET /api/autopilot and GET /api/dashboard return identical AutopilotStatus."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path,
+        ensure_workspace=True,
+        crew_log_dir=tmp_path / "crew-logs",
+        autopilot_state_dir=tmp_path / "autopilot-state",
+    )
     _mock_systemctl(monkeypatch)
     monkeypatch.setattr("nostromo_hq.app.collect_app_commit", lambda _s: "abc1234")
     monkeypatch.setattr("nostromo_hq.app.collect_metrics", lambda _s: MetricsPayload(status="ok"))
@@ -341,7 +343,12 @@ def test_ac3_pause_resume_api_creates_removes_pause_file_idempotently(
 ) -> None:
     """AC-3 & GÖDEL Probe 2: POST /api/autopilot toggles PAUSED idempotently; rejects bad JSON."""
     # Point autopilot_state_dir to a nested non-existent directory to verify mkdir(parents=True)
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path,
+        ensure_workspace=True,
+        crew_log_dir=tmp_path / "crew-logs",
+        autopilot_state_dir=tmp_path / "autopilot-state",
+    )
     settings = settings.model_copy(update={"autopilot_state_dir": tmp_path / "nested" / "ap"})
     _mock_systemctl(monkeypatch)
     client = TestClient(create_app(settings))
@@ -399,7 +406,12 @@ def test_ac4_trigger_api_success_and_409_conflicts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """AC-4 & GÖDEL Probe 1: 202 when active+idle; 409 when paused, sweeping, or both."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path,
+        ensure_workspace=True,
+        crew_log_dir=tmp_path / "crew-logs",
+        autopilot_state_dir=tmp_path / "autopilot-state",
+    )
     started_flag = {"sweeping": False}
 
     def fake_run(cmd: list[str], **_kwargs: Any) -> Any:
@@ -467,7 +479,12 @@ def test_ac5_graceful_degradation_without_systemctl(
     failure_mode: str,
 ) -> None:
     """AC-5 & GÖDEL Probe 4: Never 500 on missing/timeout/non-zero systemctl; trigger -> 503."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path,
+        ensure_workspace=True,
+        crew_log_dir=tmp_path / "crew-logs",
+        autopilot_state_dir=tmp_path / "autopilot-state",
+    )
 
     def failing_run(cmd: list[str], **_kwargs: Any) -> Any:
         if failure_mode == "missing":
@@ -591,7 +608,12 @@ def test_ac7_static_html_css_wcag_aa_accent_budget_and_v22_parity(
     tmp_path: Path,
 ) -> None:
     """AC-7 & DES-1..DES-8: hash parity, WCAG AA >= 4.5:1, 1-CTA budget, zero title/innerHTML."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path,
+        ensure_workspace=True,
+        crew_log_dir=tmp_path / "crew-logs",
+        autopilot_state_dir=tmp_path / "autopilot-state",
+    )
     client = TestClient(create_app(settings))
 
     root_resp = client.get("/")
@@ -714,7 +736,12 @@ def test_ac6_node_dom_autopilot_sync_state_matrix_guards_and_focus_retention(
     if node_bin is None:
         pytest.skip("Node.js runtime not available")
 
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path,
+        ensure_workspace=True,
+        crew_log_dir=tmp_path / "crew-logs",
+        autopilot_state_dir=tmp_path / "autopilot-state",
+    )
     client = TestClient(create_app(settings))
     app_js_path = tmp_path / "app.js"
     app_js_path.write_text(client.get("/static/app.js").text, encoding="utf-8")
@@ -1261,7 +1288,12 @@ def test_autopilot_pause_path_resolve_and_exists_oserror_degrade_safely(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """OSError during pause_dir.resolve() or PAUSED.exists() degrades cleanly with zero HTTP 500."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path,
+        ensure_workspace=True,
+        crew_log_dir=tmp_path / "crew-logs",
+        autopilot_state_dir=tmp_path / "autopilot-state",
+    )
     original_resolve = Path.resolve
     original_exists = Path.exists
 

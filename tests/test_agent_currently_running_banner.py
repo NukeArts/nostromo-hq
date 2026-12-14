@@ -36,22 +36,12 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = REPO_ROOT / "src" / "nostromo_hq"
 
 
-def _make_settings(tmp_path: Path) -> DashboardSettings:
-    workspace = tmp_path / "workspace"
-    workspace.mkdir(exist_ok=True)
-    telemetry_file = tmp_path / "runs.jsonl"
-    telemetry_file.write_text("", encoding="utf-8")
-    return make_settings(
-        tmp_path,
-        workspace_dir=workspace,
-        telemetry_file=telemetry_file,
-        workload_user="agent",
-        crew_state_dir=tmp_path / "crew-state",
-    )
-
-
 def _make_client(tmp_path: Path) -> TestClient:
-    return TestClient(create_app(_make_settings(tmp_path)))
+    return TestClient(
+        create_app(
+            make_settings(tmp_path, ensure_workspace=True, telemetry_text="", workload_user="agent")
+        )
+    )
 
 
 def _empty_sources(settings: DashboardSettings) -> dict[str, Any]:
@@ -168,7 +158,9 @@ def test_collect_agents_populates_rich_active_crews_sanitizes_and_validates(
     tmp_path: Path,
 ) -> None:
     """AC-1: Populates fields, strips control chars, validates max_cycles, stage_started_at."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path, ensure_workspace=True, telemetry_text="", workload_user="agent"
+    )
     sources = _empty_sources(settings)
 
     run_clean = _make_run(
@@ -280,7 +272,9 @@ def test_collect_agents_merges_duplicates_and_backfills_from_tickets_without_deg
     tmp_path: Path,
 ) -> None:
     """AC-1: Duplicate merge preserves metadata; ticket backfill works; offline never degrades."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path, ensure_workspace=True, telemetry_text="", workload_user="agent"
+    )
     sources = _empty_sources(settings)
 
     partial_run = _make_run(
@@ -614,7 +608,9 @@ def test_runtime_currently_running_strip_ticker_jump_multicrew_and_xss(tmp_path:
     assert syntax_check.returncode == 0, f"app.js syntax check failed: {syntax_check.stderr}"
 
     # Verify real collect_agents() payload structure integrates smoothly too
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path, ensure_workspace=True, telemetry_text="", workload_user="agent"
+    )
     sources = _empty_sources(settings)
     sources["workloads"] = WorkloadsPayload(
         status="ok",

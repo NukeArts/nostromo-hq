@@ -11,9 +11,9 @@ from fastapi.testclient import TestClient
 from nostromo_hq.app import create_app
 from tests._qa_autopilot_helpers import (
     _DOM_HARNESS_PREAMBLE,
-    _make_settings,
 )
 from tests._test_helpers import find_node_binary as _find_node_binary
+from tests._test_helpers import make_settings
 
 
 def test_godel_probe5_notice_coexistence_non_json_errors_and_202_triggered_timer(
@@ -24,7 +24,13 @@ def test_godel_probe5_notice_coexistence_non_json_errors_and_202_triggered_timer
     if node_bin is None:
         pytest.skip("Node.js runtime not available")
 
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path,
+        ensure_workspace=True,
+        crew_log_dir=tmp_path / "crew-logs",
+        autopilot_state_dir=tmp_path / "ap-state",
+        subprocess_timeout=2.5,
+    )
     client = TestClient(create_app(settings))
     app_js_path = tmp_path / "app.js"
     app_js_path.write_text(client.get("/static/app.js").text, encoding="utf-8")
@@ -224,7 +230,13 @@ def test_godel_probe10_failed_post_mid_mutation_poll_and_triggered_timer_cancell
     if node_bin is None:
         pytest.skip("Node.js runtime not available")
 
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path,
+        ensure_workspace=True,
+        crew_log_dir=tmp_path / "crew-logs",
+        autopilot_state_dir=tmp_path / "ap-state",
+        subprocess_timeout=2.5,
+    )
     client = TestClient(create_app(settings))
     app_js_path = tmp_path / "app.js"
     app_js_path.write_text(client.get("/static/app.js").text, encoding="utf-8")

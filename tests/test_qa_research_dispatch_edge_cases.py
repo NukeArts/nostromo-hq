@@ -16,7 +16,6 @@ from fastapi.testclient import TestClient
 from nostromo_hq.app import create_app
 from nostromo_hq.collectors.agents import collect_agents
 from nostromo_hq.collectors.crew import CrewManager, _scan_proc_for_crews
-from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import (
     CrewRunInfo,
     CrewRunsPayload,
@@ -31,8 +30,8 @@ from nostromo_hq.models import (
 from tests._static_bundle import (
     materialized_app_js_path,
 )
+from tests._test_helpers import FAKE_DOM_JS_PATH, make_settings
 from tests._test_helpers import find_node_binary as _find_node_binary
-from tests._test_helpers import make_settings
 
 
 class _FakeProcess:
@@ -70,23 +69,6 @@ def _make_ticket(
     )
 
 
-def _make_settings(tmp_path: Path) -> DashboardSettings:
-    workspace = tmp_path / "workspace"
-    workspace.mkdir(parents=True, exist_ok=True)
-    crew_bin = tmp_path / "bin" / "nostromo-crew"
-    crew_bin.parent.mkdir(parents=True, exist_ok=True)
-    crew_bin.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-    crew_bin.chmod(0o755)
-    return make_settings(
-        tmp_path,
-        workspace_dir=workspace,
-        telemetry_file=tmp_path / "runs.jsonl",
-        crew_log_dir=tmp_path / "crew-logs",
-        crew_state_dir=tmp_path / "crew-state",
-        crew_bin=str(crew_bin),
-    )
-
-
 def _write_state_file(state_dir: Path, filename: str, payload: Any) -> Path:
     state_dir.mkdir(parents=True, exist_ok=True)
     path = state_dir / filename
@@ -118,7 +100,7 @@ def test_godel_research_dispatch_workspace_bypass_option_injection_and_logging(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """GÖDEL-1: Workspace bypass, exact flags, safe INFO logging, option-injection & 400 guards."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, ensure_workspace=True, create_crew_bin=True)
     assert list(settings.workspace_dir.iterdir()) == []
 
     empty_proc = tmp_path / "empty-proc"
@@ -206,7 +188,7 @@ def test_godel_mixed_slot_concurrency_external_proc_dead_state_and_port_reuse(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """GÖDEL-2: Mixed slots across /proc, dead state files, 409 caps, and clean port recycling."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, ensure_workspace=True, create_crew_bin=True)
     (settings.workspace_dir / "nostromo-hq").mkdir(parents=True)
     proc_root = tmp_path / "proc"
     proc_root.mkdir()
@@ -303,7 +285,7 @@ def test_godel_state_file_proc_sanitization_crash_before_log_and_multi_boss_agen
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """GÖDEL-3: Research state/proc edge cases, zombie ignore, crash-before-log & multi-Boss."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, ensure_workspace=True, create_crew_bin=True)
     proc_root = tmp_path / "proc"
     proc_root.mkdir()
 
@@ -531,7 +513,10 @@ def test_godel_state_file_proc_sanitization_crash_before_log_and_multi_boss_agen
     )
     empty_proc = tmp_path / "empty-proc-2"
     empty_proc.mkdir()
-    crash_manager = CrewManager(settings=_make_settings(tmp_path / "crash"), proc_root=empty_proc)
+    crash_manager = CrewManager(
+        settings=make_settings(tmp_path / "crash", ensure_workspace=True, create_crew_bin=True),
+        proc_root=empty_proc,
+    )
     launched = crash_manager.start_for_ticket("99", CrewStartRequest())
     assert launched.status == "running"
     assert launched.current_stage == "RESEARCH"
@@ -562,124 +547,20 @@ def test_godel_node_vm_ticket_switching_reopen_busy_focus_and_malformed_research
     harness = r"""
 const fs = require("fs");
 const vm = require("vm");
-
-function makeClassList(initial = []) {
-  const set = new Set(initial);
-  return {
-    add(...names) { names.forEach((n) => set.add(n)); },
-    remove(...names) { names.forEach((n) => set.delete(n)); },
-    toggle(name, force) {
-      if (force === undefined) {
-        if (set.has(name)) { set.delete(name); return false; }
-        set.add(name); return true;
-      }
-      if (force) { set.add(name); return true; }
-      set.delete(name); return false;
-    },
-    contains(name) { return set.has(name); },
-    toString() { return Array.from(set).join(" "); },
-  };
-}
+const { createEl } = require(process.argv[3]);
 
 let activeFocusedElement = null;
 
 function makeEl(tag, id = null) {
-  const attrs = new Map();
-  const listeners = new Map();
-  const children = [];
-  const cl = makeClassList();
-  const node = {
-    tagName: String(tag || "div").toUpperCase(),
-    id: id || "",
-    type: "",
-    name: "",
-    value: "",
-    checked: false,
-    disabled: false,
-    hidden: false,
-    open: false,
-    tabIndex: 0,
-    textContent: "",
-    dataset: {},
-    style: {},
-    children,
-    parentNode: null,
-    classList: cl,
-    get className() { return cl.toString(); },
-    set className(val) {
-      const next = String(val || "").split(/\s+/).filter(Boolean);
-      for (const cur of Array.from(cl.toString().split(/\s+/).filter(Boolean))) {
-        cl.remove(cur);
-      }
-      next.forEach((n) => cl.add(n));
+  const node = createEl(tag, id || "", {
+    onFocus: (n) => {
+      activeFocusedElement = n;
     },
-    setAttribute(k, v) { attrs.set(String(k), String(v)); },
-    getAttribute(k) { return attrs.has(String(k)) ? attrs.get(String(k)) : null; },
-    hasAttribute(k) { return attrs.has(String(k)); },
-    removeAttribute(k) { attrs.delete(String(k)); },
-    appendChild(child) {
-      if (child && child.tagName === "DOCUMENTFRAGMENT") {
-        for (const c of child.children) {
-          c.parentNode = node;
-          children.push(c);
-        }
-        return child;
-      }
-      if (child) {
-        child.parentNode = node;
-        children.push(child);
-      }
-      return child;
-    },
-    replaceChildren(...nodes) {
-      children.length = 0;
-      nodes.forEach((n) => node.appendChild(n));
-    },
-    remove() {},
-    addEventListener(ev, fn) {
-      if (!listeners.has(ev)) listeners.set(ev, []);
-      listeners.get(ev).push(fn);
-    },
-    dispatchEvent(ev) {
-      const fns = listeners.get(ev.type) || [];
-      fns.forEach((fn) => fn(ev));
-    },
-    click() {
-      const fns = listeners.get("click") || [];
-      const ev = { preventDefault() {}, stopPropagation() {}, currentTarget: node, target: node };
-      return Promise.all(fns.map((fn) => fn(ev)));
-    },
-    focus() {
-      activeFocusedElement = node;
-    },
-    closest() { return null; },
-    querySelector(sel) {
-      const all = node.querySelectorAll(sel);
-      return all.length ? all[0] : null;
-    },
-    querySelectorAll(sel) {
-      const out = [];
-      const visit = (cur) => {
-        for (const ch of cur.children || []) {
-          if (sel.startsWith(".") && ch.classList && ch.classList.contains(sel.slice(1))) {
-            out.push(ch);
-          } else if (sel.startsWith("#") && ch.id === sel.slice(1)) {
-            out.push(ch);
-          } else if (ch.tagName && ch.tagName.toLowerCase() === sel.toLowerCase()) {
-            out.push(ch);
-          }
-          visit(ch);
-        }
-      };
-      visit(node);
-      return out;
-    },
-    get firstChild() { return children[0] || null; },
-    removeChild(ch) {
-      const idx = children.indexOf(ch);
-      if (idx >= 0) children.splice(idx, 1);
-      return ch;
-    },
+  });
+  node.click = () => {
+    const fns = node.listeners.get("click") || [];
+    const ev = { preventDefault() {}, stopPropagation() {}, currentTarget: node, target: node };
+    return Promise.all(fns.map((fn) => fn(ev)));
   };
   return node;
 }
@@ -1143,7 +1024,7 @@ const H = windowObj.__QA_HOOK__;
     script_path.write_text(harness, encoding="utf-8")
 
     proc = subprocess.run(
-        [node_bin, str(script_path), str(app_js_path)],
+        [node_bin, str(script_path), str(app_js_path), str(FAKE_DOM_JS_PATH)],
         capture_output=True,
         text=True,
         check=False,

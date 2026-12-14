@@ -16,25 +16,13 @@ from nostromo_hq.app import create_app
 from nostromo_hq.collectors.dependencies import collect_dependencies
 from nostromo_hq.collectors.dependencies_parsers_extra import parse_containerfile
 from nostromo_hq.collectors.dependencies_sbom import csv_safe_cell
-from nostromo_hq.config import DashboardSettings
 from nostromo_hq.static_assets import read_bundled_css
 from tests._static_bundle import materialized_app_js_path
+from tests._test_helpers import FAKE_DOM_JS_PATH, make_settings
 from tests._test_helpers import contrast_ratio as _contrast_ratio
 from tests._test_helpers import find_node_binary as _find_node_binary
-from tests._test_helpers import make_settings
 
 STATIC_DIR = Path(__file__).resolve().parents[1] / "src" / "nostromo_hq" / "static"
-
-
-def _make_settings(tmp_path: Path, workspace_dir: Path) -> DashboardSettings:
-    return make_settings(
-        tmp_path,
-        workspace_dir=workspace_dir,
-        telemetry_file=tmp_path / "runs.jsonl",
-        metrics_history_db=tmp_path / "metrics.sqlite",
-        security_loops_dir=tmp_path / "sec-loops",
-        refactor_loops_dir=tmp_path / "ref-loops",
-    )
 
 
 def test_godel_probe1_fifo_broken_circular_symlinks_exact_byte_cap_and_xxe(
@@ -69,7 +57,7 @@ def test_godel_probe1_fifo_broken_circular_symlinks_exact_byte_cap_and_xxe(
         encoding="utf-8",
     )
 
-    payload = collect_dependencies(_make_settings(tmp_path, ws), max_file_bytes=64)
+    payload = collect_dependencies(make_settings(tmp_path, workspace_dir=ws), max_file_bytes=64)
     assert payload.status == "ok"
     names = {p.normalized_name for p in payload.packages}
     assert names == {"ok-pkg"}
@@ -98,7 +86,7 @@ def test_godel_probe2_pep503_triple_normalization_crates_and_non_concrete_drift(
     p3.mkdir()
     (p3 / "requirements.txt").write_text("FOO--BAR==1.0.0\n", encoding="utf-8")
 
-    payload = collect_dependencies(_make_settings(tmp_path, ws))
+    payload = collect_dependencies(make_settings(tmp_path, workspace_dir=ws))
     pkg_map = {(p.ecosystem, p.normalized_name): p for p in payload.packages}
 
     # Same version across _, ., -- must NOT trigger false drift
@@ -128,7 +116,7 @@ def test_godel_probe3_project_scoped_drift_export_matches_ui_filter(tmp_path: Pa
     p2.mkdir()
     (p2 / "requirements.txt").write_text("pyyaml==6.0.2\nrequests==2.32.3\n", encoding="utf-8")
 
-    app = create_app(_make_settings(tmp_path, ws))
+    app = create_app(make_settings(tmp_path, workspace_dir=ws))
     client = TestClient(app)
 
     # Fleet scan confirms alpha participates in pyyaml version drift
@@ -203,7 +191,7 @@ source = { registry = "https://pypi.org/simple" }
         encoding="utf-8",
     )
 
-    app = create_app(_make_settings(tmp_path, ws))
+    app = create_app(make_settings(tmp_path, workspace_dir=ws))
     client = TestClient(app)
     csv_resp = client.get(
         "/api/dependencies/export",
@@ -288,46 +276,9 @@ function extractBetween(startMarker, endMarker) {
   return fullJs.slice(s, e);
 }
 
-function makeClassList(initial = []) {
-  const set = new Set(initial);
-  return {
-    add(...cls) { for (const c of cls) set.add(c); },
-    remove(...cls) { for (const c of cls) set.delete(c); },
-    toggle(c, force) {
-      if (force === undefined) {
-        if (set.has(c)) { set.delete(c); return false; }
-        set.add(c); return true;
-      }
-      if (force) set.add(c); else set.delete(c);
-      return Boolean(force);
-    },
-    contains(c) { return set.has(c); },
-  };
-}
-
-function makeNode(tag, id = "", classes = []) {
-  const listeners = Object.create(null);
-  const attrs = Object.create(null);
-  const node = {
-    tagName: tag.toUpperCase(),
-    id,
-    className: classes.join(" "),
-    classList: makeClassList(classes),
-    children: [],
-    parentNode: null,
-    textContent: "",
-    value: "",
-    hidden: false,
-    setAttribute(k, v) { attrs[k] = String(v); },
-    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
-    appendChild(ch) { ch.parentNode = node; node.children.push(ch); return ch; },
-    replaceChildren(...items) { node.children = []; for (const it of items) node.appendChild(it); },
-    addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
-    click() { for (const fn of listeners.click || []) fn({ target: node, preventDefault() {} }); },
-    querySelectorAll() { return []; },
-  };
-  return node;
-}
+const { createEl } = require(process.argv[2]);
+const makeNode = (tag, id = "", classes = []) =>
+  createEl(tag, id, { className: Array.isArray(classes) ? classes.join(" ") : classes });
 
 const byId = Object.create(null);
 function reg(tag, id, classes = []) {
@@ -486,7 +437,7 @@ vm.runInContext(depsCode, sandbox);
 });
 """
     proc = subprocess.run(
-        [node, "-e", script, str(app_js_path)],
+        [node, "-e", script, str(app_js_path), str(FAKE_DOM_JS_PATH)],
         capture_output=True,
         text=True,
         timeout=30,

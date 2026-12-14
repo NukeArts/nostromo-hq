@@ -18,21 +18,6 @@ from nostromo_hq.models import UberAgentAttachment, UberAgentMessage, UberAgentS
 from tests._test_helpers import make_settings
 
 
-def _make_settings(
-    tmp_path: Path,
-    brain_dir: Path | None = None,
-    transcripts_dir: Path | None = None,
-) -> DashboardSettings:
-    return make_settings(
-        tmp_path,
-        workspace_dir=tmp_path / "workspace",
-        uber_agent_chat_file=tmp_path / "uber-agent-chat.json",
-        uber_agent_uploads_dir=tmp_path / "uber-uploads",
-        ide_brain_dir=brain_dir or tmp_path / "ide-brain",
-        transcripts_dir=transcripts_dir or tmp_path / "cli-brain",
-    )
-
-
 def _write_ide_transcript(brain_dir: Path, conv_id: str, events: list[dict[str, object]]) -> Path:
     transcript = brain_dir / conv_id / ".system_generated" / "logs" / "transcript.jsonl"
     transcript.parent.mkdir(parents=True, exist_ok=True)
@@ -53,7 +38,11 @@ def _seed_uber_chat(settings: DashboardSettings, state: UberAgentState) -> None:
 
 def test_handoff_to_ide_empty_populated_delta_ack_and_full_fallback(tmp_path: Path) -> None:
     """GET /handoff-to-ide and POST /handoff-to-ide/ack track delta watermarks accurately."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path,
+        uber_agent_chat_file=tmp_path / "uber-agent-chat.json",
+        transcripts_dir=tmp_path / "cli-brain",
+    )
     app = create_app(settings)
     client = TestClient(app)
 
@@ -253,7 +242,12 @@ def test_handoff_from_ide_delta_watermark_avoids_duplicate_turns(tmp_path: Path)
     ]
     _write_ide_transcript(brain_dir, "ide-conv-1", events_initial)
 
-    settings = _make_settings(tmp_path, brain_dir)
+    settings = make_settings(
+        tmp_path,
+        uber_agent_chat_file=tmp_path / "uber-agent-chat.json",
+        ide_brain_dir=brain_dir,
+        transcripts_dir=tmp_path / "cli-brain",
+    )
     mgr = UberAgentManager(settings)
     first = mgr.handoff_from_ide(conversation_id="ide-conv-1")
     assert first.handoff_context is not None
@@ -294,7 +288,13 @@ def test_handoff_from_ide_delta_watermark_avoids_duplicate_turns(tmp_path: Path)
 
 def test_frontend_single_chat_drawer_and_preamble_honesty(tmp_path: Path) -> None:
     """Drawer renders a single clean Uber Chat without IDE Live tabs or handoff clutter."""
-    app = create_app(_make_settings(tmp_path))
+    app = create_app(
+        make_settings(
+            tmp_path,
+            uber_agent_chat_file=tmp_path / "uber-agent-chat.json",
+            transcripts_dir=tmp_path / "cli-brain",
+        )
+    )
     client = TestClient(app)
     html = client.get("/").text
     assert 'id="uber-agent-thread"' in html
@@ -322,7 +322,9 @@ def test_frontend_single_chat_drawer_and_preamble_honesty(tmp_path: Path) -> Non
 def test_cli_transcript_sync_ingests_terminal_turns_without_duplicates(tmp_path: Path) -> None:
     """Option B: new agy --resume terminal turns appear in Uber Chat with zero duplication."""
     cli_brain = tmp_path / "cli-brain"
-    settings = _make_settings(tmp_path, transcripts_dir=cli_brain)
+    settings = make_settings(
+        tmp_path, uber_agent_chat_file=tmp_path / "uber-agent-chat.json", transcripts_dir=cli_brain
+    )
     conv_id = "cli-conv-88"
 
     initial_events: list[dict[str, object]] = [
@@ -413,7 +415,11 @@ def test_cli_transcript_sync_ingests_terminal_turns_without_duplicates(tmp_path:
 
 def test_terminal_lock_blocks_concurrent_web_turn_and_cleans_stale_lock(tmp_path: Path) -> None:
     """Active uber-resume lock returns 409 on web POST /message; dead PID lock auto-cleans."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(
+        tmp_path,
+        uber_agent_chat_file=tmp_path / "uber-agent-chat.json",
+        transcripts_dir=tmp_path / "cli-brain",
+    )
     conv_id = "cli-conv-lock"
     _seed_uber_chat(settings, UberAgentState(conversation_id=conv_id))
     lock_file = settings.uber_agent_chat_file.parent / "uber-terminal.lock"

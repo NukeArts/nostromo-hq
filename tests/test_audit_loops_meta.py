@@ -17,7 +17,6 @@ from nostromo_hq.collectors.audit_loops import (
     _derive_bounce_count,
     collect_audit_loops,
 )
-from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models.agents import CrewRunInfo, CrewRunsPayload
 from nostromo_hq.models.audit_loops import AuditLoopHistoryEntry
 from tests._static_bundle import materialized_app_js_path
@@ -28,26 +27,6 @@ from tests._test_helpers import make_settings
 REPO_ROOT = Path(__file__).resolve().parent.parent
 STATIC_DIR = REPO_ROOT / "src" / "nostromo_hq" / "static"
 HARNESS_PATH = Path(__file__).resolve().parent / "_audit_loops_meta_harness.js"
-
-
-def _make_settings(tmp_path: Path) -> DashboardSettings:
-    ws = tmp_path / "workspace"
-    ws.mkdir(parents=True, exist_ok=True)
-    return make_settings(
-        tmp_path,
-        workspace_dir=ws,
-        telemetry_file=tmp_path / "runs.jsonl",
-        crew_log_dir=tmp_path / "crew-logs",
-        crew_state_dir=tmp_path / "crew-state",
-        crew_timeline_path=tmp_path / "crew-timeline.jsonl",
-        autopilot_state_dir=tmp_path / "autopilot",
-        uber_agent_chat_file=tmp_path / "uber-chat.json",
-        uber_agent_uploads_dir=tmp_path / "uber-uploads",
-        metrics_history_db=tmp_path / "metrics.db",
-        power_profile_file=tmp_path / "power-profile.json",
-        security_loops_dir=tmp_path / "security-loops",
-        refactor_loops_dir=tmp_path / "refactor-loops",
-    )
 
 
 def _write_json(path: Path, payload: Any) -> None:
@@ -71,7 +50,7 @@ def _hex_to_luminance(hex_color: str) -> float:
 
 
 def test_collect_audit_loops_empty_and_excludes_untouched_idle(tmp_path: Path) -> None:
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, ensure_workspace=True, crew_log_dir=tmp_path / "crew-logs")
     _write_json(
         settings.security_loops_dir / "idle-app.json",
         {
@@ -91,7 +70,7 @@ def test_collect_audit_loops_empty_and_excludes_untouched_idle(tmp_path: Path) -
 
 
 def test_collect_audit_loops_aggregates_sorts_bounces_and_crew_slots(tmp_path: Path) -> None:
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, ensure_workspace=True, crew_log_dir=tmp_path / "crew-logs")
     app = create_app(settings)
 
     _write_json(
@@ -268,7 +247,7 @@ def test_collect_audit_loops_aggregates_sorts_bounces_and_crew_slots(tmp_path: P
 
 
 def test_godel_symlink_oversized_corrupt_and_stale_disk_loops_safe(tmp_path: Path) -> None:
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, ensure_workspace=True, crew_log_dir=tmp_path / "crew-logs")
     sec_dir = settings.security_loops_dir
     sec_dir.mkdir(parents=True, exist_ok=True)
 
@@ -372,7 +351,11 @@ def test_audit_loops_css_tokens_radii_hover_cls_and_file_budgets(tmp_path: Path)
         assert 'setAttribute("title"' not in js_text
         assert ".title =" not in js_text
 
-    client = TestClient(create_app(_make_settings(tmp_path)))
+    client = TestClient(
+        create_app(
+            make_settings(tmp_path, ensure_workspace=True, crew_log_dir=tmp_path / "crew-logs")
+        )
+    )
     for url in ("/", "/static/app.js", "/static/styles.css"):
         r = client.get(url)
         assert r.status_code == 200

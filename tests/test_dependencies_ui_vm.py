@@ -13,6 +13,7 @@ from nostromo_hq.static_assets import (
     read_bundled_css,
 )
 from tests._static_bundle import materialized_app_js_path
+from tests._test_helpers import FAKE_DOM_JS_PATH
 from tests._test_helpers import find_node_binary as _find_node_binary
 
 STATIC_DIR = Path(__file__).resolve().parents[1] / "src" / "nostromo_hq" / "static"
@@ -93,98 +94,14 @@ function extractFn(name) {
   return m[0].trim();
 }
 
-function makeClassList(initial = []) {
-  const set = new Set(initial);
-  return {
-    add(...cls) { for (const c of cls) set.add(c); },
-    remove(...cls) { for (const c of cls) set.delete(c); },
-    toggle(c, force) {
-      if (force === undefined) {
-        if (set.has(c)) { set.delete(c); return false; }
-        set.add(c); return true;
-      }
-      if (force) set.add(c); else set.delete(c);
-      return Boolean(force);
+const { createEl } = require(process.argv[2]);
+const makeNode = (tag, id = "", classes = []) =>
+  createEl(tag, id, {
+    className: Array.isArray(classes) ? classes.join(" ") : classes,
+    onFocus: (n) => {
+      sandbox.document.activeElement = n;
     },
-    contains(c) { return set.has(c); },
-    toArray() { return Array.from(set); },
-  };
-}
-
-function makeNode(tag, id = "", classes = []) {
-  const listeners = Object.create(null);
-  const attrs = Object.create(null);
-  const node = {
-    tagName: tag.toUpperCase(),
-    nodeType: 1,
-    id,
-    className: classes.join(" "),
-    classList: makeClassList(classes),
-    children: [],
-    parentNode: null,
-    textContent: "",
-    value: "",
-    hidden: false,
-    disabled: false,
-    focused: false,
-    isConnected: true,
-    setAttribute(k, v) { attrs[k] = String(v); },
-    getAttribute(k) {
-      return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null;
-    },
-    removeAttribute(k) { delete attrs[k]; },
-    appendChild(child) {
-      child.parentNode = node;
-      node.children.push(child);
-      return child;
-    },
-    removeChild(child) {
-      const idx = node.children.indexOf(child);
-      if (idx >= 0) node.children.splice(idx, 1);
-      child.parentNode = null;
-    },
-    remove() {
-      if (node.parentNode) node.parentNode.removeChild(node);
-    },
-    replaceChildren(...items) {
-      node.children = [];
-      for (const it of items) node.appendChild(it);
-    },
-    addEventListener(type, fn) {
-      if (!listeners[type]) listeners[type] = [];
-      listeners[type].push(fn);
-    },
-    click() {
-      const ev = { target: node, preventDefault() {}, stopPropagation() {} };
-      for (const fn of listeners.click || []) fn(ev);
-    },
-    dispatch(type, ev = {}) {
-      const payload = { target: node, preventDefault() {}, stopPropagation() {}, ...ev };
-      for (const fn of listeners[type] || []) fn(payload);
-    },
-    focus() { node.focused = true; sandbox.document.activeElement = node; },
-    querySelectorAll(sel) {
-      const out = [];
-      const walk = (cur) => {
-        for (const ch of cur.children) {
-          if (
-            (sel === "[data-deps-view]" && ch.getAttribute("data-deps-view") !== null) ||
-            (sel === "[data-deps-eco]" && ch.getAttribute("data-deps-eco") !== null) ||
-            (sel === ".project-modal-backdrop, .boss-dialogue-modal-backdrop" &&
-              (ch.classList.contains("project-modal-backdrop") ||
-                ch.classList.contains("boss-dialogue-modal-backdrop")))
-          ) {
-            out.push(ch);
-          }
-          walk(ch);
-        }
-      };
-      walk(node);
-      return out;
-    },
-  };
-  return node;
-}
+  });
 
 const byId = Object.create(null);
 function reg(tag, id, classes = [], attrs = {}) {
@@ -516,7 +433,7 @@ vm.runInContext(
 });
 """
     proc = subprocess.run(
-        [node, "-e", script, str(app_js_path)],
+        [node, "-e", script, str(app_js_path), str(FAKE_DOM_JS_PATH)],
         capture_output=True,
         text=True,
         timeout=30,

@@ -31,26 +31,11 @@ outside the Developer's own test suite:
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
-from typing import Any
 
-from tests._static_bundle import (
-    materialized_app_js_path,
-)
+from tests._clickable_jump_links_harness import _run_node_harness
+from tests._static_bundle import materialized_app_js_path
 
-
-def _load_dev_helpers() -> Any:
-    helper_path = Path(__file__).with_name("test_clickable_ticket_and_artifact_jump_links.py")
-    spec = importlib.util.spec_from_file_location("_tkt0029_dev_helpers", helper_path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-_DEV_HELPERS = _load_dev_helpers()
-_run_node_harness = _DEV_HELPERS._run_node_harness
 _APP_JS_PATH = materialized_app_js_path()
 
 

@@ -19,7 +19,6 @@ from nostromo_hq.collectors.uber_agent import (
     UberAgentError,
     UberAgentManager,
 )
-from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import UberAgentMessageRequest
 from tests._static_bundle import (
     materialized_app_js_path,
@@ -35,23 +34,6 @@ PNG_BYTES = (
 )
 
 
-def _make_settings(tmp_path: Path, **overrides: object) -> DashboardSettings:
-    defaults: dict[str, object] = {
-        "workspace_dir": tmp_path / "ws",
-        "telemetry_file": tmp_path / "runs.jsonl",
-        "crew_log_dir": tmp_path / "crew-logs",
-        "crew_state_dir": tmp_path / "crew-state",
-        "autopilot_state_dir": tmp_path / "autopilot",
-        "uber_agent_chat_file": tmp_path / "uber-agent-chat.json",
-        "uber_agent_uploads_dir": tmp_path / "uber-uploads",
-    }
-    defaults.update(overrides)
-    return make_settings(
-        tmp_path,
-        **defaults,
-    )
-
-
 def test_godel_concurrent_single_flight_race_and_reset_atomicity(tmp_path: Path) -> None:
     """GÖDEL Probe 1: 8 simultaneous start_turn calls allow strictly 1 winner and 7 409s."""
     runner_calls = 0
@@ -65,7 +47,10 @@ def test_godel_concurrent_single_flight_race_and_reset_atomicity(tmp_path: Path)
             await asyncio.sleep(0.01)
         yield json.dumps({"type": "result", "result": "Only winner completed."})
 
-    mgr = UberAgentManager(_make_settings(tmp_path), runner=gated_runner)
+    mgr = UberAgentManager(
+        make_settings(tmp_path, uber_agent_chat_file=tmp_path / "uber-agent-chat.json"),
+        runner=gated_runner,
+    )
 
     async def _run() -> None:
         results = await asyncio.gather(
@@ -124,7 +109,11 @@ def test_godel_ndjson_malformed_truncated_multibyte_and_empty_error_result(
     )
     fake_agy.chmod(0o755)
     mgr_utf8 = UberAgentManager(
-        _make_settings(tmp_path / "utf8_case", agy_bin=str(fake_agy)),
+        make_settings(
+            tmp_path / "utf8_case",
+            uber_agent_chat_file=tmp_path / "utf8_case" / "uber-agent-chat.json",
+            agy_bin=str(fake_agy),
+        ),
         turn_timeout_seconds=5.0,
     )
 
@@ -145,7 +134,10 @@ def test_godel_ndjson_malformed_truncated_multibyte_and_empty_error_result(
         yield json.dumps({"type": "result", "is_error": True})
 
     mgr_empty_err = UberAgentManager(
-        _make_settings(tmp_path / "empty_err_case"),
+        make_settings(
+            tmp_path / "empty_err_case",
+            uber_agent_chat_file=tmp_path / "empty_err_case" / "uber-agent-chat.json",
+        ),
         runner=empty_err_runner,
     )
 
@@ -167,7 +159,10 @@ def test_godel_ndjson_malformed_truncated_multibyte_and_empty_error_result(
         yield json.dumps({"type": "result", "is_error": True, "error": {"message": "Rate limited"}})
 
     mgr_dict_err = UberAgentManager(
-        _make_settings(tmp_path / "dict_err_case"),
+        make_settings(
+            tmp_path / "dict_err_case",
+            uber_agent_chat_file=tmp_path / "dict_err_case" / "uber-agent-chat.json",
+        ),
         runner=dict_err_runner,
     )
 
@@ -201,7 +196,9 @@ def test_godel_subprocess_heavy_stderr_must_not_deadlock(tmp_path: Path) -> None
     )
     fake_agy.chmod(0o755)
 
-    settings = _make_settings(tmp_path, agy_bin=str(fake_agy))
+    settings = make_settings(
+        tmp_path, uber_agent_chat_file=tmp_path / "uber-agent-chat.json", agy_bin=str(fake_agy)
+    )
     mgr = UberAgentManager(settings, turn_timeout_seconds=2.5)
 
     async def _run() -> None:
@@ -221,7 +218,7 @@ def test_godel_upload_exact_5mib_boundary_multipart_spoofing_and_message_symlink
     tmp_path: Path,
 ) -> None:
     """GÖDEL Probe 4: Exact 5 MiB vs 5 MiB+1 boundary, multipart spoofing, symlink in message."""
-    settings = _make_settings(tmp_path)
+    settings = make_settings(tmp_path, uber_agent_chat_file=tmp_path / "uber-agent-chat.json")
     app = create_app(settings)
 
     exact_5mib_png = PNG_BYTES + (b"\x00" * (MAX_UPLOAD_BYTES - len(PNG_BYTES)))
@@ -1127,7 +1124,11 @@ def test_godel_orphan_grandchild_process_group_killed_on_stop_and_timeout(
         # Case A: stop_turn() kills entire process group including SIGTERM-ignoring grandchild
         stop_agy, stop_pid_file = _make_fake_agy(tmp_path / "stop_case")
         mgr_stop = UberAgentManager(
-            _make_settings(tmp_path / "stop_case", agy_bin=str(stop_agy)),
+            make_settings(
+                tmp_path / "stop_case",
+                uber_agent_chat_file=tmp_path / "stop_case" / "uber-agent-chat.json",
+                agy_bin=str(stop_agy),
+            ),
             turn_timeout_seconds=10.0,
         )
         await mgr_stop.start_turn(UberAgentMessageRequest(message="Spawn and stop"))
@@ -1150,7 +1151,11 @@ def test_godel_orphan_grandchild_process_group_killed_on_stop_and_timeout(
         # Case B: turn timeout kills entire process group including SIGTERM-ignoring grandchild
         to_agy, to_pid_file = _make_fake_agy(tmp_path / "timeout_case")
         mgr_to = UberAgentManager(
-            _make_settings(tmp_path / "timeout_case", agy_bin=str(to_agy)),
+            make_settings(
+                tmp_path / "timeout_case",
+                uber_agent_chat_file=tmp_path / "timeout_case" / "uber-agent-chat.json",
+                agy_bin=str(to_agy),
+            ),
             turn_timeout_seconds=0.4,
         )
         await mgr_to.start_turn(UberAgentMessageRequest(message="Spawn and timeout"))
@@ -1189,7 +1194,11 @@ def test_godel_heavy_stderr_nonzero_exit_and_extract_error_edge_cases(tmp_path: 
     )
     fake_agy.chmod(0o755)
     mgr = UberAgentManager(
-        _make_settings(tmp_path / "stderr_fail", agy_bin=str(fake_agy)),
+        make_settings(
+            tmp_path / "stderr_fail",
+            uber_agent_chat_file=tmp_path / "stderr_fail" / "uber-agent-chat.json",
+            agy_bin=str(fake_agy),
+        ),
         turn_timeout_seconds=4.0,
     )
 
@@ -1225,7 +1234,10 @@ def test_godel_heavy_stderr_nonzero_exit_and_extract_error_edge_cases(tmp_path: 
             yield json.dumps(payload)
 
         case_mgr = UberAgentManager(
-            _make_settings(tmp_path / f"err_edge_{idx}"),
+            make_settings(
+                tmp_path / f"err_edge_{idx}",
+                uber_agent_chat_file=tmp_path / f"err_edge_{idx}" / "uber-agent-chat.json",
+            ),
             runner=_err_runner,
         )
 
@@ -1286,7 +1298,12 @@ def test_godel_frontend_mobile_jump_history_hygiene_and_weird_upload_headers(
     assert desk["historyIndexAfterEsc2"] == 0
 
     # Backend also decodes malformed percent sequences and encoded backslash traversal safely
-    app = create_app(_make_settings(tmp_path / "weird_name_api"))
+    app = create_app(
+        make_settings(
+            tmp_path / "weird_name_api",
+            uber_agent_chat_file=tmp_path / "weird_name_api" / "uber-agent-chat.json",
+        )
+    )
     with TestClient(app) as client:
         r_weird = client.post(
             "/api/uber-agent/upload",
