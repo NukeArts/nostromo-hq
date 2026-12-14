@@ -253,7 +253,7 @@ def test_refactor_audit_fix_creates_deduped_task_tickets_and_dispatches_crew(
     assert all(p["ticket_type"] == "task" for p in created_payloads)
     assert all(str(p["title"]).startswith("[Refactor][") for p in created_payloads)
     assert "REFACTOR_AUDIT.md" in str(created_payloads[0]["description"])
-    assert bumped_keys == ["TKT-0010", "TKT-0201", "TKT-0202"]
+    assert bumped_keys == []
 
 
 def test_refactor_audit_validation_traversal_symlinks_and_malformed_payloads(

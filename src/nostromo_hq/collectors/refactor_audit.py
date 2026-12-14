@@ -22,7 +22,6 @@ from nostromo_hq.collectors.security_audit import (
 )
 from nostromo_hq.collectors.tickets import (
     TicketsServiceError,
-    bump_ticket,
     collect_tickets_overview,
     create_ticket,
 )
@@ -361,7 +360,7 @@ class RefactorAuditManager:
             )
 
         creator = ticket_creator or (lambda **kwargs: create_ticket(self._settings, **kwargs))
-        bumper = ticket_bumper or (lambda key: bump_ticket(self._settings, key))
+        _ = ticket_bumper  # Retained for signature compatibility; refactor findings stay unbumped.
 
         results: list[dict[str, Any]] = []
         created_count = 0
@@ -396,25 +395,21 @@ class RefactorAuditManager:
             queued_for_crew = False
             crew_note: str | None = None
 
-            if start_crew:
+            # Refactor findings stay at normal queue priority — reserve Bumped ↑
+            # strictly for human Boss overrides and Critical/High security findings.
+            if start_crew and crew_manager is not None:
                 try:
-                    bumper(ticket_key)
-                except Exception as exc:
-                    logger.debug("Best-effort bump for %s skipped: %s", ticket_key, exc)
-
-                if crew_manager is not None:
-                    try:
-                        run_info = crew_manager.start_for_ticket(ticket_key, CrewStartRequest())
-                        crew_started = True
-                        crew_slot = getattr(run_info, "crew_id", None) or "Crew"
-                        started_count += 1
-                    except TicketsServiceError as exc:
-                        if exc.status_code == 409:
-                            queued_for_crew = True
-                            queued_count += 1
-                            crew_note = exc.detail
-                        else:
-                            crew_note = exc.detail
+                    run_info = crew_manager.start_for_ticket(ticket_key, CrewStartRequest())
+                    crew_started = True
+                    crew_slot = getattr(run_info, "crew_id", None) or "Crew"
+                    started_count += 1
+                except TicketsServiceError as exc:
+                    if exc.status_code == 409:
+                        queued_for_crew = True
+                        queued_count += 1
+                        crew_note = exc.detail
+                    else:
+                        crew_note = exc.detail
 
             results.append(
                 {

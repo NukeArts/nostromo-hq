@@ -550,10 +550,12 @@ class SecurityAuditManager:
             crew_note: str | None = None
 
             if start_crew:
-                try:
-                    bumper(ticket_key)
-                except Exception as exc:
-                    logger.debug("Best-effort bump for %s skipped: %s", ticket_key, exc)
+                # Only auto-bump Critical/High security findings; Medium/Low stay normal priority.
+                if str(finding.get("severity") or "").strip().lower() in {"critical", "high"}:
+                    try:
+                        bumper(ticket_key)
+                    except Exception as exc:
+                        logger.debug("Best-effort bump for %s skipped: %s", ticket_key, exc)
 
                 if crew_manager is not None:
                     try:
