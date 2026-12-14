@@ -1,0 +1,71 @@
+/* Standalone Agents Strip in Overview Active Crews */
+.overview-standalone-agents {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.overview-standalone-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--info-border);
+  background-color: var(--bg-card);
+}
+
+.overview-standalone-left {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.overview-standalone-title {
+  font-weight: 700;
+  color: var(--text-primary);
+  font-size: 0.9rem;
+}
+
+.overview-standalone-project {
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 0.86rem;
+}
+
+.overview-standalone-meta {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.overview-standalone-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.btn-accent {
+  border: 1px solid var(--accent-strong);
+  background-color: var(--accent-strong);
+  color: var(--accent-ink);
+  cursor: pointer;
+}
+
+.btn-accent:hover:not(:disabled) {
+  background-color: var(--accent-strong-hover);
+  border-color: var(--accent-strong-hover);
+}
+
+.btn-accent:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+

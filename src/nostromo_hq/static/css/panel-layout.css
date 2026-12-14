@@ -1,0 +1,61 @@
+.panel-workspaces {
+  grid-column: span 6;
+}
+
+.panel-telemetry {
+  grid-column: span 12;
+}
+
+.panel-workloads {
+  grid-column: span 12;
+}
+
+.panel-local-services {
+  grid-column: span 12;
+}
+
+.panel-containers {
+  grid-column: span 12;
+}
+
+.panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.panel-title-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.panel-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.panel-meta {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+#boss-tickets-summary {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+
+.panel-body {
+  min-width: 0;
+}
+

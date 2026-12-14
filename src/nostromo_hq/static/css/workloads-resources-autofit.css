@@ -1,0 +1,7 @@
+/* Auto-fit Workloads Resources mode to eliminate 4-8px sub-pixel scrollbars */
+.overview-workloads-list.is-resources-mode {
+  height: auto;
+  min-height: 84px;
+  max-height: 360px;
+}
+

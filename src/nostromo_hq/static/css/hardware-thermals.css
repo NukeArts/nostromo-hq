@@ -1,0 +1,184 @@
+/* Batch 2: TKT-0056 Hardware Thermals, PSI, Swap, NIC, Stacked Agent Budget & 6-Core Mini-Display */
+.per-core-wrap {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.per-core-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.per-core-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 0;
+  border-radius: 4px;
+}
+
+.per-core-label {
+  font-size: 0.66rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.per-core-bar {
+  display: flex;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+
+.per-core-seg-user {
+  background-color: var(--accent);
+  height: 100%;
+}
+
+.per-core-seg-sys {
+  background-color: var(--warn-text);
+  height: 100%;
+}
+
+.per-core-seg-io {
+  background-color: var(--cpu-iowait);
+  height: 100%;
+}
+
+.per-core-pct {
+  font-size: 0.68rem;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.per-core-legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+  font-size: 0.66rem;
+  color: var(--text-muted);
+}
+
+.per-core-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.per-core-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.per-core-dot.is-user {
+  background-color: var(--accent);
+}
+
+.per-core-dot.is-sys {
+  background-color: var(--warn-text);
+}
+
+.per-core-dot.is-io {
+  background-color: var(--cpu-iowait);
+}
+
+.progress-track-stacked {
+  display: flex;
+  align-items: stretch;
+}
+
+.progress-fill-cache {
+  height: 100%;
+  background-color: var(--text-muted);
+  opacity: 0.35;
+  transition: width 0.25s ease;
+}
+
+.thermal-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.thermal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.78rem;
+}
+
+.thermal-bar-wrap {
+  flex: 1 1 auto;
+  height: 5px;
+  border-radius: 999px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+
+.thermal-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background-color: var(--accent);
+}
+
+.thermal-bar-fill.is-cool {
+  background-color: var(--ok-text);
+}
+
+.thermal-bar-fill.is-warm {
+  background-color: var(--warn-text);
+}
+
+.thermal-bar-fill.is-hot {
+  background-color: var(--danger-text);
+}
+
+.psi-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 6px 0 8px;
+}
+
+.psi-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 7px;
+  border-radius: 5px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+}
+
+.psi-chip.is-alert {
+  border-color: var(--warn-border);
+  background-color: var(--warn-bg);
+}
+
+.psi-chip-label {
+  font-size: 0.66rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.psi-chip-val {
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+

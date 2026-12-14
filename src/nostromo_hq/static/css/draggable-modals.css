@@ -1,0 +1,253 @@
+/* Draggable, Resizable & Maximizable Modal Windows */
+.project-modal,
+.boss-dialogue-modal,
+.board-lightbox-dialog {
+  position: relative;
+}
+
+.is-window-draggable {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.is-window-draggable button,
+.is-window-draggable a,
+.is-window-draggable input,
+.is-window-draggable select,
+.is-window-draggable textarea {
+  cursor: pointer;
+}
+
+.is-window-dragging,
+.is-window-dragging .is-window-draggable {
+  cursor: grabbing !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+body.is-modal-window-interacting {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+.project-modal.is-window-floating,
+.boss-dialogue-modal.is-window-floating,
+.board-lightbox-dialog.is-window-floating {
+  position: fixed;
+  margin: 0;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  z-index: 1002;
+}
+
+.project-modal.is-window-maximized,
+.boss-dialogue-modal.is-window-maximized,
+.board-lightbox-dialog.is-window-maximized {
+  position: fixed !important;
+  left: 16px !important;
+  top: 16px !important;
+  width: calc(100vw - 32px) !important;
+  height: calc(100dvh - 32px) !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  overflow: hidden;
+  z-index: 1002;
+}
+
+.project-modal.is-window-floating .project-modal-header,
+.project-modal.is-window-maximized .project-modal-header {
+  flex: 0 0 auto;
+}
+
+.project-modal.is-window-floating .project-modal-body,
+.project-modal.is-window-maximized .project-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.project-modal.is-window-floating .project-modal-docs-section:not(.hidden),
+.project-modal.is-window-maximized .project-modal-docs-section:not(.hidden) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 220px;
+}
+
+.project-modal.is-window-floating .project-modal-docs-body,
+.project-modal.is-window-maximized .project-modal-docs-body {
+  max-height: none;
+  flex: 1 1 auto;
+  min-height: 180px;
+}
+
+.project-modal.is-window-floating .metrics-report-table-wrap,
+.project-modal.is-window-maximized .metrics-report-table-wrap {
+  max-height: none;
+  flex: 1 1 auto;
+  min-height: 180px;
+}
+
+.board-lightbox-dialog.is-window-floating .board-lightbox-body,
+.board-lightbox-dialog.is-window-maximized .board-lightbox-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.board-lightbox-dialog.is-window-floating .board-lightbox-img,
+.board-lightbox-dialog.is-window-maximized .board-lightbox-img {
+  max-height: 100%;
+}
+
+.modal-window-max-btn {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+}
+
+.modal-window-max-btn:hover,
+.modal-window-max-btn:focus-visible {
+  color: var(--text-primary);
+}
+
+.modal-resize-handle {
+  position: absolute;
+  z-index: 8;
+  touch-action: none;
+}
+
+.modal-resize-n {
+  top: 0;
+  left: 12px;
+  right: 12px;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.modal-resize-s {
+  bottom: 0;
+  left: 12px;
+  right: 12px;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.modal-resize-e {
+  top: 12px;
+  bottom: 12px;
+  right: 0;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.modal-resize-w {
+  top: 12px;
+  bottom: 12px;
+  left: 0;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.modal-resize-ne {
+  top: 0;
+  right: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nesw-resize;
+  z-index: 9;
+}
+
+.modal-resize-nw {
+  top: 0;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  z-index: 9;
+}
+
+.modal-resize-sw {
+  bottom: 0;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nesw-resize;
+  z-index: 9;
+}
+
+.modal-resize-se {
+  bottom: 0;
+  right: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  z-index: 9;
+}
+
+.modal-resize-se::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 9px;
+  height: 9px;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0 2.5px,
+    var(--border-strong) 2.5px 4px
+  );
+  clip-path: polygon(100% 10%, 10% 100%, 100% 100%);
+  opacity: 0.8;
+  transition: opacity 0.12s ease, background-image 0.12s ease;
+}
+
+.modal-resize-se:hover::after,
+.is-window-resizing .modal-resize-se::after {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0 2.5px,
+    var(--accent) 2.5px 4px
+  );
+  opacity: 1;
+}
+
+.is-window-maximized .modal-resize-handle {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .modal-resize-handle,
+  .modal-window-max-btn {
+    display: none !important;
+  }
+
+  .is-window-draggable {
+    cursor: default;
+  }
+
+  .project-modal.is-window-floating,
+  .project-modal.is-window-maximized,
+  .boss-dialogue-modal.is-window-floating,
+  .boss-dialogue-modal.is-window-maximized,
+  .board-lightbox-dialog.is-window-floating,
+  .board-lightbox-dialog.is-window-maximized {
+    position: relative !important;
+    left: auto !important;
+    top: auto !important;
+    width: calc(100vw - 20px) !important;
+    height: auto !important;
+    max-width: 100% !important;
+    max-height: calc(100dvh - 20px) !important;
+  }
+}
+

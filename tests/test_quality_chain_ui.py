@@ -43,7 +43,7 @@ def test_tkt0144_modularity_css_tokens_hover_cls_and_xss_hygiene() -> None:
         Path("src/nostromo_hq/static/partials/04-modals-projects.html"),
         Path("src/nostromo_hq/static/js/project-modal.js"),
         Path("src/nostromo_hq/static/js/navigation-and-refresh.js"),
-        Path("src/nostromo_hq/static/js/events-and-theme.js"),
+        Path("src/nostromo_hq/static/js/event-bindings.js"),
     ]
     for rel in files:
         lines = (REPO_ROOT / rel).read_text(encoding="utf-8").splitlines()

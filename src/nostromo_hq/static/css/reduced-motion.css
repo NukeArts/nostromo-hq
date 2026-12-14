@@ -1,0 +1,47 @@
+@media (prefers-reduced-motion: reduce) {
+  .badge-info.is-live-running::before,
+  .agent-running-live-dot,
+  .autopilot-dot.is-sweeping,
+  .crew-step.is-active .crew-step-glyph,
+  .wf-node.is-active .wf-node-glyph,
+  .nostromo-tooltip {
+    animation: none;
+    opacity: 1;
+  }
+
+  #refresh-btn.is-refreshing .refresh-icon,
+  .refresh-icon-btn.is-refreshing .refresh-icon {
+    animation: none;
+    opacity: 0.7;
+  }
+
+  .live-refresh-pill,
+  .live-status-btn,
+  .live-dot,
+  .live-interval-select,
+  .btn-icon-ghost,
+  .btn-ghost,
+  .crew-slot-card,
+  .agent-running-row,
+  .agent-running-jump,
+  .crew-friction .btn-text-toggle,
+  .crew-friction-jump-btn,
+  .crew-friction-rerun-btn,
+  .crew-friction-dismiss-btn,
+  .boss-rerun-done-confirm-btn,
+  .boss-rerun-done-cancel-btn,
+  .boss-dialogue-msg,
+  .boss-dialogue-msg.is-spotlight-target,
+  .boss-dialogue-expand-btn,
+  .boss-dialogue-disclosure-btn,
+  .boss-dialogue-jump-latest,
+  .boss-mobile-back-btn,
+  .wf-node,
+  .note-token-link,
+  .toggle-control,
+  .toggle-control input[type="checkbox"],
+  .toggle-control input[type="checkbox"]::after {
+    transition: none;
+  }
+}
+

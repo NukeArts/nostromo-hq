@@ -594,7 +594,7 @@ main().catch((err) => {
 
 def test_godel_light_dark_contrast_and_zero_hover_cls() -> None:
     """GÖDEL Probe 5: Light/Dark WCAG AA contrast (>= 4.5:1) and 0px hover CLS on loop strip."""
-    tokens_css = (STATIC_DIR / "css" / "tokens-and-header.css").read_text(encoding="utf-8")
+    tokens_css = (STATIC_DIR / "css" / "tokens.css").read_text(encoding="utf-8")
     loop_css = (
         (STATIC_DIR / "css" / "audit-loop-shared.css").read_text(encoding="utf-8")
         + "\n"

@@ -656,10 +656,8 @@ vm.runInContext(code, ctx, { timeout: 5000 });
 
 def test_godel_probe_5_dual_theme_wcag_aa_zero_hover_cls_tooltip_and_mobile_390px() -> None:
     """GÖDEL Probe 5: WCAG AA contrast (Dark & Light), 0px hover CLS, unclipped tooltip, 390px."""
-    tokens_css = (STATIC_DIR / "css" / "tokens-and-header.css").read_text(encoding="utf-8")
-    tooltip_css = (STATIC_DIR / "css" / "pipeline-and-workflow-graph.css").read_text(
-        encoding="utf-8"
-    )
+    tokens_css = (STATIC_DIR / "css" / "tokens.css").read_text(encoding="utf-8")
+    tooltip_css = (STATIC_DIR / "css" / "boss-crew-controls.css").read_text(encoding="utf-8")
     est_css = (STATIC_DIR / "css" / "ticket-estimator.css").read_text(encoding="utf-8")
 
     light_tokens = _parse_css_tokens(tokens_css, 'html[data-theme="light"]')

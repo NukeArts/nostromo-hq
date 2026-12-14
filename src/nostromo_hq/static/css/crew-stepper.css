@@ -1,0 +1,147 @@
+/* 5-Step Pipeline Stepper & 1-Line Friction Spotlight */
+.crew-stepper {
+  padding: 8px;
+  min-width: 0;
+  max-width: 100%;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.crew-stepper.is-workflow-graph {
+  padding: 6px 8px;
+}
+
+.crew-stepper-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.crew-stepper-list.is-research {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.crew-step {
+  position: relative;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-input);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.crew-step:not(:last-child)::after {
+  content: "›";
+  position: absolute;
+  right: -10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.crew-step-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-weight: 650;
+  line-height: 1.3;
+  min-width: 0;
+}
+
+.crew-step-glyph {
+  flex: 0 0 auto;
+  font-size: 0.74rem;
+  line-height: 1;
+}
+
+.crew-step-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crew-step-sub {
+  font-size: 0.71rem;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crew-step.is-pending {
+  background-color: var(--bg-input);
+  border-color: var(--border-subtle);
+}
+
+.crew-step.is-pending .crew-step-head {
+  color: var(--text-secondary);
+}
+
+.crew-step.is-pending .crew-step-sub {
+  color: var(--text-muted);
+}
+
+.crew-step.is-active {
+  background-color: var(--info-bg);
+  border-color: var(--accent);
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.crew-step.is-active .crew-step-head {
+  color: var(--text-primary);
+}
+
+.crew-step.is-active .crew-step-glyph {
+  color: var(--info-text);
+  animation: nostromo-live-pulse 1.8s ease-in-out infinite;
+}
+
+.crew-step.is-active .crew-step-sub {
+  color: var(--info-text);
+}
+
+.crew-step.is-passed {
+  background-color: var(--ok-bg);
+  border-color: var(--ok-border);
+}
+
+.crew-step.is-passed .crew-step-head {
+  color: var(--ok-text);
+}
+
+.crew-step.is-passed .crew-step-sub {
+  color: var(--text-primary);
+}
+
+.crew-step.is-failed {
+  background-color: var(--danger-bg);
+  border-color: var(--danger-border);
+}
+
+.crew-step.is-failed .crew-step-head,
+.crew-step.is-failed .crew-step-sub {
+  color: var(--danger-text);
+}
+
+.crew-step.is-skipped {
+  background-color: var(--bg-input);
+  border: 1px dashed var(--border-strong);
+}
+
+.crew-step.is-skipped .crew-step-head,
+.crew-step.is-skipped .crew-step-sub {
+  color: var(--text-muted);
+}
+
