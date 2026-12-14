@@ -419,7 +419,12 @@
     }
     if (dom.kpiDrift) {
       dom.kpiDrift.addEventListener("click", () => {
-        depsUi.driftOnly = !depsUi.driftOnly;
+        if (depsUi.viewMode === "advisories") {
+          depsUi.viewMode = "fleet";
+          depsUi.driftOnly = true;
+        } else {
+          depsUi.driftOnly = !depsUi.driftOnly;
+        }
         if (typeof renderDependenciesModal === "function") {
           renderDependenciesModal();
         }
@@ -460,7 +465,12 @@
     }
     if (dom.directToggle) {
       dom.directToggle.addEventListener("click", () => {
-        depsUi.directOnly = !depsUi.directOnly;
+        if (depsUi.viewMode === "advisories") {
+          depsUi.viewMode = "fleet";
+          depsUi.directOnly = true;
+        } else {
+          depsUi.directOnly = !depsUi.directOnly;
+        }
         if (typeof renderDependenciesModal === "function") {
           renderDependenciesModal();
         }
@@ -468,7 +478,12 @@
     }
     if (dom.driftToggle) {
       dom.driftToggle.addEventListener("click", () => {
-        depsUi.driftOnly = !depsUi.driftOnly;
+        if (depsUi.viewMode === "advisories") {
+          depsUi.viewMode = "fleet";
+          depsUi.driftOnly = true;
+        } else {
+          depsUi.driftOnly = !depsUi.driftOnly;
+        }
         if (typeof renderDependenciesModal === "function") {
           renderDependenciesModal();
         }

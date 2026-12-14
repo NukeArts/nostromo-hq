@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+import socket
 from collections.abc import Iterable
 from urllib.parse import urlsplit
 
@@ -11,7 +12,11 @@ from fastapi import Request
 
 UNSAFE_HTTP_METHODS: frozenset[str] = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _SAFE_FETCH_SITES: frozenset[str] = frozenset({"same-origin", "none"})
-_DEFAULT_ALLOWED_HOSTNAMES: frozenset[str] = frozenset({"localhost", "testserver"})
+_LOCAL_HOSTNAME: str = socket.gethostname().strip().lower().rstrip(".")
+_DEFAULT_ALLOWED_HOSTNAMES: frozenset[str] = frozenset(
+    {"localhost", "testserver", *({_LOCAL_HOSTNAME} if _LOCAL_HOSTNAME else ())}
+)
+_TAILSCALE_CGNAT_NETWORK: ipaddress.IPv4Network = ipaddress.IPv4Network("100.64.0.0/10")
 _FORBIDDEN_HOST_CHARS_RE = re.compile(r"[\x00-\x20\x7f@/?#\\]")
 
 
@@ -63,9 +68,12 @@ def is_allowed_host(
         return True
 
     if (
-        hostname.endswith(".local")
-        and len(hostname) > len(".local")
+        (
+            (hostname.endswith(".local") and len(hostname) > len(".local"))
+            or (hostname.endswith(".ts.net") and len(hostname) > len(".ts.net"))
+        )
         and not hostname.startswith(".")
+        and ".." not in hostname
     ):
         return True
 
@@ -77,6 +85,8 @@ def is_allowed_host(
     target = ip.ipv4_mapped if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped else ip
     if target.is_unspecified or target.is_multicast:
         return False
+    if isinstance(target, ipaddress.IPv4Address) and target in _TAILSCALE_CGNAT_NETWORK:
+        return True
     return bool(target.is_loopback or target.is_private or target.is_link_local)
 
 

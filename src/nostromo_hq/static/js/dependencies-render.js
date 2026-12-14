@@ -191,9 +191,10 @@
       dom.kpiProjects.setAttribute("aria-pressed", byProj ? "true" : "false");
     }
     if (dom.kpiDrift) {
+      const driftActive = depsUi.viewMode !== "advisories" && depsUi.driftOnly;
       dom.kpiDrift.classList.toggle("is-drift-alert", driftCount > 0);
-      dom.kpiDrift.classList.toggle("is-active", depsUi.driftOnly);
-      dom.kpiDrift.setAttribute("aria-pressed", depsUi.driftOnly ? "true" : "false");
+      dom.kpiDrift.classList.toggle("is-active", driftActive);
+      dom.kpiDrift.setAttribute("aria-pressed", driftActive ? "true" : "false");
     }
   }
 

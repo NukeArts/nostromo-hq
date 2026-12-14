@@ -1,5 +1,104 @@
   let activeTooltipEl = null;
   let activeTooltipTrigger = null;
+  let pendingTooltipTrigger = null;
+  let tooltipShowTimer = null;
+  let tooltipHideTimer = null;
+  let tooltipLastClosedAt = 0;
+
+  const TOOLTIP_HOVER_INTENT_MS = 320;
+  const TOOLTIP_WARM_SWITCH_MS = 90;
+  const TOOLTIP_HIDE_GRACE_MS = 90;
+  const TOOLTIP_WARM_WINDOW_MS = 220;
+
+  function hasTooltipTimers() {
+    return (
+      typeof window !== "undefined" &&
+      typeof window.setTimeout === "function" &&
+      typeof window.clearTimeout === "function"
+    );
+  }
+
+  function clearTooltipTimers() {
+    if (hasTooltipTimers()) {
+      if (tooltipShowTimer !== null) {
+        window.clearTimeout(tooltipShowTimer);
+      }
+      if (tooltipHideTimer !== null) {
+        window.clearTimeout(tooltipHideTimer);
+      }
+    }
+    tooltipShowTimer = null;
+    tooltipHideTimer = null;
+    pendingTooltipTrigger = null;
+  }
+
+  function scheduleDarkTooltipShow(trigger, { warm = false } = {}) {
+    if (!trigger) {
+      return;
+    }
+    if (!hasTooltipTimers()) {
+      showDarkTooltip(trigger);
+      return;
+    }
+    if (tooltipHideTimer !== null) {
+      window.clearTimeout(tooltipHideTimer);
+      tooltipHideTimer = null;
+    }
+    if (activeTooltipTrigger === trigger) {
+      pendingTooltipTrigger = null;
+      if (tooltipShowTimer !== null) {
+        window.clearTimeout(tooltipShowTimer);
+        tooltipShowTimer = null;
+      }
+      return;
+    }
+    if (pendingTooltipTrigger === trigger && tooltipShowTimer !== null) {
+      return;
+    }
+    if (tooltipShowTimer !== null) {
+      window.clearTimeout(tooltipShowTimer);
+      tooltipShowTimer = null;
+    }
+    pendingTooltipTrigger = trigger;
+    const recentlyOpen =
+      Boolean(activeTooltipTrigger) ||
+      (tooltipLastClosedAt > 0 && Date.now() - tooltipLastClosedAt <= TOOLTIP_WARM_WINDOW_MS);
+    const delayMs = warm || recentlyOpen ? TOOLTIP_WARM_SWITCH_MS : TOOLTIP_HOVER_INTENT_MS;
+    tooltipShowTimer = window.setTimeout(() => {
+      tooltipShowTimer = null;
+      const target = pendingTooltipTrigger;
+      pendingTooltipTrigger = null;
+      if (!target) {
+        return;
+      }
+      if ("isConnected" in target && target.isConnected === false) {
+        return;
+      }
+      showDarkTooltip(target);
+    }, delayMs);
+  }
+
+  function scheduleDarkTooltipHide() {
+    if (!hasTooltipTimers()) {
+      hideDarkTooltip();
+      return;
+    }
+    if (tooltipShowTimer !== null) {
+      window.clearTimeout(tooltipShowTimer);
+      tooltipShowTimer = null;
+    }
+    pendingTooltipTrigger = null;
+    if (!activeTooltipTrigger) {
+      return;
+    }
+    if (tooltipHideTimer !== null) {
+      window.clearTimeout(tooltipHideTimer);
+    }
+    tooltipHideTimer = window.setTimeout(() => {
+      tooltipHideTimer = null;
+      hideDarkTooltip();
+    }, TOOLTIP_HIDE_GRACE_MS);
+  }
 
   function ensureDarkTooltipElement() {
     if (activeTooltipEl) {
@@ -21,8 +120,12 @@
   }
 
   function hideDarkTooltip() {
+    clearTooltipTimers();
     const prevTrigger = activeTooltipTrigger;
     activeTooltipTrigger = null;
+    if (prevTrigger) {
+      tooltipLastClosedAt = Date.now();
+    }
     if (prevTrigger && typeof prevTrigger.getAttribute === "function") {
       const existing = String(prevTrigger.getAttribute("aria-describedby") || "").trim();
       if (existing) {
@@ -85,6 +188,7 @@
   }
 
   function showDarkTooltip(trigger) {
+    clearTooltipTimers();
     if (!trigger || typeof trigger.getAttribute !== "function") {
       return;
     }
@@ -194,21 +298,28 @@
     document.addEventListener("mouseover", (event) => {
       const trigger = findTooltipTrigger(event && event.target);
       if (trigger) {
-        showDarkTooltip(trigger);
+        scheduleDarkTooltipShow(trigger);
       }
     });
     document.addEventListener("mouseout", (event) => {
+      const nextTrigger = findTooltipTrigger(event && event.relatedTarget);
+      if (pendingTooltipTrigger && nextTrigger !== pendingTooltipTrigger) {
+        if (hasTooltipTimers() && tooltipShowTimer !== null) {
+          window.clearTimeout(tooltipShowTimer);
+        }
+        tooltipShowTimer = null;
+        pendingTooltipTrigger = null;
+      }
       if (!activeTooltipTrigger) {
         return;
       }
-      const nextTrigger = findTooltipTrigger(event && event.relatedTarget);
       if (nextTrigger && nextTrigger === activeTooltipTrigger) {
         return;
       }
       if (nextTrigger) {
-        showDarkTooltip(nextTrigger);
+        scheduleDarkTooltipShow(nextTrigger, { warm: true });
       } else {
-        hideDarkTooltip();
+        scheduleDarkTooltipHide();
       }
     });
     document.addEventListener("focusin", (event) => {
