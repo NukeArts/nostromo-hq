@@ -85,6 +85,20 @@ class AuditSpec:
     description_builder: Callable[[str, dict[str, Any]], str]
 
 
+@dataclass(frozen=True, slots=True)
+class FixTicketBatchSpec:
+    """Selection, crew-launch, and callback overrides for audit fix-ticket creation."""
+
+    finding_ids: list[str] | None = None
+    all_high_plus: bool = False
+    scope: str | None = None
+    start_crew: bool = False
+    crew_manager: Any | None = None
+    tickets_loader: Callable[[], list[Any]] | None = None
+    ticket_creator: Callable[..., Any] | None = None
+    ticket_bumper: Callable[[str], Any] | None = None
+
+
 def _utc_iso() -> str:
     return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
@@ -550,10 +564,146 @@ class _BaseAuditManager:
             "severity_counts": severity_counts,
         }
 
+    def _launch_crew_for_fix_ticket(
+        self,
+        ticket_key: str,
+        finding: dict[str, Any],
+        *,
+        crew_manager: Any | None,
+        bumper: Callable[[str], Any],
+    ) -> tuple[bool, str | None, bool, str | None]:
+        """Optionally bump high+ security tickets and start/queue a crew run."""
+        if self.AUDIT_SPEC.bump_high_plus and str(
+            finding.get("severity") or ""
+        ).strip().lower() in {
+            "critical",
+            "high",
+        }:
+            try:
+                bumper(ticket_key)
+            except Exception as exc:
+                logger.debug("Best-effort bump for %s skipped: %s", ticket_key, exc)
+
+        if crew_manager is None:
+            return False, None, False, None
+
+        try:
+            run_info = crew_manager.start_for_ticket(ticket_key, CrewStartRequest())
+            crew_slot = getattr(run_info, "crew_id", None) or "Crew"
+            return True, crew_slot, False, None
+        except TicketsServiceError as exc:
+            return False, None, exc.status_code == 409, exc.detail
+
+    def _create_or_reuse_fix_finding(
+        self,
+        project_label: str,
+        finding: dict[str, Any],
+        *,
+        batch: FixTicketBatchSpec,
+        creator: Callable[..., Any],
+        bumper: Callable[[str], Any],
+    ) -> dict[str, Any]:
+        """Create or reuse one audit fix ticket and optionally launch a crew for it."""
+        spec = self.AUDIT_SPEC
+        existing_key = finding.get("existing_ticket_id")
+        existing_status = str(finding.get("existing_ticket_status") or "").lower()
+        reused = bool(existing_key and existing_status != "done")
+
+        if reused:
+            ticket_key = str(existing_key)
+        else:
+            try:
+                created_ticket = creator(
+                    project=project_label,
+                    title=spec.title_builder(finding["severity"], finding["title"]),
+                    description=spec.description_builder(project_label, finding),
+                    ticket_type=spec.ticket_type,
+                )
+            except TicketsServiceError as exc:
+                raise spec.error_cls(exc.status_code, exc.detail) from exc
+            ticket_key = str(created_ticket.ticket_key)
+
+        crew_started = False
+        crew_slot: str | None = None
+        queued_for_crew = False
+        crew_note: str | None = None
+        if batch.start_crew:
+            crew_started, crew_slot, queued_for_crew, crew_note = self._launch_crew_for_fix_ticket(
+                ticket_key,
+                finding,
+                crew_manager=batch.crew_manager,
+                bumper=bumper,
+            )
+
+        return {
+            "finding_id": finding["id"],
+            "severity": finding["severity"],
+            "title": finding["title"],
+            "ticket_key": ticket_key,
+            "reused": reused,
+            "crew_started": crew_started,
+            "crew_slot": crew_slot,
+            "queued_for_crew": queued_for_crew,
+            "crew_note": crew_note,
+        }
+
+    def _execute_fix_ticket_batch(
+        self,
+        project_name: str,
+        batch: FixTicketBatchSpec,
+    ) -> dict[str, Any]:
+        """Execute a deduplicated fix-ticket batch described by ``FixTicketBatchSpec``."""
+        spec = self.AUDIT_SPEC
+        existing_tickets: list[Any] = []
+        if batch.tickets_loader is not None:
+            existing_tickets = batch.tickets_loader()
+        else:
+            overview = collect_tickets_overview(self._settings)
+            if overview.status == "ok":
+                existing_tickets = list(overview.tickets)
+
+        report = self.get_report(project_name, existing_tickets=existing_tickets)
+        findings: list[dict[str, Any]] = report["findings"]
+        if not findings:
+            raise spec.error_cls(
+                400,
+                f"No structured findings found in {spec.report_filename} "
+                f"for '{report['project']}'.",
+            )
+
+        selected = self._select_findings(
+            findings,
+            finding_ids=batch.finding_ids,
+            all_high_plus=batch.all_high_plus,
+            scope=batch.scope,
+        )
+        creator = batch.ticket_creator or (lambda **kwargs: create_ticket(self._settings, **kwargs))
+        bumper = batch.ticket_bumper or (lambda key: bump_ticket(self._settings, key))
+
+        results = [
+            self._create_or_reuse_fix_finding(
+                report["project"],
+                finding,
+                batch=batch,
+                creator=creator,
+                bumper=bumper,
+            )
+            for finding in selected
+        ]
+        return {
+            "project": report["project"],
+            "created_count": sum(1 for item in results if not item["reused"]),
+            "reused_count": sum(1 for item in results if item["reused"]),
+            "started_count": sum(1 for item in results if item["crew_started"]),
+            "queued_count": sum(1 for item in results if item["queued_for_crew"]),
+            "items": results,
+        }
+
     def create_fix_tickets(
         self,
         project_name: str,
         *,
+        batch: FixTicketBatchSpec | None = None,
         finding_ids: list[str] | None = None,
         all_high_plus: bool = False,
         scope: str | None = None,
@@ -564,114 +714,17 @@ class _BaseAuditManager:
         ticket_bumper: Callable[[str], Any] | None = None,
     ) -> dict[str, Any]:
         """Create deduplicated tickets for selected findings and optionally launch a crew."""
-        spec = self.AUDIT_SPEC
-        err_cls = spec.error_cls
-
-        existing_tickets: list[Any] = []
-        if tickets_loader is not None:
-            existing_tickets = tickets_loader()
-        else:
-            overview = collect_tickets_overview(self._settings)
-            if overview.status == "ok":
-                existing_tickets = list(overview.tickets)
-
-        report = self.get_report(project_name, existing_tickets=existing_tickets)
-        findings: list[dict[str, Any]] = report["findings"]
-        if not findings:
-            raise err_cls(
-                400,
-                f"No structured findings found in {spec.report_filename} "
-                f"for '{report['project']}'.",
-            )
-
-        selected = self._select_findings(
-            findings,
+        resolved_batch = batch or FixTicketBatchSpec(
             finding_ids=finding_ids,
             all_high_plus=all_high_plus,
             scope=scope,
+            start_crew=start_crew,
+            crew_manager=crew_manager,
+            tickets_loader=tickets_loader,
+            ticket_creator=ticket_creator,
+            ticket_bumper=ticket_bumper,
         )
-
-        creator = ticket_creator or (lambda **kwargs: create_ticket(self._settings, **kwargs))
-        bumper = ticket_bumper or (lambda key: bump_ticket(self._settings, key))
-
-        results: list[dict[str, Any]] = []
-        created_count = 0
-        reused_count = 0
-        started_count = 0
-        queued_count = 0
-
-        for finding in selected:
-            existing_key = finding.get("existing_ticket_id")
-            existing_status = str(finding.get("existing_ticket_status") or "").lower()
-            reused = False
-
-            if existing_key and existing_status != "done":
-                ticket_key = str(existing_key)
-                reused = True
-                reused_count += 1
-            else:
-                try:
-                    created_ticket = creator(
-                        project=report["project"],
-                        title=spec.title_builder(finding["severity"], finding["title"]),
-                        description=spec.description_builder(report["project"], finding),
-                        ticket_type=spec.ticket_type,
-                    )
-                except TicketsServiceError as exc:
-                    raise err_cls(exc.status_code, exc.detail) from exc
-                ticket_key = str(created_ticket.ticket_key)
-                created_count += 1
-
-            crew_started = False
-            crew_slot: str | None = None
-            queued_for_crew = False
-            crew_note: str | None = None
-
-            if start_crew:
-                # Only auto-bump Critical/High security findings; Refactor & Medium/Low stay normal.
-                if spec.bump_high_plus and str(finding.get("severity") or "").strip().lower() in {
-                    "critical",
-                    "high",
-                }:
-                    try:
-                        bumper(ticket_key)
-                    except Exception as exc:
-                        logger.debug("Best-effort bump for %s skipped: %s", ticket_key, exc)
-
-                if crew_manager is not None:
-                    try:
-                        run_info = crew_manager.start_for_ticket(ticket_key, CrewStartRequest())
-                        crew_started = True
-                        crew_slot = getattr(run_info, "crew_id", None) or "Crew"
-                        started_count += 1
-                    except TicketsServiceError as exc:
-                        if exc.status_code == 409:
-                            queued_for_crew = True
-                            queued_count += 1
-                        crew_note = exc.detail
-
-            results.append(
-                {
-                    "finding_id": finding["id"],
-                    "severity": finding["severity"],
-                    "title": finding["title"],
-                    "ticket_key": ticket_key,
-                    "reused": reused,
-                    "crew_started": crew_started,
-                    "crew_slot": crew_slot,
-                    "queued_for_crew": queued_for_crew,
-                    "crew_note": crew_note,
-                }
-            )
-
-        return {
-            "project": report["project"],
-            "created_count": created_count,
-            "reused_count": reused_count,
-            "started_count": started_count,
-            "queued_count": queued_count,
-            "items": results,
-        }
+        return self._execute_fix_ticket_batch(project_name, resolved_batch)
 
     def start_audit(self, project_name: str, *, file_tickets: bool = False) -> dict[str, Any]:
         spec = self.AUDIT_SPEC

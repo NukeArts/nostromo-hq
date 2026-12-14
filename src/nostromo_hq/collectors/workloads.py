@@ -462,6 +462,62 @@ def collect_workloads(settings: DashboardSettings) -> WorkloadsPayload:
     )
 
 
+def _classify_agent_process_group(
+    pids: set[int],
+    procs: dict[int, dict[str, Any]],
+    *,
+    include_agy_tag: bool = False,
+) -> tuple[float, int, float, list[str]]:
+    """Aggregate CPU, RSS KiB, memory %, and sorted workload tags for a set of PIDs."""
+    cpu_sum = 0.0
+    rss_kb_sum = 0
+    mem_sum = 0.0
+    tags_found: set[str] = set()
+    for pid in pids:
+        info = procs[pid]
+        cpu_sum += info["cpu"]
+        rss_kb_sum += info["rss_kb"]
+        mem_sum += info["mem"]
+        cat = _classify_process(pid, info["args"])
+        if cat is not None:
+            tags_found.add(cat)
+        elif "podman" in info["comm"].lower():
+            tags_found.add("podman")
+        elif include_agy_tag:
+            comm_low = info["comm"].lower()
+            args_low = info["args"].lower()
+            if comm_low == "agy" or "/agy " in args_low or "antigravity" in args_low:
+                tags_found.add("agy")
+    return cpu_sum, rss_kb_sum, mem_sum, sorted(tags_found)
+
+
+def _collect_local_service_resource(
+    procs: dict[int, dict[str, Any]],
+    claimed_pids: set[int],
+) -> AgentResourceUsage | None:
+    """Aggregate unclaimed local host service processes into a single resource bucket."""
+    service_pids = {
+        pid
+        for pid, info in procs.items()
+        if pid not in claimed_pids and any(kw in info["args"].lower() for kw in _SERVICE_KEYWORDS)
+    }
+    if not service_pids:
+        return None
+    svc_cpu = sum(procs[p]["cpu"] for p in service_pids)
+    svc_rss_kb = sum(procs[p]["rss_kb"] for p in service_pids)
+    svc_mem = sum(procs[p]["mem"] for p in service_pids)
+    return AgentResourceUsage(
+        group_key="services:hub",
+        label="Local Services & Hub",
+        role="services",
+        cpu_percent=round(svc_cpu, 1),
+        rss_mib=round(svc_rss_kb / 1024.0, 1),
+        mem_percent=round(svc_mem, 1),
+        process_count=len(service_pids),
+        child_tags=[],
+    )
+
+
 def collect_agent_resources(
     settings: DashboardSettings,
     crew_runs: list[CrewRunInfo],
@@ -505,38 +561,23 @@ def collect_agent_resources(
     resources: list[AgentResourceUsage] = []
 
     for run in running_crews:
-        subtree_pids: set[int] = set()
-        if run.pid is not None and run.pid in procs:
-            subtree_pids = _collect_subtree_pids(run.pid, children_map)
-        # Never double-count PIDs already attributed to another crew
+        subtree_pids = (
+            _collect_subtree_pids(run.pid, children_map)
+            if run.pid is not None and run.pid in procs
+            else set()
+        )
         unique_pids = subtree_pids - claimed_pids
         claimed_pids.update(unique_pids)
-
-        cpu_sum = 0.0
-        rss_kb_sum = 0
-        mem_sum = 0.0
-        tags_found: set[str] = set()
-        for pid in unique_pids:
-            info = procs[pid]
-            cpu_sum += info["cpu"]
-            rss_kb_sum += info["rss_kb"]
-            mem_sum += info["mem"]
-            cat = _classify_process(pid, info["args"])
-            if cat is not None:
-                tags_found.add(cat)
-            elif "podman" in info["comm"].lower():
-                tags_found.add("podman")
+        cpu_sum, rss_kb_sum, mem_sum, child_tags = _classify_agent_process_group(unique_pids, procs)
 
         role_label = run.active_roles[0] if run.active_roles else None
         slot = run.crew_id or "Crew"
         stage_part = run.current_stage or (role_label or "Running")
-        label = f"{slot} · {run.ticket_key} · {stage_part}"
-
         ticker, action, updated_at = tickers.get(run.ticket_key.upper(), (None, None, None))
         resources.append(
             AgentResourceUsage(
                 group_key=f"crew:{run.ticket_key.upper()}",
-                label=label,
+                label=f"{slot} · {run.ticket_key} · {stage_part}",
                 role=role_label,
                 crew_id=run.crew_id,
                 ticket_key=run.ticket_key,
@@ -547,52 +588,31 @@ def collect_agent_resources(
                 rss_mib=round(rss_kb_sum / 1024.0, 1),
                 mem_percent=round(mem_sum, 1),
                 process_count=len(unique_pids),
-                child_tags=sorted(tags_found),
+                child_tags=child_tags,
                 reasoning_ticker=ticker,
                 current_action=action,
                 reasoning_updated_at=updated_at,
             )
         )
 
-    # Detect standalone agents (e.g. Security Auditor, Design Checkup) before Local Services & Hub
     for root in detect_standalone_agent_roots(procs, settings.workspace_dir):
         root_pid = int(root["pid"])
         if root_pid in claimed_pids:
             continue
-        subtree_pids = _collect_subtree_pids(root_pid, children_map)
-        unique_pids = subtree_pids - claimed_pids
+        unique_pids = _collect_subtree_pids(root_pid, children_map) - claimed_pids
         if not unique_pids:
             continue
         claimed_pids.update(unique_pids)
-
-        cpu_sum = 0.0
-        rss_kb_sum = 0
-        mem_sum = 0.0
-        tags_found: set[str] = set()
-        for pid in unique_pids:
-            info = procs[pid]
-            cpu_sum += info["cpu"]
-            rss_kb_sum += info["rss_kb"]
-            mem_sum += info["mem"]
-            cat = _classify_process(pid, info["args"])
-            if cat is not None:
-                tags_found.add(cat)
-            elif "podman" in info["comm"].lower():
-                tags_found.add("podman")
-            else:
-                comm_low = info["comm"].lower()
-                args_low = info["args"].lower()
-                if comm_low == "agy" or "/agy " in args_low or "antigravity" in args_low:
-                    tags_found.add("agy")
-
+        cpu_sum, rss_kb_sum, mem_sum, child_tags = _classify_agent_process_group(
+            unique_pids, procs, include_agy_tag=True
+        )
         agent_type = str(root["agent_type"])
         agent_label = str(root["agent_label"])
         project_name = str(root["project"]) or None
-        label = f"{agent_label} · {project_name}" if project_name else agent_label
         resources.append(
             AgentResourceUsage(
                 group_key=f"standalone:{agent_type}:{project_name or root_pid}",
-                label=label,
+                label=f"{agent_label} · {project_name}" if project_name else agent_label,
                 role=f"standalone:{agent_type}",
                 crew_id="Standalone",
                 ticket_key=None,
@@ -603,34 +623,12 @@ def collect_agent_resources(
                 rss_mib=round(rss_kb_sum / 1024.0, 1),
                 mem_percent=round(mem_sum, 1),
                 process_count=len(unique_pids),
-                child_tags=sorted(tags_found),
+                child_tags=child_tags,
             )
         )
 
-    # Aggregate local host services (nostromo-hq, nostromo-tickets, yt-debloat, etc.)
-    service_pids: set[int] = set()
-    for pid, info in procs.items():
-        if pid in claimed_pids:
-            continue
-        args_lower = info["args"].lower()
-        if any(kw in args_lower for kw in _SERVICE_KEYWORDS):
-            service_pids.add(pid)
-
-    if service_pids:
-        svc_cpu = sum(procs[p]["cpu"] for p in service_pids)
-        svc_rss_kb = sum(procs[p]["rss_kb"] for p in service_pids)
-        svc_mem = sum(procs[p]["mem"] for p in service_pids)
-        resources.append(
-            AgentResourceUsage(
-                group_key="services:hub",
-                label="Local Services & Hub",
-                role="services",
-                cpu_percent=round(svc_cpu, 1),
-                rss_mib=round(svc_rss_kb / 1024.0, 1),
-                mem_percent=round(svc_mem, 1),
-                process_count=len(service_pids),
-                child_tags=[],
-            )
-        )
+    service_resource = _collect_local_service_resource(procs, claimed_pids)
+    if service_resource is not None:
+        resources.append(service_resource)
 
     return resources, host_total_mib

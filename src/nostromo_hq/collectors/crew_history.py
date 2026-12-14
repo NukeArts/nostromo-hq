@@ -17,6 +17,19 @@ _ClassifiedToken = tuple[str, str, CrewPipelineStep, int | None]
 
 
 @dataclass(frozen=True, slots=True)
+class StageSynthesisContext:
+    """Input timing and lifecycle context for synthesizing crew stage history."""
+
+    status: CrewRunStatus
+    started_at: str | None
+    updated_at: str | None
+    finished_at: str | None
+    exit_code: int | None
+    skip_ui: bool = False
+    is_research: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class _StageSynthesisContext:
     status: CrewRunStatus
     step_status: _StepStatus
@@ -207,51 +220,14 @@ def _synthesize_ship_steps(
     return steps
 
 
-def _synthesize_stage_history(
-    *,
-    current_stage: str | None,
-    current_cycle: int | None,
+def _build_stage_history_from_tokens(
+    ctx: _StageSynthesisContext,
+    classified_tokens: list[_ClassifiedToken],
+    resolved_cycle: int,
     active_roles: list[str],
-    status: CrewRunStatus,
-    started_at: str | None,
-    updated_at: str | None,
-    finished_at: str | None,
-    exit_code: int | None,
-    skip_ui: bool = False,
-    is_research: bool = False,
 ) -> list[CrewStageStep]:
-    """Synthesize CrewStageStep history from persistent crew-state JSON fields."""
-    stage_raw = (current_stage or "").strip().upper()
-    if not stage_raw and status != "succeeded":
-        return []
-
-    step_status: _StepStatus = (
-        "running" if status == "running" else ("passed" if status == "succeeded" else "failed")
-    )
-    ctx = _StageSynthesisContext(
-        status=status,
-        step_status=step_status,
-        started_at=started_at,
-        stage_ts=updated_at or started_at,
-        terminal_ts=(finished_at or updated_at) if status != "running" else None,
-        exit_code=exit_code,
-        skip_ui=skip_ui,
-        is_research=is_research,
-    )
-
-    if stage_raw == "DONE" or (not stage_raw and status == "succeeded"):
-        return _synthesize_done_history(ctx, current_cycle)
-
-    classified_tokens = _classify_stage_tokens(stage_raw)
-    if not classified_tokens:
-        return []
-
+    """Assemble the ordered CrewStageStep pipeline from classified stage tokens."""
     primary_step = classified_tokens[0][2]
-    resolved_cycle = next(
-        (cyc for _, _, _, cyc in classified_tokens if cyc is not None),
-        current_cycle or 1,
-    )
-
     if primary_step == "boss":
         return [
             CrewStageStep(
@@ -274,7 +250,6 @@ def _synthesize_stage_history(
             started_at=ctx.started_at,
         )
     ]
-
     if primary_step == "design":
         history.append(
             CrewStageStep(
@@ -291,12 +266,7 @@ def _synthesize_stage_history(
 
     if not ctx.skip_ui:
         history.append(
-            CrewStageStep(
-                stage="UI-DESIGNER",
-                role="ui-designer",
-                step="design",
-                status="passed",
-            )
+            CrewStageStep(stage="UI-DESIGNER", role="ui-designer", step="design", status="passed")
         )
 
     if primary_step == "dev":
@@ -323,7 +293,6 @@ def _synthesize_stage_history(
             status="passed",
         )
     )
-
     if primary_step == "verify":
         history.extend(
             _synthesize_verify_steps(ctx, classified_tokens, resolved_cycle, active_roles)
@@ -332,3 +301,46 @@ def _synthesize_stage_history(
 
     history.extend(_synthesize_ship_steps(ctx, resolved_cycle))
     return history
+
+
+def _synthesize_stage_history(
+    current_stage: str | None,
+    current_cycle: int | None,
+    active_roles: list[str],
+    context: StageSynthesisContext,
+) -> list[CrewStageStep]:
+    """Synthesize CrewStageStep history from persistent crew-state JSON fields."""
+    stage_raw = (current_stage or "").strip().upper()
+    if not stage_raw and context.status != "succeeded":
+        return []
+
+    step_status: _StepStatus = (
+        "running"
+        if context.status == "running"
+        else ("passed" if context.status == "succeeded" else "failed")
+    )
+    ctx = _StageSynthesisContext(
+        status=context.status,
+        step_status=step_status,
+        started_at=context.started_at,
+        stage_ts=context.updated_at or context.started_at,
+        terminal_ts=(context.finished_at or context.updated_at)
+        if context.status != "running"
+        else None,
+        exit_code=context.exit_code,
+        skip_ui=context.skip_ui,
+        is_research=context.is_research,
+    )
+
+    if stage_raw == "DONE" or (not stage_raw and context.status == "succeeded"):
+        return _synthesize_done_history(ctx, current_cycle)
+
+    classified_tokens = _classify_stage_tokens(stage_raw)
+    if not classified_tokens:
+        return []
+
+    resolved_cycle = next(
+        (cyc for _, _, _, cyc in classified_tokens if cyc is not None),
+        current_cycle or 1,
+    )
+    return _build_stage_history_from_tokens(ctx, classified_tokens, resolved_cycle, active_roles)

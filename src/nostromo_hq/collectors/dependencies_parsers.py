@@ -203,6 +203,40 @@ def parse_pyproject_toml(text: str, manifest: str) -> list[RawDependency]:
     return results
 
 
+def _classify_uv_package_source(source: object) -> tuple[bool, str | None]:
+    """Return (is_local, source_host) for a uv.lock package source table."""
+    if not isinstance(source, dict):
+        return False, None
+    if "virtual" in source or "editable" in source or isinstance(source.get("path"), str):
+        return True, None
+    for key in ("registry", "git", "url"):
+        val = source.get(key)
+        if isinstance(val, str):
+            return False, _extract_host(val)
+    return False, None
+
+
+def _collect_uv_dep_list_names(dep_list: object) -> set[str]:
+    """Collect normalized PyPI package names from a uv.lock dependency list."""
+    if not isinstance(dep_list, list):
+        return set()
+    return {
+        normalize_package_name("pypi", dep["name"])
+        for dep in dep_list
+        if isinstance(dep, dict) and isinstance(dep.get("name"), str)
+    }
+
+
+def _collect_uv_local_direct_deps(pkg: dict[str, object]) -> set[str]:
+    """Extract normalized direct dependency names from a local/virtual uv.lock package."""
+    direct_names = _collect_uv_dep_list_names(pkg.get("dependencies"))
+    dev_deps = pkg.get("dev-dependencies")
+    if isinstance(dev_deps, dict):
+        for group_list in dev_deps.values():
+            direct_names.update(_collect_uv_dep_list_names(group_list))
+    return direct_names
+
+
 def parse_uv_lock(text: str, manifest: str) -> tuple[list[RawDependency], set[str]]:
     """Parse uv.lock returning (resolved packages, direct normalized package names)."""
     data = tomllib.loads(text)
@@ -216,41 +250,15 @@ def parse_uv_lock(text: str, manifest: str) -> tuple[list[RawDependency], set[st
     for pkg in packages:
         if not isinstance(pkg, dict):
             continue
-        source = pkg.get("source")
-        is_local = False
-        source_label: str | None = None
-        if isinstance(source, dict):
-            if "virtual" in source or "editable" in source:
-                is_local = True
-            elif isinstance(source.get("registry"), str):
-                source_label = _extract_host(source["registry"])
-            elif isinstance(source.get("git"), str):
-                source_label = _extract_host(source["git"])
-            elif isinstance(source.get("url"), str):
-                source_label = _extract_host(source["url"])
-            elif isinstance(source.get("path"), str):
-                is_local = True
-
+        is_local, source_label = _classify_uv_package_source(pkg.get("source"))
         if is_local:
-            for dep_key in ("dependencies",):
-                dep_list = pkg.get(dep_key)
-                if isinstance(dep_list, list):
-                    for dep in dep_list:
-                        if isinstance(dep, dict) and isinstance(dep.get("name"), str):
-                            direct_names.add(normalize_package_name("pypi", dep["name"]))
-            dev_deps = pkg.get("dev-dependencies")
-            if isinstance(dev_deps, dict):
-                for group_list in dev_deps.values():
-                    if isinstance(group_list, list):
-                        for dep in group_list:
-                            if isinstance(dep, dict) and isinstance(dep.get("name"), str):
-                                direct_names.add(normalize_package_name("pypi", dep["name"]))
+            direct_names.update(_collect_uv_local_direct_deps(pkg))
             continue
 
         name = pkg.get("name")
-        version = pkg.get("version")
         if not isinstance(name, str) or not name.strip():
             continue
+        version = pkg.get("version")
         ver_str = str(version).strip() if version is not None else "unpinned"
         results.append(
             RawDependency(
@@ -324,80 +332,103 @@ def parse_package_json(text: str, manifest: str) -> list[RawDependency]:
     return results
 
 
+def _extract_v2_root_direct_deps(root_pkg: object) -> set[str]:
+    """Collect normalized direct npm dependency names from a v2/v3 root package entry."""
+    if not isinstance(root_pkg, dict):
+        return set()
+    direct_names: set[str] = set()
+    for section in ("dependencies", "devDependencies", "optionalDependencies"):
+        sec_map = root_pkg.get(section)
+        if not isinstance(sec_map, dict):
+            continue
+        for dep_name in sec_map:
+            if isinstance(dep_name, str) and dep_name.strip():
+                direct_names.add(normalize_package_name("npm", dep_name))
+    return direct_names
+
+
+def _parse_v2_lock_packages(
+    packages_map: dict[str, object],
+    manifest: str,
+) -> tuple[list[RawDependency], set[str]]:
+    """Parse npm package-lock.json v2/v3 ``packages`` map."""
+    direct_names = _extract_v2_root_direct_deps(packages_map.get(""))
+    results: list[RawDependency] = []
+    marker = "node_modules/"
+
+    for pkg_path, entry in packages_map.items():
+        if not pkg_path or not isinstance(entry, dict) or entry.get("link") is True:
+            continue
+        idx = pkg_path.rfind(marker)
+        if idx == -1:
+            continue
+        pkg_name = pkg_path[idx + len(marker) :].strip()
+        version = entry.get("version")
+        if not pkg_name or not isinstance(version, str) or not version.strip():
+            continue
+        resolved_url = entry.get("resolved")
+        source = _extract_host(resolved_url) if isinstance(resolved_url, str) else None
+        results.append(
+            RawDependency(
+                name=pkg_name,
+                ecosystem="npm",
+                version=version.strip(),
+                is_direct=False,
+                manifest=manifest,
+                source=source or "registry.npmjs.org",
+                is_lockfile=True,
+            )
+        )
+    return results, direct_names
+
+
+def _walk_v1_lock_deps(
+    deps_map: object,
+    depth: int,
+    manifest: str,
+    results: list[RawDependency],
+    direct_names: set[str],
+) -> None:
+    """Recursively collect dependencies from a package-lock.json v1 tree."""
+    if not isinstance(deps_map, dict) or depth > 10:
+        return
+    for pkg_name, entry in deps_map.items():
+        if not isinstance(pkg_name, str) or not isinstance(entry, dict):
+            continue
+        if depth == 0:
+            direct_names.add(normalize_package_name("npm", pkg_name))
+        version = entry.get("version")
+        if isinstance(version, str) and version.strip():
+            resolved_url = entry.get("resolved")
+            source = _extract_host(resolved_url) if isinstance(resolved_url, str) else None
+            results.append(
+                RawDependency(
+                    name=pkg_name.strip(),
+                    ecosystem="npm",
+                    version=version.strip(),
+                    is_direct=depth == 0,
+                    manifest=manifest,
+                    source=source or "registry.npmjs.org",
+                    is_lockfile=True,
+                )
+            )
+        if "dependencies" in entry:
+            _walk_v1_lock_deps(entry["dependencies"], depth + 1, manifest, results, direct_names)
+
+
 def parse_package_lock_json(text: str, manifest: str) -> tuple[list[RawDependency], set[str]]:
     """Parse npm package-lock.json (v1, v2, v3) returning (packages, direct_names)."""
     data = json.loads(text)
     if not isinstance(data, dict):
         return [], set()
 
-    direct_names: set[str] = set()
-    results: list[RawDependency] = []
-
     packages = data.get("packages")
     if isinstance(packages, dict):
-        root_pkg = packages.get("")
-        if isinstance(root_pkg, dict):
-            for section in ("dependencies", "devDependencies", "optionalDependencies"):
-                sec_map = root_pkg.get(section)
-                if isinstance(sec_map, dict):
-                    for dep_name in sec_map:
-                        if isinstance(dep_name, str) and dep_name.strip():
-                            direct_names.add(normalize_package_name("npm", dep_name))
+        return _parse_v2_lock_packages(packages, manifest)
 
-        for pkg_path, entry in packages.items():
-            if not pkg_path or not isinstance(entry, dict) or entry.get("link") is True:
-                continue
-            marker = "node_modules/"
-            idx = pkg_path.rfind(marker)
-            if idx == -1:
-                continue
-            pkg_name = pkg_path[idx + len(marker) :].strip()
-            version = entry.get("version")
-            if not pkg_name or not isinstance(version, str) or not version.strip():
-                continue
-            resolved_url = entry.get("resolved")
-            source = _extract_host(resolved_url) if isinstance(resolved_url, str) else None
-            results.append(
-                RawDependency(
-                    name=pkg_name,
-                    ecosystem="npm",
-                    version=version.strip(),
-                    is_direct=False,
-                    manifest=manifest,
-                    source=source or "registry.npmjs.org",
-                    is_lockfile=True,
-                )
-            )
-        return results, direct_names
-
-    # Lockfile v1 fallback
-    def _walk_v1(deps_map: object, depth: int) -> None:
-        if not isinstance(deps_map, dict) or depth > 10:
-            return
-        for pkg_name, entry in deps_map.items():
-            if not isinstance(pkg_name, str) or not isinstance(entry, dict):
-                continue
-            if depth == 0:
-                direct_names.add(normalize_package_name("npm", pkg_name))
-            version = entry.get("version")
-            if isinstance(version, str) and version.strip():
-                resolved_url = entry.get("resolved")
-                source = _extract_host(resolved_url) if isinstance(resolved_url, str) else None
-                results.append(
-                    RawDependency(
-                        name=pkg_name.strip(),
-                        ecosystem="npm",
-                        version=version.strip(),
-                        is_direct=depth == 0,
-                        manifest=manifest,
-                        source=source or "registry.npmjs.org",
-                        is_lockfile=True,
-                    )
-                )
-            if "dependencies" in entry:
-                _walk_v1(entry["dependencies"], depth + 1)
-
-    _walk_v1(data.get("dependencies"), 0)
+    direct_names: set[str] = set()
+    results: list[RawDependency] = []
+    _walk_v1_lock_deps(data.get("dependencies"), 0, manifest, results, direct_names)
     return results, direct_names
 
 

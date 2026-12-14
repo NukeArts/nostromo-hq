@@ -106,6 +106,80 @@ def _format_uber_message_block(msg: UberAgentMessage) -> str:
     return f"{speaker}:\n{body}" if body else ""
 
 
+def _select_handoff_turns(
+    visible_turns: list[UberAgentMessage],
+    *,
+    full: bool,
+    last_synced_id: str | None,
+) -> tuple[list[UberAgentMessage], str | None, bool]:
+    """Slice visible turns to either the unsynced delta or the full conversation."""
+    if not full and last_synced_id:
+        for idx, msg in enumerate(visible_turns):
+            if msg.id == last_synced_id:
+                return visible_turns[idx + 1 :], last_synced_id, True
+    return visible_turns, None, False
+
+
+def _collect_handoff_context_sections(
+    state: UberAgentState,
+    bounded_turns: list[UberAgentMessage],
+    *,
+    uploads_dir: Path,
+    is_delta: bool,
+) -> tuple[str, list[str], list[str]]:
+    """Build the Markdown handoff header, touched ticket IDs, and safe attachment paths."""
+    touched_tickets = _extract_touched_tickets(bounded_turns)
+    attachment_paths = _resolve_safe_attachment_paths(bounded_turns, uploads_dir)
+    conv_label = state.conversation_id or "none"
+    plural = "" if len(bounded_turns) == 1 else "s"
+    scope_label = (
+        f"delta ({len(bounded_turns)} new turn{plural})"
+        if is_delta
+        else f"recent ({len(bounded_turns)} turn{plural})"
+    )
+    header_lines = [
+        "[Synced from nostromo-hq Uber Chat]",
+        f"Uber conversation: `{conv_label}` | Scope: {scope_label}",
+    ]
+    if touched_tickets:
+        header_lines.append(f"Tickets mentioned: {', '.join(touched_tickets)}")
+    if attachment_paths:
+        header_lines.append("Attached screenshots (inspect with read_file):")
+        header_lines.extend(f"- {path}" for path in attachment_paths)
+    header_lines.extend(["", "Continue seamlessly from the Uber Chat turns below:"])
+    return "\n".join(header_lines) + "\n\n", touched_tickets, attachment_paths
+
+
+def _pack_handoff_turns(
+    bounded_turns: list[UberAgentMessage],
+    remaining_budget: int,
+) -> list[str]:
+    """Pack the newest message blocks into ``remaining_budget`` UTF-8 bytes."""
+    packed_reversed: list[str] = []
+    sep_bytes = len(b"\n\n")
+
+    for msg in reversed(bounded_turns):
+        block = _format_uber_message_block(msg)
+        if not block:
+            continue
+        extra_sep = sep_bytes if packed_reversed else 0
+        block_bytes = len(block.encode("utf-8"))
+        if block_bytes + extra_sep <= remaining_budget:
+            packed_reversed.append(block)
+            remaining_budget -= block_bytes + extra_sep
+        elif not packed_reversed:
+            speaker = "User" if msg.role == "user" else "Assistant"
+            prefix = f"{speaker}:\n"
+            prefix_bytes = len(prefix.encode("utf-8"))
+            if remaining_budget > prefix_bytes + 16:
+                clipped = _truncate_utf8(block[len(prefix) :], remaining_budget - prefix_bytes)
+                packed_reversed.append(f"{prefix}{clipped}")
+            break
+        else:
+            break
+    return list(reversed(packed_reversed))
+
+
 def build_uber_to_ide_handoff(
     state: UberAgentState,
     *,
@@ -138,18 +212,9 @@ def build_uber_to_ide_handoff(
         )
 
     latest_msg_id = visible_turns[-1].id
-    since_id: str | None = None
-    is_delta = False
-    selected_turns = visible_turns
-
-    if not full and state.last_synced_to_ide_msg_id:
-        for idx, msg in enumerate(visible_turns):
-            if msg.id == state.last_synced_to_ide_msg_id:
-                since_id = state.last_synced_to_ide_msg_id
-                is_delta = True
-                selected_turns = visible_turns[idx + 1 :]
-                break
-
+    selected_turns, since_id, is_delta = _select_handoff_turns(
+        visible_turns, full=full, last_synced_id=state.last_synced_to_ide_msg_id
+    )
     if is_delta and not selected_turns:
         return UberToIdeHandoffPayload(
             available=True,
@@ -167,61 +232,12 @@ def build_uber_to_ide_handoff(
         )
 
     bounded_turns = selected_turns[-max(1, max_turns) :]
-    touched_tickets = _extract_touched_tickets(bounded_turns)
-    attachment_paths = _resolve_safe_attachment_paths(bounded_turns, uploads_dir)
-
-    conv_label = state.conversation_id or "none"
-    scope_label = (
-        f"delta ({len(bounded_turns)} new turn{'' if len(bounded_turns) == 1 else 's'})"
-        if is_delta
-        else f"recent ({len(bounded_turns)} turn{'' if len(bounded_turns) == 1 else 's'})"
+    header, touched_tickets, attachment_paths = _collect_handoff_context_sections(
+        state, bounded_turns, uploads_dir=uploads_dir, is_delta=is_delta
     )
-    header_lines = [
-        "[Synced from nostromo-hq Uber Chat]",
-        f"Uber conversation: `{conv_label}` | Scope: {scope_label}",
-    ]
-    if touched_tickets:
-        header_lines.append(f"Tickets mentioned: {', '.join(touched_tickets)}")
-    if attachment_paths:
-        header_lines.append("Attached screenshots (inspect with read_file):")
-        for path in attachment_paths:
-            header_lines.append(f"- {path}")
-    header_lines.append("")
-    header_lines.append("Continue seamlessly from the Uber Chat turns below:")
-    header = "\n".join(header_lines) + "\n\n"
-
-    header_bytes = len(header.encode("utf-8"))
-    remaining_budget = max(0, max_bytes - header_bytes)
-
-    packed_reversed: list[str] = []
-    separator = "\n\n"
-    sep_bytes = len(separator.encode("utf-8"))
-
-    for msg in reversed(bounded_turns):
-        block = _format_uber_message_block(msg)
-        if not block:
-            continue
-        extra_sep = sep_bytes if packed_reversed else 0
-        block_bytes = len(block.encode("utf-8"))
-        if block_bytes + extra_sep <= remaining_budget:
-            packed_reversed.append(block)
-            remaining_budget -= block_bytes + extra_sep
-        elif not packed_reversed:
-            speaker = "User" if msg.role == "user" else "Assistant"
-            prefix = f"{speaker}:\n"
-            prefix_bytes = len(prefix.encode("utf-8"))
-            if remaining_budget > prefix_bytes + 16:
-                raw_body = block[len(prefix) :]
-                clipped = _truncate_utf8(raw_body, remaining_budget - prefix_bytes)
-                packed_reversed.append(f"{prefix}{clipped}")
-                remaining_budget = 0
-            break
-        else:
-            break
-
-    packed_turns = list(reversed(packed_reversed))
-    body = separator.join(packed_turns)
-    handoff_markdown = _truncate_utf8(f"{header}{body}", max_bytes)
+    remaining_budget = max(0, max_bytes - len(header.encode("utf-8")))
+    packed_turns = _pack_handoff_turns(bounded_turns, remaining_budget)
+    handoff_markdown = _truncate_utf8(f"{header}{'\n\n'.join(packed_turns)}", max_bytes)
 
     latest_user = next(
         ((m.content or "").strip() for m in reversed(bounded_turns) if m.role == "user"),

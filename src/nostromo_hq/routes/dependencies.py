@@ -52,6 +52,126 @@ def _validate_optional_project(project: str | None) -> str | None:
     return cleaned
 
 
+def _handle_get_dependencies(
+    app: FastAPI,
+    settings: DashboardSettings,
+    project: str | None,
+) -> DependenciesPayload:
+    try:
+        payload = collect_dependencies(settings, project=project)
+    except DependenciesError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if payload.status == "ok":
+        cve_mgr = _get_cve_manager(app, settings)
+        if payload.project_filter:
+            cve_status = cve_mgr.get_status()
+            payload.summary.advisory_count = sum(
+                1 for f in cve_status.findings if payload.project_filter in f.projects
+            )
+        else:
+            payload.summary.advisory_count = cve_mgr.get_advisory_count()
+    return payload
+
+
+def _handle_export_dependencies_sbom(
+    settings: DashboardSettings,
+    *,
+    export_format: Literal["cyclonedx", "csv"],
+    project: str | None,
+    ecosystem: str | None,
+    direct_only: bool,
+    drift_only: bool,
+    query: str | None,
+) -> Response:
+    try:
+        cleaned_project = project.strip() if isinstance(project, str) and project.strip() else None
+        if cleaned_project is not None and not _PROJECT_NAME_RE.match(cleaned_project):
+            raise DependenciesError(400, "Invalid project name.")
+        payload = collect_dependencies(settings, project=None)
+        if cleaned_project is not None and not any(
+            p.project == cleaned_project for p in payload.projects
+        ):
+            raise DependenciesError(404, f"Project '{cleaned_project}' not found.")
+        filtered = filter_dependencies_payload(
+            payload,
+            project=cleaned_project,
+            ecosystem=ecosystem,
+            direct_only=direct_only,
+            drift_only=drift_only,
+            query=query,
+        )
+    except DependenciesError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    scope_slug = sanitize_download_filename(filtered.project_filter or "fleet")
+    if export_format == "csv":
+        body = build_dependencies_csv(filtered)
+        filename = sanitize_download_filename(f"nostromo-sbom-{scope_slug}.csv")
+        media_type = "text/csv; charset=utf-8"
+    else:
+        body = json.dumps(build_cyclonedx_sbom(filtered), indent=2) + "\n"
+        filename = sanitize_download_filename(f"nostromo-sbom-{scope_slug}.cdx.json")
+        media_type = "application/vnd.cyclonedx+json; charset=utf-8"
+
+    return Response(
+        content=body,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+def _handle_start_cve_scan(
+    app: FastAPI,
+    settings: DashboardSettings,
+    payload: CveScanRequest | None,
+) -> CveResearcherStatusPayload:
+    req = payload or CveScanRequest()
+    cleaned_project = _validate_optional_project(req.project)
+    cve_mgr = _get_cve_manager(app, settings)
+    try:
+        return cve_mgr.start_scan(
+            trigger=req.trigger,
+            project=cleaned_project,
+            force_refresh=req.force_refresh,
+        )
+    except CveResearcherError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+
+def _handle_create_cve_tickets(
+    app: FastAPI,
+    settings: DashboardSettings,
+    payload: CveTicketCreateRequest | None,
+) -> CveTicketCreateResponse:
+    req = payload or CveTicketCreateRequest()
+    cleaned_project = _validate_optional_project(req.project)
+    cve_mgr = _get_cve_manager(app, settings)
+    return cve_mgr.create_tickets(
+        finding_ids=req.finding_ids,
+        project=cleaned_project,
+        overnight=req.overnight,
+    )
+
+
+def _handle_remediate_drift(
+    settings: DashboardSettings,
+    payload: DriftRemediateRequest,
+) -> DriftRemediateResponse:
+    try:
+        return remediate_version_drift(settings, payload)
+    except DependenciesError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+
 def register_dependencies_routes(
     app: FastAPI,
     *,
@@ -61,176 +181,52 @@ def register_dependencies_routes(
 
     @app.get("/api/dependencies", response_model=DependenciesPayload)
     def get_dependencies(
-        project: str | None = Query(
-            default=None,
-            description="Optional workspace project name to filter dependency inventory",
-        ),
+        project: str | None = Query(default=None, description="Optional workspace project filter"),
     ) -> DependenciesPayload:
-        try:
-            payload = collect_dependencies(settings, project=project)
-        except DependenciesError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-        if payload.status == "ok":
-            cve_mgr = _get_cve_manager(app, settings)
-            if payload.project_filter:
-                cve_status = cve_mgr.get_status()
-                payload.summary.advisory_count = sum(
-                    1 for f in cve_status.findings if payload.project_filter in f.projects
-                )
-            else:
-                payload.summary.advisory_count = cve_mgr.get_advisory_count()
-        return payload
+        return _handle_get_dependencies(app, settings, project)
 
     @app.get("/api/dependencies/export")
     def export_dependencies_sbom(
-        format: Literal["cyclonedx", "csv"] = Query(
-            default="cyclonedx",
-            description="SBOM export format: cyclonedx (JSON 1.5) or csv (RFC-4180)",
-        ),
-        project: str | None = Query(
-            default=None,
-            description="Optional workspace project name filter",
-        ),
-        ecosystem: str | None = Query(
-            default=None,
-            description="Optional ecosystem filter (pypi, npm, go, crates, maven, containers, cdn)",
-        ),
-        direct_only: bool = Query(default=False, description="Include only direct dependencies"),
-        drift_only: bool = Query(
-            default=False,
-            description="Include only packages with version drift",
-        ),
-        q: str | None = Query(default=None, description="Optional search substring filter"),
+        format: Literal["cyclonedx", "csv"] = Query(default="cyclonedx"),
+        project: str | None = Query(default=None),
+        ecosystem: str | None = Query(default=None),
+        direct_only: bool = Query(default=False),
+        drift_only: bool = Query(default=False),
+        q: str | None = Query(default=None),
     ) -> Response:
-        try:
-            cleaned_project = (
-                project.strip() if isinstance(project, str) and project.strip() else None
-            )
-            if cleaned_project is not None:
-                if not _PROJECT_NAME_RE.match(cleaned_project):
-                    raise DependenciesError(400, "Invalid project name.")
-                payload = collect_dependencies(settings, project=None)
-                if not any(p.project == cleaned_project for p in payload.projects):
-                    raise DependenciesError(404, f"Project '{cleaned_project}' not found.")
-            else:
-                payload = collect_dependencies(settings, project=None)
-            filtered = filter_dependencies_payload(
-                payload,
-                project=cleaned_project,
-                ecosystem=ecosystem,
-                direct_only=direct_only,
-                drift_only=drift_only,
-                query=q,
-            )
-        except DependenciesError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-        scope_slug = sanitize_download_filename(filtered.project_filter or "fleet")
-        if format == "csv":
-            csv_body = build_dependencies_csv(filtered)
-            filename = sanitize_download_filename(f"nostromo-sbom-{scope_slug}.csv")
-            return Response(
-                content=csv_body,
-                media_type="text/csv; charset=utf-8",
-                headers={
-                    "Content-Disposition": f'attachment; filename="{filename}"',
-                    "X-Content-Type-Options": "nosniff",
-                    "Cache-Control": "no-store",
-                },
-            )
-
-        sbom_doc = build_cyclonedx_sbom(filtered)
-        json_body = json.dumps(sbom_doc, indent=2) + "\n"
-        filename = sanitize_download_filename(f"nostromo-sbom-{scope_slug}.cdx.json")
-        return Response(
-            content=json_body,
-            media_type="application/vnd.cyclonedx+json; charset=utf-8",
-            headers={
-                "Content-Disposition": f'attachment; filename="{filename}"',
-                "X-Content-Type-Options": "nosniff",
-                "Cache-Control": "no-store",
-            },
+        return _handle_export_dependencies_sbom(
+            settings,
+            export_format=format,
+            project=project,
+            ecosystem=ecosystem,
+            direct_only=direct_only,
+            drift_only=drift_only,
+            query=q,
         )
 
-    def _handle_get_cve_status() -> CveResearcherStatusPayload:
+    @app.get("/api/dependencies/cve-status", response_model=CveResearcherStatusPayload)
+    @app.get("/api/dependencies/cve-report", response_model=CveResearcherStatusPayload)
+    def get_cve_status() -> CveResearcherStatusPayload:
         return _get_cve_manager(app, settings).get_status()
 
-    @app.get("/api/dependencies/cve-status", response_model=CveResearcherStatusPayload)
-    def get_cve_status() -> CveResearcherStatusPayload:
-        return _handle_get_cve_status()
-
-    @app.get("/api/dependencies/cve-report", response_model=CveResearcherStatusPayload)
-    def get_cve_report() -> CveResearcherStatusPayload:
-        return _handle_get_cve_status()
-
-    def _handle_start_cve_scan(
-        payload: CveScanRequest | None,
-    ) -> CveResearcherStatusPayload:
-        req = payload or CveScanRequest()
-        cleaned_project = _validate_optional_project(req.project)
-        cve_mgr = _get_cve_manager(app, settings)
-        try:
-            return cve_mgr.start_scan(
-                trigger=req.trigger,
-                project=cleaned_project,
-                force_refresh=req.force_refresh,
-            )
-        except CveResearcherError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
     @app.post("/api/dependencies/cve-scan", response_model=CveResearcherStatusPayload)
+    @app.post("/api/dependencies/cve-check", response_model=CveResearcherStatusPayload)
     def start_cve_scan(
         payload: Annotated[CveScanRequest | None, Body()] = None,
     ) -> CveResearcherStatusPayload:
-        return _handle_start_cve_scan(payload)
-
-    @app.post("/api/dependencies/cve-check", response_model=CveResearcherStatusPayload)
-    def start_cve_check(
-        payload: Annotated[CveScanRequest | None, Body()] = None,
-    ) -> CveResearcherStatusPayload:
-        return _handle_start_cve_scan(payload)
-
-    def _handle_create_cve_tickets(
-        payload: CveTicketCreateRequest | None,
-    ) -> CveTicketCreateResponse:
-        req = payload or CveTicketCreateRequest()
-        cleaned_project = _validate_optional_project(req.project)
-        cve_mgr = _get_cve_manager(app, settings)
-        return cve_mgr.create_tickets(
-            finding_ids=req.finding_ids,
-            project=cleaned_project,
-            overnight=req.overnight,
-        )
+        return _handle_start_cve_scan(app, settings, payload)
 
     @app.post("/api/dependencies/cve-ticket", response_model=CveTicketCreateResponse)
+    @app.post("/api/dependencies/create-tickets", response_model=CveTicketCreateResponse)
     def create_cve_ticket(
         payload: Annotated[CveTicketCreateRequest | None, Body()] = None,
     ) -> CveTicketCreateResponse:
-        return _handle_create_cve_tickets(payload)
-
-    @app.post("/api/dependencies/create-tickets", response_model=CveTicketCreateResponse)
-    def create_cve_tickets_alias(
-        payload: Annotated[CveTicketCreateRequest | None, Body()] = None,
-    ) -> CveTicketCreateResponse:
-        return _handle_create_cve_tickets(payload)
+        return _handle_create_cve_tickets(app, settings, payload)
 
     @app.post("/api/dependencies/cve-schedule", response_model=CveWatchdogSchedule)
-    def update_cve_schedule(
-        payload: CveWatchdogUpdateRequest,
-    ) -> CveWatchdogSchedule:
-        cve_mgr = _get_cve_manager(app, settings)
-        return cve_mgr.update_schedule(payload)
+    def update_cve_schedule(payload: CveWatchdogUpdateRequest) -> CveWatchdogSchedule:
+        return _get_cve_manager(app, settings).update_schedule(payload)
 
     @app.post("/api/dependencies/remediate-drift", response_model=DriftRemediateResponse)
-    def post_remediate_drift(
-        payload: DriftRemediateRequest,
-    ) -> DriftRemediateResponse:
-        try:
-            return remediate_version_drift(settings, payload)
-        except DependenciesError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    def post_remediate_drift(payload: DriftRemediateRequest) -> DriftRemediateResponse:
+        return _handle_remediate_drift(settings, payload)

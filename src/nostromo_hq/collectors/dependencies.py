@@ -198,6 +198,56 @@ def _read_bounded_text(
                 os.close(fd)
 
 
+def _filter_safe_subdirs(
+    current: Path,
+    dirnames: list[str],
+    project_root: Path,
+) -> list[str]:
+    """Return sorted non-symlink subdirectories strictly confined under project_root."""
+    safe_dirs: list[str] = []
+    for dirname in sorted(dirnames):
+        if dirname.startswith(".") or dirname in SKIP_DIR_NAMES:
+            continue
+        subdir = current / dirname
+        try:
+            if subdir.is_symlink():
+                continue
+            resolved_sub = subdir.resolve(strict=True)
+            if resolved_sub.is_relative_to(project_root):
+                safe_dirs.append(dirname)
+        except (OSError, RuntimeError):
+            continue
+    return safe_dirs
+
+
+def _walk_project_manifest_files(
+    current: Path,
+    filenames: list[str],
+    project_root: Path,
+    remaining_slots: int,
+) -> tuple[list[tuple[Path, str, str]], bool]:
+    """Collect recognized, non-symlink manifest files from a single directory."""
+    collected: list[tuple[Path, str, str]] = []
+    for fname in sorted(filenames):
+        kind = _classify_manifest(fname)
+        if kind is None:
+            continue
+        fpath = current / fname
+        try:
+            if fpath.is_symlink() or not fpath.is_file():
+                continue
+            resolved_file = fpath.resolve(strict=True)
+            if not resolved_file.is_relative_to(project_root):
+                continue
+            rel_posix = resolved_file.relative_to(project_root).as_posix()
+        except (OSError, RuntimeError):
+            continue
+        if len(collected) >= remaining_slots:
+            return collected, True
+        collected.append((fpath, rel_posix, kind))
+    return collected, False
+
+
 def _discover_project_manifests(
     project_root: Path,
     *,
@@ -219,43 +269,13 @@ def _discover_project_manifests(
                 dirnames[:] = []
                 continue
 
-            if depth >= max_depth:
-                dirnames[:] = []
-            else:
-                safe_dirs: list[str] = []
-                for dirname in sorted(dirnames):
-                    if dirname.startswith(".") or dirname in SKIP_DIR_NAMES:
-                        continue
-                    subdir = current / dirname
-                    try:
-                        if subdir.is_symlink():
-                            continue
-                        resolved_sub = subdir.resolve(strict=True)
-                        if not resolved_sub.is_relative_to(project_root):
-                            continue
-                    except (OSError, RuntimeError):
-                        continue
-                    safe_dirs.append(dirname)
-                dirnames[:] = safe_dirs
-
-            for fname in sorted(filenames):
-                kind = _classify_manifest(fname)
-                if kind is None:
-                    continue
-                fpath = current / fname
-                try:
-                    if fpath.is_symlink() or not fpath.is_file():
-                        continue
-                    resolved_file = fpath.resolve(strict=True)
-                    if not resolved_file.is_relative_to(project_root):
-                        continue
-                    rel_posix = resolved_file.relative_to(project_root).as_posix()
-                except (OSError, RuntimeError):
-                    continue
-                if len(found) >= max_files:
-                    truncated = True
-                    break
-                found.append((fpath, rel_posix, kind))
+            dirnames[:] = (
+                [] if depth >= max_depth else _filter_safe_subdirs(current, dirnames, project_root)
+            )
+            batch, truncated = _walk_project_manifest_files(
+                current, filenames, project_root, max_files - len(found)
+            )
+            found.extend(batch)
             if truncated:
                 break
     except (OSError, RuntimeError) as exc:
@@ -485,32 +505,18 @@ def _list_active_workspace_projects(
     return projects, None
 
 
-def collect_dependencies(
-    settings: DashboardSettings,
+def _scan_workspace_dependencies(
+    targets: list[tuple[str, Path]],
     *,
-    project: str | None = None,
-    max_file_bytes: int = MAX_FILE_BYTES,
-    max_files_per_project: int = MAX_FILES_PER_PROJECT,
-    max_depth: int = MAX_SCAN_DEPTH,
-) -> DependenciesPayload:
-    """Scan active workspace projects and build the fleet & per-project dependency inventory."""
-    workspace_dir = settings.workspace_dir.expanduser()
-    now_iso = _now_iso()
-    project_filter = project.strip() if isinstance(project, str) and project.strip() else None
-
-    targets, ws_error = _list_active_workspace_projects(
-        workspace_dir,
-        project_filter=project_filter,
-    )
-    if ws_error is not None:
-        return DependenciesPayload(
-            status="unavailable",
-            error=ws_error,
-            generated_at=now_iso,
-            workspace_dir=str(workspace_dir),
-            project_filter=project_filter,
-        )
-
+    max_file_bytes: int,
+    max_files_per_project: int,
+    max_depth: int,
+) -> tuple[
+    dict[str, tuple[Path, list[RawDependency], list[str]]],
+    dict[tuple[DependencyEcosystem, str], list[tuple[str, RawDependency]]],
+    list[str],
+]:
+    """Scan all target workspace projects and bucket raw dependencies by (ecosystem, name)."""
     warnings: list[str] = []
     project_raw_map: dict[str, tuple[Path, list[RawDependency], list[str]]] = {}
     fleet_buckets: dict[tuple[DependencyEcosystem, str], list[tuple[str, RawDependency]]] = (
@@ -531,7 +537,13 @@ def collect_dependencies(
             norm = normalize_package_name(item.ecosystem, item.name)
             fleet_buckets[(item.ecosystem, norm)].append((proj_name, item))
 
-    # Build unified fleet packages & compute drift flags
+    return project_raw_map, fleet_buckets, warnings
+
+
+def _aggregate_dependency_fleet(
+    fleet_buckets: dict[tuple[DependencyEcosystem, str], list[tuple[str, RawDependency]]],
+) -> tuple[list[DependencyPackage], set[tuple[DependencyEcosystem, str]], dict[str, int]]:
+    """Aggregate bucketed occurrences into unified fleet packages, drift keys, and counts."""
     drift_keys: set[tuple[DependencyEcosystem, str]] = set()
     unified_packages: list[DependencyPackage] = []
     eco_counts: dict[str, int] = {eco: 0 for eco in ECOSYSTEM_ORDER}
@@ -539,7 +551,6 @@ def collect_dependencies(
     for key in sorted(fleet_buckets.keys(), key=lambda k: (ECOSYSTEM_ORDER.index(k[0]), k[1])):
         eco, norm = key
         occ_pairs = fleet_buckets[key]
-        # Prefer lowercase/canonical or most frequent clean display name
         display_names = sorted({item.name for _proj, item in occ_pairs})
         display_name = next((n for n in display_names if n == norm), display_names[0])
 
@@ -549,12 +560,7 @@ def collect_dependencies(
         if has_drift:
             drift_keys.add(key)
 
-        projects_list = sorted({proj for proj, _item in occ_pairs})
-        manifests_list = sorted({item.manifest for _proj, item in occ_pairs})
-        is_direct = any(item.is_direct for _proj, item in occ_pairs)
         sources = sorted({item.source for _proj, item in occ_pairs if item.source})
-        primary_source = sources[0] if sources else None
-
         project_versions = [
             ProjectDependencyOccurrence(
                 project=proj,
@@ -576,18 +582,25 @@ def collect_dependencies(
                 normalized_name=norm,
                 ecosystem=eco,
                 versions=versions,
-                projects=projects_list,
+                projects=sorted({proj for proj, _item in occ_pairs}),
                 project_versions=project_versions,
-                is_direct=is_direct,
+                is_direct=any(item.is_direct for _proj, item in occ_pairs),
                 has_version_drift=has_drift,
-                source=primary_source,
-                manifests=manifests_list,
+                source=sources[0] if sources else None,
+                manifests=sorted({item.manifest for _proj, item in occ_pairs}),
                 purl=build_purl(eco, display_name, primary_ver),
             )
         )
         eco_counts[eco] = eco_counts.get(eco, 0) + 1
 
-    # Build per-project breakdowns
+    return unified_packages, drift_keys, eco_counts
+
+
+def _build_project_dependency_breakdowns(
+    project_raw_map: dict[str, tuple[Path, list[RawDependency], list[str]]],
+    drift_keys: set[tuple[DependencyEcosystem, str]],
+) -> list[ProjectDependenciesBreakdown]:
+    """Build per-project dependency breakdown entries with fleet drift flags applied."""
     project_breakdowns: list[ProjectDependenciesBreakdown] = []
     for proj_name, (proj_root, items, manifests) in project_raw_map.items():
         proj_eco_counts: dict[str, int] = {}
@@ -619,27 +632,62 @@ def collect_dependencies(
                 )
             )
         direct_c = sum(1 for it in proj_items if it.is_direct)
-        transitive_c = len(proj_items) - direct_c
         project_breakdowns.append(
             ProjectDependenciesBreakdown(
                 project=proj_name,
                 path=str(proj_root),
                 total_packages=len(proj_items),
                 direct_count=direct_c,
-                transitive_count=transitive_c,
+                transitive_count=len(proj_items) - direct_c,
                 version_drift_count=len(seen_proj_drift),
                 ecosystems=proj_eco_counts,
                 manifests=manifests,
                 packages=proj_items,
             )
         )
+    return project_breakdowns
+
+
+def collect_dependencies(
+    settings: DashboardSettings,
+    *,
+    project: str | None = None,
+    max_file_bytes: int = MAX_FILE_BYTES,
+    max_files_per_project: int = MAX_FILES_PER_PROJECT,
+    max_depth: int = MAX_SCAN_DEPTH,
+) -> DependenciesPayload:
+    """Scan active workspace projects and build the fleet & per-project dependency inventory."""
+    workspace_dir = settings.workspace_dir.expanduser()
+    now_iso = _now_iso()
+    project_filter = project.strip() if isinstance(project, str) and project.strip() else None
+
+    targets, ws_error = _list_active_workspace_projects(
+        workspace_dir,
+        project_filter=project_filter,
+    )
+    if ws_error is not None:
+        return DependenciesPayload(
+            status="unavailable",
+            error=ws_error,
+            generated_at=now_iso,
+            workspace_dir=str(workspace_dir),
+            project_filter=project_filter,
+        )
+
+    project_raw_map, fleet_buckets, warnings = _scan_workspace_dependencies(
+        targets,
+        max_file_bytes=max_file_bytes,
+        max_files_per_project=max_files_per_project,
+        max_depth=max_depth,
+    )
+    unified_packages, drift_keys, eco_counts = _aggregate_dependency_fleet(fleet_buckets)
+    project_breakdowns = _build_project_dependency_breakdowns(project_raw_map, drift_keys)
 
     total_direct = sum(1 for pkg in unified_packages if pkg.is_direct)
-    total_transitive = len(unified_packages) - total_direct
     summary = DependenciesSummary(
         unique_packages=len(unified_packages),
         total_direct=total_direct,
-        total_transitive=total_transitive,
+        total_transitive=len(unified_packages) - total_direct,
         projects_scanned=len(project_breakdowns),
         version_drift_count=len(drift_keys),
         advisory_count=0,

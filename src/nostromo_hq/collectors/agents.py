@@ -462,6 +462,72 @@ def _find_active_crew_for_role(
     return primary.ticket_key, primary.cycle, primary.stage
 
 
+def _build_agent_snapshot_entry(
+    defn: _AgentDefinition,
+    role_runs: list[TelemetryRun],
+    *,
+    workloads: WorkloadsPayload,
+    crew: CrewRunsPayload,
+    workspaces: WorkspacesPayload,
+    tickets_by_key: dict[str, Any],
+) -> tuple[AgentProgress, list[str]]:
+    """Build a single canonical role's ``AgentProgress`` snapshot and artifact warnings."""
+    ok_count, pass_count, fail_count, other_count, success_rate = _summarize_role_runs(role_runs)
+    latest_run = role_runs[0] if role_runs else None
+
+    active_processes: list[ProcessWorkload] = [
+        proc for proc in workloads.processes if proc.category in defn.workload_categories
+    ]
+    active_containers: list[ContainerWorkload] = (
+        list(workloads.containers) if "podman" in defn.workload_categories else []
+    )
+    active_crews = _find_active_crews_for_role(crew, defn.role, tickets_by_key=tickets_by_key)
+    primary_crew = active_crews[0] if active_crews else None
+
+    artifacts: list[AgentArtifact] = []
+    warnings: list[str] = []
+    for project in workspaces.projects:
+        related_files = (
+            [p for p in project.agent_board_files if p.startswith("screenshots/")]
+            if defn.include_screenshots
+            else []
+        )
+        artifact = _read_board_artifact(
+            Path(project.path), project.name, defn.artifact_filename, related_files
+        )
+        if artifact is not None:
+            if artifact.error:
+                warnings.append(artifact.error)
+            artifacts.append(artifact)
+    artifacts.sort(key=lambda item: (item.updated_at or "", item.project), reverse=True)
+
+    snapshot = AgentProgress(
+        role=defn.role,
+        label=defn.label,
+        description=defn.description,
+        artifact_filename=defn.artifact_filename,
+        latest_status=latest_run.status if latest_run is not None else None,
+        is_running=bool(active_crews or active_processes or active_containers),
+        active_ticket_key=primary_crew.ticket_key if primary_crew is not None else None,
+        active_cycle=primary_crew.cycle if primary_crew is not None else None,
+        active_stage=primary_crew.stage if primary_crew is not None else None,
+        active_crews=active_crews,
+        total_runs=len(role_runs),
+        ok_count=ok_count,
+        pass_count=pass_count,
+        fail_count=fail_count,
+        other_count=other_count,
+        success_rate_percent=success_rate,
+        latest_run=latest_run,
+        runs=role_runs[:MAX_AGENT_RUNS],
+        workload_categories=list(defn.workload_categories),
+        active_processes=active_processes,
+        active_containers=active_containers,
+        artifacts=artifacts,
+    )
+    return snapshot, warnings
+
+
 def collect_agents(
     settings: DashboardSettings,
     *,
@@ -488,83 +554,17 @@ def collect_agents(
 
     artifact_warnings: list[str] = []
     agents: list[AgentProgress] = []
-
     for defn in _AGENT_DEFINITIONS:
-        role_runs = runs_by_role[defn.role]
-        ok_count, pass_count, fail_count, other_count, success_rate = _summarize_role_runs(
-            role_runs
-        )
-        latest_run = role_runs[0] if role_runs else None
-
-        active_processes: list[ProcessWorkload] = [
-            proc
-            for proc in resolved_workloads.processes
-            if proc.category in defn.workload_categories
-        ]
-        active_containers: list[ContainerWorkload] = (
-            list(resolved_workloads.containers) if "podman" in defn.workload_categories else []
-        )
-        active_crews = _find_active_crews_for_role(
-            resolved_crew,
-            defn.role,
+        snapshot, role_warnings = _build_agent_snapshot_entry(
+            defn,
+            runs_by_role[defn.role],
+            workloads=resolved_workloads,
+            crew=resolved_crew,
+            workspaces=resolved_workspaces,
             tickets_by_key=tickets_by_key,
         )
-        primary_crew = active_crews[0] if active_crews else None
-        active_ticket_key = primary_crew.ticket_key if primary_crew is not None else None
-        active_cycle = primary_crew.cycle if primary_crew is not None else None
-        active_stage = primary_crew.stage if primary_crew is not None else None
-        is_running = bool(active_crews or active_processes or active_containers)
-
-        artifacts: list[AgentArtifact] = []
-        for project in resolved_workspaces.projects:
-            related_files = (
-                [
-                    rel_path
-                    for rel_path in project.agent_board_files
-                    if rel_path.startswith("screenshots/")
-                ]
-                if defn.include_screenshots
-                else []
-            )
-            artifact = _read_board_artifact(
-                Path(project.path),
-                project.name,
-                defn.artifact_filename,
-                related_files,
-            )
-            if artifact is not None:
-                if artifact.error:
-                    artifact_warnings.append(artifact.error)
-                artifacts.append(artifact)
-
-        artifacts.sort(key=lambda item: (item.updated_at or "", item.project), reverse=True)
-
-        agents.append(
-            AgentProgress(
-                role=defn.role,
-                label=defn.label,
-                description=defn.description,
-                artifact_filename=defn.artifact_filename,
-                latest_status=latest_run.status if latest_run is not None else None,
-                is_running=is_running,
-                active_ticket_key=active_ticket_key,
-                active_cycle=active_cycle,
-                active_stage=active_stage,
-                active_crews=active_crews,
-                total_runs=len(role_runs),
-                ok_count=ok_count,
-                pass_count=pass_count,
-                fail_count=fail_count,
-                other_count=other_count,
-                success_rate_percent=success_rate,
-                latest_run=latest_run,
-                runs=role_runs[:MAX_AGENT_RUNS],
-                workload_categories=list(defn.workload_categories),
-                active_processes=active_processes,
-                active_containers=active_containers,
-                artifacts=artifacts,
-            )
-        )
+        agents.append(snapshot)
+        artifact_warnings.extend(role_warnings)
 
     source_statuses = [
         resolved_workspaces.status,
