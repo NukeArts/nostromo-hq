@@ -534,7 +534,7 @@
 
 @media (max-width: 720px) {
   :root {
-    --tl-rail-w: 64px;
+    --tl-rail-w: 82px;
   }
 
   .panel.panel-timeline {
@@ -586,8 +586,8 @@
   }
 
   .timeline-rail-cell {
-    padding: 0 5px;
-    font-size: 0.69rem;
+    padding: 0 6px;
+    font-size: 0.7rem;
   }
 
   .timeline-hint {
@@ -600,3 +600,10 @@
   }
 }
 
+
+@media (max-width: 640px) {
+  .panel-timeline .timeline-range-btn,
+  .panel-timeline .timeline-ctrl-btn {
+    min-height: 36px;
+  }
+}

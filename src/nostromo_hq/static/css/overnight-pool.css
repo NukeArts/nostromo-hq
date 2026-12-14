@@ -291,3 +291,59 @@ body.is-modal-open {
     right: auto;
   }
 }
+
+@media (max-width: 640px) {
+  .overnight-pool-left {
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+
+  .overnight-pool-left .badge {
+    padding-inline: 5px;
+    font-size: 0.68rem;
+    letter-spacing: normal;
+    font-variant-numeric: tabular-nums;
+    border-radius: 4px;
+  }
+
+  .overnight-pool-title {
+    font-size: 0.74rem;
+  }
+
+  .overnight-pool-count {
+    min-height: 36px;
+    margin-left: auto;
+    padding-inline: 5px;
+    white-space: nowrap;
+  }
+
+  .overnight-pool-controls {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.95fr);
+    gap: 6px;
+  }
+
+  .overnight-window-picker-wrap {
+    position: static;
+  }
+
+  .overnight-pool-controls button {
+    min-height: 36px;
+  }
+
+  .overnight-window-trigger,
+  .overnight-pool-controls > .overnight-pool-btn {
+    justify-content: center;
+    padding-inline: 4px;
+  }
+
+  .overnight-window-trigger {
+    width: 100%;
+    gap: 4px;
+  }
+
+  .overnight-window-popover {
+    max-width: 100%;
+  }
+}

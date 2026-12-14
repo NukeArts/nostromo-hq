@@ -1,12 +1,13 @@
 # nostromo-hq
 
-<!-- AUTO:VERSION --> **Current Version:** `v0.8.5` <!-- /AUTO:VERSION -->
+<!-- AUTO:VERSION --> **Current Version:** `v0.8.6` <!-- /AUTO:VERSION -->
 
 Lightweight, read-only local operational dashboard for the `nostromo` host and agent ecosystem.
 
 ## Features
 
 - **Active Crews & Activity Timeline** — live 2-slot crew monitor plus a compact ManicTime-style zoomable/pannable horizontal Activity Timeline (`GET /api/timeline`) showing System busy/idle gaps, color-coded per-crew stage bars, Cloud AI vs. Local compute split (read-only cached `transcript.jsonl` parsing), non-loopback network RX/TX transfer (`/proc/net/dev`), micro-tooltips, and click-to-jump to tickets in the Boss tab.
+- **Usage & Quotas** — open from Quotas in the mobile top bar or from Active Crews on desktop to see provider headroom and per-crew token usage.
 - **Host & Cgroup Metrics** — live CPU, memory, root disk, and cgroup v2 limits via `host-pulse --format json`.
 - **Workspace Projects & External Libraries Inventory (SBOM)** — scans `~/workspace/*` for Git branch, clean/dirty state (with inline color-coded unified git diffs, Stash, and 2-step Discard), last commit, `.agent-board/` files, design mode badges (`Pragmatic · Dark`, `Pragmatic · Light`, or `Custom`), on-demand Security Audits (optional `cross_check` 3-model Gemini + Claude + Codex run with Adjudicator via the `3-Model` toggle) plus bounded autonomous **Security Harden Loops** (`/api/projects/{project}/security-audit/loop` and `/loop/stop`), on-demand **Refactor Audits** (`.agent-board/REFACTOR_AUDIT.md`) plus bounded autonomous **Refactor Until Clean** loops (`Audit → Fix → Re-Audit → Clean`) with a Dev ↔ QA style **WORKFLOW** node graph (`/api/projects/{project}/refactor-audit`, `/report`, `/fix`, `/loop`, `/loop/start`, `/loop/stop`), and a read-only polyglot **External Libraries & Supply-Chain Inventory** modal (`GET /api/dependencies`, `GET /api/dependencies/export?format=cyclonedx|csv`) covering PyPI, npm, Go, crates.io, Maven/Gradle, Containers, and HTML CDN references with cross-project version-drift detection and 1-click CycloneDX 1.5 JSON / RFC-4180 CSV SBOM downloads.
 - **Project Design Studio Wizard** — viewport-bounded modal accessible from `#ui-designer`, every Workspace Project card, and the Project Overview modal to switch between Pragmatic Dark/Light defaults or author a custom `.design/BRAND.md` with reference screenshots (`.design/refs/`), read-only UI Designer chat consultation, live Brand Brief preview, and optional restyle ticket creation (`/api/projects/{project}/design`, `/refs`, `/chat`, `/brand`).

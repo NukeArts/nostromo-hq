@@ -11,164 +11,176 @@
       </div>
 
       <div class="header-controls" role="region" aria-label="Dashboard refresh controls">
-        <div
-          id="header-power-profile-switch"
-          class="power-profile-switch header-power-profile-switch"
-          role="group"
-          aria-label="Fan and power mode"
-          data-tooltip="Fan / Power Mode — switches agent CPU cap immediately"
-        >
-          <span class="header-power-profile-label" aria-hidden="true">Fan</span>
-          <button
-            type="button"
-            class="power-profile-btn"
-            data-power-profile="quiet"
-            aria-pressed="false"
-            data-tooltip="Quiet (Low) — 1 crew · 2.5 cores · quiet fan"
-          >Quiet</button>
-          <button
-            type="button"
-            class="power-profile-btn is-active"
-            data-power-profile="balanced"
-            aria-pressed="true"
-            data-tooltip="Balanced (Mid) — 3 crews · 4.0 cores · thermal guard 85°C"
-          >Balanced</button>
-          <button
-            type="button"
-            class="power-profile-btn"
-            data-power-profile="full"
-            aria-pressed="false"
-            data-tooltip="Full (High) — 4 crews · all 6 cores uncapped"
-          >Full</button>
+        <div class="header-status-controls">
+          <div
+            id="header-power-profile-switch"
+            class="power-profile-switch header-power-profile-switch"
+            role="group"
+            aria-label="Fan and power mode"
+            data-tooltip="Fan / Power Mode — switches agent CPU cap immediately"
+          >
+            <span class="header-power-profile-label" aria-hidden="true">Fan</span>
+            <button
+              type="button"
+              class="power-profile-btn"
+              data-power-profile="quiet"
+              aria-pressed="false"
+              data-tooltip="Quiet (Low) — 1 crew · 2.5 cores · quiet fan"
+            >Quiet</button>
+            <button
+              type="button"
+              class="power-profile-btn is-active"
+              data-power-profile="balanced"
+              aria-pressed="true"
+              data-tooltip="Balanced (Mid) — 3 crews · 4.0 cores · thermal guard 85°C"
+            >Balanced</button>
+            <button
+              type="button"
+              class="power-profile-btn"
+              data-power-profile="full"
+              aria-pressed="false"
+              data-tooltip="Full (High) — 4 crews · all 6 cores uncapped"
+            >Full</button>
+          </div>
+
+          <div id="live-refresh-pill" class="live-refresh-pill is-live">
+            <button
+              type="button"
+              id="live-refresh-toggle"
+              class="live-status-btn"
+              aria-pressed="true"
+              aria-label="Pause auto-refresh"
+              data-tooltip="Pause auto-refresh"
+            >
+              <span class="live-dot" aria-hidden="true"></span>
+              <span id="live-refresh-label">Live</span>
+            </button>
+            <span class="live-pill-sep" aria-hidden="true">·</span>
+            <select
+              id="refresh-interval"
+              class="live-interval-select"
+              aria-label="Auto-refresh interval"
+              data-tooltip="Auto-refresh interval"
+            >
+              <option value="5">5s</option>
+              <option value="15" selected>15s</option>
+              <option value="30">30s</option>
+              <option value="0">Off</option>
+            </select>
+          </div>
         </div>
 
-        <div id="live-refresh-pill" class="live-refresh-pill is-live">
+        <div class="header-utility-controls">
           <button
             type="button"
-            id="live-refresh-toggle"
-            class="live-status-btn"
-            aria-pressed="true"
-            aria-label="Pause auto-refresh"
-            data-tooltip="Pause auto-refresh"
+            id="tickets-nav-btn"
+            class="btn-ghost tickets-nav-trigger"
+            aria-label="Open nostromo-tickets tracker"
+            data-tooltip="Open nostromo-tickets (:8081)"
           >
-            <span class="live-dot" aria-hidden="true"></span>
-            <span id="live-refresh-label">Live</span>
+            <span>Tickets ↗</span>
           </button>
-          <span class="live-pill-sep" aria-hidden="true">·</span>
-          <select
-            id="refresh-interval"
-            class="live-interval-select"
-            aria-label="Auto-refresh interval"
-            data-tooltip="Auto-refresh interval"
-          >
-            <option value="5">5s</option>
-            <option value="15" selected>15s</option>
-            <option value="30">30s</option>
-            <option value="0">Off</option>
-          </select>
-        </div>
 
-        <button
-          type="button"
-          id="tickets-nav-btn"
-          class="btn-ghost tickets-nav-trigger"
-          aria-label="Open nostromo-tickets tracker"
-          data-tooltip="Open nostromo-tickets (:8081)"
-        >
-          <span>Tickets ↗</span>
-        </button>
+          <button
+            type="button"
+            id="header-usage-quotas-btn"
+            class="btn-ghost header-usage-quotas-btn"
+            data-tooltip="Inspect live quota headroom and per-crew token usage"
+            aria-label="Open Usage and Quotas modal"
+          >Quotas</button>
 
-        <button
-          type="button"
-          id="theme-toggle-btn"
-          class="btn-icon-ghost theme-toggle-btn"
-          aria-pressed="false"
-          aria-label="Switch to light theme"
-          data-tooltip="Switch to light theme"
-        >
-          <svg
-            id="theme-icon-sun"
-            class="theme-svg"
-            viewBox="0 0 20 20"
-            width="15"
-            height="15"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
+          <button
+            type="button"
+            id="theme-toggle-btn"
+            class="btn-icon-ghost theme-toggle-btn"
+            aria-pressed="false"
+            aria-label="Switch to light theme"
+            data-tooltip="Switch to light theme"
           >
-            <circle cx="10" cy="10" r="3.5"></circle>
-            <line x1="10" y1="2.2" x2="10" y2="4.1"></line>
-            <line x1="10" y1="15.9" x2="10" y2="17.8"></line>
-            <line x1="2.2" y1="10" x2="4.1" y2="10"></line>
-            <line x1="15.9" y1="10" x2="17.8" y2="10"></line>
-            <line x1="4.5" y1="4.5" x2="5.8" y2="5.8"></line>
-            <line x1="14.2" y1="14.2" x2="15.5" y2="15.5"></line>
-            <line x1="15.5" y1="4.5" x2="14.2" y2="5.8"></line>
-            <line x1="5.8" y1="14.2" x2="4.5" y2="15.5"></line>
-          </svg>
-          <svg
-            id="theme-icon-moon"
-            class="theme-svg hidden"
-            viewBox="0 0 20 20"
-            width="15"
-            height="15"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M16.2 12.1A6.5 6.5 0 0 1 7.9 3.8a6.6 6.6 0 1 0 8.3 8.3z"></path>
-          </svg>
-        </button>
-
-        <button
-          type="button"
-          id="refresh-btn"
-          class="btn-icon-ghost refresh-icon-btn"
-          aria-label="Refresh dashboard"
-          data-tooltip="Refresh dashboard (R)"
-          aria-keyshortcuts="r"
-        >
-          <span class="refresh-icon" aria-hidden="true">↻</span>
-        </button>
-
-        <button
-          type="button"
-          id="uber-agent-toggle-btn"
-          class="btn-ghost uber-agent-trigger"
-          aria-expanded="false"
-          aria-controls="uber-agent-drawer"
-          aria-label="Toggle Uber Agent chat sidebar"
-          aria-keyshortcuts="Control+Shift+K Alt+A"
-          data-tooltip="Uber Agent chat (Ctrl+Shift+K / Alt+A)"
-        >
-          <span
-            id="uber-agent-trigger-dot"
-            class="uber-trigger-dot hidden"
-            aria-hidden="true"
-          ></span>
-          <svg
-            class="uber-trigger-icon"
-            width="14"
-            height="14"
-            viewBox="0 0 16 16"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path
-              d="M2.5 3.5C2.5 2.67 3.17 2 4 2h8c.83 0 1.5.67 1.5 1.5v6c0 .83-.67 1.5-1.5 1.5H6.8L3.7 13.5c-.45.36-1.2.04-1.2-.55V3.5Z"
+            <svg
+              id="theme-icon-sun"
+              class="theme-svg"
+              viewBox="0 0 20 20"
+              width="15"
+              height="15"
+              fill="none"
               stroke="currentColor"
-              stroke-width="1.35"
+              stroke-width="1.8"
+              stroke-linecap="round"
               stroke-linejoin="round"
-            />
-          </svg>
-          <span class="uber-trigger-label">Uber Agent</span>
-        </button>
+              aria-hidden="true"
+            >
+              <circle cx="10" cy="10" r="3.5"></circle>
+              <line x1="10" y1="2.2" x2="10" y2="4.1"></line>
+              <line x1="10" y1="15.9" x2="10" y2="17.8"></line>
+              <line x1="2.2" y1="10" x2="4.1" y2="10"></line>
+              <line x1="15.9" y1="10" x2="17.8" y2="10"></line>
+              <line x1="4.5" y1="4.5" x2="5.8" y2="5.8"></line>
+              <line x1="14.2" y1="14.2" x2="15.5" y2="15.5"></line>
+              <line x1="15.5" y1="4.5" x2="14.2" y2="5.8"></line>
+              <line x1="5.8" y1="14.2" x2="4.5" y2="15.5"></line>
+            </svg>
+            <svg
+              id="theme-icon-moon"
+              class="theme-svg hidden"
+              viewBox="0 0 20 20"
+              width="15"
+              height="15"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M16.2 12.1A6.5 6.5 0 0 1 7.9 3.8a6.6 6.6 0 1 0 8.3 8.3z"></path>
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            id="refresh-btn"
+            class="btn-icon-ghost refresh-icon-btn"
+            aria-label="Refresh dashboard"
+            data-tooltip="Refresh dashboard (R)"
+            aria-keyshortcuts="r"
+          >
+            <span class="refresh-icon" aria-hidden="true">↻</span>
+          </button>
+
+          <button
+            type="button"
+            id="uber-agent-toggle-btn"
+            class="btn-ghost uber-agent-trigger"
+            aria-expanded="false"
+            aria-controls="uber-agent-drawer"
+            aria-label="Toggle Uber Agent chat sidebar"
+            aria-keyshortcuts="Control+Shift+K Alt+A"
+            data-tooltip="Uber Agent chat (Ctrl+Shift+K / Alt+A)"
+          >
+            <span
+              id="uber-agent-trigger-dot"
+              class="uber-trigger-dot hidden"
+              aria-hidden="true"
+            ></span>
+            <svg
+              class="uber-trigger-icon"
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M2.5 3.5C2.5 2.67 3.17 2 4 2h8c.83 0 1.5.67 1.5 1.5v6c0 .83-.67 1.5-1.5 1.5H6.8L3.7 13.5c-.45.36-1.2.04-1.2-.55V3.5Z"
+                stroke="currentColor"
+                stroke-width="1.35"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <span class="uber-trigger-label">Uber Agent</span>
+          </button>
+        </div>
       </div>
     </header>
 

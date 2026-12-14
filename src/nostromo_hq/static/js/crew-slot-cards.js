@@ -263,18 +263,22 @@
   function buildOverviewStandaloneAgentCard(sRun) {
     const card = el("div", "overview-standalone-card");
     const left = el("div", "overview-standalone-left");
-    left.appendChild(el("span", "badge badge-info is-live-running", "Standalone"));
-    left.appendChild(
+    const heading = el("div", "overview-standalone-heading");
+    heading.appendChild(el("span", "badge badge-info is-live-running", "Standalone"));
+    heading.appendChild(
       el("span", "overview-standalone-title", sRun.agent_label || "Standalone Agent")
     );
     if (sRun.project) {
-      left.appendChild(el("span", "overview-standalone-project mono", sRun.project));
+      heading.appendChild(el("span", "overview-standalone-project mono", sRun.project));
     }
+    left.appendChild(heading);
+
+    const details = el("div", "overview-standalone-details");
     const metaBits = [];
     if (sRun.summary) metaBits.push(sRun.summary);
     if (sRun.pid) metaBits.push(`PID ${sRun.pid}`);
     if (metaBits.length > 0) {
-      left.appendChild(el("span", "overview-standalone-meta mono", metaBits.join(" · ")));
+      details.appendChild(el("span", "overview-standalone-meta mono", metaBits.join(" · ")));
     }
     if (sRun.started_at) {
       const elapsedSec = Math.max(
@@ -291,9 +295,10 @@
         );
         elapsedSpan.setAttribute("data-crew-elapsed-run", sRun.started_at);
         elapsedSpan.setAttribute("data-crew-elapsed-prefix", "standalone");
-        left.appendChild(elapsedSpan);
+        details.appendChild(elapsedSpan);
       }
     }
+    left.appendChild(details);
     card.appendChild(left);
 
     const right = el("div", "overview-standalone-right");

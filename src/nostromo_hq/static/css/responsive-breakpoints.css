@@ -25,7 +25,8 @@
     row-gap: 6px;
   }
 
-  .header-controls > * {
+  .header-status-controls > *,
+  .header-utility-controls > * {
     flex: 0 0 auto;
   }
 
@@ -46,6 +47,7 @@
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
+    overscroll-behavior-x: contain;
   }
 
   .tab-bar::-webkit-scrollbar {
@@ -91,50 +93,52 @@
 
   .header-controls {
     width: 100%;
-    justify-content: flex-start;
+    flex-direction: column;
+    align-items: stretch;
     gap: 6px;
+  }
+
+  .header-status-controls,
+  .header-utility-controls {
+    display: flex;
     flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
   }
 
-  .header-power-profile-switch {
-    flex: 0 0 auto;
-    max-width: 100%;
+  .header-status-controls {
+    justify-content: space-between;
   }
 
-  .live-refresh-pill {
-    min-height: 34px;
-    padding: 0 4px 0 8px;
-    flex: 0 0 auto;
-  }
-
-  .live-status-btn {
-    min-height: 34px;
-    font-size: 0.74rem;
-    gap: 5px;
-    padding: 0 4px 0 0;
-  }
-
-  .live-interval-select {
-    min-height: 34px;
-    font-size: 0.72rem;
-    padding: 0 16px 0 4px;
-    background-position: right 4px center;
-  }
-
-  .tickets-nav-trigger {
-    min-height: 34px;
-    padding: 0 8px;
+  .header-utility-controls > .btn-ghost {
+    display: inline-flex;
+    flex: 1 0 auto;
+    justify-content: center;
+    min-height: 36px;
+    margin-left: 0;
+    padding: 0 7px;
     font-size: 0.74rem;
   }
 
-  .theme-toggle-btn,
+  .header-controls .header-power-profile-switch .power-profile-btn,
+  .header-status-controls .live-refresh-pill,
+  .header-status-controls .live-status-btn,
+  .header-status-controls .live-interval-select {
+    min-height: 36px;
+  }
+
+  .header-status-controls .power-profile-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
   #theme-toggle-btn,
-  .btn-icon-ghost.refresh-icon-btn,
-  #refresh-btn {
-    width: 34px;
-    height: 34px;
-    min-width: 34px;
-    min-height: 34px;
+  #refresh-btn,
+  .btn-icon-ghost.refresh-icon-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
   }
 
   .toggle-control,
@@ -162,6 +166,16 @@
 
   .metrics-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .metric-detail-processes > .mono {
+    overflow-wrap: normal;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .metric-detail-processes > :first-child,
+  .metric-detail-nowrap {
+    white-space: nowrap;
   }
 
   .workload-ctrl-btn {

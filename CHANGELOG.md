@@ -2,6 +2,12 @@
 
 All notable changes to `nostromo-hq` are documented in this file.
 
+## [v0.8.6] — 2026-12-14
+
+### Fixed
+
+- Aligned mobile Overview controls and Standalone cards, added top-bar access to Quotas, and kept timeline labels and process counts readable (TKT-0276).
+
 ## [v0.8.5] — 2026-12-14
 
 ### Changed

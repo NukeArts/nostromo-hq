@@ -393,12 +393,16 @@
             ? `${cg.cpu_max_cores.toFixed(1)} of ${totalHostCores} cores`
             : `${cg.cpu_max_cores.toFixed(1)}c`
           : "Unlimited";
-      cgDetails.appendChild(
-        createDetailRow(
-          "CPU & Processes",
-          `${cpuCapText} · ${cg.pids_current ?? "N/A"} / ${cg.pids_max ?? "Unlim"} procs`
-        )
+      const cpuDetails = el("div", "metric-detail-row metric-detail-processes");
+      cpuDetails.appendChild(el("span", "", "CPU & Processes"));
+      const cpuValue = el("span", "mono");
+      cpuValue.appendChild(el("span", "metric-detail-nowrap", cpuCapText));
+      cpuValue.appendChild(el("span", "", " · "));
+      cpuValue.appendChild(
+        el("span", "metric-detail-nowrap", `${cg.pids_current ?? "N/A"} / ${cg.pids_max ?? "Unlim"} procs`)
       );
+      cpuDetails.appendChild(cpuValue);
+      cgDetails.appendChild(cpuDetails);
       cgCard.appendChild(cgDetails);
     } else {
       cgCard.appendChild(

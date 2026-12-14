@@ -21,7 +21,6 @@
     min-height: 38px;
   }
 
-  .tickets-nav-trigger,
   .metrics-window-btn,
   #metrics-report-window-switch .metrics-window-btn,
   .metrics-report-btn,
@@ -49,16 +48,8 @@
   }
 
   .tickets-nav-trigger {
-    padding: 0 7px;
-    font-size: 0.72rem;
-  }
-
-  .uber-agent-trigger {
-    min-height: 34px;
-    padding: 0 7px;
-    font-size: 0.72rem;
-    gap: 4px;
-    margin-left: auto;
+    min-height: 36px;
+    height: auto;
   }
 
   .uber-trigger-icon {

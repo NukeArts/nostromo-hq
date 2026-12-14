@@ -28,6 +28,11 @@
   min-width: 0;
 }
 
+.overview-standalone-heading,
+.overview-standalone-details {
+  display: contents;
+}
+
 .overview-standalone-title {
   font-weight: 700;
   color: var(--text-primary);
@@ -69,3 +74,61 @@
   cursor: not-allowed;
 }
 
+
+@media (max-width: 640px) {
+  .overview-standalone-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
+    padding: 8px 10px;
+  }
+
+  .overview-standalone-left {
+    display: contents;
+  }
+
+  .overview-standalone-heading,
+  .overview-standalone-details {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .overview-standalone-heading {
+    grid-column: 1 / -1;
+  }
+
+  .overview-standalone-heading .badge {
+    padding-inline: 5px;
+    border-radius: 4px;
+  }
+
+  .overview-standalone-title,
+  .overview-standalone-project,
+  .overview-standalone-meta {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .overview-standalone-project {
+    color: var(--info-text);
+    font-size: 0.8rem;
+  }
+
+  .overview-standalone-meta {
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .overview-standalone-details .overview-standalone-elapsed {
+    flex: 0 0 auto;
+  }
+
+  .overview-standalone-right .sec-finding-btn {
+    min-height: 36px;
+    white-space: nowrap;
+  }
+}

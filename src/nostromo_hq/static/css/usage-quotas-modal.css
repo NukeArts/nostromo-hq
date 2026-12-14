@@ -15,6 +15,12 @@
   white-space: nowrap;
 }
 
+@media (max-width: 640px) {
+  .overview-usage-quotas-btn {
+    display: none;
+  }
+}
+
 .uq-modal-backdrop {
   z-index: 1020;
   overscroll-behavior: contain;
@@ -538,8 +544,7 @@
 
 @media (max-width: 640px) {
   .overview-active-crews-header-left {
-    flex-wrap: wrap;
-    row-gap: 6px;
+    flex-wrap: nowrap;
   }
 
   .uq-modal {

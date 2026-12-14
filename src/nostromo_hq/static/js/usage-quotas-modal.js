@@ -728,7 +728,8 @@
   function bindUsageQuotasEvents() {
     const dom = getUsageQuotasDom();
     const bossOpenBtn = document.getElementById("boss-usage-quotas-btn");
-    for (const btn of [dom.openBtn, bossOpenBtn]) {
+    const headerOpenBtn = document.getElementById("header-usage-quotas-btn");
+    for (const btn of [dom.openBtn, bossOpenBtn, headerOpenBtn]) {
       if (btn) btn.addEventListener("click", () => openUsageQuotasModal({ triggerEl: btn }));
     }
     if (dom.closeBtn) {
