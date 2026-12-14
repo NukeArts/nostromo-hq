@@ -5,6 +5,7 @@ All notable changes to `nostromo-hq` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **Deduplicated Uber Chat Transcript Sync & UTF-8 Packing Logic (`TKT-0262`):** Extracted `merge_transcript_turns_into_state`, `pack_turn_blocks_utf8`, and `_normalize_for_dedupe` into `src/nostromo_hq/collectors/uber_sync_common.py`; refactored `sync_ide_transcript_into_state` (133L -> 73L with `_mark_ide_unavailable` and `_reconcile_ide_session_metadata`), `sync_cli_transcript_into_state` (87L -> 55L), `_format_ide_delta_context`, and `_pack_handoff_turns` to share a single source of truth; added deterministic unit tests in `tests/test_uber_sync_common.py`.
 - Refactored crew stages, active crew and telemetry rendering, Libraries controls, mobile back navigation, and ticket reopening into focused frontend helpers (TKT-0263).
 - Moved Uber Agent prompt and stream handling into a focused module and consolidated composer styles in one stylesheet (`TKT-0261`).
 
