@@ -237,20 +237,6 @@
         : 0;
 
     state.latestContainersSignature = signature;
-    const swapChildren =
-      typeof replaceNodeChildren === "function"
-        ? replaceNodeChildren
-        : (target, ...nodes) => {
-          if (!target) return;
-          if (typeof target.replaceChildren === "function") {
-            target.replaceChildren(...nodes);
-          } else {
-            clearNode(target);
-            for (const child of nodes) {
-              if (child !== null && child !== undefined) target.appendChild(child);
-            }
-          }
-        };
 
     if (!snapshot.available) {
       const errorText = snapshot.error || "Rootless Podman is unavailable";
@@ -258,12 +244,12 @@
       strip.setAttribute("role", "status");
       strip.appendChild(el("span", "containers-strip-text mono", errorText));
       applyCompactContainerTooltip(strip, errorText);
-      swapChildren(bodyNode, strip);
+      replaceNodeChildren(bodyNode, strip);
       syncOverviewInspect("containers", [], { disabled: true });
     } else if (snapshot.containers.length === 0) {
       const strip = el("div", "containers-strip containers-strip-idle");
       strip.appendChild(el("span", "containers-strip-text", "No rootless Podman containers running"));
-      swapChildren(bodyNode, strip);
+      replaceNodeChildren(bodyNode, strip);
       syncOverviewInspect("containers", []);
     } else {
       const viewport = el("div", "containers-viewport");
@@ -289,7 +275,7 @@
         rows.appendChild(createContainerRow(container));
       }
       viewport.appendChild(rows);
-      swapChildren(bodyNode, viewport, createOverviewInspectFooter(rankedContainers.length));
+      replaceNodeChildren(bodyNode, viewport, createOverviewInspectFooter(rankedContainers.length));
       syncOverviewInspect(
         "containers",
         rankedContainers.map((container) => ({

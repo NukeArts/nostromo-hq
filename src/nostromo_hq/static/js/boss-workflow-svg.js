@@ -259,19 +259,6 @@
   function renderBossWorkflowGraph(graph, detail) {
     const graphEl = ensureBossWorkflowGraphEl();
     if (!graphEl) return;
-    const swapChildren =
-      typeof replaceNodeChildren === "function"
-        ? replaceNodeChildren
-        : (target, ...nodes) => {
-            if (!target) return;
-            if (typeof target.replaceChildren === "function") target.replaceChildren(...nodes);
-            else {
-              clearNode(target);
-              for (const child of nodes) {
-                if (child !== null && child !== undefined) target.appendChild(child);
-              }
-            }
-          };
 
     const ticketIdKey =
       graph.ticketId !== null && graph.ticketId !== undefined
@@ -359,7 +346,7 @@
     }
 
     rail.appendChild(canvas);
-    swapChildren(graphEl, header, rail);
+    replaceNodeChildren(graphEl, header, rail);
     graphEl.setAttribute("data-render-fingerprint", nextFingerprint);
     graphEl.setAttribute("data-rendered-ticket-id", ticketIdKey);
     graphEl.setAttribute("data-bounce-aligned", graph.bounces.length > 0 ? "0" : "1");
@@ -375,20 +362,6 @@
     if (!els.bossCrewStepper || !els.bossCrewStepperList) {
       return;
     }
-    const swapChildren =
-      typeof replaceNodeChildren === "function"
-        ? replaceNodeChildren
-        : (target, ...nodes) => {
-          if (!target) return;
-          if (typeof target.replaceChildren === "function") {
-            target.replaceChildren(...nodes);
-          } else {
-            clearNode(target);
-            for (const child of nodes) {
-              if (child !== null && child !== undefined) target.appendChild(child);
-            }
-          }
-        };
 
     const resolvedDetail =
       detailOverride !== undefined
@@ -400,7 +373,7 @@
     const clearWorkflowGraph = () => {
       const graphEl = els.bossWorkflowGraph || document.getElementById("boss-workflow-graph");
       if (graphEl) {
-        swapChildren(graphEl);
+        replaceNodeChildren(graphEl);
         graphEl.classList.add("hidden");
         if (typeof graphEl.removeAttribute === "function") {
           graphEl.removeAttribute("data-render-fingerprint");
@@ -417,7 +390,7 @@
 
     const populateLegacyStepperList = (run, isResearch, isHiddenCompat) => {
       if (!run) {
-        swapChildren(els.bossCrewStepperList);
+        replaceNodeChildren(els.bossCrewStepperList);
         els.bossCrewStepperList.classList.remove("is-research");
         return;
       }
@@ -461,16 +434,16 @@
         }
       }
       if (stepFrag) {
-        swapChildren(els.bossCrewStepperList, stepFrag);
+        replaceNodeChildren(els.bossCrewStepperList, stepFrag);
       } else {
-        swapChildren(els.bossCrewStepperList, ...stepNodes);
+        replaceNodeChildren(els.bossCrewStepperList, ...stepNodes);
       }
     };
 
     if (!researchMode) {
       const graph = deriveBossWorkflowGraph(resolvedDetail, ticketRun);
       if (!graph) {
-        swapChildren(els.bossCrewStepperList);
+        replaceNodeChildren(els.bossCrewStepperList);
         els.bossCrewStepperList.classList.remove("is-research");
         els.bossCrewStepperList.classList.remove("hidden");
         if (typeof els.bossCrewStepperList.removeAttribute === "function") {
@@ -493,7 +466,7 @@
     clearWorkflowGraph();
     els.bossCrewStepper.classList.remove("is-workflow-graph");
     if (!ticketRun) {
-      swapChildren(els.bossCrewStepperList);
+      replaceNodeChildren(els.bossCrewStepperList);
       els.bossCrewStepper.classList.add("hidden");
       els.bossCrewStepperList.classList.remove("is-research");
       els.bossCrewStepperList.classList.remove("hidden");

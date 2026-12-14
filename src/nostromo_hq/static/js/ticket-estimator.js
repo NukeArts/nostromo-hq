@@ -267,27 +267,8 @@
       return;
     }
 
-    const swapChildren =
-      typeof replaceNodeChildren === "function"
-        ? replaceNodeChildren
-        : (target, ...nodes) => {
-          if (!target) return;
-          if (typeof target.replaceChildren === "function") {
-            target.replaceChildren(...nodes);
-          } else {
-            if (typeof clearNode === "function") {
-              clearNode(target);
-            }
-            for (const child of nodes) {
-              if (child !== null && child !== undefined) {
-                target.appendChild(child);
-              }
-            }
-          }
-        };
-
     if (!isEstimateEligibleTicket(detail)) {
-      swapChildren(container);
+      replaceNodeChildren(container);
       container.classList.add("hidden");
       container.classList.remove("is-nightly-rec");
       return;
@@ -295,7 +276,7 @@
 
     const est = normalizeTicketEstimate(detail.estimate);
     if (!est) {
-      swapChildren(container);
+      replaceNodeChildren(container);
       container.classList.add("hidden");
       container.classList.remove("is-nightly-rec");
       return;
@@ -412,7 +393,7 @@
       children.push(actions);
     }
 
-    swapChildren(container, ...children);
+    replaceNodeChildren(container, ...children);
   }
 
   let isSyncingEffortAdvisor = false;

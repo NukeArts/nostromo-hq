@@ -483,31 +483,6 @@
       return;
     }
 
-    const swapChildren =
-      typeof replaceNodeChildren === "function"
-        ? replaceNodeChildren
-        : (target, ...nodes) => {
-          if (!target) {
-            return;
-          }
-          if (typeof target.replaceChildren === "function") {
-            target.replaceChildren(...nodes);
-          } else {
-            if (target === bodyEl) {
-              clearNode(bodyEl);
-            } else if (target === toggleContainer) {
-              clearNode(toggleContainer);
-            } else {
-              clearNode(target);
-            }
-            for (const child of nodes) {
-              if (child !== null && child !== undefined) {
-                target.appendChild(child);
-              }
-            }
-          }
-        };
-
     bodyEl.classList.remove(
       "md-clamped-desc",
       "md-clamped-msg",
@@ -519,14 +494,9 @@
     bodyEl.classList.add("md-prose");
 
     if (!normalized) {
-      if (typeof bodyEl.replaceChildren === "function") {
-        swapChildren(bodyEl, el("p", "md-empty", fallback));
-      } else {
-        clearNode(bodyEl);
-        bodyEl.appendChild(el("p", "md-empty", fallback));
-      }
+      replaceNodeChildren(bodyEl, el("p", "md-empty", fallback));
       if (toggleContainer) {
-        swapChildren(toggleContainer);
+        replaceNodeChildren(toggleContainer);
       }
       if (typeof bodyEl.setAttribute === "function") {
         bodyEl.setAttribute("data-render-fingerprint", nextFingerprint);
@@ -535,13 +505,13 @@
     }
 
     bodyEl.classList.add("md-prose");
-    swapChildren(bodyEl, renderMarkdownToFragment(normalized, fallback));
+    replaceNodeChildren(bodyEl, renderMarkdownToFragment(normalized, fallback));
     if (typeof bodyEl.setAttribute === "function") {
       bodyEl.setAttribute("data-render-fingerprint", nextFingerprint);
     }
     if (!needsClamp) {
       if (toggleContainer) {
-        swapChildren(toggleContainer);
+        replaceNodeChildren(toggleContainer);
       }
       return;
     }
@@ -568,7 +538,7 @@
           bodyEl.setAttribute("data-render-fingerprint", makeFingerprint(nextExpanded));
         }
       });
-      swapChildren(toggleContainer, toggleBtn);
+      replaceNodeChildren(toggleContainer, toggleBtn);
     }
   }
 
