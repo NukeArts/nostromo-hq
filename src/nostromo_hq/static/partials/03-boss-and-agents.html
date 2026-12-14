@@ -108,6 +108,37 @@
               <div id="boss-audit-loops-alert" class="alm-alert hidden" role="status"></div>
             </div>
           </div>
+          <div
+            id="boss-quality-chain-panel"
+            class="qc-meta-panel hidden"
+            aria-label="Quality Chain across projects"
+          >
+            <div class="qc-meta-header">
+              <div class="qc-meta-header-left">
+                <span id="boss-qc-dot" class="alm-live-dot" aria-hidden="true"></span>
+                <span class="qc-meta-title">Quality Chain</span>
+                <span class="qc-meta-seq mono">Refactor → Security → CVE</span>
+                <span id="boss-qc-summary" class="panel-meta mono"></span>
+              </div>
+              <div class="qc-meta-header-right">
+                <span id="boss-qc-commit-pill" class="qc-commit-pill mono hidden"></span>
+                <button
+                  type="button"
+                  id="boss-qc-action-btn"
+                  class="btn-secondary qc-action-btn"
+                  data-tooltip="Run or retrigger the Refactor → Security → CVE quality chain for the selected project"
+                >Run Chain</button>
+              </div>
+            </div>
+            <div
+              id="boss-qc-switcher"
+              class="qc-project-switcher"
+              role="group"
+              aria-label="Select project for Quality Chain"
+            ></div>
+            <div id="boss-qc-graph-frame" class="alm-svg-frame qc-graph-frame"></div>
+            <div id="boss-qc-alert" class="alm-alert hidden" role="status"></div>
+          </div>
         </section>
 
         <section

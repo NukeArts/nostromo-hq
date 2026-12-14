@@ -263,6 +263,9 @@ def test_read_only_routes_only(tmp_path: Path) -> None:
         "/api/dependencies/create-tickets",
         "/api/dependencies/cve-schedule",
         "/api/dependencies/remediate-drift",
+        "/api/projects/{project}/quality-chain/start",
+        "/api/projects/{project}/quality-chain/stop",
+        "/api/quality-chains/run-overnight",
     }
     allowed_patch_paths = {
         "/api/tickets/{ticket_id}/status",

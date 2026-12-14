@@ -1,0 +1,769 @@
+"""Commit-aware Outer Quality Chain Manager (Refactor -> Security -> CVE Watch)."""
+
+from __future__ import annotations
+
+import contextlib
+import copy
+import logging
+import threading
+import uuid
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from nostromo_hq.collectors._loop_resume import (
+    DEFAULT_MAX_ROUNDS,
+    DEFAULT_TARGET_SEVERITY,
+    MAX_MAX_ROUNDS,
+    MIN_MAX_ROUNDS,
+    NON_TERMINAL_PHASES,
+    SEVERITY_MATCH_SETS,
+    _safe_int,
+    _utc_iso,
+)
+from nostromo_hq.collectors._quality_chain_state import (
+    ACTIVE_STAGES,
+    DEFAULT_CHAIN_POLL_INTERVAL_SEC,
+    STAGE_ORDER,
+    VALID_TRIGGERS,
+    QualityChainError,
+    chain_state_to_model,
+    clean_commit,
+    clean_opt_str,
+    default_chain_state,
+    derive_loop_metrics,
+    is_valid_project_name,
+    parse_iso_epoch,
+    persist_chain_state,
+    read_bounded_json_file,
+    read_git_head,
+    resolve_project_dir,
+    sanitize_chain_state,
+)
+from nostromo_hq.collectors._quality_chain_state import (
+    MAX_CHAIN_STATE_BYTES as MAX_CHAIN_STATE_BYTES,
+)
+from nostromo_hq.config import DashboardSettings
+from nostromo_hq.models.agents import StandaloneAgentRun
+from nostromo_hq.models.quality_chain import (
+    QualityChainItem,
+    QualityChainOvernightResponse,
+    QualityChainsPayload,
+    QualityChainTrigger,
+)
+
+logger = logging.getLogger(__name__)
+
+HeadResolverFn = Callable[[Path], str | None]
+
+
+class QualityChainManager:
+    """Manage commit-aware outer Quality Chains (Refactor -> Security -> CVE)."""
+
+    def __init__(
+        self,
+        settings: DashboardSettings,
+        *,
+        refactor_loop_manager: Any | None = None,
+        security_loop_manager: Any | None = None,
+        cve_researcher_manager: Any | None = None,
+        head_resolver: HeadResolverFn | None = None,
+        poll_interval_sec: float = DEFAULT_CHAIN_POLL_INTERVAL_SEC,
+    ) -> None:
+        self._settings = settings
+        self._refactor_mgr = refactor_loop_manager
+        self._security_mgr = security_loop_manager
+        self._cve_mgr = cve_researcher_manager
+        self._head_resolver = head_resolver
+        self._poll_interval_sec = max(0.005, float(poll_interval_sec))
+        self._lock = threading.Lock()
+        self._states: dict[str, dict[str, Any]] = {}
+        self._stop_events: dict[str, threading.Event] = {}
+        self._active_tokens: dict[str, str] = {}
+
+    def _resolve_head(self, project_dir: Path) -> str | None:
+        if self._head_resolver is not None:
+            return clean_commit(self._head_resolver(project_dir))
+        return read_git_head(project_dir, timeout=self._settings.subprocess_timeout)
+
+    def _persist_locked(self, project: str, state: dict[str, Any]) -> None:
+        persist_chain_state(self._settings.quality_chains_dir, project, state)
+
+    def _get_or_load_locked(self, project: str) -> dict[str, Any]:
+        if project in self._states:
+            return self._states[project]
+        chains_dir = self._settings.quality_chains_dir
+        if chains_dir.exists() and not chains_dir.is_symlink() and chains_dir.is_dir():
+            raw = read_bounded_json_file(chains_dir / f"{project}.json", chains_dir.resolve())
+            if raw is not None:
+                state, recovered = sanitize_chain_state(project, raw)
+                self._states[project] = state
+                if recovered:
+                    with contextlib.suppress(OSError, QualityChainError):
+                        self._persist_locked(project, state)
+                return state
+        self._states[project] = default_chain_state(project)
+        return self._states[project]
+
+    def _discover_workspace_projects(self) -> list[tuple[str, Path]]:
+        ws = self._settings.workspace_dir
+        if ws.is_symlink() or not ws.is_dir():
+            return []
+        try:
+            resolved_ws = ws.resolve()
+            entries = sorted(ws.iterdir(), key=lambda p: p.name.lower())
+        except OSError:
+            return []
+        found: list[tuple[str, Path]] = []
+        for entry in entries:
+            if not is_valid_project_name(entry.name) or entry.is_symlink() or not entry.is_dir():
+                continue
+            try:
+                resolved = entry.resolve()
+                if resolved.parent == resolved_ws:
+                    found.append((entry.name, resolved))
+            except OSError:
+                continue
+        return found
+
+    def list_chains(self) -> QualityChainsPayload:
+        """Return Quality Chain status for all workspace projects."""
+        workspace_projects = self._discover_workspace_projects()
+        heads = {name: self._resolve_head(pdir) for name, pdir in workspace_projects}
+
+        items: list[QualityChainItem] = []
+        with self._lock:
+            for name, _pdir in workspace_projects:
+                st = copy.deepcopy(self._get_or_load_locked(name))
+                if st.get("running") and name not in self._active_tokens:
+                    st["running"] = False
+                items.append(chain_state_to_model(st, head_commit=heads.get(name)))
+
+        items.sort(
+            key=lambda item: (
+                0 if item.running else 1,
+                -parse_iso_epoch(item.updated_at or item.finished_at or item.started_at),
+                item.project.lower(),
+            )
+        )
+        return QualityChainsPayload(
+            chains=items,
+            active_count=sum(1 for item in items if item.running),
+            total_count=len(items),
+            generated_at=_utc_iso(),
+        )
+
+    def get_status(self, project_name: str) -> QualityChainItem:
+        project_dir = resolve_project_dir(self._settings.workspace_dir, project_name)
+        proj = project_dir.name
+        head = self._resolve_head(project_dir)
+        with self._lock:
+            st = copy.deepcopy(self._get_or_load_locked(proj))
+            if st.get("running") and proj not in self._active_tokens:
+                st["running"] = False
+        return chain_state_to_model(st, head_commit=head)
+
+    def list_active_runs(self) -> list[StandaloneAgentRun]:
+        with self._lock:
+            runs = [
+                StandaloneAgentRun(
+                    run_id=f"quality-chain:{proj}",
+                    agent_type="quality-chain",
+                    agent_label="Quality Chain",
+                    project=proj,
+                    status="running",
+                    started_at=st.get("started_at"),
+                    source="cli" if st.get("trigger") == "overnight" else "ui",
+                    summary=f"Stage: {str(st.get('stage') or 'refactor').upper()}",
+                )
+                for proj, st in self._states.items()
+                if st.get("running") and proj in self._active_tokens
+            ]
+        return sorted(runs, key=lambda item: item.project.lower())
+
+    def start_chain(
+        self,
+        project_name: str,
+        *,
+        force: bool = False,
+        trigger: QualityChainTrigger = "manual",
+        target_severity: str = DEFAULT_TARGET_SEVERITY,
+        max_rounds: int = DEFAULT_MAX_ROUNDS,
+    ) -> QualityChainItem:
+        """Start the Refactor -> Security -> CVE chain, or skip immediately if HEAD is clean."""
+        project_dir = resolve_project_dir(self._settings.workspace_dir, project_name)
+        proj = project_dir.name
+        sev = str(target_severity or DEFAULT_TARGET_SEVERITY).strip().lower()
+        if sev not in SEVERITY_MATCH_SETS:
+            raise QualityChainError(400, f"Invalid target_severity {target_severity!r}.")
+        if type(max_rounds) is not int or not (MIN_MAX_ROUNDS <= max_rounds <= MAX_MAX_ROUNDS):
+            raise QualityChainError(400, "max_rounds must be between 1 and 5.")
+        trig = str(trigger or "manual").strip().lower()
+        if trig not in VALID_TRIGGERS:
+            raise QualityChainError(400, f"Invalid trigger {trigger!r}.")
+
+        head = self._resolve_head(project_dir)
+        with self._lock:
+            existing = self._get_or_load_locked(proj)
+            if existing.get("running") and proj in self._active_tokens:
+                raise QualityChainError(409, f"A quality chain is already running for '{proj}'.")
+
+            now = _utc_iso()
+            last_clean = clean_commit(existing.get("last_clean_chain_commit"))
+            if not force and head and last_clean and head == last_clean:
+                existing.update(
+                    running=False,
+                    stage="skipped_clean",
+                    force=False,
+                    trigger=trig,
+                    head_commit=head,
+                    stop_requested=False,
+                    resume_on_restart=False,
+                    updated_at=now,
+                    finished_at=now,
+                    last_error=None,
+                )
+                for s_name in STAGE_ORDER:
+                    existing["stages"][s_name] = {
+                        "status": "skipped",
+                        "started_at": None,
+                        "finished_at": now,
+                        "rounds": 0,
+                        "bounces": 0,
+                        "summary": "HEAD already clean",
+                    }
+                self._persist_locked(proj, existing)
+                return chain_state_to_model(copy.deepcopy(existing), head_commit=head)
+
+            token, stop_ev = uuid.uuid4().hex, threading.Event()
+            state = default_chain_state(proj)
+            state.update(
+                running=True,
+                stage="refactor",
+                force=bool(force),
+                trigger=trig,
+                head_commit=head,
+                last_clean_refactor_commit=existing.get("last_clean_refactor_commit"),
+                last_clean_security_commit=existing.get("last_clean_security_commit"),
+                last_clean_chain_commit=existing.get("last_clean_chain_commit"),
+                target_severity=sev,
+                max_rounds=max_rounds,
+                started_at=now,
+                updated_at=now,
+                finished_at=None,
+                last_error=None,
+                stop_requested=False,
+                resume_on_restart=False,
+            )
+            state["stages"]["refactor"].update(status="running", started_at=now)
+            self._states[proj] = state
+            self._stop_events[proj] = stop_ev
+            self._active_tokens[proj] = token
+            self._persist_locked(proj, state)
+            snapshot = copy.deepcopy(state)
+
+        threading.Thread(
+            target=self._run_chain_worker,
+            args=(proj, project_dir, token, stop_ev, "refactor"),
+            daemon=True,
+            name=f"quality-chain-{proj}",
+        ).start()
+        return chain_state_to_model(snapshot, head_commit=head)
+
+    def stop_chain(self, project_name: str) -> QualityChainItem:
+        """Stop an active quality chain and its active inner loop stage."""
+        project_dir = resolve_project_dir(self._settings.workspace_dir, project_name)
+        proj = project_dir.name
+        active_stage: str | None = None
+        with self._lock:
+            state = self._get_or_load_locked(proj)
+            if (ev := self._stop_events.get(proj)) is not None:
+                ev.set()
+            if state.get("running"):
+                active_stage = str(state.get("stage") or "")
+                now = _utc_iso()
+                if active_stage in ACTIVE_STAGES:
+                    st_info = state["stages"][active_stage]
+                    if st_info.get("status") == "running":
+                        st_info.update(status="failed", finished_at=now, summary="Stopped")
+                self._finish_locked(proj, state, "stopped", stop_requested=True)
+            snapshot = copy.deepcopy(state)
+
+        if active_stage == "refactor" and self._refactor_mgr is not None:
+            with contextlib.suppress(Exception):
+                self._refactor_mgr.stop_loop(proj)
+        elif active_stage == "security" and self._security_mgr is not None:
+            with contextlib.suppress(Exception):
+                self._security_mgr.stop_loop(proj)
+
+        return chain_state_to_model(snapshot, head_commit=self._resolve_head(project_dir))
+
+    def shutdown(self, *, preserve_for_resume: bool = False) -> None:
+        """Gracefully stop background chain workers, optionally preserving state for restart."""
+        with self._lock:
+            for proj, ev in list(self._stop_events.items()):
+                ev.set()
+                if (st := self._states.get(proj)) and st.get("running"):
+                    with contextlib.suppress(Exception):
+                        if preserve_for_resume and not st.get("stop_requested"):
+                            st["resume_on_restart"] = True
+                            st["updated_at"] = _utc_iso()
+                            self._persist_locked(proj, st)
+                        else:
+                            self._finish_locked(proj, st, "stopped", stop_requested=True)
+            self._active_tokens.clear()
+
+    def resume_interrupted_chains(self) -> list[str]:
+        """Auto-resume chains preserved across a graceful nostromo-hq server restart."""
+        chains_dir = self._settings.quality_chains_dir
+        if not chains_dir.exists() or chains_dir.is_symlink() or not chains_dir.is_dir():
+            return []
+        try:
+            resolved_dir = chains_dir.resolve()
+            entries = sorted(chains_dir.iterdir(), key=lambda p: p.name)
+        except OSError as exc:
+            logger.warning("Unable to scan quality-chains dir %s for resume: %s", chains_dir, exc)
+            return []
+
+        resumed: list[str] = []
+        for entry in entries:
+            if entry.name.startswith(".") or entry.suffix != ".json":
+                continue
+            raw = read_bounded_json_file(entry, resolved_dir)
+            if raw is None or not raw.get("running") or not raw.get("resume_on_restart"):
+                continue
+            if raw.get("stop_requested"):
+                continue
+            stage = str(raw.get("stage") or "").strip().lower()
+            if stage not in ACTIVE_STAGES:
+                continue
+            project_name = str(raw.get("project") or entry.stem).strip()
+            try:
+                project_dir = resolve_project_dir(self._settings.workspace_dir, project_name)
+                proj = project_dir.name
+            except QualityChainError:
+                continue
+
+            state, _ = sanitize_chain_state(proj, raw, preserve_running_if_resumable=True)
+            state.update(
+                running=True,
+                stage=stage,
+                resume_on_restart=False,
+                stop_requested=False,
+                updated_at=_utc_iso(),
+                finished_at=None,
+            )
+            token, stop_ev = uuid.uuid4().hex, threading.Event()
+            with self._lock:
+                if proj in self._active_tokens:
+                    continue
+                self._states[proj] = state
+                self._stop_events[proj] = stop_ev
+                self._active_tokens[proj] = token
+                with contextlib.suppress(Exception):
+                    self._persist_locked(proj, state)
+
+            logger.info("Auto-resuming quality chain for %s at stage '%s'", proj, stage)
+            threading.Thread(
+                target=self._run_chain_worker,
+                args=(proj, project_dir, token, stop_ev, stage),
+                daemon=True,
+                name=f"quality-chain-{proj}",
+            ).start()
+            resumed.append(proj)
+        return resumed
+
+    def trigger_overnight_chains(
+        self,
+        *,
+        max_concurrent: int = 1,
+        force: bool = False,
+    ) -> QualityChainOvernightResponse:
+        """Start overnight Quality Chains for changed workspace repos up to concurrency cap."""
+        cap = max(1, min(4, int(max_concurrent)))
+        workspace_projects = self._discover_workspace_projects()
+        started: list[str] = []
+        skipped_clean: list[str] = []
+        skipped_busy: list[str] = []
+        queued: list[str] = []
+        errors: dict[str, str] = {}
+
+        with self._lock:
+            running_count = sum(
+                1
+                for proj, st in self._states.items()
+                if st.get("running") and proj in self._active_tokens
+            )
+
+        for proj, pdir in workspace_projects:
+            head = self._resolve_head(pdir)
+            with self._lock:
+                existing = self._get_or_load_locked(proj)
+                is_running = bool(existing.get("running") and proj in self._active_tokens)
+                last_clean = clean_commit(existing.get("last_clean_chain_commit"))
+            if is_running:
+                skipped_busy.append(proj)
+                continue
+            if not force and head and last_clean and head == last_clean:
+                skipped_clean.append(proj)
+                continue
+            if running_count >= cap:
+                queued.append(proj)
+                continue
+            try:
+                res = self.start_chain(proj, force=force, trigger="overnight")
+                if res.stage == "skipped_clean":
+                    skipped_clean.append(proj)
+                else:
+                    started.append(proj)
+                    running_count += 1
+            except QualityChainError as exc:
+                if exc.status_code == 409:
+                    skipped_busy.append(proj)
+                else:
+                    errors[proj] = exc.detail
+            except Exception as exc:  # pragma: no cover - defensive
+                errors[proj] = str(exc)[:240]
+
+        return QualityChainOvernightResponse(
+            started=started,
+            skipped_clean=skipped_clean,
+            skipped_busy=skipped_busy,
+            queued=queued,
+            errors=errors,
+        )
+
+    def _finish_locked(
+        self,
+        proj: str,
+        state: dict[str, Any],
+        stage: str,
+        *,
+        error: str | None = None,
+        stop_requested: bool | None = None,
+    ) -> None:
+        now = _utc_iso()
+        state.update(
+            running=False,
+            stage=stage,
+            resume_on_restart=False,
+            finished_at=now,
+            updated_at=now,
+        )
+        if stop_requested is not None:
+            state["stop_requested"] = stop_requested
+        if error is not None or stage == "clean":
+            state["last_error"] = error
+        self._active_tokens.pop(proj, None)
+        self._persist_locked(proj, state)
+
+    def _mutate(self, proj: str, token: str, mutator: Callable[[dict[str, Any]], None]) -> bool:
+        with self._lock:
+            st = self._states.get(proj)
+            if self._active_tokens.get(proj) != token or st is None or st.get("stop_requested"):
+                return False
+            mutator(st)
+            st["updated_at"] = _utc_iso()
+            self._persist_locked(proj, st)
+            return True
+
+    def _finalize(self, proj: str, token: str, stage: str, *, error: str | None = None) -> None:
+        with self._lock:
+            st = self._states.get(proj)
+            if self._active_tokens.get(proj) == token and st is not None:
+                self._finish_locked(proj, st, stage, error=error)
+
+    def _run_loop_stage(
+        self,
+        *,
+        proj: str,
+        project_dir: Path,
+        token: str,
+        stop_ev: threading.Event,
+        stage_name: str,
+        loop_mgr: Any,
+        target_severity: str,
+        max_rounds: int,
+    ) -> bool:
+        if loop_mgr is None:
+            self._mark_stage_failed_and_finalize(
+                proj, token, stage_name, f"{stage_name.title()} loop manager is unavailable."
+            )
+            return False
+
+        now = _utc_iso()
+        if not self._mutate(
+            proj,
+            token,
+            lambda st: (
+                st.__setitem__("stage", stage_name),
+                st["stages"][stage_name].update(
+                    status="running",
+                    started_at=st["stages"][stage_name].get("started_at") or now,
+                    finished_at=None,
+                    summary="Running…",
+                ),
+            ),
+        ):
+            return False
+
+        status = loop_mgr.get_status(proj)
+        if not status.get("running"):
+            try:
+                status = loop_mgr.start_loop(
+                    proj,
+                    target_severity=target_severity,
+                    max_rounds=max_rounds,
+                    stop_on_no_progress=True,
+                )
+            except Exception as exc:
+                if getattr(exc, "status_code", None) == 409:
+                    status = loop_mgr.get_status(proj)
+                else:
+                    msg = getattr(exc, "detail", None) or str(exc) or f"{stage_name} start failed."
+                    self._mark_stage_failed_and_finalize(proj, token, stage_name, str(msg)[:240])
+                    return False
+
+        while not stop_ev.is_set():
+            status = loop_mgr.get_status(proj)
+            rounds, bounces = derive_loop_metrics(status)
+            phase = str(status.get("phase") or "idle").strip().lower()
+            is_running = bool(status.get("running")) or phase in NON_TERMINAL_PHASES
+
+            if not self._mutate(
+                proj,
+                token,
+                lambda st, r=rounds, b=bounces, p=phase: st["stages"][stage_name].update(
+                    rounds=r, bounces=b, summary=f"R{max(1, r)} · {p.replace('_', ' ')}"
+                ),
+            ):
+                return False
+
+            if not is_running:
+                if phase == "clean":
+                    new_head = self._resolve_head(project_dir)
+                    done_now = _utc_iso()
+                    commit_field = (
+                        "last_clean_refactor_commit"
+                        if stage_name == "refactor"
+                        else "last_clean_security_commit"
+                    )
+
+                    def _apply_done(
+                        st: dict[str, Any],
+                        r: int = rounds,
+                        b: int = bounces,
+                        h: str | None = new_head,
+                        ts: str = done_now,
+                        cf: str = commit_field,
+                    ) -> None:
+                        if h:
+                            st[cf] = h
+                            st["head_commit"] = h
+                        st["stages"][stage_name].update(
+                            status="done",
+                            finished_at=ts,
+                            rounds=r,
+                            bounces=b,
+                            summary=f"Clean · R{max(1, r)}",
+                        )
+
+                    return self._mutate(proj, token, _apply_done)
+
+                err = (
+                    clean_opt_str(status.get("last_error"))
+                    or clean_opt_str(status.get("friction_summary"))
+                    or f"{stage_name.title()} loop ended in state '{phase}'."
+                )
+                self._mark_stage_failed_and_finalize(
+                    proj,
+                    token,
+                    stage_name,
+                    err,
+                    chain_stage="stopped" if phase == "stopped" else "failed",
+                    rounds=rounds,
+                    bounces=bounces,
+                )
+                return False
+
+            stop_ev.wait(timeout=self._poll_interval_sec)
+        return False
+
+    def _run_cve_stage(
+        self,
+        *,
+        proj: str,
+        project_dir: Path,
+        token: str,
+        stop_ev: threading.Event,
+        trigger: str,
+    ) -> bool:
+        if self._cve_mgr is None:
+            self._mark_stage_failed_and_finalize(
+                proj, token, "cve", "CVE researcher manager is unavailable."
+            )
+            return False
+
+        now = _utc_iso()
+        if not self._mutate(
+            proj,
+            token,
+            lambda st: (
+                st.__setitem__("stage", "cve"),
+                st["stages"]["cve"].update(
+                    status="running",
+                    started_at=st["stages"]["cve"].get("started_at") or now,
+                    finished_at=None,
+                    summary="Scanning dependencies…",
+                ),
+            ),
+        ):
+            return False
+
+        cve_trigger = "scheduled" if trigger == "overnight" else "manual"
+        report = None
+        while not stop_ev.is_set():
+            try:
+                if getattr(self._cve_mgr.get_status(), "running", False):
+                    stop_ev.wait(timeout=self._poll_interval_sec)
+                    continue
+                report = self._cve_mgr.run_scan_sync(trigger=cve_trigger, project=proj)
+                break
+            except Exception as exc:
+                if getattr(exc, "status_code", None) == 409:
+                    stop_ev.wait(timeout=self._poll_interval_sec)
+                    continue
+                msg = getattr(exc, "detail", None) or str(exc) or "CVE scan failed."
+                self._mark_stage_failed_and_finalize(proj, token, "cve", str(msg)[:240])
+                return False
+
+        if stop_ev.is_set() or report is None:
+            return False
+        if getattr(report, "status", "error") != "ok":
+            err = clean_opt_str(getattr(report, "error", None)) or "CVE scan returned error."
+            self._mark_stage_failed_and_finalize(proj, token, "cve", err)
+            return False
+
+        findings = list(getattr(report, "findings", None) or [])
+        proj_findings = [
+            f
+            for f in findings
+            if not getattr(f, "projects", None) or proj in getattr(f, "projects", [])
+        ]
+        unaddressed = [
+            f
+            for f in proj_findings
+            if str(getattr(f, "severity", "")).lower() in {"critical", "high"}
+            and not getattr(f, "ticket_id", None)
+        ]
+        if unaddressed:
+            cnt = len(unaddressed)
+            noun = "advisory" if cnt == 1 else "advisories"
+            err = f"CVE Watch found {cnt} unaddressed critical/high {noun}."
+            self._mark_stage_failed_and_finalize(
+                proj, token, "cve", err, summary=f"{cnt} crit/high"
+            )
+            return False
+
+        final_head = self._resolve_head(project_dir)
+        done_now = _utc_iso()
+        total_proj = len(proj_findings)
+        summary = "Clean · 0 advisories" if total_proj == 0 else f"Clean · {total_proj} low/med"
+
+        with self._lock:
+            st = self._states.get(proj)
+            if self._active_tokens.get(proj) != token or st is None or st.get("stop_requested"):
+                return False
+            effective_head = final_head or clean_commit(st.get("head_commit"))
+            if effective_head:
+                st["head_commit"] = effective_head
+                st["last_clean_chain_commit"] = effective_head
+            st["stages"]["cve"].update(
+                status="done", finished_at=done_now, rounds=1, bounces=0, summary=summary
+            )
+            self._finish_locked(proj, st, "clean", error=None)
+        return True
+
+    def _mark_stage_failed_and_finalize(
+        self,
+        proj: str,
+        token: str,
+        stage_name: str,
+        error: str,
+        *,
+        chain_stage: str = "failed",
+        rounds: int | None = None,
+        bounces: int | None = None,
+        summary: str | None = None,
+    ) -> None:
+        now = _utc_iso()
+        with self._lock:
+            st = self._states.get(proj)
+            if self._active_tokens.get(proj) != token or st is None:
+                return
+            stage_entry = st["stages"][stage_name]
+            stage_entry["status"] = "failed"
+            stage_entry["finished_at"] = now
+            if rounds is not None:
+                stage_entry["rounds"] = rounds
+            if bounces is not None:
+                stage_entry["bounces"] = bounces
+            stage_entry["summary"] = (summary or error)[:120]
+            self._finish_locked(proj, st, chain_stage, error=error[:240])
+
+    def _run_chain_worker(
+        self,
+        proj: str,
+        project_dir: Path,
+        token: str,
+        stop_ev: threading.Event,
+        start_stage: str,
+    ) -> None:
+        with self._lock:
+            st = self._states.get(proj)
+            if st is None or self._active_tokens.get(proj) != token:
+                return
+            sev = str(st.get("target_severity") or DEFAULT_TARGET_SEVERITY)
+            max_rounds = _safe_int(st.get("max_rounds"), DEFAULT_MAX_ROUNDS, minimum=1)
+            trigger = str(st.get("trigger") or "manual")
+
+        try:
+            start_idx = STAGE_ORDER.index(start_stage) if start_stage in STAGE_ORDER else 0
+            for stage_name in STAGE_ORDER[start_idx:]:
+                if stop_ev.is_set():
+                    return
+                if stage_name == "refactor":
+                    ok = self._run_loop_stage(
+                        proj=proj,
+                        project_dir=project_dir,
+                        token=token,
+                        stop_ev=stop_ev,
+                        stage_name="refactor",
+                        loop_mgr=self._refactor_mgr,
+                        target_severity=sev,
+                        max_rounds=max_rounds,
+                    )
+                elif stage_name == "security":
+                    ok = self._run_loop_stage(
+                        proj=proj,
+                        project_dir=project_dir,
+                        token=token,
+                        stop_ev=stop_ev,
+                        stage_name="security",
+                        loop_mgr=self._security_mgr,
+                        target_severity=sev,
+                        max_rounds=max_rounds,
+                    )
+                else:
+                    ok = self._run_cve_stage(
+                        proj=proj,
+                        project_dir=project_dir,
+                        token=token,
+                        stop_ev=stop_ev,
+                        trigger=trigger,
+                    )
+                if not ok:
+                    return
+        except Exception as exc:
+            logger.exception("Quality chain worker failed for %s", proj)
+            self._finalize(proj, token, "failed", error=str(exc)[:240] or "Unexpected chain error.")

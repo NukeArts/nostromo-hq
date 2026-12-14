@@ -72,6 +72,7 @@ from nostromo_hq.collectors import (
     update_ticket_status,  # noqa: F401
 )
 from nostromo_hq.collectors.cve_researcher import CveResearcherManager
+from nostromo_hq.collectors.quality_chain import QualityChainManager
 from nostromo_hq.collectors.refactor_audit import RefactorAuditManager
 from nostromo_hq.collectors.refactor_audit_loop import RefactorAuditLoopManager
 from nostromo_hq.collectors.security_audit import SecurityAuditManager
@@ -102,6 +103,7 @@ from nostromo_hq.routes import (
     register_dependencies_routes,
     register_operations_routes,
     register_project_routes,
+    register_quality_chain_routes,
     register_refactor_audit_routes,
 )
 from nostromo_hq.security import is_allowed_host, is_same_origin_mutation
@@ -235,6 +237,7 @@ def create_app(
             sampler_task = asyncio.create_task(_metrics_sampler_loop())
         security_audit_loop_manager.resume_interrupted_loops()
         refactor_audit_loop_manager.resume_interrupted_loops()
+        quality_chain_manager.resume_interrupted_chains()
         try:
             yield
         finally:
@@ -243,6 +246,7 @@ def create_app(
                 with contextlib.suppress(asyncio.CancelledError):
                     await sampler_task
             await uber_agent_manager.shutdown()
+            quality_chain_manager.shutdown(preserve_for_resume=True)
             security_audit_loop_manager.shutdown(preserve_for_resume=True)
             refactor_audit_loop_manager.shutdown(preserve_for_resume=True)
 
@@ -276,6 +280,13 @@ def create_app(
     app.state.refactor_audit_loop_manager = refactor_audit_loop_manager
     cve_researcher_manager = CveResearcherManager(resolved_settings)
     app.state.cve_researcher_manager = cve_researcher_manager
+    quality_chain_manager = QualityChainManager(
+        resolved_settings,
+        refactor_loop_manager=refactor_audit_loop_manager,
+        security_loop_manager=security_audit_loop_manager,
+        cve_researcher_manager=cve_researcher_manager,
+    )
+    app.state.quality_chain_manager = quality_chain_manager
 
     def _collect_standalone_runs() -> list[StandaloneAgentRun]:
         return merge_standalone_runs(
@@ -284,6 +295,7 @@ def create_app(
             security_audit_loop_manager.list_active_runs(),
             refactor_audit_loop_manager.list_active_runs(),
             cve_researcher_manager.list_active_runs(),
+            quality_chain_manager.list_active_runs(),
         )
 
     app.state.list_standalone_runs = _collect_standalone_runs
@@ -439,6 +451,11 @@ def create_app(
         facade=facade,
     )
     register_dependencies_routes(
+        app,
+        settings=resolved_settings,
+        facade=facade,
+    )
+    register_quality_chain_routes(
         app,
         settings=resolved_settings,
         facade=facade,

@@ -1,0 +1,376 @@
+/* Commit-Aware Outer Quality Chain (TKT-0144)
+ * Strictly Pragmatic CSS custom properties — zero hard-coded colors, no stadium pill radii.
+ * Concentric radii: Frame 8px -> cards/buttons/nodes 6px -> badges/chips 4px -> live dot 50%.
+ */
+
+/* --- Boss Autonomous Audit Loops Meta-View: Full-Width Quality Chain --- */
+
+.qc-meta-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.qc-meta-panel.hidden {
+  display: none;
+}
+
+.qc-meta-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.qc-meta-header-left {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.qc-meta-header-right {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.qc-meta-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.qc-meta-seq {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--meta-text);
+  background-color: var(--meta-bg);
+  border: 1px solid var(--meta-border);
+  border-radius: 4px;
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+
+.qc-commit-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--neutral-border);
+  background-color: var(--neutral-bg);
+  color: var(--neutral-text);
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.qc-commit-pill.is-clean {
+  border-color: var(--ok-border);
+  background-color: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.qc-commit-pill.is-running {
+  border-color: var(--meta-border);
+  background-color: var(--meta-bg);
+  color: var(--meta-text);
+}
+
+.qc-commit-pill.is-failed {
+  border-color: var(--danger-border);
+  background-color: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.qc-commit-pill.hidden {
+  display: none;
+}
+
+/* --- Compact Horizontal Project Switcher Strip (No Scrollable Side-List) --- */
+
+.qc-project-switcher {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.qc-proj-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.qc-proj-pill:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.qc-proj-pill.is-selected {
+  background-color: var(--meta-bg);
+  border-color: var(--meta-accent);
+  color: var(--meta-text);
+}
+
+.qc-proj-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background-color: var(--border-strong);
+}
+
+.qc-proj-dot.is-clean {
+  background-color: var(--ok-text);
+}
+
+.qc-proj-dot.is-running {
+  background-color: var(--meta-accent);
+}
+
+.qc-proj-dot.is-failed {
+  background-color: var(--danger-text);
+}
+
+.qc-proj-status-tag {
+  font-size: 0.68rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.9;
+}
+
+/* --- Full-Width WORKFLOW-Style Graphical Chain --- */
+
+.qc-graph-frame {
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-input);
+  padding: 10px 12px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  min-width: 0;
+}
+
+.qc-workflow-graph .qc-stage-node {
+  min-width: 132px;
+  font-variant-numeric: tabular-nums;
+}
+
+.qc-workflow-graph .qc-stage-node.is-active {
+  border-color: var(--meta-accent);
+  background-color: var(--meta-bg);
+  color: var(--meta-text);
+}
+
+.qc-workflow-graph .qc-stage-node.is-skipped {
+  border-color: var(--ok-border);
+  background-color: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.qc-node-meta {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.qc-workflow-graph .qc-stage-node.is-active .qc-node-meta {
+  color: var(--meta-text);
+}
+
+.qc-workflow-graph .qc-stage-node.is-done .qc-node-meta,
+.qc-workflow-graph .qc-stage-node.is-skipped .qc-node-meta {
+  color: var(--ok-text);
+}
+
+.qc-workflow-graph .qc-stage-node.is-fail .qc-node-meta {
+  color: var(--danger-text);
+}
+
+/* --- Action Button (1-Click Run / Retrigger / Stop) --- */
+
+.qc-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 4px 11px;
+  border-radius: 6px;
+  border: 1px solid var(--meta-border);
+  background-color: var(--meta-bg);
+  color: var(--meta-text);
+  font-size: 0.77rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.qc-action-btn:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  border-color: var(--meta-accent);
+  color: var(--text-primary);
+}
+
+.qc-action-btn.is-stop {
+  border-color: var(--danger-border);
+  background-color: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.qc-action-btn.is-stop:hover:not(:disabled) {
+  border-color: var(--danger-text);
+  background-color: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.qc-action-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* --- Project Overview Modal Quality Chain Strip --- */
+
+.project-modal-qc-strip {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.project-modal-qc-primary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.project-modal-qc-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.project-modal-qc-subrow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.project-modal-qc-subrow.hidden {
+  display: none;
+}
+
+.project-modal-qc-stages {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.qc-mini-stage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--neutral-border);
+  background-color: var(--neutral-bg);
+  color: var(--neutral-text);
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.qc-mini-stage-pill.is-done,
+.qc-mini-stage-pill.is-skipped {
+  border-color: var(--ok-border);
+  background-color: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.qc-mini-stage-pill.is-running {
+  border-color: var(--meta-border);
+  background-color: var(--meta-bg);
+  color: var(--meta-text);
+}
+
+.qc-mini-stage-pill.is-failed {
+  border-color: var(--danger-border);
+  background-color: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.project-modal-qc-error {
+  padding: 5px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--danger-border);
+  background-color: var(--danger-bg);
+  color: var(--danger-text);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.project-modal-qc-error.hidden {
+  display: none;
+}
+
+/* --- Focus Visible Outlines --- */
+
+.qc-proj-pill:focus-visible,
+.qc-action-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 960px) {
+  .qc-meta-header-right,
+  .project-modal-qc-actions {
+    margin-left: 0;
+  }
+
+  .qc-proj-pill,
+  .qc-action-btn {
+    min-height: 34px;
+    padding: 5px 11px;
+  }
+}

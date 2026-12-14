@@ -358,6 +358,12 @@
       if (els.overnightPoolBar && typeof fetchOvernightPool === "function") {
         void fetchOvernightPool();
       }
+      if (
+        document.getElementById("boss-quality-chain-panel") &&
+        typeof fetchQualityChains === "function"
+      ) {
+        void fetchQualityChains({ silent: true });
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to refresh dashboard data";
       setNotice(els.globalErrorBanner, message, true);

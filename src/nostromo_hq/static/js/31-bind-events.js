@@ -420,6 +420,9 @@
     if (typeof bindAuditLoopsMetaEvents === "function") {
       bindAuditLoopsMetaEvents();
     }
+    if (typeof bindQualityChainEvents === "function") {
+      bindQualityChainEvents();
+    }
   }
 
   /* ========================================================================

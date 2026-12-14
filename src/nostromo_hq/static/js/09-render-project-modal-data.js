@@ -625,6 +625,9 @@
     if (typeof loadProjectRefactorAuditLoop === "function") {
       loadProjectRefactorAuditLoop(trimmed);
     }
+    if (typeof loadProjectQualityChain === "function") {
+      loadProjectQualityChain(trimmed);
+    }
     if (typeof updateUberContextPill === "function") {
       updateUberContextPill();
     }
@@ -650,6 +653,9 @@
     }
     if (typeof teardownRefactorAuditLoopIfClosed === "function") {
       teardownRefactorAuditLoopIfClosed();
+    }
+    if (typeof teardownProjectQualityChain === "function") {
+      teardownProjectQualityChain();
     }
     state.projectModalLoading = false;
     state.projectModalError = null;

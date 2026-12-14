@@ -86,6 +86,32 @@
         </section>
 
         <section
+          id="project-modal-quality-chain-strip"
+          class="project-modal-design-strip project-modal-qc-strip"
+          aria-label="Project Quality Chain"
+        >
+          <div class="project-modal-qc-primary-row">
+            <div class="project-modal-design-meta">
+              <span class="project-modal-meta-heading">Quality Chain</span>
+              <span id="project-modal-qc-badge" class="ds-mode-chip">Idle</span>
+              <span id="project-modal-qc-commit" class="project-modal-design-path mono">Refactor → Security → CVE</span>
+            </div>
+            <div class="project-modal-qc-actions">
+              <button
+                type="button"
+                id="project-modal-qc-action-btn"
+                class="btn-secondary ds-btn project-modal-design-btn qc-action-btn"
+                data-tooltip="Run autonomous Refactor → Security → CVE Watch chain for this project"
+              >Run Quality Chain</button>
+            </div>
+          </div>
+          <div id="project-modal-qc-subrow" class="project-modal-qc-subrow hidden">
+            <div id="project-modal-qc-stages" class="project-modal-qc-stages"></div>
+            <div id="project-modal-qc-error" class="project-modal-qc-error hidden" role="status"></div>
+          </div>
+        </section>
+
+        <section
           id="project-modal-security-strip"
           class="project-modal-design-strip project-modal-security-strip"
           aria-label="Project security audit"
