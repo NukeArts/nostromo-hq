@@ -71,3 +71,136 @@ def test_api_services_and_overview_panel_rendered(tmp_path: Path) -> None:
     assert 'id="panel-local-services"' in html
     assert "Local Services (systemd)" in html
     assert "is-resources-mode" in client.get("/static/styles.css").text
+
+
+# ---- TKT-0251: safe start/stop/restart controls ----
+
+import subprocess  # noqa: E402
+from unittest.mock import patch  # noqa: E402
+
+import pytest  # noqa: E402
+
+from nostromo_hq.collectors.services import (  # noqa: E402
+    ServiceControlError,
+    control_local_service,
+)
+
+CONTROL_SHOW = (
+    "Id=nostromo-hq.service\nActiveState=active\nSubState=running\nMainPID=1\nType=simple\n\n"
+    "Id=nostromo-tickets.service\nActiveState=active\nSubState=running\nMainPID=2\nType=simple\n\n"
+    "Id=nostromo-cve-watch.service\nActiveState=inactive\nSubState=dead\nMainPID=0\nType=oneshot\n"
+)
+
+
+def _units_dir(tmp_path: Path) -> Path:
+    d = tmp_path / "units"
+    d.mkdir(exist_ok=True)
+    for n in ("nostromo-hq", "nostromo-tickets", "nostromo-cve-watch"):
+        (d / f"{n}.service").write_text("[Service]\n")
+    return d
+
+
+def _fake_run(calls: list[list[str]], rc: int = 0, stderr: str = ""):
+    def run(cmd, **kwargs):  # type: ignore[no-untyped-def]
+        assert kwargs.get("timeout") is not None
+        calls.append(list(cmd))
+        if "show" in cmd:
+            return subprocess.CompletedProcess(cmd, 0, CONTROL_SHOW, "")
+        return subprocess.CompletedProcess(cmd, rc, "", stderr)
+
+    return run
+
+
+def _control(tmp_path: Path, name: str, action: str, **kw):  # type: ignore[no-untyped-def]
+    settings = DashboardSettings(workspace_dir=tmp_path)
+    return control_local_service(
+        settings, name, action, systemd_user_dir=_units_dir(tmp_path), **kw
+    )
+
+
+def test_flags_exposed(tmp_path: Path) -> None:
+    calls: list[list[str]] = []
+    with (
+        patch("subprocess.run", _fake_run(calls)),
+        patch("shutil.which", return_value="/usr/bin/systemctl"),
+    ):
+        snap = collect_local_services(
+            DashboardSettings(workspace_dir=tmp_path), systemd_user_dir=_units_dir(tmp_path)
+        )
+    by = {s.name: s for s in snap.services}
+    assert by["nostromo-hq"].can_stop is False
+    assert by["nostromo-tickets"].protected is True
+    assert by["nostromo-cve-watch"].service_type == "oneshot"
+
+
+def test_hq_stop_rejected_and_restart_no_block(tmp_path: Path) -> None:
+    calls: list[list[str]] = []
+    with (
+        patch("subprocess.run", _fake_run(calls)),
+        patch("shutil.which", return_value="/usr/bin/systemctl"),
+    ):
+        with pytest.raises(ServiceControlError, match="Cannot stop nostromo-hq from itself"):
+            _control(tmp_path, "nostromo-hq", "stop")
+        result = _control(tmp_path, "NOSTROMO-HQ ".lower(), "restart")
+    assert result["ok"] is True
+    assert ["/usr/bin/systemctl", "--user", "restart", "--no-block", "nostromo-hq.service"] in calls
+
+
+def test_suffix_accepted_and_regular_action(tmp_path: Path) -> None:
+    calls: list[list[str]] = []
+    with (
+        patch("subprocess.run", _fake_run(calls)),
+        patch("shutil.which", return_value="/usr/bin/systemctl"),
+    ):
+        res = _control(tmp_path, "nostromo-tickets.service", "stop")
+    assert res["service"] == "nostromo-tickets"
+    assert ["/usr/bin/systemctl", "--user", "stop", "nostromo-tickets.service"] in calls
+
+
+@pytest.mark.parametrize(
+    "name", ["--now", "../etc/passwd", "a/b", "", "-x", "unknown-svc", "Nostromo-HQ\n--x"]
+)
+def test_allowlist_rejects(tmp_path: Path, name: str) -> None:
+    calls: list[list[str]] = []
+    with (
+        patch("subprocess.run", _fake_run(calls)),
+        patch("shutil.which", return_value="/usr/bin/systemctl"),
+        pytest.raises(ServiceControlError) as ei,
+    ):
+        _control(tmp_path, name, "start")
+    assert ei.value.status_code in (400, 404)
+    assert not [c for c in calls if "start" in c]
+
+
+def test_bad_action_and_failure_sanitized(tmp_path: Path) -> None:
+    calls: list[list[str]] = []
+    with (
+        patch("subprocess.run", _fake_run(calls, rc=1, stderr="boom\nline2")),
+        patch("shutil.which", return_value="/usr/bin/systemctl"),
+    ):
+        with pytest.raises(ServiceControlError, match="Unsupported"):
+            _control(tmp_path, "nostromo-tickets", "disable")
+        with pytest.raises(ServiceControlError, match="boom line2") as ei:
+            _control(tmp_path, "nostromo-tickets", "start")
+    assert ei.value.status_code == 500
+
+
+def test_route_status_codes(tmp_path: Path) -> None:
+    client = TestClient(create_app(DashboardSettings(workspace_dir=tmp_path)))
+    assert client.post("/api/services/nostromo-hq/stop").status_code in (400, 404)
+    assert client.post("/api/services/nope/bogus").status_code == 400
+
+
+def test_frontend_controls_hygiene() -> None:
+    root = Path(__file__).resolve().parents[1] / "src" / "nostromo_hq" / "static"
+    js = (root / "js" / "local-services.js").read_text()
+    css = (root / "css" / "local-services.css").read_text()
+    assert ".innerHTML" not in js
+    assert "title=" not in js and ".title =" not in js
+    for token in ("Confirm Stop", "Restarting…", "Starting…", "Stopping…", 'role", "alert"'):
+        assert token in js
+    assert "finally" in js and "can_stop === false" in js
+    assert "flex: 0 0 auto" in css and "min-height: 34px" in css
+    assert "#" not in "".join(
+        line for line in css.splitlines() if "local-service-btn" in line and "color" in line
+    )

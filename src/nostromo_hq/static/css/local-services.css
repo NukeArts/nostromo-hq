@@ -85,3 +85,87 @@
   font-size: 0.8rem;
 }
 
+.local-service-right span {
+  font-variant-numeric: tabular-nums;
+}
+
+.local-service-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.local-service-btn {
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-panel);
+  color: var(--text-primary);
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.local-service-btn:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+}
+
+.local-service-btn:focus-visible,
+.local-service-open-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.local-service-btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.local-service-btn-start {
+  background-color: var(--ok-bg);
+  border-color: var(--ok-border);
+  color: var(--ok-text);
+}
+
+.local-service-btn-stop {
+  color: var(--danger-text);
+}
+
+.local-service-btn-stop:hover:not(:disabled),
+.local-service-btn-confirm {
+  background-color: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+}
+
+.local-services-error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 0.8rem;
+  background-color: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger-text);
+  border-radius: var(--radius-md);
+}
+
+@media (max-width: 640px) {
+  .local-service-right {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+
+  .local-service-btn,
+  .local-service-open-link {
+    flex: 0 0 auto;
+    min-height: 34px;
+  }
+}

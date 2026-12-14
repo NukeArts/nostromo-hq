@@ -7,7 +7,11 @@ from concurrent.futures import ThreadPoolExecutor
 from fastapi import FastAPI, HTTPException, Query
 
 from nostromo_hq.collectors import TimelineQueryError, collect_timeline
-from nostromo_hq.collectors.services import collect_local_services
+from nostromo_hq.collectors.services import (
+    ServiceControlError,
+    collect_local_services,
+    control_local_service,
+)
 from nostromo_hq.collectors.telemetry import MAX_LIMIT
 from nostromo_hq.collectors.timeline import (
     DEFAULT_TIMELINE_HOURS,
@@ -99,3 +103,10 @@ def register_crew_and_timeline_routes(
     @app.get("/api/services", response_model=LocalServicesSnapshot)
     def get_local_services() -> LocalServicesSnapshot:
         return collect_local_services(settings)
+
+    @app.post("/api/services/{service_name}/{action}")
+    def control_service(service_name: str, action: str) -> dict[str, object]:
+        try:
+            return control_local_service(settings, service_name, action)
+        except ServiceControlError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc

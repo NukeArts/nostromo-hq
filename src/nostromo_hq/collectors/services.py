@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from typing import Literal
 
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import LocalServiceInfo, LocalServicesSnapshot
@@ -15,6 +16,21 @@ logger = logging.getLogger(__name__)
 
 _PORT_FLAG_RE = re.compile(r"(?:--port(?:=|\s+)|-p\s+)(\d{2,5})\b")
 _SKIP_UNITS = frozenset({"nostromo-autopilot.service"})
+_SELF_UNIT = "nostromo-hq.service"
+_PROTECTED_UNITS = frozenset({"nostromo-tickets.service"})
+_CONTROL_TIMEOUT_SECONDS = 15
+_VALID_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.@-]*$")
+ServiceAction = Literal["start", "stop", "restart"]
+_ACTIONS: frozenset[str] = frozenset({"start", "stop", "restart"})
+
+
+class ServiceControlError(Exception):
+    """Raised when a service control request is rejected or fails."""
+
+    def __init__(self, message: str, status_code: int = 400) -> None:
+        super().__init__(message)
+        self.message = message
+        self.status_code = status_code
 
 
 def _discover_user_service_units(systemd_user_dir: Path) -> list[str]:
@@ -121,6 +137,8 @@ def collect_local_services(
             "Description",
             "-p",
             "ExecStart",
+            "-p",
+            "Type",
             "--no-pager",
         ]
         try:
@@ -173,6 +191,9 @@ def collect_local_services(
                 pid=pid,
                 port=port,
                 memory_mib=memory_mib,
+                can_stop=unit_id != _SELF_UNIT,
+                protected=unit_id in _PROTECTED_UNITS,
+                service_type=block.get("Type", "").strip().lower(),
             )
         )
 
@@ -185,3 +206,62 @@ def collect_local_services(
         total_count=len(services),
         services=services,
     )
+
+
+def _normalize_service_name(raw: str) -> str:
+    """Return the canonical ``<name>.service`` form or raise on invalid input."""
+    name = (raw or "").strip()
+    if not name or not _VALID_NAME_RE.match(name) or ".." in name:
+        raise ServiceControlError("Invalid service name", 400)
+    if not name.endswith(".service"):
+        name = f"{name}.service"
+    return name
+
+
+def control_local_service(
+    settings: DashboardSettings,
+    service_name: str,
+    action: str,
+    *,
+    systemd_user_dir: Path | None = None,
+) -> dict[str, object]:
+    """Start, stop, or restart an allowlisted systemd --user unit."""
+    action_norm = (action or "").strip()
+    if action_norm not in _ACTIONS:
+        raise ServiceControlError("Unsupported action", 400)
+    unit = _normalize_service_name(service_name)
+    snapshot = collect_local_services(settings, systemd_user_dir=systemd_user_dir)
+    if not any(svc.unit == unit for svc in snapshot.services):
+        raise ServiceControlError("Unknown service", 404)
+    if unit == _SELF_UNIT and action_norm == "stop":
+        raise ServiceControlError("Cannot stop nostromo-hq from itself", 400)
+    systemctl_bin = shutil.which("systemctl")
+    if not systemctl_bin:
+        raise ServiceControlError("systemctl binary not found on host", 500)
+    cmd = [systemctl_bin, "--user", action_norm]
+    if unit == _SELF_UNIT and action_norm == "restart":
+        cmd.append("--no-block")
+    cmd.append(unit)
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=_CONTROL_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        logger.warning("systemctl --user %s %s failed: %s", action_norm, unit, exc)
+        raise ServiceControlError(f"Could not {action_norm} {unit}", 500) from exc
+    if proc.returncode != 0:
+        detail = " ".join((proc.stderr or "").split())[:160]
+        logger.warning("systemctl --user %s %s rc=%s", action_norm, unit, proc.returncode)
+        msg = f"Failed to {action_norm} {unit}"
+        raise ServiceControlError(f"{msg}: {detail}" if detail else msg, 500)
+    refreshed = collect_local_services(settings, systemd_user_dir=systemd_user_dir)
+    return {
+        "ok": True,
+        "service": unit.removesuffix(".service"),
+        "action": action_norm,
+        "services": refreshed,
+    }

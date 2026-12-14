@@ -145,6 +145,9 @@ class LocalServiceInfo(BaseModel):
     pid: int | None = None
     port: int | None = None
     memory_mib: float | None = None
+    can_stop: bool = True
+    protected: bool = False
+    service_type: str = ""
 
 
 class LocalServicesSnapshot(BaseModel):

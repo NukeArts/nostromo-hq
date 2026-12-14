@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.8.0] — 2026-12-14
+
+### Added
+- **Safe Start / Stop / Restart controls for Local Services (`TKT-0251`):** New `POST /api/services/{service_name}/{action}` (allowlisted to discovered `systemd --user` units; `nostromo-hq` cannot be stopped and restarts with `--no-block`; `nostromo-tickets` Stop needs inline confirmation) plus per-row Start/Run/Restart/Stop buttons, busy states, and an inline error banner in the panel.
+
 ## [v0.7.6] — 2026-12-14
 
 ### Changed
