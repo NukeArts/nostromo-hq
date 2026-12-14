@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from fastapi import FastAPI
 
 from nostromo_hq.collectors.security_audit import SecurityAuditError
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.routes._audit_routes import AuditRouteSpec, register_audit_route_set
+from nostromo_hq.routes.facade import RouteFacade
 
 _SECURITY_AUDIT_ROUTE_SPEC = AuditRouteSpec(
     slug="security-audit",
@@ -26,7 +25,7 @@ def register_security_audit_routes(
     app: FastAPI,
     *,
     settings: DashboardSettings,
-    facade: Any,
+    facade: RouteFacade,
 ) -> None:
     """Register the 7 Security Audit and Security Harden Loop endpoints."""
     register_audit_route_set(

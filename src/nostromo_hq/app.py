@@ -26,51 +26,23 @@ from nostromo_hq.collectors import (
     DesignChatRunner,
     MetricsHistoryStore,
     UberAgentManager,
-    archive_project,  # noqa: F401
-    bump_ticket,  # noqa: F401
+    bump_ticket,
     collect_agent_resources,
     collect_agents,
     collect_app_commit,
     collect_audit_loops,
     collect_autopilot_status,
     collect_containers,
-    collect_dependencies,  # noqa: F401
-    collect_ide_live_session,  # noqa: F401
     collect_metrics,
-    collect_project_overview,  # noqa: F401
     collect_telemetry,
-    collect_ticket_estimates,  # noqa: F401
     collect_tickets_overview,
-    collect_timeline,  # noqa: F401
-    collect_usage_quotas,  # noqa: F401
     collect_workloads,
     collect_workspaces,
-    delete_project_design_ref,  # noqa: F401
-    fetch_ticket_detail,  # noqa: F401
-    get_project_design,  # noqa: F401
-    get_project_git_diff,  # noqa: F401
-    list_archived_projects,  # noqa: F401
-    load_overnight_pool_state,  # noqa: F401
     load_power_profile,
-    parse_upload_request_bytes,  # noqa: F401
-    permanently_delete_archived_project,  # noqa: F401
-    post_ticket_dialogue,  # noqa: F401
-    record_overnight_user_activity,  # noqa: F401
-    remove_ticket_overnight,  # noqa: F401
-    resolve_project_design_ref,  # noqa: F401
-    resolve_project_download,  # noqa: F401
-    restore_project,  # noqa: F401
-    run_design_chat,  # noqa: F401
-    run_project_git_action,  # noqa: F401
+    remove_ticket_overnight,
     save_power_profile,
-    save_project_brand,  # noqa: F401
-    save_project_design_ref,  # noqa: F401
-    set_autopilot_enabled,  # noqa: F401
-    set_ticket_overnight,  # noqa: F401
-    trigger_autopilot_sweep,  # noqa: F401
-    unbump_ticket,  # noqa: F401
-    update_overnight_pool_state,  # noqa: F401
-    update_ticket_status,  # noqa: F401
+    set_ticket_overnight,
+    unbump_ticket,
 )
 from nostromo_hq.collectors.cve_researcher import CveResearcherManager
 from nostromo_hq.collectors.quality_chain import QualityChainManager
@@ -81,7 +53,6 @@ from nostromo_hq.collectors.security_audit_loop import (
     SecurityAuditLoopManager,
     merge_standalone_runs,
 )
-from nostromo_hq.collectors.services import collect_local_services  # noqa: F401
 from nostromo_hq.collectors.telemetry import DEFAULT_LIMIT, MAX_LIMIT
 from nostromo_hq.collectors.uber_agent import UberAgentRunner
 from nostromo_hq.config import DashboardSettings
@@ -100,14 +71,21 @@ from nostromo_hq.models import (
     WorkloadsPayload,
 )
 from nostromo_hq.routes import (
+    AppModuleFacade,
+    RouteFacade,
     register_audit_loops_routes,
+    register_autopilot_routes,
+    register_crew_and_timeline_routes,
     register_dependencies_routes,
-    register_operations_routes,
-    register_project_routes,
+    register_design_studio_routes,
+    register_project_git_routes,
     register_quality_chain_routes,
     register_refactor_audit_routes,
     register_security_audit_routes,
+    register_tickets_routes,
+    register_uber_agent_routes,
     register_usage_quotas_routes,
+    register_workspaces_routes,
 )
 from nostromo_hq.security import is_allowed_host, is_same_origin_mutation
 from nostromo_hq.static_assets import (
@@ -117,6 +95,23 @@ from nostromo_hq.static_assets import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Explicit public exports (including collector shims patched by existing unit tests).
+__all__ = [
+    "DashboardSettings",
+    "STATIC_DIR",
+    "bump_ticket",
+    "collect_app_commit",
+    "collect_autopilot_status",
+    "collect_containers",
+    "collect_metrics",
+    "collect_tickets_overview",
+    "collect_workloads",
+    "create_app",
+    "remove_ticket_overnight",
+    "set_ticket_overnight",
+    "unbump_ticket",
+]
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -430,13 +425,21 @@ def create_app(
             thermal_guard_c=payload.thermal_guard_c,
         )
 
-    facade = sys.modules[__name__]
-    register_project_routes(
+    facade: RouteFacade = AppModuleFacade(sys.modules[__name__])
+    register_workspaces_routes(
         app,
         settings=resolved_settings,
         facade=facade,
+    )
+    register_design_studio_routes(
+        app,
+        settings=resolved_settings,
         design_chat_runner=design_chat_runner,
         design_chat_timeout_seconds=design_chat_timeout_seconds,
+    )
+    register_project_git_routes(
+        app,
+        settings=resolved_settings,
     )
     register_security_audit_routes(
         app,
@@ -451,27 +454,31 @@ def create_app(
     register_audit_loops_routes(
         app,
         settings=resolved_settings,
-        facade=facade,
     )
-    register_operations_routes(
+    register_tickets_routes(
         app,
         settings=resolved_settings,
         facade=facade,
     )
+    register_crew_and_timeline_routes(
+        app,
+        settings=resolved_settings,
+        facade=facade,
+    )
+    register_autopilot_routes(
+        app,
+        settings=resolved_settings,
+        facade=facade,
+    )
+    register_uber_agent_routes(app)
     register_dependencies_routes(
         app,
         settings=resolved_settings,
-        facade=facade,
     )
-    register_quality_chain_routes(
-        app,
-        settings=resolved_settings,
-        facade=facade,
-    )
+    register_quality_chain_routes(app)
     register_usage_quotas_routes(
         app,
         settings=resolved_settings,
-        facade=facade,
     )
 
     @app.get("/api/telemetry", response_model=TelemetryPayload)

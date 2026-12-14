@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
 from fastapi import Body, FastAPI, HTTPException, Query, Response
 
@@ -13,6 +13,7 @@ from nostromo_hq.collectors.dependencies import (
     DependenciesError,
     build_cyclonedx_sbom,
     build_dependencies_csv,
+    collect_dependencies,
     filter_dependencies_payload,
 )
 from nostromo_hq.collectors.workspaces_meta import _PROJECT_NAME_RE
@@ -55,7 +56,6 @@ def register_dependencies_routes(
     app: FastAPI,
     *,
     settings: DashboardSettings,
-    facade: Any,
 ) -> None:
     """Register dependency inventory, SBOM export, and Supply-Chain CVE Researcher endpoints."""
 
@@ -67,7 +67,7 @@ def register_dependencies_routes(
         ),
     ) -> DependenciesPayload:
         try:
-            payload = facade.collect_dependencies(settings, project=project)
+            payload = collect_dependencies(settings, project=project)
         except DependenciesError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
         except ValueError as exc:
@@ -112,11 +112,11 @@ def register_dependencies_routes(
             if cleaned_project is not None:
                 if not _PROJECT_NAME_RE.match(cleaned_project):
                     raise DependenciesError(400, "Invalid project name.")
-                payload = facade.collect_dependencies(settings, project=None)
+                payload = collect_dependencies(settings, project=None)
                 if not any(p.project == cleaned_project for p in payload.projects):
                     raise DependenciesError(404, f"Project '{cleaned_project}' not found.")
             else:
-                payload = facade.collect_dependencies(settings, project=None)
+                payload = collect_dependencies(settings, project=None)
             filtered = filter_dependencies_payload(
                 payload,
                 project=cleaned_project,

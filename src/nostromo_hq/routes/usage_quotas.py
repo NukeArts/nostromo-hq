@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import FastAPI, Query
 
+from nostromo_hq.collectors.usage_quotas import collect_usage_quotas
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models.usage_quotas import UsageQuotasPayload, UsageWindow
 
@@ -14,7 +15,6 @@ def register_usage_quotas_routes(
     app: FastAPI,
     *,
     settings: DashboardSettings,
-    facade: Any,
 ) -> None:
     """Register the Usage & Quotas telemetry and live account quota route."""
 
@@ -30,7 +30,7 @@ def register_usage_quotas_routes(
         ] = False,
     ) -> UsageQuotasPayload:
         crew_manager = getattr(app.state, "crew_manager", None)
-        return facade.collect_usage_quotas(
+        return collect_usage_quotas(
             settings,
             window=window,
             refresh_quota=refresh_quota,
