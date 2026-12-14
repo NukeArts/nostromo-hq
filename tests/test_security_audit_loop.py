@@ -546,7 +546,9 @@ def test_frontend_static_guardrails_and_file_size_budgets() -> None:
     assert len(loop_css.read_text(encoding="utf-8").splitlines()) <= 300
     assert len(design_js.read_text(encoding="utf-8").splitlines()) <= 750
     for touched in (
-        STATIC_DIR / "js" / "config-state.js",
+        STATIC_DIR / "js" / "state.js",
+        STATIC_DIR / "js" / "dom-refs.js",
+        STATIC_DIR / "js" / "tooltips.js",
         STATIC_DIR / "js" / "project-modal.js",
         STATIC_DIR / "js" / "security-audit-modal.js",
         STATIC_DIR / "js" / "design-studio-events.js",

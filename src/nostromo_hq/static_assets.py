@@ -67,7 +67,10 @@ CSS_BUNDLE_ORDER: tuple[str, ...] = (
 # sequence; any unlisted ``*.js`` files (e.g. in isolated test fixtures) are
 # appended sorted by filename.
 JS_BUNDLE_ORDER: tuple[str, ...] = (
-    "config-state.js",
+    "constants.js",
+    "state.js",
+    "dom-refs.js",
+    "tooltips.js",
     "tooltips-and-dom.js",
     "verdict-format.js",
     "activity-notes.js",

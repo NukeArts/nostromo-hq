@@ -59,7 +59,7 @@ def test_js_bundle_order_manifest_bidirectional_parity() -> None:
         if p.is_file() and not p.is_symlink()
     )
     assert len(JS_BUNDLE_ORDER) == len(set(JS_BUNDLE_ORDER)), "Duplicate entries in JS_BUNDLE_ORDER"
-    assert len(JS_BUNDLE_ORDER) == 59
+    assert len(JS_BUNDLE_ORDER) == 62
     assert JS_BUNDLE_ORDER.index("audit-modal-shared.js") < JS_BUNDLE_ORDER.index(
         "security-audit-modal.js"
     )
@@ -92,7 +92,7 @@ def test_js_bundle_order_manifest_bidirectional_parity() -> None:
     # Alphabetical sorting of semantic filenames must diverge from JS_BUNDLE_ORDER,
     # confirming the manifest actively governs module load order.
     assert tuple(disk_files) != JS_BUNDLE_ORDER
-    assert JS_BUNDLE_ORDER[0] == "config-state.js"
+    assert JS_BUNDLE_ORDER[0] == "constants.js"
     assert JS_BUNDLE_ORDER[-1] == "design-studio-events.js"
     assert JS_BUNDLE_ORDER.index("uber-agent-drawer.js") < JS_BUNDLE_ORDER.index(
         "uber-agent-swipe-open.js"
@@ -105,7 +105,7 @@ def test_js_bundle_order_manifest_bidirectional_parity() -> None:
 def test_js_module_naming_hygiene_line_budget_and_no_js_includes() -> None:
     """Every JS module uses kebab-case, respects line budgets, and contains zero JS includes."""
     all_js_files = sorted(JS_DIR.rglob("*.js"))
-    assert len(all_js_files) == 59
+    assert len(all_js_files) == 62
 
     for js_path in all_js_files:
         name = js_path.name
@@ -159,7 +159,7 @@ def test_all_js_modules_and_assembled_bundle_pass_standalone_node_check() -> Non
     assert node_bin is not None, "Expected local Node.js runtime for JS syntax validation"
 
     all_js_files = sorted(JS_DIR.rglob("*.js"))
-    assert len(all_js_files) == 59
+    assert len(all_js_files) == 62
     for js_path in all_js_files:
         proc = subprocess.run(
             [node_bin, "--check", str(js_path)],
@@ -240,11 +240,11 @@ def test_tmp_path_manifest_ordering_missing_subset_and_unlisted_tail(tmp_path: P
     js_dir = tmp_path / "js"
     js_dir.mkdir()
 
-    # Alphabetical: config-state.js < overnight-pool.js < security-audit-modal.js
-    # Manifest:     config-state.js -> security-audit-modal.js -> overnight-pool.js
+    # Alphabetical: constants.js < overnight-pool.js < security-audit-modal.js
+    # Manifest:     constants.js -> security-audit-modal.js -> overnight-pool.js
     (js_dir / "overnight-pool.js").write_bytes(b"/*3:overnight*/\n")
     (js_dir / "security-audit-modal.js").write_bytes(b"/*2:security*/\n")
-    (js_dir / "config-state.js").write_bytes(b"/*1:config*/\n")
+    (js_dir / "constants.js").write_bytes(b"/*1:config*/\n")
     # Extra unlisted files must appear after manifest entries in deterministic sorted order
     (js_dir / "z-custom.js").write_bytes(b"/*5:z*/\n")
     (js_dir / "a-custom.js").write_bytes(b"/*4:a*/\n")
@@ -350,7 +350,7 @@ def test_tmp_path_symlink_escape_rejection_and_fallback(tmp_path: Path) -> None:
     nested_dir.mkdir(parents=True)
     (js_dir / "project-modal.js").write_bytes(b"const SAFE = true;\n")
     # Top-level manifest-named symlink pointing outside static_dir must be excluded
-    os.symlink(outside_secret, js_dir / "config-state.js")
+    os.symlink(outside_secret, js_dir / "constants.js")
     # Unlisted symlink pointing inside static_dir must also be excluded
     os.symlink(js_dir / "project-modal.js", js_dir / "alias.js")
     # Nested symlinked file inside regular subdir must be excluded
@@ -379,3 +379,15 @@ def test_tmp_path_symlink_escape_rejection_and_fallback(tmp_path: Path) -> None:
     static_empty = tmp_path / "static_empty"
     (static_empty / "js").mkdir(parents=True)
     assert get_bundled_js(static_empty) is None
+
+
+def test_config_state_split_into_focused_modules_in_order() -> None:
+    """TKT-0208: config-state.js is split into constants/state/dom-refs/tooltips."""
+    js_dir = Path(__file__).resolve().parents[1] / "src" / "nostromo_hq" / "static" / "js"
+    assert not (js_dir / "config-state.js").exists()
+    head = JS_BUNDLE_ORDER[:5]
+    assert head == ("constants.js", "state.js", "dom-refs.js", "tooltips.js", "tooltips-and-dom.js")
+    for name in head:
+        path = js_dir / name
+        assert path.is_file()
+        assert len(path.read_text(encoding="utf-8").splitlines()) <= 800
