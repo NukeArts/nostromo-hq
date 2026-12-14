@@ -622,7 +622,6 @@ const makeResp = (project) => ({
 (async () => {
   // 1. Out-of-order stale project switch: proj-a opens, switches to proj-b, proj-a resolves late
   const pA = api.openProjectSecurityAuditReport("proj-a");
-  assert.strictEqual(bodyLockCalls, 1);
   assert.strictEqual(scrollLockCalls, 1);
   assert.strictEqual(hideTooltipCalls, 1);
 
@@ -651,11 +650,9 @@ const makeResp = (project) => ({
   assert.strictEqual(body.classList.contains("is-font-lg"), false);
   assert.strictEqual(body.classList.contains("is-font-xl"), false);
 
-  // 4. Close modal invokes scroll locks + tooltip dismissal (DES-4)
-  const locksBeforeClose = bodyLockCalls;
+  // 4. Close modal invokes unified scroll lock + tooltip dismissal (DES-4)
   const scrollBeforeClose = scrollLockCalls;
   api.closeSecurityAuditModal({ restoreFocus: false });
-  assert.strictEqual(bodyLockCalls, locksBeforeClose + 1);
   assert.strictEqual(scrollLockCalls, scrollBeforeClose + 1);
   assert.strictEqual(backdrop.classList.contains("hidden"), true);
 

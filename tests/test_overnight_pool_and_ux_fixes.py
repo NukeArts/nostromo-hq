@@ -313,7 +313,7 @@ def test_ux_fixes_static_assets_and_js_syntax(tmp_path: Path) -> None:
         assert "overscroll-behavior: contain;" in css
         assert "initModalScrollLock" in js
         lock_fn_start = js.index("function initModalScrollLock()")
-        lock_fn_end = js.index("function bindOvernightPoolEvents()", lock_fn_start)
+        lock_fn_end = js.index("initModalScrollLock();", lock_fn_start)
         assert '"wheel"' not in js[lock_fn_start:lock_fn_end]
         tooltip_start = css.index(".nostromo-tooltip {")
         tooltip_end = css.index("}", tooltip_start)

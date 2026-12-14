@@ -117,6 +117,7 @@ JS_BUNDLE_ORDER: tuple[str, ...] = (
     "cpu-sparkline.js",
     "metrics-report.js",
     "workspace-dirty-panel.js",
+    "modal-scroll-lock.js",
     "project-modal.js",
     "workspaces.js",
     "telemetry-kpis.js",

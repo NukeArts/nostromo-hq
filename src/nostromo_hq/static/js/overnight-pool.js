@@ -352,55 +352,6 @@
     }
   }
 
-  function syncModalBodyScrollLock() {
-    if (
-      typeof document === "undefined" ||
-      !document.body ||
-      !document.body.classList ||
-      typeof document.querySelectorAll !== "function"
-    ) {
-      return;
-    }
-    const backdrops = document.querySelectorAll(
-      ".project-modal-backdrop, .boss-dialogue-modal-backdrop"
-    );
-    let anyOpen = false;
-    for (const node of backdrops) {
-      if (node && node.classList && !node.classList.contains("hidden") && !node.hidden) {
-        anyOpen = true;
-        break;
-      }
-    }
-    document.body.classList.toggle("is-modal-open", anyOpen);
-    if (document.documentElement && document.documentElement.classList) {
-      document.documentElement.classList.toggle("is-modal-open", anyOpen);
-    }
-  }
-
-  function initModalScrollLock() {
-    if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") {
-      return;
-    }
-    const backdrops = document.querySelectorAll(
-      ".project-modal-backdrop, .boss-dialogue-modal-backdrop"
-    );
-    if (!backdrops || backdrops.length === 0) return;
-
-    syncModalBodyScrollLock();
-
-    if (typeof MutationObserver === "function") {
-      const observer = new MutationObserver(() => {
-        syncModalBodyScrollLock();
-      });
-      for (const backdrop of backdrops) {
-        observer.observe(backdrop, {
-          attributes: true,
-          attributeFilter: ["class", "hidden"],
-        });
-      }
-    }
-  }
-
   function bindOvernightPoolEvents() {
     if (els.overnightPoolCount) {
       els.overnightPoolCount.addEventListener("click", () => {
@@ -491,7 +442,6 @@
         void handleBossOvernightTicketClick();
       });
     }
-    initModalScrollLock();
   }
 
   bindOvernightPoolEvents();
