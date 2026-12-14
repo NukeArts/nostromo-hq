@@ -1,0 +1,138 @@
+/* ==========================================================================
+   Project Design Studio Wizard & Entry Points (TKT-0055)
+   ========================================================================== */
+
+.ds-mode-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  border: 1px solid var(--neutral-border);
+  background-color: var(--neutral-bg);
+  color: var(--neutral-text);
+}
+
+.ds-mode-chip.is-custom {
+  border-color: var(--info-border);
+  background-color: var(--info-bg);
+  color: var(--info-text);
+}
+
+.ds-mode-chip.is-pragmatic-light {
+  border-color: var(--warn-border);
+  background-color: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+/* Entry point 1: UI-Designer subview bar launcher */
+.ds-subview-launcher {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  padding: 3px 6px;
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+
+.ds-subview-select {
+  min-height: 30px;
+  max-width: 180px;
+  padding: 4px 8px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.ds-subview-select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ds-subview-open-btn {
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 5px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+/* Entry point 2: Workspace card compact bottom row (folded with .agent-board) */
+.workspace-bottom-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.workspace-bottom-row > .board-files-row {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.workspace-design-strip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.workspace-design-btn {
+  min-height: 26px;
+  padding: 2px 9px;
+  border-radius: 5px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Entry point 3: Project Overview modal compact strip */
+.project-modal-design-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.project-modal-sec-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.project-modal-sec-toggle {
+  min-height: 30px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.project-modal-sec-toggle.is-active {
+  border-color: var(--accent-strong);
+  color: var(--text-primary);
+  background-color: var(--bg-hover);
+}
+

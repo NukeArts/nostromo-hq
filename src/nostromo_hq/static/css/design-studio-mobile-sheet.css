@@ -1,0 +1,141 @@
+/* Mobile full-viewport sheet (390x844) */
+@media (max-width: 768px) {
+  .ds-backdrop {
+    padding: 0;
+  }
+
+  .ds-modal {
+    width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border: none;
+  }
+
+  .ds-header,
+  .ds-mode-bar,
+  .ds-step-bar,
+  .ds-stage,
+  .ds-footer {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .ds-mode-bar {
+    flex: 0 0 auto;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .ds-segment-track {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .ds-segment-track.ds-segment-compact {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ds-segment-btn,
+  .ds-segment-compact .ds-segment-btn {
+    min-height: 36px;
+    padding: 4px 6px;
+    font-size: 0.74rem;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .ds-step-bar {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    gap: 4px;
+  }
+
+  .ds-step-btn {
+    min-height: 36px;
+    padding: 4px 8px;
+    font-size: 0.74rem;
+  }
+
+  .ds-stage {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .ds-pragmatic-grid,
+  .ds-step2-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ds-mood-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto;
+  }
+
+  .ds-step1-footer-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ds-lighting-field .ds-segment-track {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ds-step3-mobile-toggle {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px;
+    padding: 3px;
+    border-radius: 8px;
+    background-color: var(--bg-input);
+    border: 1px solid var(--border-subtle);
+  }
+
+  .ds-step3-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ds-step3-grid[data-mobile-pane="chat"] .ds-brief-pane {
+    display: none;
+  }
+
+  .ds-step3-grid[data-mobile-pane="brief"] .ds-chat-pane {
+    display: none;
+  }
+
+  .ds-chat-log {
+    height: 260px;
+    max-height: 320px;
+  }
+
+  .ds-footer-hint {
+    display: none;
+  }
+
+  .ds-btn,
+  .workspace-design-btn,
+  .ds-subview-select,
+  .ds-subview-open-btn,
+  .project-modal-design-btn {
+    min-height: 36px;
+  }
+
+  .workspace-design-btn {
+    padding: 6px 12px;
+  }
+
+  .ds-starter-chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 6px 10px;
+  }
+
+  .ds-subview-launcher {
+    margin-left: 0;
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+

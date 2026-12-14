@@ -1,3 +1,112 @@
+  function normalizeDirtyFiles(project) {
+    if (!project || !Array.isArray(project.dirty_files)) {
+      return [];
+    }
+    const entries = [];
+    for (const entry of project.dirty_files) {
+      if (!entry || typeof entry !== "object") {
+        continue;
+      }
+      const rawPath =
+        entry.path === null || entry.path === undefined ? "" : String(entry.path);
+      if (!rawPath) {
+        continue;
+      }
+      const rawStatus =
+        entry.status === null || entry.status === undefined
+          ? "?"
+          : String(entry.status).trim() || "?";
+      entries.push({ status: rawStatus, path: rawPath });
+    }
+    return entries;
+  }
+
+  function dirtyStatusToneClass(status) {
+    const code = String(status || "").trim().toUpperCase();
+    if (!code || code === "??") {
+      return "is-untracked";
+    }
+    if (code.includes("R") || code.includes("C")) {
+      return "is-renamed";
+    }
+    if (code.includes("M") || code.includes("U") || code.includes("T")) {
+      return "is-modified";
+    }
+    if (code.includes("D")) {
+      return "is-deleted";
+    }
+    if (code.includes("A")) {
+      return "is-added";
+    }
+    return "is-untracked";
+  }
+
+  function buildDirtyPillTooltip(dirtyCount, dirtyFiles, isExpanded) {
+    const lines = [];
+    if (dirtyFiles.length > 0) {
+      const preview = dirtyFiles.slice(0, TOOLTIP_MAX_DIRTY_FILES);
+      for (const entry of preview) {
+        lines.push(`${entry.status} ${entry.path}`);
+      }
+      const remaining = Math.max(0, dirtyCount - preview.length);
+      if (remaining > 0) {
+        lines.push(`… +${remaining} more`);
+      }
+    } else {
+      lines.push(`Dirty files (${dirtyCount})`);
+    }
+    lines.push(isExpanded ? "Click to hide" : "Click to inspect");
+    return lines.join("\n");
+  }
+
+  function buildDirtyPillAriaLabel(dirtyCount, isExpanded) {
+    return `Dirty (${dirtyCount}) — ${isExpanded ? "hide" : "inspect"} dirty files`;
+  }
+
+  function renderUnifiedDiffLines(container, rawDiffText) {
+    if (!container) return;
+    if (typeof clearNode === "function") {
+      clearNode(container);
+    } else {
+      container.textContent = "";
+    }
+    const text =
+      typeof rawDiffText === "string" && rawDiffText.trim()
+        ? rawDiffText
+        : "Working tree is clean.";
+    const lines = text.split(/\r?\n/);
+    const frag =
+      typeof document.createDocumentFragment === "function"
+        ? document.createDocumentFragment()
+        : container;
+    for (const line of lines) {
+      let tone = "is-ctx";
+      if (
+        line.startsWith("diff --git") ||
+        line.startsWith("index ") ||
+        line.startsWith("--- ") ||
+        line.startsWith("+++ ") ||
+        line.startsWith("new file mode") ||
+        line.startsWith("deleted file mode") ||
+        line.startsWith("rename ") ||
+        line.startsWith("Binary files ")
+      ) {
+        tone = "is-meta";
+      } else if (line.startsWith("@@")) {
+        tone = "is-hunk";
+      } else if (line.startsWith("+")) {
+        tone = "is-add";
+      } else if (line.startsWith("-")) {
+        tone = "is-del";
+      }
+      const lineEl = el("span", `workspace-dirty-diff-line ${tone}`, line || " ");
+      frag.appendChild(lineEl);
+    }
+    if (frag !== container) {
+      container.appendChild(frag);
+    }
+  }
+
   function buildWorkspaceDirtyPanel(
     panelId,
     dirtyCount,

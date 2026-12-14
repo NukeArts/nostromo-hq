@@ -79,7 +79,7 @@ def test_godel_probe1_strict_mode_standalone_js_collisions_and_html_partials_int
     """All 56 JS modules parse in strict mode with trailing newlines, no fn collisions, and HTML."""
     node_bin = _find_node_binary()
     all_js_files = sorted(JS_DIR.rglob("*.js"))
-    assert len(all_js_files) == 62
+    assert len(all_js_files) == 72
 
     # 1. Trailing-newline guardrail prevents cross-module line merging in b"".join(chunks).
     missing_newline = [
@@ -128,7 +128,7 @@ console.log(JSON.stringify({ checked: files.length }));
         check=False,
     )
     assert proc.returncode == 0, f"Strict-mode JS parse failed:\n{proc.stderr}"
-    assert json.loads(proc.stdout)["checked"] == 62
+    assert json.loads(proc.stdout)["checked"] == 72
 
     # 4. Out-of-scope invariant: HTML partial expansion in read_assembled_index_html remains intact.
     assembled_html = read_assembled_index_html(STATIC_DIR)
@@ -216,7 +216,7 @@ def test_godel_probe2_nested_symlink_loops_dangling_links_css_isolation_and_atom
     # 5. CSS allow_nested=False ignores nested CSS files completely.
     css_dir = static_dir / "css"
     (css_dir / "nested").mkdir(parents=True)
-    (css_dir / "tokens-and-header.css").write_text("body { color: #fff; }\n", encoding="utf-8")
+    (css_dir / "tokens.css").write_text("body { color: #fff; }\n", encoding="utf-8")
     (css_dir / "nested" / "evil.css").write_text("body { display: none; }\n", encoding="utf-8")
     css_res = get_bundled_css(static_dir)
     assert css_res is not None

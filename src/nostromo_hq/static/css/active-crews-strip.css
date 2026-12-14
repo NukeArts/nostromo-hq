@@ -1,0 +1,37 @@
+/* Overview Active Crews Fixed-Height 2-Slot Strip (0px CLS) */
+.panel.overview-active-crews {
+  grid-column: span 12;
+  padding: 10px 14px;
+}
+
+.overview-active-crews-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: nowrap;
+  min-height: 36px;
+  margin-bottom: 8px;
+}
+
+.active-crews-header-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.overview-active-crews-title {
+  font-size: 0.95rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#overview-active-crews-badge {
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+

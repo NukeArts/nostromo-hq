@@ -1,0 +1,87 @@
+/* Local Services (systemd --user) Panel */
+.local-services-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.local-service-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+}
+
+.local-service-left {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.local-service-name {
+  font-weight: 700;
+  color: var(--text-primary);
+  font-size: 0.86rem;
+}
+
+.local-service-desc {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.local-service-right {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-left: auto;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.local-service-open-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 2px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-panel);
+  color: var(--accent);
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.local-service-open-link:hover {
+  border-color: var(--accent-strong);
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.project-modal-design-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.project-modal-design-path {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.project-modal-design-btn {
+  min-height: 30px;
+  padding: 4px 11px;
+  font-size: 0.8rem;
+}
+

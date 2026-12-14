@@ -16,7 +16,7 @@ TIMELINE_CSS_PATH = (
     / "nostromo_hq"
     / "static"
     / "css"
-    / "activity-timeline-and-design-entry.css"
+    / "activity-timeline.css"
 )
 
 
