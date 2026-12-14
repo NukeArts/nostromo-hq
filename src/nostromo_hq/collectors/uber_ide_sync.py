@@ -110,6 +110,59 @@ def _reconcile_ide_session_metadata(
     return mutated
 
 
+def preserve_ide_watermark_on_reset(
+    state: UberAgentState,
+    *,
+    previous_state: UberAgentState,
+    brain_dir: Path,
+) -> tuple[str, int, int] | None:
+    """Capture the active IDE session's latest message watermark on a fresh reset state.
+
+    Keeps ``IDE · Auto`` linked to the current IDE conversation at its latest visible
+    message so subsequent polls do not backfill cleared history, while still syncing
+    any future IDE turns that arrive after the reset.
+    """
+    if not state.ide_auto_sync:
+        return None
+
+    # Keep the last known boundary if the IDE transcript is temporarily unreadable.
+    state.ide_linked_conversation_id = previous_state.ide_linked_conversation_id
+    state.ide_linked_title = previous_state.ide_linked_title
+    state.last_ide_synced_msg_id = previous_state.last_ide_synced_msg_id
+
+    selected = select_active_interactive_ide_session(brain_dir)
+    if selected is None:
+        return None
+
+    cid, transcript_path, st = selected
+    stat_sig = (cid, st.st_mtime_ns, st.st_size)
+
+    events = _read_tail_events(transcript_path, max_bytes=TAIL_READ_BYTES)
+    if not events:
+        return None
+
+    parsed, last_step_label = _parse_transcript_events(events)
+    live_status, activity_ticker, _updated_iso = _determine_live_status(
+        events,
+        mtime_utc=datetime.fromtimestamp(st.st_mtime, tz=UTC),
+        now_utc=datetime.now(UTC),
+        last_step_label=last_step_label,
+    )
+    title = _derive_session_snippet(transcript_path, parsed, cid)
+    visible = [msg for msg in parsed if (msg.content or "").strip()]
+
+    _reconcile_ide_session_metadata(
+        state,
+        cid=cid,
+        title=title,
+        live_status=live_status,
+        activity_ticker=activity_ticker,
+    )
+    if visible:
+        state.last_ide_synced_msg_id = visible[-1].id
+    return stat_sig
+
+
 def sync_ide_transcript_into_state(
     state: UberAgentState,
     *,

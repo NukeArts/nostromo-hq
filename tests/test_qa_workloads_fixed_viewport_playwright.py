@@ -90,11 +90,6 @@ def test_qa_playwright_stress_huge_container_3digit_counter_and_keyboard(
             page.goto(f"http://127.0.0.1:{port}/", wait_until="networkidle")
             page.wait_for_selector("#workloads-list .workload-idle-strip")
 
-            base_top = page.evaluate(
-                "() => Math.round(document.getElementById('panel-containers')"
-                ".getBoundingClientRect().top + window.scrollY)"
-            )
-
             # Jump from 0 -> 105 pytest / 12 chromium / 14 podman + huge container
             state_box["payload"] = payload_stress
             page.click("#refresh-btn")
@@ -104,19 +99,22 @@ def test_qa_playwright_stress_huge_container_3digit_counter_and_keyboard(
             metrics = page.evaluate(
                 """() => {
                     const wl = document.getElementById('workloads-list');
-                    const ctr = document.getElementById('panel-containers');
                     return {
                         docScrollW: document.documentElement.scrollWidth,
                         innerW: window.innerWidth,
                         wlScrollW: wl.scrollWidth,
                         wlClientW: wl.clientWidth,
-                        wlHeight: Math.round(wl.getBoundingClientRect().height),
-                        containersTop: Math.round(ctr.getBoundingClientRect().top + window.scrollY),
+                        wlScrollH: wl.scrollHeight,
+                        wlClientH: wl.clientHeight,
                     };
                 }"""
             )
-            assert metrics["wlHeight"] == 150
-            assert metrics["containersTop"] == base_top
+            assert metrics["wlScrollH"] == metrics["wlClientH"]
+            assert page.locator("#workloads-list .workload-item").count() == 4
+            page.click("#workloads-inspect-btn")
+            dialog = page.locator(".oi-modal")
+            assert dialog.locator(".workload-item").count() == 7
+            dialog.get_by_role("button", name="Close", exact=True).click()
             assert metrics["docScrollW"] <= metrics["innerW"]
             assert metrics["wlScrollW"] <= metrics["wlClientW"] + 1
 
@@ -285,7 +283,7 @@ def test_qa_playwright_cycle2_main_parity_uber_sidebar_window_scroll_and_boss_gr
     tmp_path: Path,
     viewport: dict[str, int],
 ) -> None:
-    """Cycle 2 GÖDEL Probe: TKT-0081 Uber Agent sidebar, TKT-0034 window+viewport scroll,
+    """Cycle 2 GÖDEL Probe: TKT-0081 Uber Agent sidebar, TKT-0034 window scroll,
     TKT-0049 Boss workflow graph, and Clear-recent shrink-then-grow parity in real Chromium."""
     sync_api = pytest.importorskip("playwright.sync_api")
 
@@ -349,26 +347,23 @@ def test_qa_playwright_cycle2_main_parity_uber_sidebar_window_scroll_and_boss_gr
             page.wait_for_selector("#workloads-list .workload-item")
 
             # 1. TKT-0081: Open Uber Agent sidebar and verify 0px workload shift & 0px overflow
+            list_preview = page.locator("#workloads-list")
+            before_drawer = list_preview.bounding_box()
             page.click("#uber-agent-toggle-btn")
             page.wait_for_timeout(150)
+            assert list_preview.bounding_box() == before_drawer
             drawer_open = page.evaluate(
                 "() => !document.getElementById('uber-agent-drawer').hidden"
             )
             assert drawer_open is True
             base_with_drawer = page.evaluate(
                 """() => {
-                    const wl = document.getElementById('workloads-list');
-                    const ctr = document.getElementById('panel-containers');
-                    const tel = document.getElementById('panel-telemetry-title');
                     return {
-                        wlH: Math.round(wl.getBoundingClientRect().height),
-                        ctrTop: Math.round(ctr.getBoundingClientRect().top + window.scrollY),
-                        telTop: Math.round(tel.getBoundingClientRect().top + window.scrollY),
                         overflow: document.documentElement.scrollWidth - window.innerWidth,
                     };
                 }"""
             )
-            assert base_with_drawer["wlH"] == 150
+            assert page.locator("#workloads-list .workload-item").count() == 4
             assert base_with_drawer["overflow"] <= 0
 
             # Transition 7 -> 1 (6 exited) while Uber Agent sidebar is open
@@ -378,31 +373,23 @@ def test_qa_playwright_cycle2_main_parity_uber_sidebar_window_scroll_and_boss_gr
             after_with_drawer = page.evaluate(
                 """() => {
                     const wl = document.getElementById('workloads-list');
-                    const ctr = document.getElementById('panel-containers');
-                    const tel = document.getElementById('panel-telemetry-title');
                     return {
                         wlH: Math.round(wl.getBoundingClientRect().height),
-                        ctrTop: Math.round(ctr.getBoundingClientRect().top + window.scrollY),
-                        telTop: Math.round(tel.getBoundingClientRect().top + window.scrollY),
                         overflow: document.documentElement.scrollWidth - window.innerWidth,
                     };
                 }"""
             )
-            assert after_with_drawer["wlH"] == 150
-            assert after_with_drawer["ctrTop"] == base_with_drawer["ctrTop"]
-            assert after_with_drawer["telTop"] == base_with_drawer["telTop"]
+            assert page.locator("#workloads-list .workload-item.is-exited").count() == 3
+            assert page.locator("#workloads-list [data-oi-total='7']").is_visible()
             assert after_with_drawer["overflow"] <= 0
 
             page.click("#uber-agent-close-btn")
             page.wait_for_timeout(100)
 
-            # 2. TKT-0034: Preserve BOTH window.scrollY and #workloads-list.scrollTop across poll
+            # 2. Preserve page scroll across polls with the inline preview in normal flow.
             page.evaluate(
                 """() => {
                     window.scrollTo(0, 140);
-                    const wl = document.getElementById('workloads-list');
-                    wl.scrollTop = 72;
-                    wl.dispatchEvent(new Event('scroll'));
                 }"""
             )
             page.wait_for_timeout(50)
@@ -412,7 +399,8 @@ def test_qa_playwright_cycle2_main_parity_uber_sidebar_window_scroll_and_boss_gr
                     wlTop: Math.round(document.getElementById('workloads-list').scrollTop),
                 })"""
             )
-            assert before_scroll["wlTop"] == 72
+            assert before_scroll["winY"] > 0
+            assert before_scroll["wlTop"] == 0
 
             page.evaluate("() => window.__capturedRefreshCb && window.__capturedRefreshCb()")
             page.wait_for_timeout(200)
@@ -423,9 +411,9 @@ def test_qa_playwright_cycle2_main_parity_uber_sidebar_window_scroll_and_boss_gr
                 })"""
             )
             assert after_scroll["winY"] == before_scroll["winY"]
-            assert after_scroll["wlTop"] == 72
+            assert after_scroll["wlTop"] == 0
 
-            # 3. Clear recent shrinks 7 -> 1 live row cleanly, disables Clear recent, keeps 150px
+            # 3. Clear recent shrinks the preview to one live row and disables Clear recent.
             page.click("#workloads-clear-btn")
             page.wait_for_timeout(100)
             cleared = page.evaluate(
@@ -443,7 +431,7 @@ def test_qa_playwright_cycle2_main_parity_uber_sidebar_window_scroll_and_boss_gr
             assert cleared["rows"] == 1
             assert cleared["liveRows"] == 1
             assert cleared["clearDisabled"] is True
-            assert cleared["wlH"] == 150
+            assert cleared["wlH"] < after_with_drawer["wlH"]
             assert cleared["wlTop"] == 0
 
             # 4. TKT-0049: Boss tab and workflow graph scaffold mount cleanly with zero errors

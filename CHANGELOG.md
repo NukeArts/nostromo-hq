@@ -4,6 +4,12 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.8.7] — 2026-12-15
+
+### Fixed
+- Always confirm New Chat, discard delayed state updates after reset, and retain the IDE chat history boundary during brief transcript outages. The mobile IDE toggle is at least 36 px wide (TKT-0303).
+- **Mobile Uber Chat New Chat (`+`) & Attach Screenshot Controls (`TKT-0303`):** Kept header `+` tappable during active turns with a context-aware inline confirmation (`"Start fresh chat?"` / `"Stop active turn & start fresh chat?"`) backed by `POST /api/uber-agent/reset?force=true`, preserved the active IDE transcript watermark on `UberAgentManager.reset()` so `IDE · Auto` stops backfilling cleared history while still syncing future IDE turns, replaced the duplicate `+` attach icon with a distinct image-frame SVG inside a native `<label for="uber-agent-file-input">` (`accept="image/*,.png,.jpg,.jpeg,.webp"`) that stays enabled while drafting, and added mobile safe-area header spacing with `>= 36px` tap targets.
+
 ### Changed
 - **Unified Modal Overlay Lifecycle, Scroll-Lock Selector & Focus-Trap Helpers (`TKT-0299`):** Consolidated `MODAL_BACKDROP_SELECTOR` (including `.report-modal-backdrop`), fallback lock checks (`state.overviewInspectModalOpen`, `reportModalUi.open`), `trapModalTabFocus`, `pushModalHistoryEntry`, and `popModalHistoryEntry` in `modal-scroll-lock.js`, routing Report, Overview Inspect, and Boss Dialogue modals through `handleSpaPopstate` so global `popstate` listeners drop from 5 to 2 with consistent Tab-focus trapping and coordinated `ignoringOverlayPopstate` handling.
 - Deduplicated 11 inline `swapChildren` fallback closures across 10 frontend modules to call the shared `replaceNodeChildren` helper in `dom-utils.js` directly (`TKT-0300`).

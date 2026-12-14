@@ -138,6 +138,7 @@
 }
 
 .uber-composer-icon-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -153,12 +154,13 @@
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.uber-composer-icon-btn:hover:not(:disabled) {
+.uber-composer-icon-btn:hover:not(:disabled):not(.is-disabled) {
   background-color: var(--bg-hover);
   color: var(--text-primary);
 }
 
-.uber-composer-icon-btn:disabled {
+.uber-composer-icon-btn:disabled,
+.uber-composer-icon-btn.is-disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -294,14 +296,32 @@
   }
 
   .uber-drawer-header {
-    height: 46px;
-    min-height: 46px;
-    padding: 0 8px 0 14px;
+    height: auto;
+    min-height: calc(46px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) 8px 0 14px;
+    gap: 6px;
+  }
+
+  .uber-drawer-header-actions {
+    gap: 6px;
+  }
+
+  .uber-ide-sync-btn {
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0 10px;
   }
 
   .uber-header-icon-btn {
     width: 36px;
     height: 36px;
+  }
+
+  .uber-reset-confirm-btn,
+  .uber-reset-cancel-btn {
+    min-width: 36px;
+    min-height: 36px;
+    padding: 6px 12px;
   }
 
   .uber-composer-dock {
@@ -319,7 +339,8 @@
   }
 
   .uber-context-pill {
-    min-height: 34px;
+    min-width: 36px;
+    min-height: 36px;
     max-width: 195px;
   }
 }

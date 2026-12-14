@@ -150,8 +150,29 @@
     }
   }
 
+  function syncUberResetConfirmText() {
+    if (!els.uberAgentResetConfirm) {
+      return;
+    }
+    const textEl =
+      typeof els.uberAgentResetConfirm.querySelector === "function"
+        ? els.uberAgentResetConfirm.querySelector(".uber-reset-confirm-text")
+        : null;
+    if (!textEl) {
+      return;
+    }
+    const isRunning =
+      Boolean(state.uberAgent.stateData) && state.uberAgent.stateData.status === "running";
+    textEl.textContent = isRunning
+      ? "Stop active turn & start fresh chat?"
+      : "Start fresh chat?";
+  }
+
   function setUberResetConfirmOpen(isOpen, { restoreFocus = false } = {}) {
     state.uberAgent.resetConfirmOpen = Boolean(isOpen);
+    if (state.uberAgent.resetConfirmOpen) {
+      syncUberResetConfirmText();
+    }
     if (els.uberAgentResetConfirm) {
       els.uberAgentResetConfirm.classList.toggle("hidden", !state.uberAgent.resetConfirmOpen);
     }
@@ -226,17 +247,31 @@
     const hasAttachments = state.uberAgent.pendingAttachments.length > 0;
     const isUploading = state.uberAgent.uploadingCount > 0;
 
+    const isResetting = Boolean(state.uberAgent.resetting);
+
     if (els.uberAgentNewChatBtn) {
-      els.uberAgentNewChatBtn.disabled = isRunning || state.uberAgent.sending;
+      els.uberAgentNewChatBtn.disabled = isResetting;
       setCustomTooltip(
         els.uberAgentNewChatBtn,
-        isRunning ? "Stop active turn before starting a new chat" : "New chat",
-        isRunning ? "New chat disabled while running" : "Start new chat"
+        isRunning ? "Stop active turn & start new chat" : "New chat",
+        isRunning ? "Stop active turn and start new chat" : "Start new chat"
       );
     }
 
+    if (els.uberAgentResetConfirmBtn) {
+      els.uberAgentResetConfirmBtn.disabled = isResetting;
+    }
+
     if (els.uberAgentAttachBtn) {
-      els.uberAgentAttachBtn.disabled = isRunning || state.uberAgent.sending;
+      const attachDisabled = Boolean(state.uberAgent.sending);
+      if ("disabled" in els.uberAgentAttachBtn) {
+        els.uberAgentAttachBtn.disabled = attachDisabled;
+      }
+      els.uberAgentAttachBtn.classList.toggle("is-disabled", attachDisabled);
+      els.uberAgentAttachBtn.setAttribute("aria-disabled", String(attachDisabled));
+    }
+    if (els.uberAgentFileInput) {
+      els.uberAgentFileInput.disabled = Boolean(state.uberAgent.sending);
     }
 
     if (els.uberAgentSubmitBtn && els.uberAgentSubmitIcon) {

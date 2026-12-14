@@ -115,13 +115,6 @@
 
     <div id="uber-composer-dock" class="uber-composer-dock">
       <form id="uber-agent-composer-form" class="uber-composer-shell" novalidate>
-        <input
-          type="file"
-          id="uber-agent-file-input"
-          class="sr-only"
-          accept="image/png,image/jpeg,image/webp"
-          multiple
-        >
         <div
           id="uber-agent-attachments-preview"
           class="uber-attachments-preview hidden"
@@ -136,22 +129,40 @@
         ></textarea>
         <div class="uber-composer-actions">
           <div class="uber-composer-actions-left">
-            <button
-              type="button"
+            <label
               id="uber-agent-attach-btn"
+              for="uber-agent-file-input"
               class="uber-composer-icon-btn"
               aria-label="Attach screenshot"
               data-tooltip="Attach screenshot (PNG, JPEG, WebP · max 5 MiB)"
             >
+              <input
+                type="file"
+                id="uber-agent-file-input"
+                class="sr-only"
+                accept="image/*,.png,.jpg,.jpeg,.webp"
+                multiple
+              >
               <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <rect
+                  x="2"
+                  y="2.75"
+                  width="12"
+                  height="10.5"
+                  rx="1.75"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                />
+                <circle cx="5.75" cy="6.25" r="1.15" fill="currentColor" />
                 <path
-                  d="M8 3v10M3 8h10"
+                  d="M3.25 11.5 6.4 8.35a.9.9 0 0 1 1.28 0l1.45 1.45 1.35-1.35a.9.9 0 0 1 1.28 0l1.24 1.25"
                   stroke="currentColor"
                   stroke-width="1.6"
                   stroke-linecap="round"
+                  stroke-linejoin="round"
                 />
               </svg>
-            </button>
+            </label>
             <button
               type="button"
               id="uber-agent-context-btn"

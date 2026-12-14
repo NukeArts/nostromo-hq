@@ -148,13 +148,10 @@
   }
 
   function bindUberComposerEvents() {
-    if (els.uberAgentAttachBtn && els.uberAgentFileInput) {
-      els.uberAgentAttachBtn.addEventListener("click", () => {
-        els.uberAgentFileInput.value = "";
-        els.uberAgentFileInput.click();
-      });
+    if (els.uberAgentFileInput) {
       els.uberAgentFileInput.addEventListener("change", () => {
         const files = els.uberAgentFileInput.files ? Array.from(els.uberAgentFileInput.files) : [];
+        els.uberAgentFileInput.value = "";
         for (const file of files) void uploadUberAttachment(file);
       });
     }
@@ -312,12 +309,8 @@
     }
     if (els.uberAgentNewChatBtn) {
       els.uberAgentNewChatBtn.addEventListener("click", () => {
-        const messages =
-          state.uberAgent.stateData && Array.isArray(state.uberAgent.stateData.messages)
-            ? state.uberAgent.stateData.messages
-            : [];
-        if (messages.length === 0) void handleUberAgentReset();
-        else setUberResetConfirmOpen(!state.uberAgent.resetConfirmOpen);
+        if (state.uberAgent.resetting) return;
+        setUberResetConfirmOpen(!state.uberAgent.resetConfirmOpen);
       });
     }
     if (els.uberAgentResetConfirmBtn) {

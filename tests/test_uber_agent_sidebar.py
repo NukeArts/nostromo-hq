@@ -1069,7 +1069,7 @@ async function flush() {
   const isStopButtonWhileRunning =
     byId["uber-agent-submit-btn"].classList.contains("is-stop") &&
     byId["uber-agent-submit-icon"].textContent === "■";
-  const newChatDisabledWhileRunning = byId["uber-agent-new-chat-btn"].disabled === true;
+  const newChatEnabledWhileRunning = byId["uber-agent-new-chat-btn"].disabled === false;
   const sentReq = fetchLog.find((f) => f.url === "/api/uber-agent/message");
   const sentPayload = JSON.parse(sentReq.body);
 
@@ -1153,7 +1153,7 @@ async function flush() {
     contextLabelOn,
     contextLabelOff,
     isStopButtonWhileRunning,
-    newChatDisabledWhileRunning,
+    newChatEnabledWhileRunning,
     sentPayload,
     closedByEsc,
     dotVisibleWhileRunningCollapsed,
@@ -1202,7 +1202,7 @@ def test_frontend_uber_agent_sidebar_runtime_behavior(tmp_path: Path) -> None:
     assert res["contextLabelOn"] == "Context · Overview"
     assert res["contextLabelOff"] == "Context · Off"
     assert res["isStopButtonWhileRunning"] is True
-    assert res["newChatDisabledWhileRunning"] is True
+    assert res["newChatEnabledWhileRunning"] is True
     assert res["sentPayload"]["context"]["tab"] == "overview"
     assert res["sentPayload"]["attachments"] == ["0123456789abcdef0123456789abcdef.png"]
     assert res["closedByEsc"] is True

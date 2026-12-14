@@ -78,8 +78,15 @@ def register_uber_agent_routes(app: FastAPI) -> None:
         return await uber_agent_manager.stop_turn()
 
     @app.post("/api/uber-agent/reset", response_model=UberAgentState)
-    def reset_uber_agent_chat() -> UberAgentState:
+    async def reset_uber_agent_chat(
+        force: bool = Query(
+            default=False,
+            description="Stop any active turn before resetting the chat",
+        ),
+    ) -> UberAgentState:
         try:
+            if force:
+                return await uber_agent_manager.force_reset()
             return uber_agent_manager.reset()
         except UberAgentError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc

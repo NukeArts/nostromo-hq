@@ -131,6 +131,8 @@
       uploadingCount: 0,
       sending: false,
       stopping: false,
+      resetting: false,
+      resetGeneration: 0,
       contextEnabled: true,
       resetConfirmOpen: false,
       expandedStepIds: new Set(),

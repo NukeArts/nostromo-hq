@@ -53,6 +53,7 @@ from nostromo_hq.collectors.uber_handoff import (
 )
 from nostromo_hq.collectors.uber_ide_sync import (
     build_pending_ide_delta_context,
+    preserve_ide_watermark_on_reset,
     sync_ide_transcript_into_state,
 )
 from nostromo_hq.config import DashboardSettings
@@ -660,14 +661,24 @@ class UberAgentManager:
                     "Cannot start a new chat while Uber Agent is running. Stop the turn first.",
                 )
             keep_auto_sync = self._state.ide_auto_sync
-            self._state = UberAgentState(
+            fresh_state = UberAgentState(
                 ide_auto_sync=keep_auto_sync,
                 updated_at=_now_iso(),
             )
             self._last_cli_transcript_stat = None
-            self._last_ide_transcript_stat = None
+            self._last_ide_transcript_stat = preserve_ide_watermark_on_reset(
+                fresh_state,
+                previous_state=self._state,
+                brain_dir=self._settings.ide_brain_dir,
+            )
+            self._state = fresh_state
             self._persist_state_unlocked(self._state)
             return self._state.model_copy(deep=True)
+
+    async def force_reset(self) -> UberAgentState:
+        """Stop any active turn cleanly and reset conversation state."""
+        await self.stop_turn()
+        return self.reset()
 
     async def shutdown(self) -> None:
         """Ensure any active subprocess is terminated cleanly during server shutdown."""

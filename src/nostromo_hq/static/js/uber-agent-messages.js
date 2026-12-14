@@ -328,8 +328,8 @@
       setUberAgentError(null);
     }
 
-    if (isRunning) {
-      setUberResetConfirmOpen(false);
+    if (state.uberAgent.resetConfirmOpen && typeof syncUberResetConfirmText === "function") {
+      syncUberResetConfirmText();
     }
 
     const thread = els.uberAgentThread;
@@ -446,9 +446,10 @@
   }
 
   async function fetchUberAgentState({ silent = false } = {}) {
-    if (state.uberAgent.fetchInFlight) {
+    if (state.uberAgent.fetchInFlight || state.uberAgent.resetting) {
       return;
     }
+    const resetGeneration = state.uberAgent.resetGeneration;
     state.uberAgent.fetchInFlight = true;
     try {
       const response = await fetch("/api/uber-agent/state", {
@@ -456,15 +457,17 @@
         cache: "no-store",
       });
       if (!response.ok) {
-        if (!silent) {
+        if (!silent && resetGeneration === state.uberAgent.resetGeneration) {
           setUberAgentError(`Failed to sync Uber Agent state (HTTP ${response.status}).`);
         }
         return;
       }
       const data = await response.json();
-      renderUberAgentState(data);
+      if (resetGeneration === state.uberAgent.resetGeneration) {
+        renderUberAgentState(data);
+      }
     } catch (err) {
-      if (!silent) {
+      if (!silent && resetGeneration === state.uberAgent.resetGeneration) {
         const msg = err instanceof Error ? err.message : "Network error syncing Uber Agent.";
         setUberAgentError(msg);
       }
@@ -640,9 +643,17 @@
   }
 
   async function handleUberAgentReset() {
+    if (state.uberAgent.resetting) {
+      return;
+    }
+    state.uberAgent.resetting = true;
     setUberAgentError(null);
+    updateUberComposerControls();
     try {
-      const response = await fetch("/api/uber-agent/reset", {
+      const isRunning =
+        Boolean(state.uberAgent.stateData) && state.uberAgent.stateData.status === "running";
+      const resetUrl = isRunning ? "/api/uber-agent/reset?force=true" : "/api/uber-agent/reset";
+      const response = await fetch(resetUrl, {
         method: "POST",
         headers: { Accept: "application/json" },
       });
@@ -660,6 +671,7 @@
         setUberAgentError(detail);
         return;
       }
+      state.uberAgent.resetGeneration += 1;
       state.uberAgent.expandedStepIds.clear();
       state.uberAgent.liveStepsExpanded = false;
       state.uberAgent.completedSignature = "";
@@ -676,6 +688,9 @@
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Network error resetting chat.";
       setUberAgentError(msg);
+    } finally {
+      state.uberAgent.resetting = false;
+      updateUberComposerControls();
     }
   }
 

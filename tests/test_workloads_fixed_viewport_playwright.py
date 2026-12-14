@@ -249,11 +249,11 @@ def _launch_chromium(playwright_obj: Any, tmp_path: Path) -> Any:
     "viewport",
     [{"width": 1440, "height": 900}, {"width": 390, "height": 844}],
 )
-def test_playwright_zero_layout_shift_scroll_freeze_clear_and_expand(
+def test_playwright_overview_preview_and_fixed_height_agent_workloads(
     tmp_path: Path,
     viewport: dict[str, int],
 ) -> None:
-    """AC-1..AC-6 Playwright proof: 0px CLS on Overview & Agent tabs, expand, Freeze & mobile."""
+    """Verify the Overview preview and the fixed-height Agent viewport on desktop and mobile."""
     sync_api = pytest.importorskip("playwright.sync_api")
 
     long_token = "uv run pytest tests/test_workloads.py --arg=" + ("A" * 420)
@@ -363,161 +363,76 @@ def test_playwright_zero_layout_shift_scroll_freeze_clear_and_expand(
             page.goto(f"http://127.0.0.1:{port}/", wait_until="networkidle")
             page.wait_for_selector("#workloads-list .workload-idle-strip")
 
-            def measure_overview() -> dict[str, float]:
-                return page.evaluate(
-                    """() => {
-                        const wlEl = document.getElementById('workloads-list');
-                        const wl = wlEl.getBoundingClientRect();
-                        const wlHdrEl = document.querySelector('.panel-workloads .panel-header');
-                        const wlHdr = wlHdrEl.getBoundingClientRect();
-                        const ctr = document.getElementById('panel-containers')
-                            .getBoundingClientRect();
-                        const tel = document.getElementById('panel-telemetry-title')
-                            .getBoundingClientRect();
-                        const freeze = document.getElementById('workloads-freeze-btn')
-                            .getBoundingClientRect();
-                        const clear = document.getElementById('workloads-clear-btn')
-                            .getBoundingClientRect();
-                        return {
-                            wlHeight: Math.round(wl.height),
-                            wlHeaderHeight: Math.round(wlHdr.height),
-                            containersTop: Math.round(ctr.top + window.scrollY),
-                            telemetryTop: Math.round(tel.top + window.scrollY),
-                            freezeHeight: Math.round(freeze.height),
-                            clearHeight: Math.round(clear.height),
-                            scrollWidth: document.documentElement.scrollWidth,
-                            innerWidth: window.innerWidth,
-                            wlScrollWidth: wlEl.scrollWidth,
-                            wlClientWidth: wlEl.clientWidth,
-                        };
-                    }"""
-                )
-
-            base_ov = measure_overview()
-            assert base_ov["wlHeight"] == 150
-            assert base_ov["scrollWidth"] <= base_ov["innerWidth"]
+            preview = page.locator("#workloads-list")
+            inspect = page.locator("#workloads-inspect-btn")
+            idle_size = preview.bounding_box()
             if viewport["width"] <= 640:
-                assert base_ov["freezeHeight"] >= 34
-                assert base_ov["clearHeight"] >= 34
+                assert page.locator("#workloads-freeze-btn").bounding_box()["height"] >= 34
+                assert page.locator("#workloads-clear-btn").bounding_box()["height"] >= 34
 
-            # Transition 0 -> 1 -> 8 -> 0 rapid transitions + XSS safety -> 0px shift
+            # The Overview preview grows with content and caps the inline list at four rows.
             state_box["payload"] = _build_demo_dashboard_payload(one_proc, [xss_ctr])
             page.click("#refresh-btn")
-            page.wait_for_selector("#workloads-list .workload-item.is-live")
-            m1 = measure_overview()
-            assert m1["wlHeight"] == 150
-            assert m1["wlHeaderHeight"] == base_ov["wlHeaderHeight"]
-            assert m1["containersTop"] == base_ov["containersTop"]
-            assert m1["telemetryTop"] == base_ov["telemetryTop"]
+            preview.locator(".workload-item.is-live").first.wait_for()
             assert page.evaluate("() => typeof window.__xss === 'undefined'") is True
-            assert page.locator("#workloads-list img, #workloads-list script").count() == 0
+            assert preview.locator("img, script").count() == 0
 
             state_box["payload"] = _build_demo_dashboard_payload(eight_procs)
             page.click("#refresh-btn")
-            page.wait_for_timeout(150)
-            m8 = measure_overview()
-            assert m8["wlHeight"] == 150
-            assert m8["wlHeaderHeight"] == base_ov["wlHeaderHeight"]
-            assert m8["containersTop"] == base_ov["containersTop"]
-            assert m8["telemetryTop"] == base_ov["telemetryTop"]
+            preview.locator("[data-oi-total='10']").wait_for()
+            assert preview.locator(".workload-item").count() == 4
 
             state_box["payload"] = _build_demo_dashboard_payload([])
             page.click("#refresh-btn")
-            page.wait_for_selector("#workloads-list .workload-item.is-exited")
-            m8_0 = measure_overview()
-            assert m8_0["wlHeight"] == 150
-            assert m8_0["containersTop"] == base_ov["containersTop"]
-            assert m8_0["telemetryTop"] == base_ov["telemetryTop"]
-
+            preview.locator(".workload-item.is-exited").first.wait_for()
             page.click("#workloads-clear-btn")
-            page.wait_for_selector("#workloads-list .workload-idle-strip")
+            preview.locator(".workload-idle-strip").wait_for()
 
-            # Transition 0 -> 6 workloads -> 0px shift
             state_box["payload"] = _build_demo_dashboard_payload(six_procs)
             page.click("#refresh-btn")
-            page.wait_for_selector("#workloads-list .workload-item.is-live")
-            m6 = measure_overview()
-            assert m6["wlHeight"] == 150
-            assert m6["wlHeaderHeight"] == base_ov["wlHeaderHeight"]
-            assert m6["containersTop"] == base_ov["containersTop"]
-            assert m6["telemetryTop"] == base_ov["telemetryTop"]
-            assert m6["scrollWidth"] <= m6["innerWidth"]
+            preview.locator("[data-oi-total='6']").wait_for()
+            command = preview.locator(".workload-command").first
+            command.click()
+            assert command.get_attribute("aria-expanded") == "true"
+            assert preview.evaluate("(el) => el.scrollWidth <= el.clientWidth + 1")
+            assert preview.evaluate("(el) => el.scrollHeight === el.clientHeight")
+            assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
 
-            # Expand 420+ char unbroken token in-viewport -> 0px outer height growth & 0px overflow
-            page.locator("#workloads-list .workload-command").first.click()
-            assert (
-                page.locator("#workloads-list .workload-command").first.get_attribute(
-                    "aria-expanded"
-                )
-                == "true"
-            )
-            m_exp = measure_overview()
-            assert m_exp["wlHeight"] == 150
-            assert m_exp["containersTop"] == base_ov["containersTop"]
-            assert m_exp["telemetryTop"] == base_ov["telemetryTop"]
-            assert m_exp["scrollWidth"] <= m_exp["innerWidth"]
-            assert m_exp["wlScrollWidth"] <= m_exp["wlClientWidth"] + 1
-
-            # Scroll preservation across refresh
-            page.evaluate("() => { document.getElementById('workloads-list').scrollTop = 64; }")
-            page.click("#refresh-btn")
-            page.wait_for_timeout(200)
-            preserved_scroll = page.evaluate(
-                "() => document.getElementById('workloads-list').scrollTop"
-            )
-            assert preserved_scroll == 64
-
-            # Freeze -> burst 25 -> Resume -> 0px shift & header invariance
             page.click("#workloads-freeze-btn")
-            assert page.locator("#workloads-freeze-btn").text_content() == "Resume"
             assert page.locator("#workloads-freeze-btn").get_attribute("aria-pressed") == "true"
-            m_frozen = measure_overview()
-            assert m_frozen["wlHeaderHeight"] == base_ov["wlHeaderHeight"]
-            assert m_frozen["containersTop"] == base_ov["containersTop"]
-            assert m_frozen["telemetryTop"] == base_ov["telemetryTop"]
-
             state_box["payload"] = _build_demo_dashboard_payload(burst_25)
             page.click("#refresh-btn")
-            page.wait_for_timeout(200)
-            # Still frozen at 6 items, while Overview live counter & background polling stay active
-            assert page.locator("#workloads-list .workload-item").count() == 6
-            assert page.locator("#count-pytest").text_content() == "25"
+            page.wait_for_function(
+                "() => document.querySelector('#count-pytest').textContent === '25'"
+            )
+            assert inspect.text_content() == "Inspect All (6)"
 
-            # TKT-0034 window scroll preservation across background refresh poll
-            page.evaluate("() => { window.scrollTo(0, 120); }")
+            # Page scrolling remains available and is preserved during a background refresh.
+            page.evaluate("() => window.scrollTo(0, 120)")
             win_y_before = page.evaluate("() => Math.round(window.scrollY)")
             assert win_y_before > 0
-            page.evaluate("() => { document.getElementById('refresh-btn').click(); }")
-            page.wait_for_timeout(150)
-            win_y_after = page.evaluate("() => Math.round(window.scrollY)")
-            assert abs(win_y_after - win_y_before) <= 2
-            page.evaluate("() => { window.scrollTo(0, 0); }")
+            with page.expect_response("**/api/dashboard"):
+                page.evaluate("() => document.getElementById('refresh-btn').click()")
+            assert abs(page.evaluate("() => Math.round(window.scrollY)") - win_y_before) <= 2
 
-            # Resume catches up immediately to 20 capped live items
             page.click("#workloads-freeze-btn")
-            assert page.locator("#workloads-list .workload-item").count() == 20
-            m_resumed = measure_overview()
-            assert m_resumed["containersTop"] == base_ov["containersTop"]
-            assert m_resumed["telemetryTop"] == base_ov["telemetryTop"]
+            assert preview.locator(".workload-item").count() == 4
+            assert inspect.text_content() == "Inspect All (20)"
+            inspect.click()
+            dialog = page.locator(".oi-modal")
+            assert dialog.locator(".workload-item").count() == 20
+            dialog.get_by_role("button", name="Close", exact=True).click()
 
-            # Drop to 0 -> 20 exited retained -> Clear recent -> back to idle, 0px shift throughout
             state_box["payload"] = _build_demo_dashboard_payload([])
             page.click("#refresh-btn")
-            page.wait_for_selector("#workloads-list .workload-item.is-exited")
-            assert page.locator("#workloads-list .workload-item.is-exited").count() == 20
+            preview.locator(".workload-item.is-exited").first.wait_for()
+            assert preview.locator(".workload-item.is-exited").count() == 4
             assert not page.locator("#workloads-clear-btn").is_disabled()
-            m_exited = measure_overview()
-            assert m_exited["containersTop"] == base_ov["containersTop"]
-            assert m_exited["telemetryTop"] == base_ov["telemetryTop"]
 
             page.click("#workloads-clear-btn")
-            page.wait_for_selector("#workloads-list .workload-idle-strip")
+            preview.locator(".workload-idle-strip").wait_for()
             assert page.locator("#workloads-clear-btn").is_disabled()
-            m_cleared = measure_overview()
-            assert m_cleared["wlHeight"] == 150
-            assert m_cleared["wlHeaderHeight"] == base_ov["wlHeaderHeight"]
-            assert m_cleared["containersTop"] == base_ov["containersTop"]
-            assert m_cleared["telemetryTop"] == base_ov["telemetryTop"]
+            assert preview.bounding_box()["height"] == idle_size["height"]
 
             # Agent tab (Dev -> Run History): Dev retains its own independent 20 exited items.
             # Clear Dev first to verify scope isolation, then test 0 -> 6 -> 0 -> Clear.
@@ -580,7 +495,11 @@ def test_playwright_zero_layout_shift_scroll_freeze_clear_and_expand(
 
             state_box["payload"] = _build_demo_dashboard_payload(eight_procs, dev_running=True)
             page.click("#refresh-btn")
-            page.wait_for_timeout(150)
+            agent_live_rows = "#panel-tab-dev .agent-workloads-list .workload-item.is-live"
+            page.wait_for_function(
+                "(selector) => document.querySelectorAll(selector).length === 8",
+                arg=agent_live_rows,
+            )
             ag8 = measure_agent()
             assert ag8["wlHeight"] == 120
             assert ag8["wlHeaderHeight"] == base_ag["wlHeaderHeight"]
@@ -596,7 +515,10 @@ def test_playwright_zero_layout_shift_scroll_freeze_clear_and_expand(
 
             state_box["payload"] = _build_demo_dashboard_payload(six_procs, dev_running=True)
             page.click("#refresh-btn")
-            page.wait_for_selector("#panel-tab-dev .agent-workloads-list .workload-item.is-live")
+            page.wait_for_function(
+                "(selector) => document.querySelectorAll(selector).length === 6",
+                arg=agent_live_rows,
+            )
             ag6 = measure_agent()
             assert ag6["wlHeight"] == 120
             assert ag6["wlHeaderHeight"] == base_ag["wlHeaderHeight"]
@@ -615,6 +537,7 @@ def test_playwright_zero_layout_shift_scroll_freeze_clear_and_expand(
             # Drop to 0 -> exited -> Clear recent -> 0px shift
             state_box["payload"] = _build_demo_dashboard_payload([])
             page.click("#refresh-btn")
+            page.wait_for_selector(agent_live_rows, state="detached")
             page.wait_for_selector("#panel-tab-dev .agent-workloads-list .workload-item.is-exited")
             ag0 = measure_agent()
             assert ag0["runHistoryTop"] == base_ag["runHistoryTop"]
