@@ -420,6 +420,7 @@ def test_audit_loops_dual_theme_wcag_aa_contrast_and_bounce_derivation() -> None
         ("--text-muted", "--bg-input"),
         ("--ok-text", "--ok-bg"),
         ("--info-text", "--info-bg"),
+        ("--meta-text", "--meta-bg"),
         ("--warn-text", "--warn-bg"),
         ("--danger-text", "--danger-bg"),
         ("--neutral-text", "--neutral-bg"),

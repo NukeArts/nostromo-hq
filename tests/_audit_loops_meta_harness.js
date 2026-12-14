@@ -509,23 +509,23 @@ api.bindAuditLoopsMetaEvents();
   assert.strictEqual(navCalls.tabs[navCalls.tabs.length - 1], "boss");
   assert(!byId["boss-audit-loops-meta"].classList.contains("is-collapsed"));
 
-  // DES-3: 5 SVG stages + bounce arc + trend label + accurate active node
-  const svg = byId["boss-audit-loops-svg-frame"].querySelector("svg");
-  assert(svg);
-  assert.strictEqual(svg.getAttribute("viewBox"), "0 0 680 128");
-  const nodes = svg.querySelectorAll(".alm-svg-node");
-  assert.strictEqual(nodes.length, 5);
-  assert.deepStrictEqual(
-    nodes.map((n) => n.getAttribute("data-alm-node")),
-    ["auditor", "findings", "crew_fix", "re_audit", "clean"]
+  // DES-3: WORKFLOW-style R1/R2 round cycle frames + bounce arc + trend label + accurate active node
+  const graphEl = byId["boss-audit-loops-svg-frame"].querySelector(".alm-workflow-graph");
+  assert(graphEl);
+  const roundFrames = graphEl.querySelectorAll(".alm-round-frame");
+  assert.strictEqual(roundFrames.length, 2);
+  assert.strictEqual(roundFrames[0].getAttribute("data-alm-round-frame"), "R1");
+  assert.strictEqual(roundFrames[1].getAttribute("data-alm-round-frame"), "R2");
+  const wfNodes = graphEl.querySelectorAll(".alm-wf-node");
+  assert(wfNodes.length >= 4);
+  const activeCrewFix = wfNodes.find(
+    (n) => n.getAttribute("data-alm-round") === "R2" && n.getAttribute("data-alm-node") === "crew_fix"
   );
-  assert.strictEqual(nodes[0].getAttribute("data-alm-state"), "done");
-  assert.strictEqual(nodes[1].getAttribute("data-alm-state"), "done");
-  assert.strictEqual(nodes[2].getAttribute("data-alm-state"), "active");
-  assert.strictEqual(nodes[3].getAttribute("data-alm-state"), "idle");
-  assert.strictEqual(nodes[4].getAttribute("data-alm-state"), "idle");
+  assert(activeCrewFix);
+  assert.strictEqual(activeCrewFix.getAttribute("data-alm-state"), "active");
+  assert(activeCrewFix.classList.contains("is-active"));
 
-  const bounceArc = svg.querySelector('[data-alm-bounce-arc="true"]');
+  const bounceArc = graphEl.querySelector('[data-alm-bounce-arc="true"]');
   assert(bounceArc);
   const bounceLabel = bounceArc.querySelector(".alm-svg-bounce-label");
   assert(bounceLabel.textContent.includes("R1: 9 → R2: 2"));
@@ -562,8 +562,11 @@ api.bindAuditLoopsMetaEvents();
 
   // Switch to second loop (refactor, stalled, null active_crew_slots, long friction clamp)
   cards[1].click();
-  const refSvgNodes = byId["boss-audit-loops-svg-frame"].querySelectorAll(".alm-svg-node");
-  assert.strictEqual(refSvgNodes[3].getAttribute("data-alm-state"), "warn");
+  const refWfNodes = byId["boss-audit-loops-svg-frame"].querySelectorAll(".alm-wf-node");
+  const refReAudit = refWfNodes.find(
+    (n) => n.getAttribute("data-alm-round") === "R2" && n.getAttribute("data-alm-node") === "re_audit"
+  );
+  assert(refReAudit && refReAudit.getAttribute("data-alm-state") === "warn");
   assert(!byId["boss-audit-loops-alert"].classList.contains("hidden"));
   assert(byId["boss-audit-loops-alert"].textContent.includes("<script>"));
   const moreBtn = byId["boss-audit-loops-alert"].querySelector(".alm-alert-more-btn");

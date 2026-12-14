@@ -40,6 +40,11 @@ html[data-theme="light"] {
   --info-border: #8ec1eb;
   --info-text: #0f5298;
 
+  --meta-bg: #f3eefe;
+  --meta-border: #c4b5fd;
+  --meta-text: #5b21b6;
+  --meta-accent: #7c3aed;
+
   /* Reading, Diff & Theme-Aware State Tokens (TKT-0082) */
   --code-inline-bg: #eef2f7;
   --code-inline-text: #1e293b;
@@ -122,6 +127,11 @@ html[data-theme="light"] {
   --info-bg: #122943;
   --info-border: #38bdf866;
   --info-text: #7dd3fc;
+
+  --meta-bg: #231838;
+  --meta-border: #a78bfa66;
+  --meta-text: #ddd6fe;
+  --meta-accent: #a78bfa;
 
   /* Reading, Diff & Theme-Aware State Tokens (TKT-0082) */
   --code-inline-bg: #111b2a;

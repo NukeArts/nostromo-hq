@@ -14,9 +14,10 @@
   margin-top: 8px;
   padding: 7px 12px;
   border-radius: 8px;
-  border: 1px solid var(--info-border);
-  background-color: var(--info-bg);
-  color: var(--info-text);
+  border: 1px solid var(--meta-border);
+  border-left: 3px solid var(--meta-accent);
+  background-color: var(--meta-bg);
+  color: var(--meta-text);
   min-width: 0;
 }
 
@@ -35,7 +36,7 @@
 .alm-overview-title {
   font-size: 0.8rem;
   font-weight: 700;
-  color: var(--info-text);
+  color: var(--meta-text);
   white-space: nowrap;
 }
 
@@ -51,7 +52,7 @@
 .alm-overview-elapsed {
   font-size: 0.75rem;
   font-weight: 600;
-  color: var(--info-text);
+  color: var(--meta-text);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -63,9 +64,9 @@
   min-height: 28px;
   padding: 3px 10px;
   border-radius: 6px;
-  border: 1px solid var(--info-border);
+  border: 1px solid var(--meta-border);
   background-color: var(--bg-panel);
-  color: var(--info-text);
+  color: var(--meta-text);
   font-size: 0.77rem;
   font-weight: 600;
   line-height: 1.2;
@@ -77,16 +78,27 @@
 
 .alm-overview-jump-btn:hover {
   background-color: var(--bg-hover);
-  border-color: var(--accent);
+  border-color: var(--meta-accent);
   color: var(--text-primary);
 }
 
-/* --- Boss Tab Autonomous Audit Loops Panel --- */
+/* --- Distinct Visual Context Stripes for the 3 Big Boss Panels --- */
+
+#boss-active-crews {
+  border-left: 3px solid var(--tl-role-design);
+}
+
+#boss-tickets-panel {
+  border-left: 3px solid var(--accent);
+}
+
+/* --- Boss Tab Autonomous Audit Loops Panel (Violet Meta-Loop Context) --- */
 
 .boss-audit-loops-meta {
   grid-column: span 12;
   width: 100%;
   border-radius: 12px;
+  border-left: 3px solid var(--meta-accent);
   padding: 10px 14px;
   display: flex;
   flex-direction: column;
@@ -134,7 +146,7 @@
 }
 
 .alm-live-dot.is-live {
-  background-color: var(--accent);
+  background-color: var(--meta-accent);
 }
 
 .alm-title {
@@ -171,10 +183,9 @@
 }
 
 .alm-body {
-  display: grid;
-  grid-template-columns: minmax(240px, 290px) minmax(0, 1fr);
-  gap: 12px;
-  align-items: start;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -182,27 +193,26 @@
   display: none;
 }
 
-/* --- Left Column: Single-Target Cross-Project Selector List --- */
+/* --- Top Horizontal Single-Target Loop Switcher (No Scrollable List) --- */
 
 .alm-selector-list {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
-  max-height: 196px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-right: 2px;
   min-width: 0;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
 }
 
 .alm-selector-card {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  width: 100%;
-  padding: 8px 10px;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  width: auto;
+  max-width: 100%;
+  padding: 5px 10px;
   border-radius: 6px;
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-card);
@@ -220,16 +230,14 @@
 }
 
 .alm-selector-card.is-selected {
-  background-color: var(--info-bg);
-  border-color: var(--accent);
+  background-color: var(--meta-bg);
+  border-color: var(--meta-accent);
 }
 
 .alm-card-top {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
   gap: 6px;
-  width: 100%;
   min-width: 0;
 }
 
@@ -278,9 +286,9 @@
 }
 
 .alm-phase-badge.is-running {
-  border-color: var(--info-border);
-  background-color: var(--info-bg);
-  color: var(--info-text);
+  border-color: var(--meta-border);
+  background-color: var(--meta-bg);
+  color: var(--meta-text);
 }
 
 .alm-phase-badge.is-clean {
@@ -338,10 +346,35 @@
   border-radius: 8px;
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-input);
-  padding: 6px 8px;
+  padding: 10px 12px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   min-width: 0;
+}
+
+.alm-workflow-graph .wf-node.alm-wf-node {
+  min-width: 96px;
+}
+
+.alm-workflow-graph .wf-node.alm-wf-node.is-active {
+  border-color: var(--meta-accent);
+  background-color: var(--meta-bg);
+  color: var(--meta-text);
+}
+
+.alm-workflow-graph .workflow-cycle-frame.alm-round-frame.is-active {
+  border-color: var(--meta-border);
+}
+
+.alm-bounce-lane {
+  margin-top: 2px;
+}
+
+.alm-bounce-svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow: visible;
 }
 
 .alm-svg {
@@ -551,8 +584,14 @@
   white-space: nowrap;
 }
 
+#boss-audit-loops-badge.badge-info {
+  border-color: var(--meta-border);
+  background-color: var(--meta-bg);
+  color: var(--meta-text);
+}
+
 .alm-detail-elapsed.is-live {
-  color: var(--info-text);
+  color: var(--meta-text);
 }
 
 .alm-detail-crew {
@@ -703,17 +742,12 @@
 
 @media (max-width: 960px) {
   .alm-body {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-  }
-
-  .alm-selector-list {
-    max-height: 180px;
+    gap: 8px;
   }
 
   .alm-selector-card {
-    min-height: 44px;
-    padding: 9px 10px;
+    min-height: 36px;
+    padding: 6px 10px;
   }
 
   .alm-toggle-btn,
