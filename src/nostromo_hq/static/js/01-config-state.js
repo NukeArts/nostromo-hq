@@ -249,6 +249,7 @@
   const els = {
     overallHealthBadge: document.getElementById("overall-health-badge"),
     lastUpdated: document.getElementById("last-updated"),
+    headerPowerProfileSwitch: document.getElementById("header-power-profile-switch"),
     liveRefreshPill: document.getElementById("live-refresh-pill"),
     liveRefreshToggle: document.getElementById("live-refresh-toggle"),
     liveRefreshLabel: document.getElementById("live-refresh-label"),

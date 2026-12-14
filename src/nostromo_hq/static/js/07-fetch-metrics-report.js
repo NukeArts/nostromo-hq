@@ -96,7 +96,32 @@
     void fetchMetricsReport(state.metricsHistoryWindow || state.metricsReportWindow || "24h");
   }
 
+  function renderHeaderPowerProfile(powerProfile = state.powerProfile) {
+    const sw = els.headerPowerProfileSwitch;
+    if (!sw || typeof sw.querySelectorAll !== "function") return;
+    const activeProfile = (powerProfile && powerProfile.profile) || "balanced";
+    const desc = (powerProfile && powerProfile.description) || "";
+    if (desc) {
+      setCustomTooltip(sw, `Fan / Power Mode · ${desc}`);
+    }
+    const buttons = sw.querySelectorAll(".power-profile-btn");
+    for (const btn of buttons) {
+      const id = btn.getAttribute("data-power-profile");
+      const isActive = id === activeProfile;
+      btn.classList.toggle("is-active", isActive);
+      btn.setAttribute("aria-pressed", String(isActive));
+    }
+  }
+
   async function setPowerProfile(profileName) {
+    const sw = els.headerPowerProfileSwitch;
+    const headerBtns =
+      sw && typeof sw.querySelectorAll === "function"
+        ? Array.from(sw.querySelectorAll(".power-profile-btn"))
+        : [];
+    headerBtns.forEach((btn) => {
+      btn.disabled = true;
+    });
     try {
       const resp = await fetch("/api/power-profile", {
         method: "POST",
@@ -107,12 +132,17 @@
       const updated = await resp.json();
       if (updated && updated.profile) {
         state.powerProfile = updated;
+        renderHeaderPowerProfile(updated);
         if (state.latestMetrics) {
           renderMetrics(state.latestMetrics);
         }
       }
     } catch {
       // Ignore transient network errors
+    } finally {
+      headerBtns.forEach((btn) => {
+        btn.disabled = false;
+      });
     }
   }
 

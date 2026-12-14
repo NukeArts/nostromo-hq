@@ -426,6 +426,34 @@
   color: var(--text-muted);
 }
 
+/* Top header Fan / Power quick switcher */
+.header-power-profile-switch {
+  min-height: 32px;
+  padding: 2px 3px 2px 8px;
+  gap: 3px;
+}
+
+.header-power-profile-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-right: 3px;
+  user-select: none;
+}
+
+.header-power-profile-switch .power-profile-btn {
+  min-height: 26px;
+  padding: 2px 7px;
+  font-size: 0.72rem;
+}
+
+.header-power-profile-switch .power-profile-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
 /* Visual balanced pairing in metrics-grid while preserving DOM card indices */
 .metric-card-cpu {
   order: 1;

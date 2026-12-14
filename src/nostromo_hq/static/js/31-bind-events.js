@@ -1,5 +1,18 @@
   function bindEvents() {
     initDarkTooltipController();
+    if (
+      els.headerPowerProfileSwitch &&
+      typeof els.headerPowerProfileSwitch.querySelectorAll === "function"
+    ) {
+      els.headerPowerProfileSwitch.querySelectorAll(".power-profile-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const target = btn.getAttribute("data-power-profile");
+          if (target && typeof setPowerProfile === "function") {
+            void setPowerProfile(target);
+          }
+        });
+      });
+    }
     els.tabButtons.forEach((btn, idx) => {
       btn.addEventListener("click", () => {
         setActiveTab(btn.dataset.tab || "overview", { pushHistory: true });

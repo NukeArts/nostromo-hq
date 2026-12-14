@@ -305,6 +305,9 @@
       updateOverallHealth(data);
       if (data.power_profile) {
         state.powerProfile = data.power_profile;
+        if (typeof renderHeaderPowerProfile === "function") {
+          renderHeaderPowerProfile(data.power_profile);
+        }
       }
       renderMetrics(data.metrics);
       renderWorkspaces(data.workspaces);

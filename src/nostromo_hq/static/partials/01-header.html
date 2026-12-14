@@ -11,6 +11,37 @@
       </div>
 
       <div class="header-controls" role="region" aria-label="Dashboard refresh controls">
+        <div
+          id="header-power-profile-switch"
+          class="power-profile-switch header-power-profile-switch"
+          role="group"
+          aria-label="Fan and power mode"
+          data-tooltip="Fan / Power Mode — switches agent CPU cap immediately"
+        >
+          <span class="header-power-profile-label" aria-hidden="true">Fan</span>
+          <button
+            type="button"
+            class="power-profile-btn"
+            data-power-profile="quiet"
+            aria-pressed="false"
+            data-tooltip="Quiet (Low) — 1 crew · 2.5 cores · quiet fan"
+          >Quiet</button>
+          <button
+            type="button"
+            class="power-profile-btn is-active"
+            data-power-profile="balanced"
+            aria-pressed="true"
+            data-tooltip="Balanced (Mid) — 2 crews · 4.0 cores · balanced fan"
+          >Balanced</button>
+          <button
+            type="button"
+            class="power-profile-btn"
+            data-power-profile="full"
+            aria-pressed="false"
+            data-tooltip="Full (High) — 2 crews · all 6 cores uncapped"
+          >Full</button>
+        </div>
+
         <div id="live-refresh-pill" class="live-refresh-pill is-live">
           <button
             type="button"
