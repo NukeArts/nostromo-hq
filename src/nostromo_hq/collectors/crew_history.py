@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Literal
 
 from nostromo_hq.collectors.crew_parsing import _classify_stage
@@ -10,6 +11,200 @@ from nostromo_hq.models import (
     CrewRunStatus,
     CrewStageStep,
 )
+
+_StepStatus = Literal["running", "passed", "failed"]
+_ClassifiedToken = tuple[str, str, CrewPipelineStep, int | None]
+
+
+@dataclass(frozen=True, slots=True)
+class _StageSynthesisContext:
+    status: CrewRunStatus
+    step_status: _StepStatus
+    started_at: str | None
+    stage_ts: str | None
+    terminal_ts: str | None
+    exit_code: int | None
+    skip_ui: bool
+    is_research: bool
+
+    @property
+    def terminal_exit_code(self) -> int | None:
+        return self.exit_code if self.status != "running" else None
+
+
+def _synthesize_done_history(
+    ctx: _StageSynthesisContext,
+    current_cycle: int | None,
+) -> list[CrewStageStep]:
+    if ctx.is_research:
+        return [
+            CrewStageStep(
+                stage="RESEARCH",
+                role="boss",
+                step="boss",
+                status="passed" if ctx.status != "failed" else "failed",
+                started_at=ctx.started_at,
+                finished_at=ctx.terminal_ts,
+                exit_code=ctx.exit_code,
+            )
+        ]
+
+    cycle = current_cycle or 1
+    steps: list[CrewStageStep] = [
+        CrewStageStep(
+            stage="BOSS-PLAN",
+            role="boss",
+            step="boss",
+            status="passed",
+            started_at=ctx.started_at,
+        )
+    ]
+    if not ctx.skip_ui:
+        steps.append(
+            CrewStageStep(
+                stage="UI-DESIGNER",
+                role="ui-designer",
+                step="design",
+                status="passed",
+            )
+        )
+    steps.extend(
+        [
+            CrewStageStep(
+                stage=f"DEV-C{cycle}",
+                role="dev",
+                step="dev",
+                cycle=cycle,
+                status="passed",
+            ),
+            CrewStageStep(
+                stage=f"QA-C{cycle}",
+                role="qa",
+                step="verify",
+                cycle=cycle,
+                status="passed",
+                verdict="pass",
+            ),
+        ]
+    )
+    if not ctx.skip_ui:
+        steps.append(
+            CrewStageStep(
+                stage=f"UI-GRADER-C{cycle}",
+                role="ui-grader",
+                step="verify",
+                cycle=cycle,
+                status="passed",
+                verdict="pass",
+            )
+        )
+    steps.append(
+        CrewStageStep(
+            stage="BOSS-SHIP",
+            role="boss",
+            step="ship",
+            status="passed",
+            finished_at=ctx.terminal_ts,
+            exit_code=ctx.exit_code,
+        )
+    )
+    return steps
+
+
+def _classify_stage_tokens(stage_raw: str) -> list[_ClassifiedToken]:
+    classified: list[_ClassifiedToken] = []
+    for tok in (part.strip() for part in stage_raw.split("+")):
+        if not tok:
+            continue
+        info = _classify_stage(tok)
+        if info is not None:
+            classified.append((tok, info[0], info[1], info[2]))
+    return classified
+
+
+def _synthesize_verify_steps(
+    ctx: _StageSynthesisContext,
+    classified_tokens: list[_ClassifiedToken],
+    resolved_cycle: int,
+    active_roles: list[str],
+) -> list[CrewStageStep]:
+    verdict: Literal["pass", "fail"] | None = (
+        "pass" if ctx.status == "succeeded" else ("fail" if ctx.status == "failed" else None)
+    )
+    verify_steps: list[CrewStageStep] = []
+    added_roles: set[str] = set()
+    for tok, role, step_kind, cyc in classified_tokens:
+        if step_kind != "verify":
+            continue
+        added_roles.add(role)
+        verify_steps.append(
+            CrewStageStep(
+                stage=tok,
+                role=role,
+                step="verify",
+                cycle=cyc or resolved_cycle,
+                status=ctx.step_status,
+                verdict=verdict,
+                started_at=ctx.stage_ts,
+                finished_at=ctx.terminal_ts,
+                exit_code=ctx.terminal_exit_code,
+            )
+        )
+    for role_name, prefix in (("qa", "QA-C"), ("ui-grader", "UI-GRADER-C")):
+        if role_name in active_roles and role_name not in added_roles:
+            verify_steps.append(
+                CrewStageStep(
+                    stage=f"{prefix}{resolved_cycle}",
+                    role=role_name,
+                    step="verify",
+                    cycle=resolved_cycle,
+                    status=ctx.step_status,
+                    verdict=verdict,
+                    started_at=ctx.stage_ts,
+                    finished_at=ctx.terminal_ts,
+                    exit_code=ctx.terminal_exit_code,
+                )
+            )
+    return verify_steps
+
+
+def _synthesize_ship_steps(
+    ctx: _StageSynthesisContext,
+    resolved_cycle: int,
+) -> list[CrewStageStep]:
+    steps: list[CrewStageStep] = [
+        CrewStageStep(
+            stage=f"QA-C{resolved_cycle}",
+            role="qa",
+            step="verify",
+            cycle=resolved_cycle,
+            status="passed",
+            verdict="pass",
+        )
+    ]
+    if not ctx.skip_ui:
+        steps.append(
+            CrewStageStep(
+                stage=f"UI-GRADER-C{resolved_cycle}",
+                role="ui-grader",
+                step="verify",
+                cycle=resolved_cycle,
+                status="passed",
+                verdict="pass",
+            )
+        )
+    steps.append(
+        CrewStageStep(
+            stage="BOSS-SHIP",
+            role="boss",
+            step="ship",
+            status=ctx.step_status,
+            started_at=ctx.stage_ts,
+            finished_at=ctx.terminal_ts,
+            exit_code=ctx.terminal_exit_code,
+        )
+    )
+    return steps
 
 
 def _synthesize_stage_history(
@@ -30,93 +225,24 @@ def _synthesize_stage_history(
     if not stage_raw and status != "succeeded":
         return []
 
-    terminal_ts = finished_at or updated_at if status != "running" else None
-    stage_ts = updated_at or started_at
-    step_status: Literal["running", "passed", "failed"] = (
+    step_status: _StepStatus = (
         "running" if status == "running" else ("passed" if status == "succeeded" else "failed")
+    )
+    ctx = _StageSynthesisContext(
+        status=status,
+        step_status=step_status,
+        started_at=started_at,
+        stage_ts=updated_at or started_at,
+        terminal_ts=(finished_at or updated_at) if status != "running" else None,
+        exit_code=exit_code,
+        skip_ui=skip_ui,
+        is_research=is_research,
     )
 
     if stage_raw == "DONE" or (not stage_raw and status == "succeeded"):
-        if is_research:
-            return [
-                CrewStageStep(
-                    stage="RESEARCH",
-                    role="boss",
-                    step="boss",
-                    status="passed" if status != "failed" else "failed",
-                    started_at=started_at,
-                    finished_at=terminal_ts,
-                    exit_code=exit_code,
-                )
-            ]
-        cycle = current_cycle or 1
-        steps: list[CrewStageStep] = [
-            CrewStageStep(
-                stage="BOSS-PLAN",
-                role="boss",
-                step="boss",
-                status="passed",
-                started_at=started_at,
-            )
-        ]
-        if not skip_ui:
-            steps.append(
-                CrewStageStep(
-                    stage="UI-DESIGNER",
-                    role="ui-designer",
-                    step="design",
-                    status="passed",
-                )
-            )
-        steps.append(
-            CrewStageStep(
-                stage=f"DEV-C{cycle}",
-                role="dev",
-                step="dev",
-                cycle=cycle,
-                status="passed",
-            )
-        )
-        steps.append(
-            CrewStageStep(
-                stage=f"QA-C{cycle}",
-                role="qa",
-                step="verify",
-                cycle=cycle,
-                status="passed",
-                verdict="pass",
-            )
-        )
-        if not skip_ui:
-            steps.append(
-                CrewStageStep(
-                    stage=f"UI-GRADER-C{cycle}",
-                    role="ui-grader",
-                    step="verify",
-                    cycle=cycle,
-                    status="passed",
-                    verdict="pass",
-                )
-            )
-        steps.append(
-            CrewStageStep(
-                stage="BOSS-SHIP",
-                role="boss",
-                step="ship",
-                status="passed",
-                finished_at=terminal_ts,
-                exit_code=exit_code,
-            )
-        )
-        return steps
+        return _synthesize_done_history(ctx, current_cycle)
 
-    tokens = [tok.strip() for tok in stage_raw.split("+") if tok.strip()]
-    classified_tokens: list[tuple[str, str, CrewPipelineStep, int | None]] = []
-    for tok in tokens:
-        info = _classify_stage(tok)
-        if info is not None:
-            classified_tokens.append((tok, info[0], info[1], info[2]))
-
+    classified_tokens = _classify_stage_tokens(stage_raw)
     if not classified_tokens:
         return []
 
@@ -126,32 +252,28 @@ def _synthesize_stage_history(
         current_cycle or 1,
     )
 
-    history: list[CrewStageStep] = []
-
     if primary_step == "boss":
-        boss_stage = classified_tokens[0][0]
-        history.append(
+        return [
             CrewStageStep(
-                stage=boss_stage,
+                stage=classified_tokens[0][0],
                 role="boss",
                 step="boss",
-                status=step_status,
-                started_at=started_at,
-                finished_at=terminal_ts,
-                exit_code=exit_code if status != "running" else None,
+                status=ctx.step_status,
+                started_at=ctx.started_at,
+                finished_at=ctx.terminal_ts,
+                exit_code=ctx.terminal_exit_code,
             )
-        )
-        return history
+        ]
 
-    history.append(
+    history: list[CrewStageStep] = [
         CrewStageStep(
             stage="BOSS-PLAN",
             role="boss",
             step="boss",
             status="passed",
-            started_at=started_at,
+            started_at=ctx.started_at,
         )
-    )
+    ]
 
     if primary_step == "design":
         history.append(
@@ -159,15 +281,15 @@ def _synthesize_stage_history(
                 stage="UI-DESIGNER",
                 role="ui-designer",
                 step="design",
-                status=step_status,
-                started_at=stage_ts,
-                finished_at=terminal_ts,
-                exit_code=exit_code if status != "running" else None,
+                status=ctx.step_status,
+                started_at=ctx.stage_ts,
+                finished_at=ctx.terminal_ts,
+                exit_code=ctx.terminal_exit_code,
             )
         )
         return history
 
-    if not skip_ui:
+    if not ctx.skip_ui:
         history.append(
             CrewStageStep(
                 stage="UI-DESIGNER",
@@ -178,17 +300,16 @@ def _synthesize_stage_history(
         )
 
     if primary_step == "dev":
-        dev_tok = classified_tokens[0][0]
         history.append(
             CrewStageStep(
-                stage=dev_tok,
+                stage=classified_tokens[0][0],
                 role="dev",
                 step="dev",
                 cycle=resolved_cycle,
-                status=step_status,
-                started_at=stage_ts,
-                finished_at=terminal_ts,
-                exit_code=exit_code if status != "running" else None,
+                status=ctx.step_status,
+                started_at=ctx.stage_ts,
+                finished_at=ctx.terminal_ts,
+                exit_code=ctx.terminal_exit_code,
             )
         )
         return history
@@ -204,75 +325,10 @@ def _synthesize_stage_history(
     )
 
     if primary_step == "verify":
-        verdict: Literal["pass", "fail"] | None = (
-            "pass" if status == "succeeded" else ("fail" if status == "failed" else None)
+        history.extend(
+            _synthesize_verify_steps(ctx, classified_tokens, resolved_cycle, active_roles)
         )
-        added_verify_roles: set[str] = set()
-        for tok, role, _step, cyc in classified_tokens:
-            if _step != "verify":
-                continue
-            added_verify_roles.add(role)
-            history.append(
-                CrewStageStep(
-                    stage=tok,
-                    role=role,
-                    step="verify",
-                    cycle=cyc or resolved_cycle,
-                    status=step_status,
-                    verdict=verdict,
-                    started_at=stage_ts,
-                    finished_at=terminal_ts,
-                    exit_code=exit_code if status != "running" else None,
-                )
-            )
-        for role_name, prefix in (("qa", "QA-C"), ("ui-grader", "UI-GRADER-C")):
-            if role_name in active_roles and role_name not in added_verify_roles:
-                history.append(
-                    CrewStageStep(
-                        stage=f"{prefix}{resolved_cycle}",
-                        role=role_name,
-                        step="verify",
-                        cycle=resolved_cycle,
-                        status=step_status,
-                        verdict=verdict,
-                        started_at=stage_ts,
-                        finished_at=terminal_ts,
-                        exit_code=exit_code if status != "running" else None,
-                    )
-                )
         return history
 
-    # primary_step == "ship"
-    history.append(
-        CrewStageStep(
-            stage=f"QA-C{resolved_cycle}",
-            role="qa",
-            step="verify",
-            cycle=resolved_cycle,
-            status="passed",
-            verdict="pass",
-        )
-    )
-    if not skip_ui:
-        history.append(
-            CrewStageStep(
-                stage=f"UI-GRADER-C{resolved_cycle}",
-                role="ui-grader",
-                step="verify",
-                cycle=resolved_cycle,
-                status="passed",
-                verdict="pass",
-            )
-        )
-    history.append(
-        CrewStageStep(
-            stage="BOSS-SHIP",
-            role="boss",
-            step="ship",
-            status=step_status,
-            started_at=stage_ts,
-            finished_at=terminal_ts,
-            exit_code=exit_code if status != "running" else None,
-        )
-    )
+    history.extend(_synthesize_ship_steps(ctx, resolved_cycle))
     return history

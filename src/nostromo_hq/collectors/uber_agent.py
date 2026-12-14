@@ -401,21 +401,12 @@ class UberAgentManager:
             )
             return self._state.model_copy(deep=True)
 
-    def _apply_ndjson_event_unlocked(
+    def _capture_conversation_id_unlocked(
         self,
         event: dict[str, Any],
-    ) -> tuple[str | None, str | None]:
-        """Apply a parsed stream-json event to live state (caller holds self._lock).
-
-        Returns (result_final_text, event_error_message).
-        """
-        event_type = str(event.get("type") or event.get("event") or "").strip().lower()
-        result_text: str | None = None
-        event_error: str | None = None
-
-        # Always capture conversation_id if present on init/result/step_update/system events.
-        nested_step = event.get("step_update") if isinstance(event.get("step_update"), dict) else {}
-        nested_result = event.get("result") if isinstance(event.get("result"), dict) else {}
+        nested_step: dict[str, Any],
+        nested_result: dict[str, Any],
+    ) -> None:
         raw_conv_id = (
             event.get("conversation_id")
             or event.get("conversationId")
@@ -429,40 +420,102 @@ class UberAgentManager:
         if isinstance(raw_conv_id, str) and raw_conv_id.strip():
             self._state.conversation_id = raw_conv_id.strip()
 
+    def _append_reply_delta_unlocked(self, delta_text: str) -> None:
+        if not delta_text:
+            return
+        self._state.partial_reply += delta_text
+        if not self._state.activity_ticker or self._state.activity_ticker == "Thinking…":
+            self._state.activity_ticker = "Writing response…"
+
+    def _handle_tool_use_event_unlocked(
+        self,
+        event: dict[str, Any],
+        nested_step: dict[str, Any],
+    ) -> None:
+        step_type = str(nested_step.get("step_type") or "").strip().lower()
+        step_delta = ""
+        if isinstance(nested_step.get("text_delta"), str):
+            step_delta = nested_step["text_delta"]
+        elif isinstance(nested_step.get("delta"), str):
+            step_delta = nested_step["delta"]
+        elif step_type == "agent_response" and isinstance(nested_step.get("text"), str):
+            step_delta = nested_step["text"]
+
+        if step_delta:
+            self._append_reply_delta_unlocked(step_delta)
+            return
+        if step_type == "thinking":
+            if not self._state.activity_ticker:
+                self._state.activity_ticker = "Thinking…"
+            return
+
+        step = _extract_step_from_event(event)
+        if step is None:
+            return
+        self._state.activity_ticker = step.label
+        if len(self._state.active_steps) < MAX_STEPS_PER_TURN and (
+            not self._state.active_steps or self._state.active_steps[-1].label != step.label
+        ):
+            self._state.active_steps.append(step)
+
+    def _handle_text_delta_event_unlocked(self, event: dict[str, Any]) -> None:
+        delta_text = ""
+        if isinstance(event.get("text_delta"), str):
+            delta_text = event["text_delta"]
+        elif isinstance(event.get("delta"), str):
+            delta_text = event["delta"]
+        elif isinstance(event.get("delta"), dict):
+            delta_text = _extract_nested_text(event["delta"])
+        elif isinstance(event.get("text"), str):
+            delta_text = event["text"]
+        elif "content" in event:
+            delta_text = _extract_nested_text(event.get("content"))
+        elif isinstance(event.get("message"), dict):
+            delta_text = _extract_nested_text(event["message"].get("content"))
+        self._append_reply_delta_unlocked(delta_text)
+
+    def _handle_result_event(
+        self,
+        event: dict[str, Any],
+        nested_result: dict[str, Any],
+    ) -> tuple[str | None, str | None]:
+        res_status = str(event.get("status") or nested_result.get("status") or "").strip().lower()
+        is_err = (
+            event.get("is_error") is True
+            or nested_result.get("is_error") is True
+            or res_status == "error"
+        )
+        if is_err:
+            raw_err = (
+                event.get("error")
+                or nested_result.get("error")
+                or event.get("message")
+                or nested_result.get("message")
+                or event.get("detail")
+                or event.get("result")
+            )
+            return (None, _extract_error_text(raw_err, "Uber Agent returned an error."))
+        for key in ("result", "response", "text", "content"):
+            extracted = _extract_nested_text(event.get(key))
+            if extracted:
+                return (extracted, None)
+        return (None, None)
+
+    def _apply_ndjson_event_unlocked(
+        self,
+        event: dict[str, Any],
+    ) -> tuple[str | None, str | None]:
+        """Apply a parsed stream-json event to live state (caller holds self._lock)."""
+        event_type = str(event.get("type") or event.get("event") or "").strip().lower()
+        nested_step = event.get("step_update") if isinstance(event.get("step_update"), dict) else {}
+        nested_result = event.get("result") if isinstance(event.get("result"), dict) else {}
+        self._capture_conversation_id_unlocked(event, nested_step, nested_result)
+
         if event_type in {"init", "session_init", "system"}:
             return (None, None)
-
         if event_type in {"step_update", "tool_use", "tool_call", "tool_start"}:
-            # Handle agy stream-json nested step_update agent_response deltas!
-            step_type = str(nested_step.get("step_type") or "").strip().lower()
-            step_delta = ""
-            if isinstance(nested_step.get("text_delta"), str):
-                step_delta = nested_step["text_delta"]
-            elif isinstance(nested_step.get("delta"), str):
-                step_delta = nested_step["delta"]
-            elif step_type == "agent_response" and isinstance(nested_step.get("text"), str):
-                step_delta = nested_step["text"]
-
-            if step_delta:
-                self._state.partial_reply += step_delta
-                if not self._state.activity_ticker or self._state.activity_ticker == "Thinking…":
-                    self._state.activity_ticker = "Writing response…"
-                return (None, None)
-
-            if step_type == "thinking":
-                if not self._state.activity_ticker:
-                    self._state.activity_ticker = "Thinking…"
-                return (None, None)
-
-            step = _extract_step_from_event(event)
-            if step is not None:
-                self._state.activity_ticker = step.label
-                if len(self._state.active_steps) < MAX_STEPS_PER_TURN and (
-                    not self._state.active_steps or self._state.active_steps[-1].label != step.label
-                ):
-                    self._state.active_steps.append(step)
+            self._handle_tool_use_event_unlocked(event, nested_step)
             return (None, None)
-
         if event_type in {
             "agent_response",
             "assistant",
@@ -470,59 +523,72 @@ class UberAgentManager:
             "content_block_delta",
             "text_delta",
         }:
-            delta_text = ""
-            if isinstance(event.get("text_delta"), str):
-                delta_text = event["text_delta"]
-            elif isinstance(event.get("delta"), str):
-                delta_text = event["delta"]
-            elif isinstance(event.get("delta"), dict):
-                delta_text = _extract_nested_text(event["delta"])
-            elif isinstance(event.get("text"), str):
-                delta_text = event["text"]
-            elif "content" in event:
-                delta_text = _extract_nested_text(event.get("content"))
-            elif isinstance(event.get("message"), dict):
-                delta_text = _extract_nested_text(event["message"].get("content"))
-
-            if delta_text:
-                self._state.partial_reply += delta_text
-                if not self._state.activity_ticker or self._state.activity_ticker == "Thinking…":
-                    self._state.activity_ticker = "Writing response…"
+            self._handle_text_delta_event_unlocked(event)
             return (None, None)
-
         if event_type in {"result", "turn_complete", "done"}:
-            res_status = (
-                str(event.get("status") or nested_result.get("status") or "").strip().lower()
-            )
-            is_err = (
-                event.get("is_error") is True
-                or nested_result.get("is_error") is True
-                or res_status == "error"
-            )
-            if is_err:
-                raw_err = (
-                    event.get("error")
-                    or nested_result.get("error")
-                    or event.get("message")
-                    or nested_result.get("message")
-                    or event.get("detail")
-                    or event.get("result")
-                )
-                event_error = _extract_error_text(raw_err, "Uber Agent returned an error.")
-            else:
-                for key in ("result", "response", "text", "content"):
-                    extracted = _extract_nested_text(event.get(key))
-                    if extracted:
-                        result_text = extracted
-                        break
-            return (result_text, event_error)
-
+            return self._handle_result_event(event, nested_result)
         if event_type == "error":
             raw_err = event.get("error") or event.get("message") or event.get("detail")
-            event_error = _extract_error_text(raw_err, "Uber Agent encountered an error.")
-            return (None, event_error)
-
+            return (None, _extract_error_text(raw_err, "Uber Agent encountered an error."))
         return (None, None)
+
+    async def _terminate_active_process(self) -> None:
+        with self._lock:
+            proc_to_kill = self._active_process
+        if proc_to_kill is not None:
+            await _terminate_process_group(proc_to_kill)
+
+    def _finalize_turn_unlocked(
+        self,
+        *,
+        final_result_text: str | None,
+        stream_error: str | None,
+        interrupted: bool,
+        elapsed: float,
+    ) -> None:
+        finished_iso = _now_iso()
+        reply_content = self._state.partial_reply
+        if not reply_content.strip() and final_result_text:
+            reply_content = final_result_text
+        collected_steps = list(self._state.active_steps)
+
+        should_append = (
+            interrupted or not stream_error or bool(reply_content.strip() or collected_steps)
+        )
+        if should_append:
+            self._state.messages.append(
+                UberAgentMessage(
+                    id=uuid.uuid4().hex,
+                    role="assistant",
+                    content=reply_content,
+                    timestamp=finished_iso,
+                    duration_seconds=elapsed,
+                    steps=collected_steps,
+                    interrupted=interrupted or bool(stream_error),
+                )
+            )
+        if stream_error and not interrupted:
+            self._state.status = "error"
+            self._state.error = stream_error
+        else:
+            self._state.status = "idle"
+            self._state.error = None
+
+        self._state.activity_ticker = None
+        self._state.started_at = None
+        self._state.partial_reply = ""
+        self._state.active_steps = []
+        self._state.updated_at = finished_iso
+        latest_cli_id, latest_cli_stat = read_latest_cli_transcript_msg_id(
+            self._settings.transcripts_dir,
+            self._state.conversation_id,
+        )
+        if latest_cli_id:
+            self._state.last_cli_transcript_msg_id = latest_cli_id
+            self._last_cli_transcript_stat = latest_cli_stat
+        self._stop_event = None
+        self._active_task = None
+        self._persist_state_unlocked(self._state)
 
     async def _execute_turn(self, *, argv: list[str], stop_event: asyncio.Event) -> None:
         """Background coroutine consuming the agy NDJSON stream and finalizing state."""
@@ -530,7 +596,6 @@ class UberAgentManager:
         final_result_text: str | None = None
         stream_error: str | None = None
         interrupted = False
-
         runner_fn = self._runner or self._default_subprocess_runner
 
         async def _consume() -> None:
@@ -567,97 +632,30 @@ class UberAgentManager:
                 interrupted = True
         except TimeoutError:
             stop_event.set()
-            proc_to_kill: asyncio.subprocess.Process | None = None
-            with self._lock:
-                proc_to_kill = self._active_process
-            if proc_to_kill is not None:
-                await _terminate_process_group(proc_to_kill)
+            await self._terminate_active_process()
             stream_error = "Uber Agent timed out after 300s."
         except asyncio.CancelledError:
             stop_event.set()
             interrupted = True
-            proc_to_kill = None
-            with self._lock:
-                proc_to_kill = self._active_process
-            if proc_to_kill is not None:
-                await _terminate_process_group(proc_to_kill)
+            await self._terminate_active_process()
         except Exception as exc:
             if stop_event.is_set():
                 interrupted = True
             else:
                 logger.warning("Uber Agent turn failed: %s", exc)
-                stream_error = _sanitize_inline_text(str(exc), max_len=MAX_ERROR_CHARS) or (
-                    "Uber Agent turn failed."
+                stream_error = (
+                    _sanitize_inline_text(str(exc), max_len=MAX_ERROR_CHARS)
+                    or "Uber Agent turn failed."
                 )
 
         elapsed = round(max(0.0, time.monotonic() - start_mono), 1)
-        finished_iso = _now_iso()
-
         with self._lock:
-            reply_content = self._state.partial_reply
-            if not reply_content.strip() and final_result_text:
-                reply_content = final_result_text
-            collected_steps = list(self._state.active_steps)
-
-            if interrupted:
-                self._state.messages.append(
-                    UberAgentMessage(
-                        id=uuid.uuid4().hex,
-                        role="assistant",
-                        content=reply_content,
-                        timestamp=finished_iso,
-                        duration_seconds=elapsed,
-                        steps=collected_steps,
-                        interrupted=True,
-                    )
-                )
-                self._state.status = "idle"
-                self._state.error = None
-            elif stream_error:
-                if reply_content.strip() or collected_steps:
-                    self._state.messages.append(
-                        UberAgentMessage(
-                            id=uuid.uuid4().hex,
-                            role="assistant",
-                            content=reply_content,
-                            timestamp=finished_iso,
-                            duration_seconds=elapsed,
-                            steps=collected_steps,
-                            interrupted=True,
-                        )
-                    )
-                self._state.status = "error"
-                self._state.error = stream_error
-            else:
-                self._state.messages.append(
-                    UberAgentMessage(
-                        id=uuid.uuid4().hex,
-                        role="assistant",
-                        content=reply_content,
-                        timestamp=finished_iso,
-                        duration_seconds=elapsed,
-                        steps=collected_steps,
-                        interrupted=False,
-                    )
-                )
-                self._state.status = "idle"
-                self._state.error = None
-
-            self._state.activity_ticker = None
-            self._state.started_at = None
-            self._state.partial_reply = ""
-            self._state.active_steps = []
-            self._state.updated_at = finished_iso
-            latest_cli_id, latest_cli_stat = read_latest_cli_transcript_msg_id(
-                self._settings.transcripts_dir,
-                self._state.conversation_id,
+            self._finalize_turn_unlocked(
+                final_result_text=final_result_text,
+                stream_error=stream_error,
+                interrupted=interrupted,
+                elapsed=elapsed,
             )
-            if latest_cli_id:
-                self._state.last_cli_transcript_msg_id = latest_cli_id
-                self._last_cli_transcript_stat = latest_cli_stat
-            self._stop_event = None
-            self._active_task = None
-            self._persist_state_unlocked(self._state)
 
     async def stop_turn(self) -> UberAgentState:
         """Stop the currently running Uber Agent turn cleanly and persist interrupted state."""

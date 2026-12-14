@@ -93,6 +93,79 @@ class _QuerySlot:
     query: dict[str, Any]
 
 
+def _build_query_slots(packages: list[DependencyPackage]) -> list[_QuerySlot]:
+    """Build deduplicated OSV querybatch slots from workspace dependency packages."""
+    slots: list[_QuerySlot] = []
+    seen_keys: set[tuple[str, str, str]] = set()
+    for pkg in packages:
+        for ver in pkg.versions:
+            query = build_osv_query(pkg, ver)
+            if query is None:
+                continue
+            dedup_key = (pkg.ecosystem, pkg.normalized_name, ver)
+            if dedup_key in seen_keys:
+                continue
+            seen_keys.add(dedup_key)
+            slots.append(_QuerySlot(pkg=pkg, version=ver, query=query))
+    return slots
+
+
+def _build_cve_finding_for_package(
+    *,
+    vid: str,
+    detail: dict[str, Any],
+    aliases: list[str],
+    severity: Any,
+    cvss_score: float | None,
+    citations: list[Any],
+    ecosystem: DependencyEcosystem,
+    norm_name: str,
+    pkg_slots: list[_QuerySlot],
+    prior_alerted: set[str],
+) -> CveFinding:
+    """Assemble one normalized CveFinding for a matched (advisory, package) pair."""
+    display_pkg = pkg_slots[0].pkg.name
+    installed_vers = sorted({s.version for s in pkg_slots})
+    proj_set: set[str] = set()
+    manifest_set: set[str] = set()
+    for slot in pkg_slots:
+        for occ in slot.pkg.project_versions:
+            if occ.version == slot.version:
+                proj_set.add(occ.project)
+                manifest_set.add(occ.manifest)
+        if not proj_set:
+            proj_set.update(slot.pkg.projects)
+            manifest_set.update(slot.pkg.manifests)
+
+    fixed_ver = extract_fixed_version(detail, package_name=display_pkg, ecosystem=ecosystem)
+    summary_text = str(detail.get("summary") or "").strip()
+    details_text = str(detail.get("details") or "").strip()
+    if not summary_text and details_text:
+        summary_text = details_text.splitlines()[0][:200]
+    if not summary_text:
+        summary_text = f"Security advisory {vid} affecting {display_pkg}"
+
+    return CveFinding(
+        id=vid,
+        aliases=aliases,
+        ecosystem=ecosystem,
+        package=display_pkg,
+        normalized_name=norm_name,
+        installed_versions=installed_vers,
+        fixed_version=fixed_ver,
+        severity=severity,
+        cvss_score=cvss_score,
+        summary=summary_text[:240],
+        details=details_text[:600],
+        projects=sorted(proj_set),
+        manifests=sorted(manifest_set),
+        sources=citations,
+        published_at=str(detail["published"]) if detail.get("published") else None,
+        modified_at=str(detail["modified"]) if detail.get("modified") else None,
+        is_new=vid not in prior_alerted,
+    )
+
+
 class CveResearcherManager:
     """Thread-safe Supply-Chain CVE Researcher runner, cache manager, and status store."""
 
@@ -421,6 +494,143 @@ class CveResearcherManager:
 
         return {"id": vid}, False
 
+    def _query_osv_batches(
+        self,
+        slots: list[_QuerySlot],
+        budget: RunDownloadBudget,
+    ) -> tuple[dict[str, list[_QuerySlot]], int]:
+        """Submit deduplicated package slots to OSV.dev querybatch and collect matches."""
+        matched_vulns: dict[str, list[_QuerySlot]] = defaultdict(list)
+        queries_sent = 0
+        for idx in range(0, len(slots), OSV_BATCH_SIZE):
+            batch = slots[idx : idx + OSV_BATCH_SIZE]
+            batch_ecos = sorted({s.pkg.ecosystem for s in batch})
+            eco_tag = ", ".join(batch_ecos[:3]) + ("…" if len(batch_ecos) > 3 else "")
+            self._update_phase(
+                f"Querying OSV.dev ({idx + len(batch)}/{len(slots)} package versions)…",
+                current_url=OSV_QUERYBATCH_URL,
+                current_activity=f"Querying OSV.dev batch API ({eco_tag} · {len(batch)} pkgs)",
+                bytes_downloaded=budget.bytes_downloaded,
+                queries_sent=queries_sent,
+            )
+            resp, status_code, bytes_read, duration_ms = bounded_http_json_detailed(
+                OSV_QUERYBATCH_URL,
+                method="POST",
+                body={"queries": [s.query for s in batch]},
+                budget=budget,
+                timeout=self._http_timeout,
+                opener=self._opener,
+            )
+            self._record_visited(
+                OSV_QUERYBATCH_URL,
+                label=f"OSV.dev Batch ({eco_tag} · {len(batch)} pkgs)",
+                status_code=status_code,
+                bytes_read=bytes_read,
+                duration_ms=duration_ms,
+                cache_hit=False,
+            )
+            queries_sent += len(batch)
+            results = resp.get("results") if isinstance(resp, dict) else []
+            if not isinstance(results, list):
+                continue
+            for slot, entry in zip(batch, results, strict=False):
+                if not isinstance(entry, dict):
+                    continue
+                for vuln in entry.get("vulns") or []:
+                    if not isinstance(vuln, dict) or not vuln.get("id"):
+                        continue
+                    vid = str(vuln["id"]).strip()
+                    if vid and VULN_ID_SAFE_RE.match(vid):
+                        matched_vulns[vid].append(slot)
+        return matched_vulns, queries_sent
+
+    def _enrich_advisories(
+        self,
+        matched_vulns: dict[str, list[_QuerySlot]],
+        *,
+        budget: RunDownloadBudget,
+        force_refresh: bool,
+        queries_sent: int,
+        warnings: list[str],
+    ) -> tuple[list[CveFinding], int]:
+        """Fetch advisory details for matched vulnerability IDs and build sorted findings."""
+        vuln_ids = sorted(matched_vulns.keys())
+        if len(vuln_ids) > MAX_VULN_DETAIL_LOOKUPS:
+            warnings.append(
+                f"Capped advisory lookups to {MAX_VULN_DETAIL_LOOKUPS} of {len(vuln_ids)} IDs."
+            )
+            vuln_ids = vuln_ids[:MAX_VULN_DETAIL_LOOKUPS]
+
+        fetched_at = _now_iso()
+        prior_alerted = load_alerted_cve_ids(self._settings)
+        findings: list[CveFinding] = []
+        cache_hits = 0
+
+        for pos, vid in enumerate(vuln_ids, start=1):
+            web_url = OSV_WEB_URL_TEMPLATE.format(vuln_id=quote(vid, safe="._-"))
+            self._update_phase(
+                f"Enriching advisories ({pos}/{len(vuln_ids)})…",
+                current_url=web_url,
+                current_activity=f"Reading advisory details for {vid} ({pos}/{len(vuln_ids)})",
+                bytes_downloaded=budget.bytes_downloaded,
+                queries_sent=queries_sent,
+            )
+            detail, was_hit = self._fetch_vuln_detail(
+                vid,
+                budget=budget,
+                force_refresh=force_refresh,
+                warnings=warnings,
+            )
+            if was_hit:
+                cache_hits += 1
+
+            aliases = [
+                str(a).strip()
+                for a in (detail.get("aliases") or [])
+                if isinstance(a, str) and a.strip()
+            ]
+            severity, cvss_score = extract_severity(detail)
+            citations = build_finding_citations(
+                detail, vuln_id=vid, aliases=aliases, fetched_at=fetched_at
+            )
+            by_pkg: dict[tuple[DependencyEcosystem, str], list[_QuerySlot]] = defaultdict(list)
+            for slot in matched_vulns[vid]:
+                by_pkg[(slot.pkg.ecosystem, slot.pkg.normalized_name)].append(slot)
+            for (eco, norm_name), pkg_slots in by_pkg.items():
+                findings.append(
+                    _build_cve_finding_for_package(
+                        vid=vid,
+                        detail=detail,
+                        aliases=aliases,
+                        severity=severity,
+                        cvss_score=cvss_score,
+                        citations=citations,
+                        ecosystem=eco,
+                        norm_name=norm_name,
+                        pkg_slots=pkg_slots,
+                        prior_alerted=prior_alerted,
+                    )
+                )
+
+        findings.sort(
+            key=lambda item: (SEVERITY_RANK.get(item.severity, 9), item.package.lower(), item.id)
+        )
+        if findings:
+            save_alerted_cve_ids(self._settings, prior_alerted | {f.id for f in findings})
+        return findings, cache_hits
+
+    def _finalize_scan_report(
+        self,
+        report: CveResearcherStatusPayload,
+    ) -> CveResearcherStatusPayload:
+        with self._lock:
+            self._last_report = report
+            self._running = False
+            self._phase = report.phase
+            self._current_url = None
+            self._current_activity = None
+        return report
+
     def _run_worker(
         self,
         *,
@@ -448,172 +658,23 @@ class CveResearcherManager:
 
             projects_scanned = deps.summary.projects_scanned
             ecosystems_scanned = [eco for eco, cnt in deps.summary.ecosystems.items() if cnt > 0]
-            slots: list[_QuerySlot] = []
-            seen_keys: set[tuple[str, str, str]] = set()
-            for pkg in deps.packages:
-                for ver in pkg.versions:
-                    q = build_osv_query(pkg, ver)
-                    if q is None:
-                        continue
-                    dedup_key = (pkg.ecosystem, pkg.normalized_name, ver)
-                    if dedup_key in seen_keys:
-                        continue
-                    seen_keys.add(dedup_key)
-                    slots.append(_QuerySlot(pkg=pkg, version=ver, query=q))
-
+            slots = _build_query_slots(deps.packages)
             packages_scanned = len(deps.packages)
             with self._lock:
                 self._active_ecosystems = list(ecosystems_scanned)
                 self._active_packages = packages_scanned
                 self._active_projects = projects_scanned
 
-            matched_vulns: dict[str, list[_QuerySlot]] = defaultdict(list)
-            for idx in range(0, len(slots), OSV_BATCH_SIZE):
-                batch = slots[idx : idx + OSV_BATCH_SIZE]
-                batch_ecos = sorted({s.pkg.ecosystem for s in batch})
-                eco_tag = ", ".join(batch_ecos[:3]) + ("…" if len(batch_ecos) > 3 else "")
-                activity = f"Querying OSV.dev batch API ({eco_tag} · {len(batch)} pkgs)"
-                self._update_phase(
-                    f"Querying OSV.dev ({idx + len(batch)}/{len(slots)} package versions)…",
-                    current_url=OSV_QUERYBATCH_URL,
-                    current_activity=activity,
-                    bytes_downloaded=budget.bytes_downloaded,
-                    queries_sent=queries_sent,
-                )
-                resp, status_code, bytes_read, duration_ms = bounded_http_json_detailed(
-                    OSV_QUERYBATCH_URL,
-                    method="POST",
-                    body={"queries": [s.query for s in batch]},
-                    budget=budget,
-                    timeout=self._http_timeout,
-                    opener=self._opener,
-                )
-                self._record_visited(
-                    OSV_QUERYBATCH_URL,
-                    label=f"OSV.dev Batch ({eco_tag} · {len(batch)} pkgs)",
-                    status_code=status_code,
-                    bytes_read=bytes_read,
-                    duration_ms=duration_ms,
-                    cache_hit=False,
-                )
-                queries_sent += len(batch)
-                results = resp.get("results") if isinstance(resp, dict) else []
-                if not isinstance(results, list):
-                    continue
-                for slot, entry in zip(batch, results, strict=False):
-                    if not isinstance(entry, dict):
-                        continue
-                    for v in entry.get("vulns") or []:
-                        if isinstance(v, dict) and v.get("id"):
-                            vid = str(v["id"]).strip()
-                            if vid and VULN_ID_SAFE_RE.match(vid):
-                                matched_vulns[vid].append(slot)
-
-            vuln_ids = sorted(matched_vulns.keys())
-            if len(vuln_ids) > MAX_VULN_DETAIL_LOOKUPS:
-                warnings.append(
-                    f"Capped advisory lookups to {MAX_VULN_DETAIL_LOOKUPS} of {len(vuln_ids)} IDs."
-                )
-                vuln_ids = vuln_ids[:MAX_VULN_DETAIL_LOOKUPS]
-
-            fetched_at = _now_iso()
-            prior_alerted = load_alerted_cve_ids(self._settings)
-            findings: list[CveFinding] = []
-
-            for pos, vid in enumerate(vuln_ids, start=1):
-                web_url = OSV_WEB_URL_TEMPLATE.format(vuln_id=quote(vid, safe="._-"))
-                self._update_phase(
-                    f"Enriching advisories ({pos}/{len(vuln_ids)})…",
-                    current_url=web_url,
-                    current_activity=f"Reading advisory details for {vid} ({pos}/{len(vuln_ids)})",
-                    bytes_downloaded=budget.bytes_downloaded,
-                    queries_sent=queries_sent,
-                )
-                detail, was_hit = self._fetch_vuln_detail(
-                    vid,
-                    budget=budget,
-                    force_refresh=force_refresh,
-                    warnings=warnings,
-                )
-                if was_hit:
-                    cache_hits += 1
-
-                aliases = [
-                    str(a).strip()
-                    for a in (detail.get("aliases") or [])
-                    if isinstance(a, str) and a.strip()
-                ]
-                severity, cvss_score = extract_severity(detail)
-                citations = build_finding_citations(
-                    detail, vuln_id=vid, aliases=aliases, fetched_at=fetched_at
-                )
-
-                by_pkg: dict[tuple[DependencyEcosystem, str], list[_QuerySlot]] = defaultdict(list)
-                for slot in matched_vulns[vid]:
-                    by_pkg[(slot.pkg.ecosystem, slot.pkg.normalized_name)].append(slot)
-
-                for (eco, norm_name), pkg_slots in by_pkg.items():
-                    display_pkg = pkg_slots[0].pkg.name
-                    installed_vers = sorted({s.version for s in pkg_slots})
-                    proj_set: set[str] = set()
-                    manifest_set: set[str] = set()
-                    for s in pkg_slots:
-                        for occ in s.pkg.project_versions:
-                            if occ.version == s.version:
-                                proj_set.add(occ.project)
-                                manifest_set.add(occ.manifest)
-                        if not proj_set:
-                            proj_set.update(s.pkg.projects)
-                            manifest_set.update(s.pkg.manifests)
-
-                    fixed_ver = extract_fixed_version(
-                        detail, package_name=display_pkg, ecosystem=eco
-                    )
-                    summary_text = str(detail.get("summary") or "").strip()
-                    details_text = str(detail.get("details") or "").strip()
-                    if not summary_text and details_text:
-                        summary_text = details_text.splitlines()[0][:200]
-                    if not summary_text:
-                        summary_text = f"Security advisory {vid} affecting {display_pkg}"
-
-                    findings.append(
-                        CveFinding(
-                            id=vid,
-                            aliases=aliases,
-                            ecosystem=eco,
-                            package=display_pkg,
-                            normalized_name=norm_name,
-                            installed_versions=installed_vers,
-                            fixed_version=fixed_ver,
-                            severity=severity,
-                            cvss_score=cvss_score,
-                            summary=summary_text[:240],
-                            details=details_text[:600],
-                            projects=sorted(proj_set),
-                            manifests=sorted(manifest_set),
-                            sources=citations,
-                            published_at=(
-                                str(detail["published"]) if detail.get("published") else None
-                            ),
-                            modified_at=(
-                                str(detail["modified"]) if detail.get("modified") else None
-                            ),
-                            is_new=vid not in prior_alerted,
-                        )
-                    )
-
-            findings.sort(
-                key=lambda item: (
-                    SEVERITY_RANK.get(item.severity, 9),
-                    item.package.lower(),
-                    item.id,
-                )
+            matched_vulns, queries_sent = self._query_osv_batches(slots, budget)
+            findings, cache_hits = self._enrich_advisories(
+                matched_vulns,
+                budget=budget,
+                force_refresh=force_refresh,
+                queries_sent=queries_sent,
+                warnings=warnings,
             )
-            if findings:
-                save_alerted_cve_ids(self._settings, prior_alerted | {f.id for f in findings})
 
             finished_iso = _now_iso()
-            duration = round(max(0.0, time.monotonic() - started_mono), 2)
             sev_counts = count_severities(findings)
             schedule = collect_watchdog_schedule(self._settings, query_systemd=self._query_systemd)
             with self._lock:
@@ -625,14 +686,12 @@ class CveResearcherManager:
                 started_at=started_iso,
                 finished_at=finished_iso,
                 last_scanned_at=finished_iso,
-                duration_seconds=duration,
+                duration_seconds=round(max(0.0, time.monotonic() - started_mono), 2),
                 phase=(
                     f"Completed · {sev_counts.total} advisories"
                     if sev_counts.total > 0
                     else "Clean · 0 advisories"
                 ),
-                current_url=None,
-                current_activity=None,
                 visited_sources=visited_snapshot,
                 ecosystems_scanned=ecosystems_scanned,
                 packages_scanned=packages_scanned,
@@ -648,25 +707,16 @@ class CveResearcherManager:
                 severity_counts=sev_counts,
                 findings=findings,
                 warnings=warnings[:30],
-                error=None,
                 schedule=schedule,
                 report_path=str(self._settings.cve_report_file.expanduser()),
             )
             report.report_bytes = persist_cve_report(
                 self._settings, report, max_report_bytes=self._max_report_bytes
             )
-            with self._lock:
-                self._last_report = report
-                self._running = False
-                self._phase = report.phase
-                self._current_url = None
-                self._current_activity = None
-            return report
+            return self._finalize_scan_report(report)
         except Exception as exc:
             err_msg = exc.detail if isinstance(exc, CveResearcherError) else str(exc)
             logger.warning("CVE Researcher scan failed: %s", err_msg)
-            finished_iso = _now_iso()
-            duration = round(max(0.0, time.monotonic() - started_mono), 2)
             schedule = collect_watchdog_schedule(self._settings, query_systemd=self._query_systemd)
             prev = self._last_report
             with self._lock:
@@ -676,12 +726,10 @@ class CveResearcherManager:
                 running=False,
                 trigger=trigger,
                 started_at=started_iso,
-                finished_at=finished_iso,
+                finished_at=_now_iso(),
                 last_scanned_at=prev.last_scanned_at if prev else None,
-                duration_seconds=duration,
+                duration_seconds=round(max(0.0, time.monotonic() - started_mono), 2),
                 phase="Scan failed",
-                current_url=None,
-                current_activity=None,
                 visited_sources=visited_snapshot,
                 ecosystems_scanned=ecosystems_scanned,
                 packages_scanned=packages_scanned,
@@ -702,13 +750,7 @@ class CveResearcherManager:
                 schedule=schedule,
                 report_path=str(self._settings.cve_report_file.expanduser()),
             )
-            with self._lock:
-                self._last_report = err_report
-                self._running = False
-                self._phase = "Scan failed"
-                self._current_url = None
-                self._current_activity = None
-            return err_report
+            return self._finalize_scan_report(err_report)
 
     def create_tickets(
         self,

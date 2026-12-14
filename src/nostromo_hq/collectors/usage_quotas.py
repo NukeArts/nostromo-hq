@@ -10,6 +10,7 @@ import subprocess
 import threading
 import time
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -354,70 +355,86 @@ def _hydrate_active_crews(
     return ticket_projects, active_by_crew, observed_crews
 
 
-def collect_usage_quotas(
-    settings: DashboardSettings,
+@dataclass(slots=True)
+class _UsageAccumulators:
+    crew_acc: dict[str, dict[str, Any]]
+    model_acc: dict[str, dict[str, Any]]
+    ticket_acc: dict[str, dict[str, Any]]
+    pool_acc: dict[ModelPool, dict[str, int]]
+    total_sessions: int = 0
+    total_turns: int = 0
+    total_input: int = 0
+    total_cache: int = 0
+    total_output: int = 0
+
+
+def _merge_codex_quotas(
+    quota: QuotaSnapshot,
+    codex_rl: Any,
+    resolved_now: datetime,
+) -> QuotaSnapshot:
+    """Append live Codex rate-limit buckets onto the base quota snapshot."""
+    if codex_rl is None or not codex_rl.buckets:
+        return quota
+    merged_buckets = [*quota.buckets, *codex_rl.buckets]
+    if quota.status != "ok":
+        return QuotaSnapshot(
+            status="ok",
+            fetched_at=codex_rl.fetched_at or _now_iso(resolved_now),
+            cached=False,
+            error=None,
+            buckets=merged_buckets,
+        )
+    return quota.model_copy(update={"buckets": merged_buckets})
+
+
+def _get_or_init_ticket_bucket(
+    ticket_acc: dict[str, dict[str, Any]],
+    parsed: ParsedUsageTranscript,
+    ticket_projects: dict[str, str],
+) -> dict[str, Any] | None:
+    if not parsed.ticket_key:
+        return None
+    t_bucket = ticket_acc.get(parsed.ticket_key)
+    if t_bucket is None:
+        t_bucket = {
+            "project": parsed.project or ticket_projects.get(parsed.ticket_key),
+            "crew_id": parsed.crew_id,
+            "turns": 0,
+            "input_tokens": 0,
+            "cache_read_tokens": 0,
+            "output_tokens": 0,
+            "models": set(),
+        }
+        ticket_acc[parsed.ticket_key] = t_bucket
+        return t_bucket
+    if not t_bucket["project"]:
+        t_bucket["project"] = parsed.project or ticket_projects.get(parsed.ticket_key)
+    if not t_bucket["crew_id"] and parsed.crew_id:
+        t_bucket["crew_id"] = parsed.crew_id
+    return t_bucket
+
+
+def _accumulate_transcript_usage(
+    parsed_transcripts: list[ParsedUsageTranscript],
     *,
-    window: UsageWindow = "24h",
-    refresh_quota: bool = False,
-    crew_manager: CrewManager | None = None,
-    brain_dirs: Sequence[Path] | None = None,
-    now_dt: datetime | None = None,
-    now_mono: float | None = None,
-) -> UsageQuotasPayload:
-    """Collect live account quotas and per-crew/model/ticket token usage for the window."""
-    resolved_now = now_dt if now_dt is not None else datetime.now().astimezone()
-    window_end_ts = resolved_now.astimezone(UTC).timestamp()
-    window_start_ts = window_end_ts - float(WINDOW_SECONDS[window])
-
-    quota = collect_quota_snapshot(
-        settings,
-        refresh=refresh_quota,
-        now_mono=now_mono,
-        now_dt=resolved_now,
+    window_start_ts: float,
+    window_end_ts: float,
+    ticket_projects: dict[str, str],
+    observed_crews: set[str],
+) -> _UsageAccumulators:
+    """Aggregate in-window token events across crew, model, ticket, and pool buckets."""
+    acc = _UsageAccumulators(
+        crew_acc={cid: _empty_crew_bucket() for cid in observed_crews},
+        model_acc={},
+        ticket_acc={},
+        pool_acc={
+            "gemini": {"turns": 0, "total_tokens": 0},
+            "claude": {"turns": 0, "total_tokens": 0},
+            "openai": {"turns": 0, "total_tokens": 0},
+            "other": {"turns": 0, "total_tokens": 0},
+        },
     )
-    codex_transcripts, codex_rl = collect_codex_usage_and_quotas(settings, window_start_ts)
-    if codex_rl is not None and codex_rl.buckets:
-        merged_buckets = [*quota.buckets, *codex_rl.buckets]
-        if quota.status != "ok":
-            quota = QuotaSnapshot(
-                status="ok",
-                fetched_at=codex_rl.fetched_at or _now_iso(resolved_now),
-                cached=False,
-                error=None,
-                buckets=merged_buckets,
-            )
-        else:
-            quota = quota.model_copy(update={"buckets": merged_buckets})
-
-    ticket_projects, active_by_crew, observed_crews = _hydrate_active_crews(
-        settings,
-        crew_manager,
-    )
-
-    crew_acc: dict[str, dict[str, Any]] = {cid: _empty_crew_bucket() for cid in observed_crews}
-    model_acc: dict[str, dict[str, Any]] = {}
-    ticket_acc: dict[str, dict[str, Any]] = {}
-    pool_acc: dict[ModelPool, dict[str, int]] = {
-        "gemini": {"turns": 0, "total_tokens": 0},
-        "claude": {"turns": 0, "total_tokens": 0},
-        "openai": {"turns": 0, "total_tokens": 0},
-        "other": {"turns": 0, "total_tokens": 0},
-    }
-
-    roots = resolve_transcript_roots(settings, brain_dirs=brain_dirs)
-    transcript_files = discover_safe_transcript_files(roots, window_start_ts)
-    parsed_transcripts: list[ParsedUsageTranscript] = []
-    for file_path in transcript_files:
-        parsed_item = get_cached_usage_transcript(file_path)
-        if parsed_item is not None and parsed_item.events:
-            parsed_transcripts.append(parsed_item)
-    parsed_transcripts.extend(codex_transcripts)
-
-    total_sessions = 0
-    total_turns = 0
-    total_input = 0
-    total_cache = 0
-    total_output = 0
 
     for parsed in parsed_transcripts:
         if not parsed.events:
@@ -427,48 +444,28 @@ def collect_usage_quotas(
         if parsed.min_ts is not None and parsed.min_ts > window_end_ts:
             continue
 
-        in_window_events = [ev for ev in parsed.events if window_start_ts <= ev.ts <= window_end_ts]
-        if not in_window_events:
+        in_window = [ev for ev in parsed.events if window_start_ts <= ev.ts <= window_end_ts]
+        if not in_window:
             continue
 
         crew_key = parsed.crew_id if parsed.crew_id else IDE_OTHER_LABEL
-        c_bucket = crew_acc.setdefault(crew_key, _empty_crew_bucket())
+        c_bucket = acc.crew_acc.setdefault(crew_key, _empty_crew_bucket())
         c_bucket["sessions"] += 1
-        total_sessions += 1
+        acc.total_sessions += 1
         if parsed.ticket_key:
             c_bucket["tickets"].add(parsed.ticket_key)
+        t_bucket = _get_or_init_ticket_bucket(acc.ticket_acc, parsed, ticket_projects)
 
-        t_bucket: dict[str, Any] | None = None
-        if parsed.ticket_key:
-            t_bucket = ticket_acc.get(parsed.ticket_key)
-            if t_bucket is None:
-                t_bucket = {
-                    "project": parsed.project or ticket_projects.get(parsed.ticket_key),
-                    "crew_id": parsed.crew_id,
-                    "turns": 0,
-                    "input_tokens": 0,
-                    "cache_read_tokens": 0,
-                    "output_tokens": 0,
-                    "models": set(),
-                }
-                ticket_acc[parsed.ticket_key] = t_bucket
-            else:
-                if not t_bucket["project"]:
-                    t_bucket["project"] = parsed.project or ticket_projects.get(parsed.ticket_key)
-                if not t_bucket["crew_id"] and parsed.crew_id:
-                    t_bucket["crew_id"] = parsed.crew_id
-
-        for ev in in_window_events:
+        for ev in in_window:
             ev_total = ev.input_tokens + ev.cache_read_tokens + ev.output_tokens
             pool = classify_model_pool(ev.model)
+            acc.total_turns += 1
+            acc.total_input += ev.input_tokens
+            acc.total_cache += ev.cache_read_tokens
+            acc.total_output += ev.output_tokens
 
-            total_turns += 1
-            total_input += ev.input_tokens
-            total_cache += ev.cache_read_tokens
-            total_output += ev.output_tokens
-
-            pool_acc[pool]["turns"] += 1
-            pool_acc[pool]["total_tokens"] += ev_total
+            acc.pool_acc[pool]["turns"] += 1
+            acc.pool_acc[pool]["total_tokens"] += ev_total
 
             c_bucket["turns"] += 1
             c_bucket["input_tokens"] += ev.input_tokens
@@ -477,7 +474,7 @@ def collect_usage_quotas(
             c_bucket[f"{pool}_tokens"] += ev_total
             c_bucket["models"].add(ev.model)
 
-            m_bucket = model_acc.setdefault(
+            m_bucket = acc.model_acc.setdefault(
                 ev.model,
                 {
                     "pool": pool,
@@ -499,13 +496,26 @@ def collect_usage_quotas(
                 t_bucket["output_tokens"] += ev.output_tokens
                 t_bucket["models"].add(ev.model)
 
-    grand_total = total_input + total_cache + total_output
+    return acc
 
+
+def _build_usage_tables(
+    acc: _UsageAccumulators,
+    active_by_crew: dict[str, str],
+) -> tuple[
+    list[CrewUsageRow],
+    list[ModelUsageRow],
+    list[TicketUsageRow],
+    list[PoolSummary],
+    dict[str, int | float],
+]:
+    """Convert accumulated counters into sorted Pydantic rows and totals."""
+    grand_total = acc.total_input + acc.total_cache + acc.total_output
     crew_ids_sorted = sorted(
-        (cid for cid in crew_acc if cid != IDE_OTHER_LABEL),
+        (cid for cid in acc.crew_acc if cid != IDE_OTHER_LABEL),
         key=_crew_sort_key,
     )
-    ide_bucket = crew_acc.get(IDE_OTHER_LABEL)
+    ide_bucket = acc.crew_acc.get(IDE_OTHER_LABEL)
     ide_tokens = (
         ide_bucket["input_tokens"] + ide_bucket["cache_read_tokens"] + ide_bucket["output_tokens"]
         if ide_bucket is not None
@@ -520,29 +530,29 @@ def collect_usage_quotas(
             active=cid in active_by_crew,
             active_ticket_key=active_by_crew.get(cid),
             primary_pool=_resolve_crew_primary_pool(
-                crew_acc[cid]["gemini_tokens"],
-                crew_acc[cid]["claude_tokens"],
-                crew_acc[cid]["openai_tokens"],
-                crew_acc[cid]["other_tokens"],
-                crew_acc[cid]["turns"],
+                acc.crew_acc[cid]["gemini_tokens"],
+                acc.crew_acc[cid]["claude_tokens"],
+                acc.crew_acc[cid]["openai_tokens"],
+                acc.crew_acc[cid]["other_tokens"],
+                acc.crew_acc[cid]["turns"],
             ),
-            sessions=crew_acc[cid]["sessions"],
-            tickets_count=len(crew_acc[cid]["tickets"]),
-            turns=crew_acc[cid]["turns"],
-            input_tokens=crew_acc[cid]["input_tokens"],
-            cache_read_tokens=crew_acc[cid]["cache_read_tokens"],
-            output_tokens=crew_acc[cid]["output_tokens"],
+            sessions=acc.crew_acc[cid]["sessions"],
+            tickets_count=len(acc.crew_acc[cid]["tickets"]),
+            turns=acc.crew_acc[cid]["turns"],
+            input_tokens=acc.crew_acc[cid]["input_tokens"],
+            cache_read_tokens=acc.crew_acc[cid]["cache_read_tokens"],
+            output_tokens=acc.crew_acc[cid]["output_tokens"],
             total_tokens=(
-                c_total := crew_acc[cid]["input_tokens"]
-                + crew_acc[cid]["cache_read_tokens"]
-                + crew_acc[cid]["output_tokens"]
+                c_total := acc.crew_acc[cid]["input_tokens"]
+                + acc.crew_acc[cid]["cache_read_tokens"]
+                + acc.crew_acc[cid]["output_tokens"]
             ),
             cache_hit_pct=_compute_cache_hit_pct(
-                crew_acc[cid]["input_tokens"],
-                crew_acc[cid]["cache_read_tokens"],
+                acc.crew_acc[cid]["input_tokens"],
+                acc.crew_acc[cid]["cache_read_tokens"],
             ),
             share_pct=_compute_share_pct(c_total, grand_total),
-            models_used=sorted(crew_acc[cid]["models"]),
+            models_used=sorted(acc.crew_acc[cid]["models"]),
         )
         for cid in crew_ids_sorted
     ]
@@ -561,7 +571,7 @@ def collect_usage_quotas(
                 ),
                 share_pct=_compute_share_pct(m_total, grand_total),
             )
-            for model_name, mb in model_acc.items()
+            for model_name, mb in acc.model_acc.items()
         ),
         key=lambda row: (-row.total_tokens, -row.turns, row.model),
     )
@@ -579,54 +589,85 @@ def collect_usage_quotas(
                 total_tokens=(tb["input_tokens"] + tb["cache_read_tokens"] + tb["output_tokens"]),
                 models_used=sorted(tb["models"]),
             )
-            for tkt_key, tb in ticket_acc.items()
+            for tkt_key, tb in acc.ticket_acc.items()
         ),
         key=lambda row: (-row.total_tokens, -row.turns, row.ticket_key),
     )
 
-    pools: list[PoolSummary] = [
-        PoolSummary(
-            pool="gemini",
-            label="Gemini",
-            turns=pool_acc["gemini"]["turns"],
-            total_tokens=pool_acc["gemini"]["total_tokens"],
-            share_pct=_compute_share_pct(pool_acc["gemini"]["total_tokens"], grand_total),
-        ),
-        PoolSummary(
-            pool="claude",
-            label="Claude",
-            turns=pool_acc["claude"]["turns"],
-            total_tokens=pool_acc["claude"]["total_tokens"],
-            share_pct=_compute_share_pct(pool_acc["claude"]["total_tokens"], grand_total),
-        ),
-        PoolSummary(
-            pool="openai",
-            label="OpenAI Codex",
-            turns=pool_acc["openai"]["turns"],
-            total_tokens=pool_acc["openai"]["total_tokens"],
-            share_pct=_compute_share_pct(pool_acc["openai"]["total_tokens"], grand_total),
-        ),
+    pool_specs: list[tuple[ModelPool, str]] = [
+        ("gemini", "Gemini"),
+        ("claude", "Claude"),
+        ("openai", "OpenAI Codex"),
     ]
-    if pool_acc["other"]["turns"] > 0 or pool_acc["other"]["total_tokens"] > 0:
-        pools.append(
-            PoolSummary(
-                pool="other",
-                label="Other",
-                turns=pool_acc["other"]["turns"],
-                total_tokens=pool_acc["other"]["total_tokens"],
-                share_pct=_compute_share_pct(pool_acc["other"]["total_tokens"], grand_total),
-            )
+    if acc.pool_acc["other"]["turns"] > 0 or acc.pool_acc["other"]["total_tokens"] > 0:
+        pool_specs.append(("other", "Other"))
+    pools = [
+        PoolSummary(
+            pool=pool_key,
+            label=label,
+            turns=acc.pool_acc[pool_key]["turns"],
+            total_tokens=acc.pool_acc[pool_key]["total_tokens"],
+            share_pct=_compute_share_pct(acc.pool_acc[pool_key]["total_tokens"], grand_total),
         )
+        for pool_key, label in pool_specs
+    ]
 
     totals: dict[str, int | float] = {
-        "sessions": total_sessions,
-        "turns": total_turns,
-        "input_tokens": total_input,
-        "cache_read_tokens": total_cache,
-        "output_tokens": total_output,
+        "sessions": acc.total_sessions,
+        "turns": acc.total_turns,
+        "input_tokens": acc.total_input,
+        "cache_read_tokens": acc.total_cache,
+        "output_tokens": acc.total_output,
         "total_tokens": grand_total,
-        "cache_hit_pct": _compute_cache_hit_pct(total_input, total_cache),
+        "cache_hit_pct": _compute_cache_hit_pct(acc.total_input, acc.total_cache),
     }
+    return crews_rows, models_rows, ticket_rows, pools, totals
+
+
+def collect_usage_quotas(
+    settings: DashboardSettings,
+    *,
+    window: UsageWindow = "24h",
+    refresh_quota: bool = False,
+    crew_manager: CrewManager | None = None,
+    brain_dirs: Sequence[Path] | None = None,
+    now_dt: datetime | None = None,
+    now_mono: float | None = None,
+) -> UsageQuotasPayload:
+    """Collect live account quotas and per-crew/model/ticket token usage for the window."""
+    resolved_now = now_dt if now_dt is not None else datetime.now().astimezone()
+    window_end_ts = resolved_now.astimezone(UTC).timestamp()
+    window_start_ts = window_end_ts - float(WINDOW_SECONDS[window])
+
+    base_quota = collect_quota_snapshot(
+        settings,
+        refresh=refresh_quota,
+        now_mono=now_mono,
+        now_dt=resolved_now,
+    )
+    codex_transcripts, codex_rl = collect_codex_usage_and_quotas(settings, window_start_ts)
+    quota = _merge_codex_quotas(base_quota, codex_rl, resolved_now)
+
+    ticket_projects, active_by_crew, observed_crews = _hydrate_active_crews(
+        settings,
+        crew_manager,
+    )
+    roots = resolve_transcript_roots(settings, brain_dirs=brain_dirs)
+    parsed_transcripts: list[ParsedUsageTranscript] = []
+    for file_path in discover_safe_transcript_files(roots, window_start_ts):
+        parsed_item = get_cached_usage_transcript(file_path)
+        if parsed_item is not None and parsed_item.events:
+            parsed_transcripts.append(parsed_item)
+    parsed_transcripts.extend(codex_transcripts)
+
+    acc = _accumulate_transcript_usage(
+        parsed_transcripts,
+        window_start_ts=window_start_ts,
+        window_end_ts=window_end_ts,
+        ticket_projects=ticket_projects,
+        observed_crews=observed_crews,
+    )
+    crews_rows, models_rows, ticket_rows, pools, totals = _build_usage_tables(acc, active_by_crew)
 
     return UsageQuotasPayload(
         status="ok",

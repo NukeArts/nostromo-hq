@@ -5,9 +5,11 @@ from __future__ import annotations
 from nostromo_hq.routes.audit_loops import register_audit_loops_routes
 from nostromo_hq.routes.autopilot import register_autopilot_routes
 from nostromo_hq.routes.crew_and_timeline import register_crew_and_timeline_routes
+from nostromo_hq.routes.dashboard import register_dashboard_routes
 from nostromo_hq.routes.dependencies import register_dependencies_routes
 from nostromo_hq.routes.design_studio import register_design_studio_routes
 from nostromo_hq.routes.facade import AppModuleFacade, RouteFacade
+from nostromo_hq.routes.metrics import register_metrics_routes
 from nostromo_hq.routes.operations import register_operations_routes
 from nostromo_hq.routes.project_git import register_project_git_routes
 from nostromo_hq.routes.projects import register_project_routes
@@ -25,8 +27,10 @@ __all__ = [
     "register_audit_loops_routes",
     "register_autopilot_routes",
     "register_crew_and_timeline_routes",
+    "register_dashboard_routes",
     "register_dependencies_routes",
     "register_design_studio_routes",
+    "register_metrics_routes",
     "register_operations_routes",
     "register_project_git_routes",
     "register_project_routes",

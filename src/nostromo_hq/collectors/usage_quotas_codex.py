@@ -6,7 +6,7 @@ import json
 import logging
 import math
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -134,15 +134,127 @@ def parse_codex_rate_limits(
     return CodexRateLimitSnapshot(fallback_ts, fetched, buckets) if fetched else None
 
 
+@dataclass(slots=True)
+class _CodexParseState:
+    crew_id: str | None = None
+    ticket_key: str | None = None
+    project: str | None = None
+    active_model: str | None = None
+    user_msg_locked: bool = False
+    events: list[ModelTokenEvent] = field(default_factory=list)
+    min_ts: float | None = None
+    max_ts: float | None = None
+    latest_rl: CodexRateLimitSnapshot | None = None
+
+
+def _apply_codex_attribution(
+    state: _CodexParseState,
+    text: str,
+    *,
+    lock_user_msg: bool = False,
+) -> None:
+    if not text:
+        return
+    state.crew_id = state.crew_id or _extract_crew_from_text(text)
+    state.ticket_key = state.ticket_key or _extract_ticket_from_text(text)
+    state.project = state.project or _extract_project_from_text(text)
+    if lock_user_msg:
+        state.user_msg_locked = True
+
+
+def _extract_codex_rate_limits(
+    payload: dict[str, Any],
+    raw_ts: Any,
+    *,
+    fallback_mtime: float,
+) -> CodexRateLimitSnapshot | None:
+    """Extract a CodexRateLimitSnapshot from an event_msg payload if present."""
+    raw_rl = payload.get("rate_limits")
+    if not isinstance(raw_rl, dict):
+        return None
+    return parse_codex_rate_limits(raw_rl, raw_ts, fallback_ts=fallback_mtime)
+
+
+def _apply_codex_event_msg(
+    state: _CodexParseState,
+    payload: dict[str, Any],
+    raw_ts: Any,
+    *,
+    fallback_mtime: float,
+) -> None:
+    ev_type = str(payload.get("type") or "").strip().lower()
+    if ev_type == "user_message" and not state.user_msg_locked:
+        text = (
+            _extract_text(payload.get("message"))
+            or _extract_text(payload.get("text"))
+            or _extract_text(payload.get("content"))
+        )
+        _apply_codex_attribution(state, text, lock_user_msg=True)
+        return
+    if ev_type != "token_count":
+        return
+    rl = _extract_codex_rate_limits(payload, raw_ts, fallback_mtime=fallback_mtime)
+    if rl and (state.latest_rl is None or rl.ts >= state.latest_rl.ts):
+        state.latest_rl = rl
+
+
+def _apply_codex_token_usage(
+    state: _CodexParseState,
+    payload: dict[str, Any],
+    raw_ts: Any,
+) -> None:
+    usage = payload.get("usage")
+    if not isinstance(usage, dict):
+        return
+    cached_in = _parse_non_negative_int(usage.get("cached_input_tokens"))
+    uncached_in = max(0, _parse_non_negative_int(usage.get("input_tokens")) - cached_in)
+    out_tok = _parse_non_negative_int(usage.get("output_tokens"))
+    raw_m = payload.get("model")
+    model = (
+        raw_m.strip() if isinstance(raw_m, str) and raw_m.strip() else (state.active_model or "")
+    )
+    dt = _parse_iso_dt(raw_ts)
+    if dt is None or (uncached_in == cached_in == out_tok == 0 and not model):
+        return
+    ts = dt.timestamp()
+    state.min_ts = ts if state.min_ts is None or ts < state.min_ts else state.min_ts
+    state.max_ts = ts if state.max_ts is None or ts > state.max_ts else state.max_ts
+    state.events.append(ModelTokenEvent(ts, model or "unknown", uncached_in, cached_in, out_tok))
+
+
+def _apply_codex_record(
+    state: _CodexParseState,
+    rec: dict[str, Any],
+    *,
+    fallback_mtime: float,
+) -> None:
+    payload = rec.get("payload")
+    if not isinstance(payload, dict):
+        return
+    rec_type = str(rec.get("type") or "").strip().lower()
+    if rec_type in {"turn_context", "session_meta"}:
+        if state.project is None and not state.events and isinstance(payload.get("cwd"), str):
+            state.project = _extract_project_from_text(payload["cwd"])
+        if isinstance(payload.get("model"), str) and payload["model"].strip():
+            state.active_model = payload["model"].strip()
+        return
+    if rec_type == "event_msg":
+        _apply_codex_event_msg(state, payload, rec.get("timestamp"), fallback_mtime=fallback_mtime)
+        return
+    if rec_type == "response_item":
+        if state.user_msg_locked or state.events:
+            return
+        if str(payload.get("role") or "").strip().lower() == "user":
+            _apply_codex_attribution(state, _extract_text(payload.get("content")))
+        return
+    if rec_type == "token_usage_record":
+        _apply_codex_token_usage(state, payload, rec.get("timestamp"))
+
+
 def parse_codex_session(path: Path, *, fallback_mtime: float = 0.0) -> ParsedCodexSession:
     """Parse attribution, normalized token turns, and latest rate limits from one Codex JSONL."""
-    crew_id = ticket_key = project = active_model = None
-    user_msg_locked = False
-    events: list[ModelTokenEvent] = []
-    min_ts = max_ts = None
-    latest_rl: CodexRateLimitSnapshot | None = None
+    state = _CodexParseState()
     bytes_read = 0
-
     try:
         with path.open("rb") as handle:
             for raw_bytes in handle:
@@ -156,68 +268,21 @@ def parse_codex_session(path: Path, *, fallback_mtime: float = 0.0) -> ParsedCod
                     rec = json.loads(line)
                 except json.JSONDecodeError:
                     continue
-                if not isinstance(rec, dict) or not isinstance(rec.get("payload"), dict):
-                    continue
-                rec_type = str(rec.get("type") or "").strip().lower()
-                payload: dict[str, Any] = rec["payload"]
-
-                if rec_type in {"turn_context", "session_meta"}:
-                    if project is None and not events and isinstance(payload.get("cwd"), str):
-                        project = _extract_project_from_text(payload["cwd"])
-                    if isinstance(payload.get("model"), str) and payload["model"].strip():
-                        active_model = payload["model"].strip()
-                elif rec_type == "event_msg":
-                    ev_type = str(payload.get("type") or "").strip().lower()
-                    if ev_type == "user_message" and not user_msg_locked:
-                        text = (
-                            _extract_text(payload.get("message"))
-                            or _extract_text(payload.get("text"))
-                            or _extract_text(payload.get("content"))
-                        )
-                        if text:
-                            crew_id = crew_id or _extract_crew_from_text(text)
-                            ticket_key = ticket_key or _extract_ticket_from_text(text)
-                            project = project or _extract_project_from_text(text)
-                            user_msg_locked = True
-                    elif ev_type == "token_count" and isinstance(payload.get("rate_limits"), dict):
-                        rl = parse_codex_rate_limits(
-                            payload["rate_limits"], rec.get("timestamp"), fallback_ts=fallback_mtime
-                        )
-                        if rl and (latest_rl is None or rl.ts >= latest_rl.ts):
-                            latest_rl = rl
-                elif rec_type == "response_item" and not user_msg_locked and not events:
-                    if str(payload.get("role") or "").strip().lower() == "user":
-                        text = _extract_text(payload.get("content"))
-                        if text:
-                            crew_id = crew_id or _extract_crew_from_text(text)
-                            ticket_key = ticket_key or _extract_ticket_from_text(text)
-                            project = project or _extract_project_from_text(text)
-                elif rec_type == "token_usage_record" and isinstance(payload.get("usage"), dict):
-                    u = payload["usage"]
-                    cached_in = _parse_non_negative_int(u.get("cached_input_tokens"))
-                    uncached_in = max(0, _parse_non_negative_int(u.get("input_tokens")) - cached_in)
-                    out_tok = _parse_non_negative_int(u.get("output_tokens"))
-                    raw_m = payload.get("model")
-                    model = (
-                        raw_m.strip()
-                        if isinstance(raw_m, str) and raw_m.strip()
-                        else (active_model or "")
-                    )
-                    dt = _parse_iso_dt(rec.get("timestamp"))
-                    if dt is None or (uncached_in == cached_in == out_tok == 0 and not model):
-                        continue
-                    ts = dt.timestamp()
-                    min_ts = ts if min_ts is None or ts < min_ts else min_ts
-                    max_ts = ts if max_ts is None or ts > max_ts else max_ts
-                    events.append(
-                        ModelTokenEvent(ts, model or "unknown", uncached_in, cached_in, out_tok)
-                    )
+                if isinstance(rec, dict):
+                    _apply_codex_record(state, rec, fallback_mtime=fallback_mtime)
     except OSError as exc:
         logger.debug("Unable to read Codex session %s: %s", path, exc)
         return ParsedCodexSession(ParsedUsageTranscript(None, None, None, None, None, ()), None)
 
-    tr = ParsedUsageTranscript(crew_id, ticket_key, project, min_ts, max_ts, tuple(events))
-    return ParsedCodexSession(transcript=tr, rate_limits=latest_rl)
+    tr = ParsedUsageTranscript(
+        state.crew_id,
+        state.ticket_key,
+        state.project,
+        state.min_ts,
+        state.max_ts,
+        tuple(state.events),
+    )
+    return ParsedCodexSession(transcript=tr, rate_limits=state.latest_rl)
 
 
 def get_cached_codex_session(path: Path) -> ParsedCodexSession | None:
