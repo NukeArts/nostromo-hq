@@ -85,13 +85,6 @@ body.is-modal-window-interacting {
   min-height: 180px;
 }
 
-.project-modal.is-window-floating .metrics-report-table-wrap,
-.project-modal.is-window-maximized .metrics-report-table-wrap {
-  max-height: none;
-  flex: 1 1 auto;
-  min-height: 180px;
-}
-
 .board-lightbox-dialog.is-window-floating .board-lightbox-body,
 .board-lightbox-dialog.is-window-maximized .board-lightbox-body {
   flex: 1 1 auto;

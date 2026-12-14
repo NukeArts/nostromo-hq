@@ -567,7 +567,44 @@
     },
   ];
 
-  function buildMetricsReportChartsSection(points, windowKey) {
+  function _populateMetricsReportInspector(inspector, pt, llmBucket) {
+    inspector.classList.add("is-active");
+    clearNode(inspector);
+    inspector.appendChild(el("span", "metrics-inspector-ts", formatChartFullTime(pt.ts)));
+    const cores =
+      state.latestMetrics && state.latestMetrics.cpu && Number(state.latestMetrics.cpu.cpu_count) > 0
+        ? Number(state.latestMetrics.cpu.cpu_count)
+        : 6;
+    const cpuPct =
+      pt.load_1m !== null && pt.load_1m !== undefined
+        ? computeCpuUtilizationPercent(pt.load_1m, cores)
+        : null;
+    for (const txt of [
+      `CPU ${cpuPct !== null ? `${cpuPct.toFixed(0)}%` : "—"}`,
+      `Temp ${_fmtMetricsInspectorVal(pt.cpu_temp_c, 1, "°C")}`,
+      `RAM ${_fmtMetricsInspectorVal(pt.host_mem_pct, 1, "%")}`,
+    ]) {
+      inspector.appendChild(el("span", "metrics-inspector-chip", txt));
+    }
+    if (llmBucket && typeof formatLlmInspectorChips === "function") {
+      for (const llmTxt of formatLlmInspectorChips(llmBucket)) {
+        inspector.appendChild(el("span", "metrics-inspector-chip is-llm", llmTxt));
+      }
+    }
+    for (const txt of [
+      `Load ${_fmtMetricsInspectorVal(pt.load_1m, 2)}${pt.load_1m_max != null ? ` (pk ${_fmtMetricsInspectorVal(pt.load_1m_max, 2)})` : ""}`,
+      `NVMe ${_fmtMetricsInspectorVal(pt.nvme_temp_c, 1, "°C")}`,
+      `Budget ${_fmtMetricsInspectorVal(pt.cgroup_mem_pct, 1, "%")}`,
+      `CPU Q ${_fmtMetricsInspectorVal(pt.psi_cpu, 1, "%")}`,
+      `LAN ↓${_fmtMetricsInspectorVal(pt.net_rx_kbps, 1)} / ↑${_fmtMetricsInspectorVal(pt.net_tx_kbps, 1)} KB/s`,
+    ]) {
+      inspector.appendChild(el("span", "metrics-inspector-chip", txt));
+    }
+  }
+
+  function buildMetricsReportChartsSection(
+    points, windowKey, llmPayload = null, llmError = false, historyResolutionSec = null
+  ) {
     const validPoints = Array.isArray(points)
       ? points.filter((p) => p && typeof p.ts === "number" && Number.isFinite(p.ts))
       : [];
@@ -579,12 +616,13 @@
     const inspector = el("div", "metrics-chart-inspector mono");
     inspector.setAttribute("aria-live", "polite");
     const defaultInspectorHint =
-      "Hover or drag across any graph to inspect exact readings at any timestamp";
+      "Hover or drag across any graph to inspect exact host & LLM readings at any timestamp";
     inspector.textContent = defaultInspectorHint;
     section.appendChild(inspector);
 
     const grid = el("div", "metrics-charts-grid");
     const chartControllers = [];
+    let alignedLlmBuckets = [];
 
     const setHoverIndex = (idx) => {
       if (idx === null || idx < 0 || idx >= validPoints.length) {
@@ -593,22 +631,25 @@
         for (const ctrl of chartControllers) ctrl.setCrosshair(null);
         return;
       }
-      const pt = validPoints[idx];
-      inspector.classList.add("is-active");
-      clearNode(inspector);
-      inspector.appendChild(el("span", "metrics-inspector-ts", formatChartFullTime(pt.ts)));
-      const parts = [
-        `Load ${_fmtMetricsInspectorVal(pt.load_1m, 2)}${pt.load_1m_max != null ? ` (pk ${_fmtMetricsInspectorVal(pt.load_1m_max, 2)})` : ""}`,
-        `CPU ${_fmtMetricsInspectorVal(pt.cpu_temp_c, 1, "°C")}`,
-        `NVMe ${_fmtMetricsInspectorVal(pt.nvme_temp_c, 1, "°C")}`,
-        `RAM ${_fmtMetricsInspectorVal(pt.host_mem_pct, 1, "%")}`,
-        `Budget ${_fmtMetricsInspectorVal(pt.cgroup_mem_pct, 1, "%")}`,
-        `CPU Q ${_fmtMetricsInspectorVal(pt.psi_cpu, 1, "%")}`,
-        `LAN ↓${_fmtMetricsInspectorVal(pt.net_rx_kbps, 1)} / ↑${_fmtMetricsInspectorVal(pt.net_tx_kbps, 1)} KB/s`,
-      ];
-      for (const txt of parts) inspector.appendChild(el("span", "metrics-inspector-chip", txt));
+      _populateMetricsReportInspector(inspector, validPoints[idx], alignedLlmBuckets[idx] || null);
       for (const ctrl of chartControllers) ctrl.setCrosshair(idx);
     };
+
+    if (typeof buildMetricsLlmChartsSection === "function" && (llmPayload || llmError)) {
+      const llmBuilt = buildMetricsLlmChartsSection({
+        historyPoints: validPoints,
+        historyResolutionSec,
+        windowKey,
+        llmPayload,
+        llmError,
+        setHoverIndex,
+        chartControllers,
+      });
+      if (llmBuilt && llmBuilt.container) {
+        alignedLlmBuckets = llmBuilt.alignedBuckets || [];
+        section.appendChild(llmBuilt.container);
+      }
+    }
 
     for (const cfg of METRICS_REPORT_CHART_CONFIGS) {
       grid.appendChild(
@@ -620,7 +661,7 @@
     return section;
   }
 
-  function renderMetricsReport(report, historyPayload = null) {
+  function renderMetricsReport(report, historyPayload = null, llmPayload = null, llmError = false) {
     if (!els.metricsReportBody) return;
     clearNode(els.metricsReportBody);
     if (els.metricsReportMeta) {
@@ -689,7 +730,13 @@
 
     const historyPoints =
       historyPayload && Array.isArray(historyPayload.points) ? historyPayload.points : [];
-    const chartsSection = buildMetricsReportChartsSection(historyPoints, report.window || "24h");
+    const chartsSection = buildMetricsReportChartsSection(
+      historyPoints,
+      report.window || "24h",
+      llmPayload,
+      llmError,
+      historyPayload?.resolution_sec
+    );
     if (chartsSection) {
       els.metricsReportBody.appendChild(chartsSection);
     }

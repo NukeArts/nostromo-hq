@@ -1,0 +1,357 @@
+/* Correlated LLM Usage & Active Models Graphs inside Health History Report (TKT-0306) */
+
+:root {
+  --llm-prov-gemini: var(--accent);
+  --llm-prov-openai: var(--ok-text);
+  --llm-prov-claude: var(--cpu-iowait);
+  --llm-overlay-cpu: var(--warn-text);
+  --llm-overlay-temp: var(--danger-text);
+  --llm-model-1: var(--accent);
+  --llm-model-2: var(--ok-text);
+  --llm-model-3: var(--cpu-iowait);
+  --llm-model-4: var(--warn-text);
+  --llm-model-5: var(--danger-text);
+  --llm-model-other: var(--text-muted);
+}
+
+html[data-theme="light"] {
+  --llm-prov-gemini: var(--accent);
+  --llm-prov-openai: var(--ok-text);
+  --llm-prov-claude: var(--cpu-iowait);
+  --llm-overlay-cpu: var(--warn-text);
+  --llm-overlay-temp: var(--danger-text);
+  --llm-model-1: var(--accent);
+  --llm-model-2: var(--ok-text);
+  --llm-model-3: var(--cpu-iowait);
+  --llm-model-4: var(--warn-text);
+  --llm-model-5: var(--danger-text);
+  --llm-model-other: var(--text-muted);
+}
+
+.metrics-llm-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.metrics-llm-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.metrics-llm-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.metrics-llm-header-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.metrics-llm-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.metrics-llm-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-panel);
+  flex: 0 0 auto;
+}
+
+.metrics-llm-switch-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.2;
+  min-height: 26px;
+  padding: 3px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.metrics-llm-switch-btn:hover {
+  color: var(--text-primary);
+  background-color: var(--bg-hover);
+}
+
+.metrics-llm-switch-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.metrics-llm-switch-btn.is-active {
+  background-color: var(--accent-strong);
+  color: var(--accent-ink);
+  border-color: var(--accent-strong);
+}
+
+.metrics-llm-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.metrics-llm-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.metrics-llm-swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex: 0 0 auto;
+}
+
+.metrics-llm-swatch.is-gemini {
+  background-color: var(--llm-prov-gemini);
+}
+
+.metrics-llm-swatch.is-openai {
+  background-color: var(--llm-prov-openai);
+}
+
+.metrics-llm-swatch.is-claude {
+  background-color: var(--llm-prov-claude);
+}
+
+.metrics-llm-swatch.is-model-1 {
+  background-color: var(--llm-model-1);
+}
+
+.metrics-llm-swatch.is-model-2 {
+  background-color: var(--llm-model-2);
+}
+
+.metrics-llm-swatch.is-model-3 {
+  background-color: var(--llm-model-3);
+}
+
+.metrics-llm-swatch.is-model-4 {
+  background-color: var(--llm-model-4);
+}
+
+.metrics-llm-swatch.is-model-5 {
+  background-color: var(--llm-model-5);
+}
+
+.metrics-llm-swatch.is-model-other {
+  background-color: var(--llm-model-other);
+}
+
+.metrics-llm-line-key {
+  display: inline-block;
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+  flex: 0 0 auto;
+}
+
+.metrics-llm-line-key.is-cpu {
+  background-color: var(--llm-overlay-cpu);
+}
+
+.metrics-llm-line-key.is-temp {
+  background-color: var(--llm-overlay-temp);
+}
+
+.metrics-llm-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+  touch-action: none;
+}
+
+.metrics-llm-bar {
+  opacity: 0.88;
+}
+
+.metrics-llm-bar.is-gemini {
+  fill: var(--llm-prov-gemini);
+}
+
+.metrics-llm-bar.is-openai {
+  fill: var(--llm-prov-openai);
+}
+
+.metrics-llm-bar.is-claude {
+  fill: var(--llm-prov-claude);
+}
+
+.metrics-llm-bar.is-other {
+  fill: var(--llm-model-other);
+}
+
+.metrics-llm-bar.is-model-1 {
+  fill: var(--llm-model-1);
+}
+
+.metrics-llm-bar.is-model-2 {
+  fill: var(--llm-model-2);
+}
+
+.metrics-llm-bar.is-model-3 {
+  fill: var(--llm-model-3);
+}
+
+.metrics-llm-bar.is-model-4 {
+  fill: var(--llm-model-4);
+}
+
+.metrics-llm-bar.is-model-5 {
+  fill: var(--llm-model-5);
+}
+
+.metrics-llm-bar.is-model-other {
+  fill: var(--llm-model-other);
+}
+
+.metrics-llm-overlay-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.metrics-llm-overlay-line.is-cpu {
+  stroke: var(--llm-overlay-cpu);
+}
+
+.metrics-llm-overlay-line.is-temp {
+  stroke: var(--llm-overlay-temp);
+}
+
+.metrics-llm-hover-dot {
+  stroke: var(--bg-panel);
+  stroke-width: 1.6;
+  pointer-events: none;
+}
+
+.metrics-llm-hover-dot.is-cpu {
+  fill: var(--llm-overlay-cpu);
+}
+
+.metrics-llm-hover-dot.is-temp {
+  fill: var(--llm-overlay-temp);
+}
+
+.metrics-llm-empty-note {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  padding: 2px 0;
+}
+
+.metrics-llm-summary-meta {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.metrics-llm-model-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.metrics-llm-model-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 0.72rem;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+}
+
+.metrics-llm-model-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.metrics-llm-model-name {
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 180px;
+}
+
+.metrics-llm-model-stat {
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.metrics-llm-notice {
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-input);
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+}
+
+.metrics-inspector-chip.is-llm {
+  border-color: var(--border-strong);
+}
+
+@media (max-width: 640px) {
+  .metrics-llm-card {
+    padding: 9px 10px;
+  }
+
+  .metrics-llm-switch-btn {
+    min-height: 34px;
+    padding: 4px 10px;
+    font-size: 0.75rem;
+  }
+
+  .metrics-llm-model-name {
+    max-width: 140px;
+  }
+}

@@ -190,6 +190,7 @@ class MetricsHistoryPoint(BaseModel):
     """Downsampled historical health metrics point preserving peaks."""
 
     ts: float
+    bucket_start_ts: int | None = None
     load_1m: float | None = None
     load_1m_max: float | None = None
     host_mem_pct: float | None = None
@@ -285,3 +286,60 @@ class PowerProfileUpdate(BaseModel):
 
     profile: PowerProfileName
     thermal_guard_c: float | None = Field(default=None, ge=50.0, le=95.0)
+
+
+LlmProviderKey = Literal["gemini", "claude", "openai", "other"]
+
+
+class LlmProviderBucketStats(BaseModel):
+    """Per-provider LLM turn and token totals inside a single time bucket."""
+
+    turns: int = 0
+    total_tokens: int = 0
+    output_tokens: int = 0
+
+
+class LlmModelBucketStats(BaseModel):
+    """Per-model LLM turn and token totals inside a single time bucket."""
+
+    turns: int = 0
+    total_tokens: int = 0
+    output_tokens: int = 0
+
+
+class LlmCorrelationBucket(BaseModel):
+    """Time-aligned bucket of Cloud LLM activity matching MetricsHistoryStore.query(window)."""
+
+    ts: float
+    bucket_start_ts: int | None = None
+    turns: int = 0
+    total_tokens: int = 0
+    output_tokens: int = 0
+    by_provider: dict[str, LlmProviderBucketStats] = Field(default_factory=dict)
+    by_model: dict[str, LlmModelBucketStats] = Field(default_factory=dict)
+
+
+class LlmCorrelationModelSummary(BaseModel):
+    """Window-level summary entry for an active model (or rolled-up Other)."""
+
+    model: str
+    provider: LlmProviderKey
+    turns: int = 0
+    total_tokens: int = 0
+    output_tokens: int = 0
+    share_pct: float = 0.0
+    is_other: bool = False
+
+
+class LlmCorrelationPayload(BaseModel):
+    """Response model for GET /api/metrics/llm-correlation."""
+
+    window: MetricsHistoryWindow
+    resolution_sec: int
+    start_ts: float
+    end_ts: float
+    total_turns: int = 0
+    total_tokens: int = 0
+    total_output_tokens: int = 0
+    buckets: list[LlmCorrelationBucket] = Field(default_factory=list)
+    models: list[LlmCorrelationModelSummary] = Field(default_factory=list)

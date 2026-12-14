@@ -184,6 +184,7 @@ class MetricsHistoryStore:
                 psi_io=_round_opt(r[11], 2),
                 net_rx_kbps=_round_opt(r[12], 1),
                 net_tx_kbps=_round_opt(r[13], 1),
+                bucket_start_ts=int(r[14]),
             )
             for r in rows
         ]
@@ -314,13 +315,14 @@ class MetricsHistoryStore:
                             MAX(psi_mem) AS max_psi_mem,
                             MAX(psi_io) AS max_psi_io,
                             AVG(net_rx_kbps) AS avg_rx,
-                            AVG(net_tx_kbps) AS avg_tx
+                            AVG(net_tx_kbps) AS avg_tx,
+                            CAST(ts / ? AS INTEGER) * ? AS bucket_start_ts
                         FROM metrics_samples
                         WHERE ts >= ?
-                        GROUP BY CAST(ts / ? AS INTEGER)
+                        GROUP BY bucket_start_ts
                         ORDER BY bucket_ts ASC
                         """,
-                        (start_ts, bucket_sec),
+                        (bucket_sec, bucket_sec, start_ts),
                     ).fetchall()
             except sqlite3.Error as exc:
                 logger.warning("Failed to query metrics history: %s", exc)

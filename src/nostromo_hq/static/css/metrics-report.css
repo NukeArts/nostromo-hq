@@ -7,6 +7,12 @@
 
 .metrics-report-modal {
   max-width: min(1080px, calc(100vw - 24px));
+  overflow: hidden;
+}
+
+.metrics-report-body {
+  min-height: 0;
+  overflow-y: auto;
 }
 
 #metrics-report-window-switch {
@@ -73,8 +79,9 @@
 }
 
 .metrics-report-table-wrap {
-  max-height: 340px;
-  overflow: auto;
+  flex: 0 0 auto;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background-color: var(--bg-input);
@@ -96,8 +103,6 @@
 }
 
 .metrics-report-table th {
-  position: sticky;
-  top: 0;
   background-color: var(--bg-panel);
   color: var(--text-secondary);
   font-size: 0.7rem;

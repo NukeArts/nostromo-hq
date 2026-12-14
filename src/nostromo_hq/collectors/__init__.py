@@ -38,6 +38,7 @@ from nostromo_hq.collectors.ide_mirror import (
 from nostromo_hq.collectors.metadata import collect_app_commit
 from nostromo_hq.collectors.metrics import collect_metrics
 from nostromo_hq.collectors.metrics_history import MetricsHistoryStore
+from nostromo_hq.collectors.metrics_llm_correlation import collect_metrics_llm_correlation
 from nostromo_hq.collectors.overnight_pool import (
     OvernightPoolError,
     load_overnight_pool_state,
@@ -135,6 +136,7 @@ __all__ = [
     "collect_dependencies",
     "collect_ide_live_session",
     "collect_metrics",
+    "collect_metrics_llm_correlation",
     "collect_project_overview",
     "collect_quota_snapshot",
     "collect_telemetry",

@@ -151,7 +151,7 @@ def test_workloads_metrics_handoff_and_context_dataclasses(tmp_path: Path) -> No
     assert "agy" in tags
 
     pts = MetricsHistoryStore._downsample_history_rows(
-        [(1000.0, 1.234, 2.0, 45.67, 12.34, 55.5, 60.0, 40.0, 0.0, 0.1, 0.2, 0.3, 10.0, 20.0)]
+        [(1000.0, 1.234, 2.0, 45.67, 12.34, 55.5, 60.0, 40.0, 0.0, 0.1, 0.2, 0.3, 10.0, 20.0, 990)]
     )
     assert len(pts) == 1
     assert pts[0].load_1m == 1.23

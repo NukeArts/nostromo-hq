@@ -4,6 +4,14 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.10.0] — 2026-12-15
+
+### Added
+- **Health History Report Correlated LLM Usage & Active Models Graphs (`TKT-0306`):** Added `GET /api/metrics/llm-correlation?window=<15m|1h|6h|24h|7d>` (`collectors/metrics_llm_correlation.py`) aligning stat-cached Gemini, OpenAI Codex, and Claude token/turn events onto the exact bucket grid of `MetricsHistoryStore.query(window)`, plus two synchronized SVG graphs (**LLM Activity vs. Local Spikes** with `Tokens / Turns` and `CPU % / Temp °C` toggles, and **Active Models Timeline** with top-5 + `Other` rollup and summary chips) inside the Health History Report modal with a shared fixed-height `0px`-CLS hover inspector (`metrics-report-llm.js`, `metrics-report-llm.css`).
+
+### Fixed
+- Correlated LLM activity now follows the host sample bucket boundaries, rapid window changes keep the latest selection visible, and the Health History Report table scrolls with the modal (`TKT-0306`).
+
 ## [v0.9.2] — 2026-12-15
 
 ### Fixed

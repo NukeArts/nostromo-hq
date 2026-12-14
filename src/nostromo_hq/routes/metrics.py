@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from fastapi import FastAPI, Response
 
-from nostromo_hq.collectors import MetricsHistoryStore
+from nostromo_hq.collectors import MetricsHistoryStore, collect_metrics_llm_correlation
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import (
+    LlmCorrelationPayload,
     MetricsHistoryPayload,
     MetricsHistoryReport,
     MetricsHistoryWindow,
@@ -44,6 +45,16 @@ def register_metrics_routes(
         window: MetricsHistoryWindow = "24h",
     ) -> MetricsHistoryReport:
         return metrics_history.generate_report(window)
+
+    @app.get("/api/metrics/llm-correlation", response_model=LlmCorrelationPayload)
+    def get_metrics_llm_correlation(
+        window: MetricsHistoryWindow = "24h",
+    ) -> LlmCorrelationPayload:
+        return collect_metrics_llm_correlation(
+            settings,
+            metrics_history,
+            window=window,
+        )
 
     @app.get("/api/metrics/report.csv")
     def download_metrics_report_csv(
