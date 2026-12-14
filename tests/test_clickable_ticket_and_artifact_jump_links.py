@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import shutil
 import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
@@ -17,6 +16,9 @@ from nostromo_hq.config import DashboardSettings
 from tests._static_bundle import (
     materialized_app_js_path,
 )
+from tests._test_helpers import contrast_ratio as _contrast_ratio
+from tests._test_helpers import find_node_binary as _find_node_binary
+from tests._test_helpers import hex_to_rgb as _hex_to_rgb
 
 
 class _HtmlAuditParser(HTMLParser):
@@ -48,20 +50,6 @@ def _make_client(tmp_path: Path) -> TestClient:
     return TestClient(app)
 
 
-def _find_node_binary() -> str:
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in cache_root.glob(
-            "archive-v0/*/lib/python*/site-packages/playwright/driver/node"
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    raise AssertionError("Node.js runtime not found for DOM harness verification")
-
-
 def _extract_css_rule_block(css: str, selector: str) -> str:
     pattern = re.compile(rf"(?:^|\n)\s*{re.escape(selector)}\s*\{{([^}}]*)\}}", re.MULTILINE)
     matches = pattern.findall(css)
@@ -85,15 +73,6 @@ def _extract_media_block(css: str, media_query: str) -> str:
     raise AssertionError(f"Unbalanced braces for {marker}")
 
 
-def _hex_to_rgb(hex_color: str) -> tuple[float, float, float]:
-    cleaned = hex_color.lstrip("#")
-    return (
-        float(int(cleaned[0:2], 16)),
-        float(int(cleaned[2:4], 16)),
-        float(int(cleaned[4:6], 16)),
-    )
-
-
 def _blend_rgba(
     fg_rgb: tuple[float, float, float], alpha: float, bg_rgb: tuple[float, float, float]
 ) -> tuple[float, float, float]:
@@ -102,22 +81,6 @@ def _blend_rgba(
         fg_rgb[1] * alpha + bg_rgb[1] * (1.0 - alpha),
         fg_rgb[2] * alpha + bg_rgb[2] * (1.0 - alpha),
     )
-
-
-def _relative_luminance(rgb: tuple[float, float, float]) -> float:
-    def _lin(ch: float) -> float:
-        s = ch / 255.0
-        return s / 12.92 if s <= 0.03928 else ((s + 0.055) / 1.055) ** 2.4
-
-    r, g, b = _lin(rgb[0]), _lin(rgb[1]), _lin(rgb[2])
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
-
-
-def _contrast_ratio(fg: tuple[float, float, float], bg: tuple[float, float, float]) -> float:
-    l1 = _relative_luminance(fg)
-    l2 = _relative_luminance(bg)
-    hi, lo = max(l1, l2), min(l1, l2)
-    return (hi + 0.05) / (lo + 0.05)
 
 
 _DOM_HARNESS_PRELUDE = r"""

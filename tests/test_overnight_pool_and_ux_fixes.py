@@ -26,6 +26,7 @@ from nostromo_hq.models import (
     TicketsOverviewPayload,
     TicketSummary,
 )
+from tests._test_helpers import make_settings
 
 
 def _make_settings(tmp_path: Path) -> DashboardSettings:
@@ -33,12 +34,12 @@ def _make_settings(tmp_path: Path) -> DashboardSettings:
     ws.mkdir()
     crew_state_dir = tmp_path / "hq-data" / "crew-state"
     crew_state_dir.mkdir(parents=True)
-    return DashboardSettings(
+    return make_settings(
+        tmp_path,
         workspace_dir=ws,
         telemetry_file=tmp_path / "runs.jsonl",
         crew_state_dir=crew_state_dir,
         metrics_history_db=tmp_path / "metrics.db",
-        metrics_sample_interval_sec=0.0,
     )
 
 

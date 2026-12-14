@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -21,6 +20,7 @@ from nostromo_hq.static_assets import (
     get_bundled_js,
     render_index_html,
 )
+from tests._test_helpers import find_node_binary as _find_node_binary
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 STATIC_DIR = REPO_ROOT / "src" / "nostromo_hq" / "static"
@@ -32,23 +32,6 @@ _SEMANTIC_FILENAME_RE = re.compile(r"^[a-z][a-z0-9-]*\.js$")
 _NUMBERED_JS_REF_RE = re.compile(r"\b\d+[a-z]?-[a-zA-Z0-9_-]+\.js\b")
 _SYNTHETIC_TMP_JS_FIXTURES = frozenset({"01-safe.js", "02-link.js", "01-a.js"})
 _JS_INCLUDE_DIRECTIVE_RE = re.compile(r"//\s*" + r"@include\b")
-
-
-def _find_node_binary() -> str | None:
-    """Locate a local Node.js runtime (PATH or Playwright bundled driver)."""
-    direct = shutil.which("node")
-    if direct:
-        return direct
-    for root in (
-        Path.home() / ".cache" / "uv",
-        Path("/usr/local/bin"),
-        Path("/usr/bin"),
-    ):
-        if root.exists():
-            for match in sorted(root.rglob("playwright/driver/node")):
-                if match.is_file() and os.access(match, os.X_OK):
-                    return str(match)
-    return None
 
 
 def test_js_bundle_order_manifest_bidirectional_parity() -> None:

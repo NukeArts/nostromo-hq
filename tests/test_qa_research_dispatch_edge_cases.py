@@ -31,6 +31,8 @@ from nostromo_hq.models import (
 from tests._static_bundle import (
     materialized_app_js_path,
 )
+from tests._test_helpers import find_node_binary as _find_node_binary
+from tests._test_helpers import make_settings
 
 
 class _FakeProcess:
@@ -75,7 +77,8 @@ def _make_settings(tmp_path: Path) -> DashboardSettings:
     crew_bin.parent.mkdir(parents=True, exist_ok=True)
     crew_bin.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     crew_bin.chmod(0o755)
-    return DashboardSettings(
+    return make_settings(
+        tmp_path,
         workspace_dir=workspace,
         telemetry_file=tmp_path / "runs.jsonl",
         crew_log_dir=tmp_path / "crew-logs",
@@ -102,27 +105,6 @@ def _write_fake_proc(
     (pid_dir / "stat").write_text(f"{pid} (python3) {state_char} 1 1 1 0 -1\n", encoding="utf-8")
     (pid_dir / "cmdline").write_bytes(b"\x00".join(arg.encode("utf-8") for arg in argv) + b"\x00")
     return pid_dir
-
-
-def _find_node_binary() -> str | None:
-    found = shutil.which("node")
-    if found:
-        return found
-    for pattern in (
-        Path.home() / ".cache" / "uv" / "archive-v0",
-        Path.home() / ".antigravity-ide-server" / "bin",
-    ):
-        if not pattern.exists():
-            continue
-        glob_expr = (
-            "*/lib/python*/site-packages/playwright/driver/node"
-            if pattern.name == "archive-v0"
-            else "*/node"
-        )
-        for candidate in pattern.glob(glob_expr):
-            if candidate.is_file():
-                return str(candidate)
-    return None
 
 
 # ---------------------------------------------------------------------------

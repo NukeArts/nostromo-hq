@@ -21,6 +21,7 @@ from nostromo_hq.collectors.usage_quotas import (
     parse_agy_usage_output,
 )
 from nostromo_hq.config import DashboardSettings
+from tests._test_helpers import make_settings
 
 
 def _make_settings(tmp_path: Path, *, max_crews_profile: str = "full") -> DashboardSettings:
@@ -34,7 +35,8 @@ def _make_settings(tmp_path: Path, *, max_crews_profile: str = "full") -> Dashbo
     fake_agy.chmod(0o755)
     fake_proc = tmp_path / "proc"
     fake_proc.mkdir(parents=True, exist_ok=True)
-    return DashboardSettings(
+    return make_settings(
+        tmp_path,
         ide_brain_dir=tmp_path / "ide-brain",
         transcripts_dir=tmp_path / "cli-brain",
         codex_sessions_dir=tmp_path / "codex-sessions",
@@ -45,7 +47,6 @@ def _make_settings(tmp_path: Path, *, max_crews_profile: str = "full") -> Dashbo
         power_profile_file=power_file,
         agy_bin=str(fake_agy),
         metrics_history_db=tmp_path / "metrics.db",
-        metrics_sample_interval_sec=0.0,
     )
 
 

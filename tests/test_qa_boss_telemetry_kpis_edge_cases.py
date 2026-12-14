@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
-import shutil
 import subprocess
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
@@ -19,6 +17,8 @@ from nostromo_hq.config import DashboardSettings
 from tests._static_bundle import (
     materialized_app_js_path,
 )
+from tests._test_helpers import find_node_binary as _find_node_binary
+from tests._test_helpers import make_settings
 
 
 def _make_settings(
@@ -40,30 +40,13 @@ def _make_settings(
         )
     workspace_dir = tmp_path / "workspace"
     workspace_dir.mkdir(exist_ok=True)
-    return DashboardSettings(
+    return make_settings(
+        tmp_path,
         workspace_dir=workspace_dir,
         telemetry_file=telemetry_file,
         repo_dir=tmp_path / "repo",
         proc_uptime_path=tmp_path / "proc_uptime",
     )
-
-
-def _find_node_binary() -> str | None:
-    """Locate a local Node.js runtime (PATH or Playwright bundled driver)."""
-    direct = shutil.which("node")
-    if direct:
-        return direct
-    for root in (
-        Path.home() / ".cache" / "uv",
-        Path("/usr/local/bin"),
-        Path("/usr/bin"),
-    ):
-        if root.exists():
-            matches = sorted(root.rglob("playwright/driver/node"))
-            for match in matches:
-                if match.is_file() and os.access(match, os.X_OK):
-                    return str(match)
-    return None
 
 
 # ---------------------------------------------------------------------------

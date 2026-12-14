@@ -15,7 +15,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -25,6 +24,7 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
+from tests._test_helpers import find_node_binary as _find_node_binary
 
 _QA_VM_PRELUDE = r"""
 const assert = require("assert");
@@ -332,20 +332,6 @@ def _make_client(tmp_path: Path) -> TestClient:
         )
     )
     return TestClient(app)
-
-
-def _find_node_binary() -> str | None:
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in cache_root.glob(
-            "archive-v0/*/lib/python*/site-packages/playwright/driver/node"
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    return None
 
 
 def _run_node_scenario(tmp_path: Path, scenario_js: str) -> None:

@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import shutil
 import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
@@ -29,25 +28,12 @@ from nostromo_hq.models import (
     WorkloadsPayload,
     WorkspacesPayload,
 )
+from tests._test_helpers import contrast_ratio as _contrast_ratio
+from tests._test_helpers import find_node_binary as _find_node_binary
+from tests._test_helpers import make_settings
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = REPO_ROOT / "src" / "nostromo_hq"
-
-
-def _find_node_binary() -> str | None:
-    direct = shutil.which("node")
-    if direct:
-        return direct
-    for root in (
-        Path.home() / ".cache" / "uv",
-        Path.home() / ".local",
-        Path("/usr/local"),
-    ):
-        if root.exists():
-            matches = sorted(root.rglob("playwright/driver/node"))
-            if matches:
-                return str(matches[0])
-    return None
 
 
 def _make_settings(tmp_path: Path) -> DashboardSettings:
@@ -55,7 +41,8 @@ def _make_settings(tmp_path: Path) -> DashboardSettings:
     workspace.mkdir(exist_ok=True)
     telemetry_file = tmp_path / "runs.jsonl"
     telemetry_file.write_text("", encoding="utf-8")
-    return DashboardSettings(
+    return make_settings(
+        tmp_path,
         workspace_dir=workspace,
         telemetry_file=telemetry_file,
         workload_user="agent",
@@ -153,23 +140,6 @@ def _make_ticket(
 def _srgb_channel(hex_pair: str) -> float:
     c = int(hex_pair, 16) / 255.0
     return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
-
-
-def _contrast_ratio(fg_hex: str, bg_hex: str) -> float:
-    fg = fg_hex.lstrip("#")
-    bg = bg_hex.lstrip("#")
-    l1 = (
-        0.2126 * _srgb_channel(fg[0:2])
-        + 0.7152 * _srgb_channel(fg[2:4])
-        + 0.0722 * _srgb_channel(fg[4:6])
-    )
-    l2 = (
-        0.2126 * _srgb_channel(bg[0:2])
-        + 0.7152 * _srgb_channel(bg[2:4])
-        + 0.0722 * _srgb_channel(bg[4:6])
-    )
-    hi, lo = max(l1, l2), min(l1, l2)
-    return (hi + 0.05) / (lo + 0.05)
 
 
 # ---------------------------------------------------------------------------

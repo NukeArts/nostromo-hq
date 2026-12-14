@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
 from tests._static_bundle import extract_agent_view_bundle
+from tests._test_helpers import contrast_ratio as _contrast_ratio
 
 
 class _DeclutterHtmlParser(HTMLParser):
@@ -135,28 +136,6 @@ def _extract_css_rule_block(css_source: str, selector: str) -> str:
     match = pattern.search(css_source)
     assert match is not None, f"CSS rule {selector!r} not found in styles.css"
     return match.group(1)
-
-
-def _hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
-    cleaned = hex_color.strip().lstrip("#")
-    assert len(cleaned) == 6, f"Expected 6-digit hex color, got {hex_color!r}"
-    return (int(cleaned[0:2], 16), int(cleaned[2:4], 16), int(cleaned[4:6], 16))
-
-
-def _relative_luminance(rgb: tuple[int, int, int]) -> float:
-    def _channel(val: int) -> float:
-        srgb = val / 255.0
-        return srgb / 12.92 if srgb <= 0.03928 else ((srgb + 0.055) / 1.055) ** 2.4
-
-    r, g, b = rgb
-    return 0.2126 * _channel(r) + 0.7152 * _channel(g) + 0.0722 * _channel(b)
-
-
-def _contrast_ratio(fg_hex: str, bg_hex: str) -> float:
-    l1 = _relative_luminance(_hex_to_rgb(fg_hex))
-    l2 = _relative_luminance(_hex_to_rgb(bg_hex))
-    lighter, darker = max(l1, l2), min(l1, l2)
-    return (lighter + 0.05) / (darker + 0.05)
 
 
 def test_index_html_declutter_structure_disclosures_and_badge_restraint(tmp_path: Path) -> None:

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import io
 import json
-import shutil
 import socket
 import subprocess
 import zipfile
@@ -18,6 +17,7 @@ from nostromo_hq.app import create_app
 from nostromo_hq.collectors import workspaces as ws_mod
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import CrewRunInfo, CrewRunsPayload, TicketsOverviewPayload, TicketSummary
+from tests._test_helpers import find_node_binary as _find_node_binary
 
 
 def _make_client(tmp_path: Path, workspace_dir: Path | None = None) -> TestClient:
@@ -31,20 +31,6 @@ def _make_client(tmp_path: Path, workspace_dir: Path | None = None) -> TestClien
             )
         )
     )
-
-
-def _find_node_binary() -> str:
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in cache_root.glob(
-            "archive-v0/*/lib/python*/site-packages/playwright/driver/node"
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    raise AssertionError("Node.js runtime not found for deterministic JS verification")
 
 
 def _run_app_js_vm(js: str, test_body_js: str) -> dict[str, Any]:

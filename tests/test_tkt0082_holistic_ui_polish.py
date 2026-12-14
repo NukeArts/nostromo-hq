@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import os
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -15,46 +13,16 @@ from tests._static_bundle import (
     materialized_index_html_path,
     materialized_styles_css_path,
 )
+from tests._test_helpers import contrast_ratio as _contrast_ratio
+from tests._test_helpers import find_node_binary as _find_node_binary
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 STATIC_DIR = REPO_ROOT / "src" / "nostromo_hq" / "static"
 
 
-def _find_node_binary() -> str | None:
-    direct = shutil.which("node")
-    if direct:
-        return direct
-    for root in (
-        Path.home() / ".cache" / "uv",
-        Path("/usr/local/bin"),
-        Path("/usr/bin"),
-    ):
-        if root.exists():
-            matches = sorted(root.rglob("playwright/driver/node"))
-            for match in matches:
-                if match.is_file() and os.access(match, os.X_OK):
-                    return str(match)
-    return None
-
-
 def _srgb_channel(hex_pair: str) -> float:
     val = int(hex_pair, 16) / 255.0
     return val / 12.92 if val <= 0.03928 else ((val + 0.055) / 1.055) ** 2.4
-
-
-def _relative_luminance(hex_color: str) -> float:
-    clean = hex_color.lstrip("#")
-    r = _srgb_channel(clean[0:2])
-    g = _srgb_channel(clean[2:4])
-    b = _srgb_channel(clean[4:6])
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
-
-
-def _contrast_ratio(fg: str, bg: str) -> float:
-    l1 = _relative_luminance(fg)
-    l2 = _relative_luminance(bg)
-    hi, lo = (l1, l2) if l1 >= l2 else (l2, l1)
-    return (hi + 0.05) / (lo + 0.05)
 
 
 def _extract_block(css: str, pattern: str) -> str:

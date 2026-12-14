@@ -22,6 +22,7 @@ from nostromo_hq.models import (
     TicketsOverviewPayload,
     WorkloadsPayload,
 )
+from tests._test_helpers import find_node_binary as _find_node_binary
 
 
 class _FakeProcess:
@@ -81,20 +82,6 @@ def _write_proc(
         b"\x00".join(arg.encode("utf-8") for arg in argv) + b"\x00" if argv else b""
     )
     return pid_dir
-
-
-def _find_node_binary() -> str | None:
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in cache_root.glob(
-            "archive-v0/*/lib/python*/site-packages/playwright/driver/node"
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    return None
 
 
 def test_godel_pid_liveness_zombie_comm_parens_nonpositive_bool_and_slot_release(

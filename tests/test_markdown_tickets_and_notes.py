@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
 from tests._static_bundle import extract_agent_view_bundle
+from tests._test_helpers import contrast_ratio as _contrast_ratio
 
 
 def _make_client(tmp_path: Path) -> TestClient:
@@ -54,21 +55,6 @@ def _extract_css_rule_block(css_source: str, selector: str) -> str:
 def _srgb_channel(hex_component: str) -> float:
     c = int(hex_component, 16) / 255.0
     return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
-
-
-def _relative_luminance(hex_color: str) -> float:
-    cleaned = hex_color.lstrip("#")
-    r = _srgb_channel(cleaned[0:2])
-    g = _srgb_channel(cleaned[2:4])
-    b = _srgb_channel(cleaned[4:6])
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
-
-
-def _contrast_ratio(fg_hex: str, bg_hex: str) -> float:
-    l1 = _relative_luminance(fg_hex)
-    l2 = _relative_luminance(bg_hex)
-    lighter, darker = max(l1, l2), min(l1, l2)
-    return (lighter + 0.05) / (darker + 0.05)
 
 
 class _DomStructureParser(HTMLParser):

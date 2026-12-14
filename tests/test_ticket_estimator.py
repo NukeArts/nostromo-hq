@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -21,6 +20,8 @@ from nostromo_hq.collectors.ticket_estimator import (
 from nostromo_hq.collectors.tickets import TicketsServiceError
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import TicketSummary
+from tests._test_helpers import find_node_binary as _find_node_binary
+from tests._test_helpers import make_settings
 
 
 def _make_settings(tmp_path: Path) -> DashboardSettings:
@@ -28,12 +29,12 @@ def _make_settings(tmp_path: Path) -> DashboardSettings:
     ws.mkdir(exist_ok=True)
     crew_state_dir = tmp_path / "crew-state"
     crew_state_dir.mkdir(exist_ok=True)
-    return DashboardSettings(
+    return make_settings(
+        tmp_path,
         workspace_dir=ws,
         telemetry_file=tmp_path / "runs.jsonl",
         crew_state_dir=crew_state_dir,
         metrics_history_db=tmp_path / "metrics.db",
-        metrics_sample_interval_sec=0.0,
     )
 
 
@@ -71,20 +72,6 @@ def _sample_ticket_dict(
 
 def _sample_ticket(**kwargs: Any) -> TicketSummary:
     return TicketSummary.model_validate(_sample_ticket_dict(**kwargs))
-
-
-def _find_node_binary() -> str:
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in cache_root.glob(
-            "archive-v0/*/lib/python*/site-packages/playwright/driver/node"
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    raise AssertionError("Node.js runtime not found for deterministic JS verification")
 
 
 def test_telemetry_calibration_from_crew_state_and_runs_jsonl(tmp_path: Path) -> None:

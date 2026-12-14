@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import shutil
 import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
@@ -15,6 +14,9 @@ from fastapi.testclient import TestClient
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
 from tests._static_bundle import extract_agent_view_bundle
+from tests._test_helpers import contrast_ratio as _contrast_ratio
+from tests._test_helpers import find_node_binary as _find_node_binary
+from tests._test_helpers import hex_to_rgb as _hex_to_rgb
 
 
 class _StaticAuditParser(HTMLParser):
@@ -48,20 +50,6 @@ def _make_client(tmp_path: Path) -> TestClient:
         )
     )
     return TestClient(app)
-
-
-def _find_node_binary() -> str:
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in cache_root.glob(
-            "archive-v0/*/lib/python*/site-packages/playwright/driver/node"
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    raise AssertionError("Node.js runtime not found for V8 runtime verification")
 
 
 def _extract_js_function(js: str, fn_name: str) -> str:
@@ -215,11 +203,6 @@ def _resolve_winning_property(
     return val, sel, spec
 
 
-def _hex_to_rgb(hex_color: str) -> tuple[float, float, float]:
-    cleaned = hex_color.lstrip("#")
-    return float(int(cleaned[0:2], 16)), float(int(cleaned[2:4], 16)), float(int(cleaned[4:6], 16))
-
-
 def _blend_rgba_over_rgb(
     rgba: tuple[int, int, int, float], bg_rgb: tuple[float, float, float]
 ) -> tuple[float, float, float]:
@@ -230,21 +213,6 @@ def _blend_rgba_over_rgb(
         alpha * g + (1.0 - alpha) * bg,
         alpha * b + (1.0 - alpha) * bb,
     )
-
-
-def _relative_luminance(rgb: tuple[float, float, float]) -> float:
-    channels = []
-    for raw in rgb:
-        srgb = raw / 255.0
-        channels.append(srgb / 12.92 if srgb <= 0.03928 else ((srgb + 0.055) / 1.055) ** 2.4)
-    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
-
-
-def _contrast_ratio(fg: tuple[float, float, float], bg: tuple[float, float, float]) -> float:
-    l1 = _relative_luminance(fg)
-    l2 = _relative_luminance(bg)
-    lighter, darker = (l1, l2) if l1 >= l2 else (l2, l1)
-    return (lighter + 0.05) / (darker + 0.05)
 
 
 def test_static_v18_cache_hygiene_security_and_zero_native_titles(tmp_path: Path) -> None:

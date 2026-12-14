@@ -21,7 +21,6 @@ import hashlib
 import json
 import math
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -32,6 +31,7 @@ from nostromo_hq.config import DashboardSettings
 from tests._static_bundle import (
     materialized_index_html_path,
 )
+from tests._test_helpers import find_node_binary as _find_node_binary
 
 SVG_CMD_RE = re.compile(r"([MLZ])(?:\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?))?")
 
@@ -46,20 +46,6 @@ def _make_client(tmp_path: Path) -> TestClient:
         )
     )
     return TestClient(app)
-
-
-def _find_node_binary() -> str:
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in cache_root.glob(
-            "archive-v0/*/lib/python*/site-packages/playwright/driver/node"
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    raise AssertionError("Node.js runtime not found for deterministic JS verification")
 
 
 def _extract_js_function(js: str, fn_name: str) -> str:

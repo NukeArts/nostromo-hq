@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -11,23 +10,10 @@ import pytest
 
 from nostromo_hq.static_assets import read_assembled_index_html, read_bundled_css
 from tests._static_bundle import materialized_app_js_path
+from tests._test_helpers import find_node_binary as _find_node_binary
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 STATIC_DIR = REPO_ROOT / "src" / "nostromo_hq" / "static"
-
-
-def _find_node_binary() -> str | None:
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in sorted(
-            cache_root.glob("archive-v0/*/lib/python*/site-packages/playwright/driver/node")
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    return None
 
 
 def test_tkt0143_modularity_css_tokens_and_xss_hygiene() -> None:

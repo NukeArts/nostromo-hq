@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import shutil
 import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
@@ -21,6 +20,8 @@ from tests._static_bundle import (
     materialized_index_html_path,
     materialized_styles_css_path,
 )
+from tests._test_helpers import contrast_ratio as _contrast_ratio
+from tests._test_helpers import find_node_binary as _find_node_binary
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 STATIC_DIR = REPO_ROOT / "src" / "nostromo_hq" / "static"
@@ -40,38 +41,6 @@ def _make_client(tmp_path: Path) -> TestClient:
         )
     )
     return TestClient(app)
-
-
-def _find_node_binary() -> str | None:
-    """Locate a local Node.js runtime if installed (including playwright's bundled driver)."""
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in cache_root.glob(
-            "archive-v0/*/lib/python*/site-packages/playwright/driver/node"
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    return None
-
-
-def _relative_luminance(hex_color: str) -> float:
-    cleaned = hex_color.lstrip("#")
-    r, g, b = (int(cleaned[i : i + 2], 16) / 255.0 for i in (0, 2, 4))
-
-    def _linear(channel: float) -> float:
-        return channel / 12.92 if channel <= 0.03928 else ((channel + 0.055) / 1.055) ** 2.4
-
-    return 0.2126 * _linear(r) + 0.7152 * _linear(g) + 0.0722 * _linear(b)
-
-
-def _contrast_ratio(fg_hex: str, bg_hex: str) -> float:
-    lum_fg = _relative_luminance(fg_hex)
-    lum_bg = _relative_luminance(bg_hex)
-    lighter, darker = max(lum_fg, lum_bg), min(lum_fg, lum_bg)
-    return (lighter + 0.05) / (darker + 0.05)
 
 
 class _TitleAttrScanner(HTMLParser):

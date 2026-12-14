@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -25,24 +24,12 @@ from tests._static_bundle import (
     materialized_app_js_path,
     materialized_styles_css_path,
 )
+from tests._test_helpers import find_node_binary as _find_node_binary
+from tests._test_helpers import make_settings
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 APP_JS_PATH = materialized_app_js_path()
 STYLES_CSS_PATH = materialized_styles_css_path()
-
-
-def _find_node_binary() -> str | None:
-    direct = shutil.which("node")
-    if direct:
-        return direct
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in cache_root.glob(
-            "archive-v0/*/lib/python*/site-packages/playwright/driver/node"
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    return None
 
 
 def _run_node(js_source: str, harness_script: str) -> dict[str, object]:
@@ -68,7 +55,8 @@ def _make_settings(tmp_path: Path) -> DashboardSettings:
     ws.mkdir(exist_ok=True)
     telemetry_file = tmp_path / "runs.jsonl"
     telemetry_file.write_text("", encoding="utf-8")
-    return DashboardSettings(
+    return make_settings(
+        tmp_path,
         workspace_dir=ws,
         telemetry_file=telemetry_file,
         workload_user="agent",

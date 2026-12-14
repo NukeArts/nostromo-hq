@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import json
-import os
 import re
-import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -23,33 +21,20 @@ from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models.agents import CrewRunInfo, CrewRunsPayload
 from nostromo_hq.models.audit_loops import AuditLoopHistoryEntry
 from tests._static_bundle import materialized_app_js_path
+from tests._test_helpers import contrast_ratio as _contrast_ratio
+from tests._test_helpers import find_node_binary as _find_node_binary
+from tests._test_helpers import make_settings
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 STATIC_DIR = REPO_ROOT / "src" / "nostromo_hq" / "static"
 HARNESS_PATH = Path(__file__).resolve().parent / "_audit_loops_meta_harness.js"
 
 
-def _find_node_binary() -> str | None:
-    direct = shutil.which("node")
-    if direct:
-        return direct
-    for root in (
-        Path.home() / ".cache" / "uv",
-        Path("/usr/local/bin"),
-        Path("/usr/bin"),
-    ):
-        if root.exists():
-            matches = sorted(root.rglob("playwright/driver/node"))
-            for match in matches:
-                if match.is_file() and os.access(match, os.X_OK):
-                    return str(match)
-    return None
-
-
 def _make_settings(tmp_path: Path) -> DashboardSettings:
     ws = tmp_path / "workspace"
     ws.mkdir(parents=True, exist_ok=True)
-    return DashboardSettings(
+    return make_settings(
+        tmp_path,
         workspace_dir=ws,
         telemetry_file=tmp_path / "runs.jsonl",
         crew_log_dir=tmp_path / "crew-logs",
@@ -59,7 +44,6 @@ def _make_settings(tmp_path: Path) -> DashboardSettings:
         uber_agent_chat_file=tmp_path / "uber-chat.json",
         uber_agent_uploads_dir=tmp_path / "uber-uploads",
         metrics_history_db=tmp_path / "metrics.db",
-        metrics_sample_interval_sec=0.0,
         power_profile_file=tmp_path / "power-profile.json",
         security_loops_dir=tmp_path / "security-loops",
         refactor_loops_dir=tmp_path / "refactor-loops",
@@ -79,12 +63,6 @@ def _hex_to_luminance(hex_color: str) -> float:
         return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
 
     return 0.2126 * _lin(r) + 0.7152 * _lin(g) + 0.0722 * _lin(b)
-
-
-def _contrast_ratio(fg: str, bg: str) -> float:
-    l1, l2 = _hex_to_luminance(fg), _hex_to_luminance(bg)
-    hi, lo = max(l1, l2), min(l1, l2)
-    return (hi + 0.05) / (lo + 0.05)
 
 
 # ---------------------------------------------------------------------------

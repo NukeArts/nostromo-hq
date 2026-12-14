@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -19,27 +18,15 @@ from tests._static_bundle import (
     read_app_js_bytes,
     read_index_html,
 )
+from tests._test_helpers import find_node_binary as _find_node_binary
+from tests._test_helpers import make_settings
 
 _HARNESS_PATH = Path(__file__).resolve().parent / "_uber_swipe_open_harness.js"
 
 
-def _find_node_binary() -> str | None:
-    """Locate a local Node.js runtime (system or playwright bundled driver)."""
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in sorted(
-            cache_root.glob("archive-v0/*/lib/python*/site-packages/playwright/driver/node")
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    return None
-
-
 def _make_settings(tmp_path: Path) -> DashboardSettings:
-    return DashboardSettings(
+    return make_settings(
+        tmp_path,
         workspace_dir=tmp_path / "ws",
         telemetry_file=tmp_path / "runs.jsonl",
         crew_log_dir=tmp_path / "crew-logs",

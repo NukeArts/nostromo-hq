@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import json
-import os
 import re
-import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -25,6 +23,9 @@ from nostromo_hq.collectors.ticket_estimator import (
 from nostromo_hq.collectors.tickets import create_ticket
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import TicketDetailProxy, TicketEstimate, TicketSummary
+from tests._test_helpers import contrast_ratio as _contrast_ratio
+from tests._test_helpers import find_node_binary as _find_node_binary
+from tests._test_helpers import make_settings
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 STATIC_DIR = REPO_ROOT / "src" / "nostromo_hq" / "static"
@@ -35,12 +36,12 @@ def _make_settings(tmp_path: Path) -> DashboardSettings:
     ws.mkdir(exist_ok=True)
     crew_state_dir = tmp_path / "crew-state"
     crew_state_dir.mkdir(exist_ok=True)
-    return DashboardSettings(
+    return make_settings(
+        tmp_path,
         workspace_dir=ws,
         telemetry_file=tmp_path / "runs.jsonl",
         crew_state_dir=crew_state_dir,
         metrics_history_db=tmp_path / "metrics.db",
-        metrics_sample_interval_sec=0.0,
     )
 
 
@@ -76,20 +77,6 @@ def _ticket_dict(
     return data
 
 
-def _find_node_binary() -> str:
-    direct = shutil.which("node")
-    if direct:
-        return direct
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in sorted(
-            cache_root.glob("archive-v0/*/lib/python*/site-packages/playwright/driver/node")
-        ):
-            if candidate.is_file() and os.access(candidate, os.X_OK):
-                return str(candidate)
-    raise AssertionError("Node.js runtime not found for GÖDEL JS verification")
-
-
 def _parse_css_tokens(css_text: str, selector: str) -> dict[str, str]:
     pattern = re.compile(rf"{re.escape(selector)}\s*\{{([^}}]+)\}}", re.MULTILINE)
     match = pattern.search(css_text)
@@ -103,15 +90,6 @@ def _parse_css_tokens(css_text: str, selector: str) -> dict[str, str]:
 def _srgb(hex_pair: str) -> float:
     val = int(hex_pair, 16) / 255.0
     return val / 12.92 if val <= 0.03928 else ((val + 0.055) / 1.055) ** 2.4
-
-
-def _contrast_ratio(fg_hex: str, bg_hex: str) -> float:
-    fg = fg_hex.lstrip("#")
-    bg = bg_hex.lstrip("#")
-    l1 = 0.2126 * _srgb(fg[0:2]) + 0.7152 * _srgb(fg[2:4]) + 0.0722 * _srgb(fg[4:6])
-    l2 = 0.2126 * _srgb(bg[0:2]) + 0.7152 * _srgb(bg[2:4]) + 0.0722 * _srgb(bg[4:6])
-    hi, lo = (l1, l2) if l1 >= l2 else (l2, l1)
-    return (hi + 0.05) / (lo + 0.05)
 
 
 def test_godel_probe_1_route_precedence_and_status_lifecycle_transitions(

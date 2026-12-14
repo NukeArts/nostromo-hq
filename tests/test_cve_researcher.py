@@ -43,6 +43,7 @@ from nostromo_hq.models.cve_researcher import (
     CveSeverityCounts,
     CveSourceCitation,
 )
+from tests._test_helpers import make_settings
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -76,11 +77,11 @@ class _FakeHttpResponse:
 def _make_settings(tmp_path: Path, workspace_dir: Path | None = None) -> DashboardSettings:
     ws = workspace_dir or (tmp_path / "workspace")
     ws.mkdir(parents=True, exist_ok=True)
-    return DashboardSettings(
+    return make_settings(
+        tmp_path,
         workspace_dir=ws,
         telemetry_file=tmp_path / "runs.jsonl",
         metrics_history_db=tmp_path / "metrics.sqlite",
-        metrics_sample_interval_sec=0.0,
         security_loops_dir=tmp_path / "sec-loops",
         refactor_loops_dir=tmp_path / "ref-loops",
         cve_cache_dir=tmp_path / "cve-cache",

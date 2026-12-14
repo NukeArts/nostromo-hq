@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
 import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
@@ -19,6 +18,8 @@ from tests._static_bundle import (
     materialized_index_html_path,
     materialized_styles_css_path,
 )
+from tests._test_helpers import contrast_ratio as _contrast_ratio
+from tests._test_helpers import find_node_binary as _find_node_binary
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 APP_JS_PATH = materialized_app_js_path()
@@ -37,20 +38,6 @@ def _make_client(tmp_path: Path) -> TestClient:
         )
     )
     return TestClient(app)
-
-
-def _find_node_binary() -> str | None:
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in cache_root.glob(
-            "archive-v0/*/lib/python*/site-packages/playwright/driver/node"
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    return None
 
 
 def _run_node_harness(script: str) -> dict:
@@ -75,23 +62,6 @@ def _extract_css_rule_block(css: str, selector: str) -> str:
     matches = pattern.findall(css)
     assert matches, f"Expected CSS rule block for {selector!r}"
     return "\n".join(matches)
-
-
-def _relative_luminance(hex_color: str) -> float:
-    raw = hex_color.lstrip("#")
-    r, g, b = (int(raw[i : i + 2], 16) / 255.0 for i in (0, 2, 4))
-
-    def _chan(c: float) -> float:
-        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
-
-    return 0.2126 * _chan(r) + 0.7152 * _chan(g) + 0.0722 * _chan(b)
-
-
-def _contrast_ratio(fg: str, bg: str) -> float:
-    l1 = _relative_luminance(fg)
-    l2 = _relative_luminance(bg)
-    lighter, darker = (l1, l2) if l1 >= l2 else (l2, l1)
-    return (lighter + 0.05) / (darker + 0.05)
 
 
 class _BossViewportDomParser(HTMLParser):

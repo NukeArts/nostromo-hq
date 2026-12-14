@@ -6,7 +6,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
@@ -36,6 +35,7 @@ from nostromo_hq.models import (
 from tests._static_bundle import (
     materialized_app_js_path,
 )
+from tests._test_helpers import find_node_binary as _find_node_binary
 
 
 def _write_jsonl(path: Path, records: list[dict[str, str]]) -> None:
@@ -43,20 +43,6 @@ def _write_jsonl(path: Path, records: list[dict[str, str]]) -> None:
         "\n".join(json.dumps(record) for record in records) + "\n",
         encoding="utf-8",
     )
-
-
-def _find_node_binary() -> str | None:
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in cache_root.glob(
-            "archive-v0/*/lib/python*/site-packages/playwright/driver/node"
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    return None
 
 
 class _AssetAndTabParser(HTMLParser):

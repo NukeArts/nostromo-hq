@@ -6,7 +6,6 @@ import csv
 import io
 import os
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -20,53 +19,22 @@ from nostromo_hq.collectors.dependencies_sbom import csv_safe_cell
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.static_assets import read_bundled_css
 from tests._static_bundle import materialized_app_js_path
+from tests._test_helpers import contrast_ratio as _contrast_ratio
+from tests._test_helpers import find_node_binary as _find_node_binary
+from tests._test_helpers import make_settings
 
 STATIC_DIR = Path(__file__).resolve().parents[1] / "src" / "nostromo_hq" / "static"
 
 
-def _find_node_binary() -> str | None:
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in sorted(
-            cache_root.glob("archive-v0/*/lib/python*/site-packages/playwright/driver/node")
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    return None
-
-
 def _make_settings(tmp_path: Path, workspace_dir: Path) -> DashboardSettings:
-    return DashboardSettings(
+    return make_settings(
+        tmp_path,
         workspace_dir=workspace_dir,
         telemetry_file=tmp_path / "runs.jsonl",
         metrics_history_db=tmp_path / "metrics.sqlite",
-        metrics_sample_interval_sec=0.0,
         security_loops_dir=tmp_path / "sec-loops",
         refactor_loops_dir=tmp_path / "ref-loops",
     )
-
-
-def _hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
-    cleaned = hex_color.strip().lstrip("#")
-    if len(cleaned) == 3:
-        cleaned = "".join(ch * 2 for ch in cleaned)
-    return (int(cleaned[0:2], 16), int(cleaned[2:4], 16), int(cleaned[4:6], 16))
-
-
-def _contrast_ratio(fg_hex: str, bg_hex: str) -> float:
-    def _lum(rgb: tuple[int, int, int]) -> float:
-        channels: list[float] = []
-        for c in rgb:
-            s = c / 255.0
-            channels.append(s / 12.92 if s <= 0.03928 else ((s + 0.055) / 1.055) ** 2.4)
-        return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
-
-    l1 = _lum(_hex_to_rgb(fg_hex))
-    l2 = _lum(_hex_to_rgb(bg_hex))
-    return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
 
 
 def test_godel_probe1_fifo_broken_circular_symlinks_exact_byte_cap_and_xxe(

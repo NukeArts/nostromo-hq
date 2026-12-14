@@ -6,7 +6,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
@@ -29,6 +28,9 @@ from nostromo_hq.models import (
     WorkloadsPayload,
     WorkspacesPayload,
 )
+from tests._test_helpers import contrast_ratio as _contrast_ratio
+from tests._test_helpers import find_node_binary as _find_node_binary
+from tests._test_helpers import make_settings
 
 
 class _FakeProcess:
@@ -86,44 +88,6 @@ def _write_fake_proc(
     return pid_dir
 
 
-def _find_node_binary() -> str | None:
-    found = shutil.which("node")
-    if found:
-        return found
-    for pattern in (
-        Path.home() / ".cache" / "uv" / "archive-v0",
-        Path.home() / ".antigravity-ide-server" / "bin",
-    ):
-        if not pattern.exists():
-            continue
-        glob_expr = (
-            "*/lib/python*/site-packages/playwright/driver/node"
-            if pattern.name == "archive-v0"
-            else "*/node"
-        )
-        for candidate in pattern.glob(glob_expr):
-            if candidate.is_file():
-                return str(candidate)
-    return None
-
-
-def _relative_luminance(hex_color: str) -> float:
-    cleaned = hex_color.lstrip("#")
-    r, g, b = (int(cleaned[i : i + 2], 16) / 255.0 for i in (0, 2, 4))
-
-    def _channel(c: float) -> float:
-        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
-
-    return 0.2126 * _channel(r) + 0.7152 * _channel(g) + 0.0722 * _channel(b)
-
-
-def _contrast_ratio(fg: str, bg: str) -> float:
-    l1 = _relative_luminance(fg)
-    l2 = _relative_luminance(bg)
-    lighter, darker = (l1, l2) if l1 >= l2 else (l2, l1)
-    return (lighter + 0.05) / (darker + 0.05)
-
-
 def _parse_css_tokens(css: str) -> dict[str, str]:
     root_match = re.search(r":root\s*\{([^}]*)\}", css, re.DOTALL)
     assert root_match is not None, ":root block not found in styles.css"
@@ -143,7 +107,8 @@ def _make_settings(tmp_path: Path, *, create_crew_bin: bool = True) -> Dashboard
         fake_bin.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
         fake_bin.chmod(0o755)
         crew_bin_path = str(fake_bin)
-    return DashboardSettings(
+    return make_settings(
+        tmp_path,
         workspace_dir=workspace,
         telemetry_file=tmp_path / "runs.jsonl",
         crew_log_dir=tmp_path / "crew-logs",

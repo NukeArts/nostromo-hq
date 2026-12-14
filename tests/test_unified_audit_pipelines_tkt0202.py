@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import subprocess
 import threading
 import time
@@ -33,6 +32,9 @@ from nostromo_hq.collectors.security_audit_loop import SecurityAuditLoopManager
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.routes import register_refactor_audit_routes, register_security_audit_routes
 from nostromo_hq.static_assets import get_bundled_css, get_bundled_js
+from tests._test_helpers import contrast_ratio as _contrast_ratio
+from tests._test_helpers import find_node_binary as _find_node_binary
+from tests._test_helpers import make_settings
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = REPO_ROOT / "src" / "nostromo_hq"
@@ -52,22 +54,11 @@ _SAMPLE_REPORT = """# Audit Report
 """
 
 
-def _find_node_binary() -> str | None:
-    direct = shutil.which("node")
-    if direct:
-        return direct
-    for root in (Path.home() / ".cache" / "uv", Path("/usr/local/bin"), Path("/usr/bin")):
-        if root.exists():
-            for match in sorted(root.rglob("playwright/driver/node")):
-                if match.is_file() and os.access(match, os.X_OK):
-                    return str(match)
-    return None
-
-
 def _make_settings(tmp_path: Path) -> DashboardSettings:
     workspace = tmp_path / "workspace"
     (workspace / "demo-app").mkdir(parents=True)
-    return DashboardSettings(
+    return make_settings(
+        tmp_path,
         workspace_dir=workspace,
         security_loops_dir=tmp_path / "security-loops",
         refactor_loops_dir=tmp_path / "refactor-loops",
@@ -77,17 +68,6 @@ def _make_settings(tmp_path: Path) -> DashboardSettings:
 def _srgb_channel(hex_byte: int) -> float:
     c = hex_byte / 255.0
     return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
-
-
-def _contrast_ratio(fg_hex: str, bg_hex: str) -> float:
-    def _lum(h: str) -> float:
-        h = h.lstrip("#")
-        r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
-        return 0.2126 * _srgb_channel(r) + 0.7152 * _srgb_channel(g) + 0.0722 * _srgb_channel(b)
-
-    l1, l2 = _lum(fg_hex), _lum(bg_hex)
-    hi, lo = max(l1, l2), min(l1, l2)
-    return (hi + 0.05) / (lo + 0.05)
 
 
 # ---------------------------------------------------------------------------

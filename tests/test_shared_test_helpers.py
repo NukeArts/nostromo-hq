@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import subprocess
 from collections.abc import Callable
@@ -11,7 +12,9 @@ import pytest
 
 from nostromo_hq.config import DashboardSettings
 from tests._test_helpers import (
+    BOSS_MOCK_DOM_JS_PATH,
     FAKE_DOM_JS_PATH,
+    TESTS_DIR,
     contrast_ratio,
     find_node_binary,
     hex_to_rgb,
@@ -180,3 +183,93 @@ def test_fake_dom_js_syntax_and_runtime_contracts(node_binary: str) -> None:
         "hiddenWidth": 0,
         "hiddenScroll": 0,
     }
+
+
+def test_boss_mock_dom_js_syntax_and_runtime_contracts(node_binary: str) -> None:
+    assert BOSS_MOCK_DOM_JS_PATH.is_file()
+    syntax = subprocess.run(
+        [node_binary, "--check", str(BOSS_MOCK_DOM_JS_PATH)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=15,
+    )
+    assert syntax.returncode == 0, syntax.stderr
+
+    result = run_node_json(
+        f"""
+        const {{ createBossMockDom }} = require({json.dumps(str(BOSS_MOCK_DOM_JS_PATH))});
+        const dom = createBossMockDom({{ autoCreateOnGetById: true }});
+        const btn = dom.documentMock.getElementById("boss-reopen-ticket-btn");
+        btn.classList.remove("hidden");
+        btn.focus();
+        const dynamicEl = dom.documentMock.getElementById("custom-dynamic-node");
+        let escPressed = false;
+        dom.documentMock.addEventListener("keydown", (e) => {{
+          if (e.key === "Escape") {{ escPressed = true; e.preventDefault(); }}
+        }});
+        const evt = dom.documentMock.dispatchKeydown("Escape");
+        console.log(JSON.stringify({{
+          btnHidden: btn.classList.contains("hidden"),
+          activeId: dom.documentMock.activeElement.id,
+          dynamicCreated: dynamicEl !== null && dynamicEl.id === "custom-dynamic-node",
+          escPressed,
+          defaultPrevented: evt.defaultPrevented,
+          tabCount: dom.tabButtons.length,
+        }}));
+        """,
+        timeout=15,
+    )
+    assert result == {
+        "btnHidden": False,
+        "activeId": "boss-reopen-ticket-btn",
+        "dynamicCreated": True,
+        "escPressed": True,
+        "defaultPrevented": True,
+        "tabCount": 6,
+    }
+
+
+def test_no_reintroduced_duplicate_test_helpers() -> None:
+    """Prevent re-copying shared helpers across tests/test_*.py (TKT-0227)."""
+    forbidden = {"_find_node_binary", "_contrast_ratio", "_hex_to_rgb", "_relative_luminance"}
+    offenders: list[str] = []
+    for path in sorted(TESTS_DIR.glob("test_*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in tree.body:
+            if isinstance(node, ast.FunctionDef) and node.name in forbidden:
+                offenders.append(f"{path.name}:{node.lineno} def {node.name}")
+    assert not offenders, "Duplicate local helpers found:\n" + "\n".join(offenders)
+
+
+def test_split_monolith_modules_stay_within_line_budget() -> None:
+    """Verify the 5 split TKT-0227 test monoliths remain modular (<= 800 lines each)."""
+    retired = [
+        "test_qa_autopilot_controls_edge_cases.py",
+        "test_qa_design_studio_edge_cases.py",
+        "test_workloads_fixed_viewport.py",
+        "test_boss_reopen_ticket.py",
+        "test_boss_rerun_crew.py",
+    ]
+    for name in retired:
+        assert not (TESTS_DIR / name).exists(), f"Retired monolith {name} should not exist"
+
+    replacement_modules = [
+        "test_qa_autopilot_controls_backend.py",
+        "test_qa_autopilot_controls_frontend_races.py",
+        "test_qa_autopilot_controls_frontend_errors.py",
+        "test_qa_design_studio_backend_security.py",
+        "test_qa_design_studio_frontend_modals.py",
+        "test_qa_design_studio_frontend_normalization.py",
+        "test_workloads_fixed_viewport_vm.py",
+        "test_workloads_fixed_viewport_playwright.py",
+        "test_boss_reopen_ticket_backend.py",
+        "test_boss_reopen_ticket_frontend.py",
+        "test_boss_rerun_crew_backend.py",
+        "test_boss_rerun_crew_frontend.py",
+    ]
+    for name in replacement_modules:
+        path = TESTS_DIR / name
+        assert path.is_file(), f"Missing split module {name}"
+        line_count = len(path.read_text(encoding="utf-8").splitlines())
+        assert line_count <= 800, f"{name} exceeded 800-line budget ({line_count} lines)"

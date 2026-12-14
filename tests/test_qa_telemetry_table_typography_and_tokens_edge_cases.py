@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -17,6 +16,7 @@ from tests._static_bundle import (
     materialized_app_js_path,
     materialized_styles_css_path,
 )
+from tests._test_helpers import find_node_binary as _find_node_binary
 
 
 def _make_client(tmp_path: Path) -> TestClient:
@@ -29,20 +29,6 @@ def _make_client(tmp_path: Path) -> TestClient:
         )
     )
     return TestClient(app)
-
-
-def _find_node_binary() -> str:
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in cache_root.glob(
-            "archive-v0/*/lib/python*/site-packages/playwright/driver/node"
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    raise AssertionError("Node.js runtime not found for V8 QA verification")
 
 
 def _strip_css_comments(css: str) -> str:

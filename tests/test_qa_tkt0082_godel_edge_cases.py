@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import os
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -17,36 +15,16 @@ from tests._static_bundle import (
     materialized_index_html_path,
     materialized_styles_css_path,
 )
+from tests._test_helpers import find_node_binary as _find_node_binary
+from tests._test_helpers import relative_luminance as _luminance
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 STATIC_DIR = REPO_ROOT / "src" / "nostromo_hq" / "static"
 
 
-def _find_node_binary() -> str | None:
-    direct = shutil.which("node")
-    if direct:
-        return direct
-    for root in (
-        Path.home() / ".cache" / "uv",
-        Path("/usr/local/bin"),
-        Path("/usr/bin"),
-    ):
-        if root.exists():
-            matches = sorted(root.rglob("playwright/driver/node"))
-            for match in matches:
-                if match.is_file() and os.access(match, os.X_OK):
-                    return str(match)
-    return None
-
-
 def _srgb(hex_pair: str) -> float:
     val = int(hex_pair, 16) / 255.0
     return val / 12.92 if val <= 0.03928 else ((val + 0.055) / 1.055) ** 2.4
-
-
-def _luminance(hex_color: str) -> float:
-    clean = hex_color.lstrip("#")
-    return 0.2126 * _srgb(clean[0:2]) + 0.7152 * _srgb(clean[2:4]) + 0.0722 * _srgb(clean[4:6])
 
 
 def _contrast(fg: str, bg: str) -> float:

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
 import subprocess
 import time
 from html.parser import HTMLParser
@@ -14,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
+from tests._test_helpers import find_node_binary as _find_node_binary
 
 
 def _make_client(tmp_path: Path, telemetry_file: Path | None = None) -> TestClient:
@@ -105,21 +105,6 @@ def _extract_css_rule_block(css_source: str, selector: str) -> str:
     match = pattern.search(css_source)
     assert match is not None, f"CSS rule {selector!r} not found in styles.css"
     return match.group(1)
-
-
-def _find_node_binary() -> str | None:
-    """Locate a local Node.js runtime if installed (optional behavioral boost)."""
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in cache_root.glob(
-            "archive-v0/*/lib/python*/site-packages/playwright/driver/node"
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    return None
 
 
 class _FormAuditParser(HTMLParser):

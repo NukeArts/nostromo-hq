@@ -19,9 +19,7 @@ Probes unstated invariants around the Cycle 3 fixes:
 
 from __future__ import annotations
 
-import os
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -29,21 +27,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
+from tests._test_helpers import find_node_binary as _find_node_binary
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 STATIC_DIR = REPO_ROOT / "src" / "nostromo_hq" / "static"
-
-
-def _find_node_binary() -> str | None:
-    direct = shutil.which("node")
-    if direct:
-        return direct
-    for root in (Path.home() / ".cache" / "uv", Path("/usr/local/bin"), Path("/usr/bin")):
-        if root.exists():
-            for match in sorted(root.rglob("playwright/driver/node")):
-                if match.is_file() and os.access(match, os.X_OK):
-                    return str(match)
-    return None
 
 
 def _css_specificity(selector: str) -> tuple[int, int, int]:

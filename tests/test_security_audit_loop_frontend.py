@@ -2,28 +2,16 @@
 
 from __future__ import annotations
 
-import os
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
+from tests._test_helpers import find_node_binary as _find_node_binary
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 STATIC_DIR = REPO_ROOT / "src" / "nostromo_hq" / "static"
-
-
-def _find_node_binary() -> str | None:
-    direct = shutil.which("node")
-    if direct:
-        return direct
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for match in sorted(cache_root.rglob("playwright/driver/node")):
-            if match.is_file() and os.access(match, os.X_OK):
-                return str(match)
-    return None
 
 
 def test_frontend_static_guardrails_and_file_size_budgets() -> None:

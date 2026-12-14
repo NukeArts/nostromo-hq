@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
-import shutil
 import subprocess
 import threading
 import time
@@ -26,6 +24,7 @@ from nostromo_hq.collectors.workloads_proc import detect_standalone_agent_roots
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import StandaloneAgentRun, TicketSummary
 from tests._static_bundle import materialized_app_js_path
+from tests._test_helpers import find_node_binary as _find_node_binary
 
 SAMPLE_REFACTOR_MD = """# Readability & Refactoring Audit Report — `demo-app`
 
@@ -520,18 +519,6 @@ def test_refactor_audit_modal_is_direct_body_child_not_nested_in_hidden_backdrop
             f"#{modal_id} must be a direct child of <body>, got ancestors={ancestors!r}"
         )
         assert all("hidden" not in cls for _tag, _eid, cls in ancestors)
-
-
-def _find_node_binary() -> str | None:
-    direct = shutil.which("node")
-    if direct:
-        return direct
-    for root in (Path.home() / ".cache" / "uv", Path("/usr/local/bin"), Path("/usr/bin")):
-        if root.exists():
-            for match in sorted(root.rglob("playwright/driver/node")):
-                if match.is_file() and os.access(match, os.X_OK):
-                    return str(match)
-    return None
 
 
 def test_refactor_audit_ticket_status_labels_human_readable_title_case() -> None:

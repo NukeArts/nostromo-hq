@@ -5,7 +5,6 @@ from __future__ import annotations
 import csv
 import io
 import json
-import shutil
 from pathlib import Path
 
 import pytest
@@ -20,30 +19,17 @@ from nostromo_hq.collectors.dependencies import (
 )
 from nostromo_hq.collectors.dependencies_sbom import csv_safe_cell
 from nostromo_hq.config import DashboardSettings
+from tests._test_helpers import make_settings
 
 STATIC_DIR = Path(__file__).resolve().parents[1] / "src" / "nostromo_hq" / "static"
 
 
-def _find_node_binary() -> str | None:
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in sorted(
-            cache_root.glob("archive-v0/*/lib/python*/site-packages/playwright/driver/node")
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    return None
-
-
 def _make_settings(tmp_path: Path, workspace_dir: Path) -> DashboardSettings:
-    return DashboardSettings(
+    return make_settings(
+        tmp_path,
         workspace_dir=workspace_dir,
         telemetry_file=tmp_path / "runs.jsonl",
         metrics_history_db=tmp_path / "metrics.sqlite",
-        metrics_sample_interval_sec=0.0,
         security_loops_dir=tmp_path / "sec-loops",
         refactor_loops_dir=tmp_path / "ref-loops",
     )
