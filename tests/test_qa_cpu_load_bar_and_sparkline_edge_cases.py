@@ -125,6 +125,14 @@ def _extract_cpu_and_tooltip_runtime(js: str) -> str:
             "createCpuSparkline",
             "createProgressBar",
             "createDetailRow",
+            "buildPerCoreCpuStrip",
+            "buildCpuMetricCard",
+            "buildMemoryMetricCard",
+            "buildDiskMetricCard",
+            "buildPowerProfileBlock",
+            "buildAgentBudgetCard",
+            "buildThermalMetricCard",
+            "buildHostMetaStrip",
             "renderMetrics",
         )
     )

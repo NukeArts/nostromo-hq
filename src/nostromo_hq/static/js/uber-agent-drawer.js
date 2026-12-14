@@ -121,60 +121,33 @@
     return false;
   }
 
-  function bindUberAgentEvents() {
-    if (!els.uberAgentDrawer || !els.uberAgentToggleBtn) {
+  function handleUberAgentPopstate(event) {
+    if (state.uberAgent.ignoringPopstate) {
+      state.uberAgent.ignoringPopstate = false;
+      if (!state.uberAgent.open) return;
+      const poppedHasDrawerFlag = Boolean(
+        event && event.state && typeof event.state === "object" && event.state.__uberAgentDrawer
+      );
+      if (poppedHasDrawerFlag) {
+        state.uberAgent.historyPushed = true;
+        return;
+      }
+      if (!window.history || typeof window.history.pushState !== "function") return;
+      const baseState = event && event.state && typeof event.state === "object" ? event.state : null;
+      try {
+        window.history.pushState({ ...(baseState || {}), __uberAgentDrawer: true }, "");
+        state.uberAgent.historyPushed = true;
+      } catch (_repushErr) {
+        state.uberAgent.historyPushed = false;
+      }
       return;
     }
-
-    els.uberAgentToggleBtn.addEventListener("click", () => {
-      toggleUberAgentDrawer();
-    });
-
-    if (els.uberAgentCloseBtn) {
-      els.uberAgentCloseBtn.addEventListener("click", () => {
-        closeUberAgentDrawer({ restoreFocus: true });
-      });
+    if (state.uberAgent.open && !(event && event.state && event.state.__uberAgentDrawer)) {
+      closeUberAgentDrawer({ restoreFocus: true, fromPopstate: true });
     }
+  }
 
-    if (els.uberAgentNewChatBtn) {
-      els.uberAgentNewChatBtn.addEventListener("click", () => {
-        const messages =
-          state.uberAgent.stateData && Array.isArray(state.uberAgent.stateData.messages)
-            ? state.uberAgent.stateData.messages
-            : [];
-        if (messages.length === 0) {
-          void handleUberAgentReset();
-        } else {
-          setUberResetConfirmOpen(!state.uberAgent.resetConfirmOpen);
-        }
-      });
-    }
-
-    if (els.uberAgentResetConfirmBtn) {
-      els.uberAgentResetConfirmBtn.addEventListener("click", () => {
-        void handleUberAgentReset();
-      });
-    }
-
-    if (els.uberAgentResetCancelBtn) {
-      els.uberAgentResetCancelBtn.addEventListener("click", () => {
-        setUberResetConfirmOpen(false, { restoreFocus: true });
-      });
-    }
-
-    if (els.uberAgentErrorDismiss) {
-      els.uberAgentErrorDismiss.addEventListener("click", () => {
-        setUberAgentError(null);
-      });
-    }
-
-    if (els.uberAgentContextBtn) {
-      els.uberAgentContextBtn.addEventListener("click", () => {
-        state.uberAgent.contextEnabled = !state.uberAgent.contextEnabled;
-        updateUberContextPill();
-      });
-    }
-
+  function bindUberComposerEvents() {
     if (els.uberAgentAttachBtn && els.uberAgentFileInput) {
       els.uberAgentAttachBtn.addEventListener("click", () => {
         els.uberAgentFileInput.value = "";
@@ -182,9 +155,7 @@
       });
       els.uberAgentFileInput.addEventListener("change", () => {
         const files = els.uberAgentFileInput.files ? Array.from(els.uberAgentFileInput.files) : [];
-        for (const file of files) {
-          void uploadUberAttachment(file);
-        }
+        for (const file of files) void uploadUberAttachment(file);
       });
     }
 
@@ -213,93 +184,35 @@
         const imageItems = items.filter(
           (item) => item && typeof item.type === "string" && item.type.startsWith("image/")
         );
-        if (imageItems.length === 0) {
-          return;
-        }
+        if (imageItems.length === 0) return;
         event.preventDefault();
         for (const item of imageItems) {
           const file = typeof item.getAsFile === "function" ? item.getAsFile() : null;
-          if (file) {
-            void uploadUberAttachment(file);
-          }
+          if (file) void uploadUberAttachment(file);
         }
       });
     }
 
     if (els.uberAgentComposerForm) {
       els.uberAgentComposerForm.addEventListener("submit", (event) => {
-        if (event && typeof event.preventDefault === "function") {
-          event.preventDefault();
-        }
+        if (event && typeof event.preventDefault === "function") event.preventDefault();
         void handleUberAgentSend();
       });
     }
-
     if (els.uberAgentSubmitBtn) {
       els.uberAgentSubmitBtn.addEventListener("click", (event) => {
         const isRunning =
           Boolean(state.uberAgent.stateData) && state.uberAgent.stateData.status === "running";
-        if (isRunning) {
-          if (event && typeof event.preventDefault === "function") {
-            event.preventDefault();
-          }
-          void handleUberAgentStop();
-        }
+        if (!isRunning) return;
+        if (event && typeof event.preventDefault === "function") event.preventDefault();
+        void handleUberAgentStop();
       });
     }
+  }
 
-    if (els.uberAgentThread) {
-      els.uberAgentThread.addEventListener("scroll", () => {
-        updateUberScrollBottomButton();
-      });
-    }
-
-    if (els.uberAgentScrollBottomBtn) {
-      els.uberAgentScrollBottomBtn.addEventListener("click", () => {
-        scrollUberThreadToBottom({ smooth: true });
-      });
-    }
-
-    if (els.uberAgentLightbox) {
-      els.uberAgentLightbox.addEventListener("click", (event) => {
-        if (event && event.target === els.uberAgentLightbox) {
-          closeUberLightbox({ restoreFocus: true });
-        }
-      });
-    }
-    if (els.uberAgentLightboxClose) {
-      els.uberAgentLightboxClose.addEventListener("click", () => {
-        closeUberLightbox({ restoreFocus: true });
-      });
-    }
-
+  function bindUberPopstateAndSwipeEvents() {
     if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-      window.addEventListener("popstate", (event) => {
-        if (state.uberAgent.ignoringPopstate) {
-          state.uberAgent.ignoringPopstate = false;
-          if (state.uberAgent.open) {
-            const poppedHasDrawerFlag = Boolean(
-              event && event.state && typeof event.state === "object" && event.state.__uberAgentDrawer
-            );
-            if (poppedHasDrawerFlag) {
-              state.uberAgent.historyPushed = true;
-            } else if (window.history && typeof window.history.pushState === "function") {
-              const baseState =
-                event && event.state && typeof event.state === "object" ? event.state : null;
-              try {
-                window.history.pushState({ ...(baseState || {}), __uberAgentDrawer: true }, "");
-                state.uberAgent.historyPushed = true;
-              } catch (_repushErr) {
-                state.uberAgent.historyPushed = false;
-              }
-            }
-          }
-          return;
-        }
-        if (state.uberAgent.open && !(event && event.state && event.state.__uberAgentDrawer)) {
-          closeUberAgentDrawer({ restoreFocus: true, fromPopstate: true });
-        }
-      });
+      window.addEventListener("popstate", handleUberAgentPopstate);
     }
 
     // Natural mobile swipe-right dismiss (ignoring horizontal code/table scrollers)
@@ -309,6 +222,13 @@
     let swipeLastDy = 0;
     let swipeIgnored = false;
     let swipeDragging = false;
+
+    const resetSwipe = () => {
+      swipeDragging = false;
+      swipeIgnored = false;
+      els.uberAgentDrawer.classList.remove("is-dragging");
+      if (els.uberAgentDrawer.style) els.uberAgentDrawer.style.transform = "";
+    };
 
     els.uberAgentDrawer.addEventListener(
       "touchstart",
@@ -339,14 +259,12 @@
         const dy = touch.clientY - swipeStartY;
         swipeLastDx = dx;
         swipeLastDy = dy;
-        if (!swipeDragging) {
-          if (dx > 12 && Math.abs(dx) > Math.abs(dy) * 1.6) {
-            swipeDragging = true;
-            els.uberAgentDrawer.classList.add("is-dragging");
-          } else if (Math.abs(dy) > 16) {
-            swipeIgnored = true;
-            return;
-          }
+        if (!swipeDragging && dx > 12 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+          swipeDragging = true;
+          els.uberAgentDrawer.classList.add("is-dragging");
+        } else if (!swipeDragging && Math.abs(dy) > 16) {
+          swipeIgnored = true;
+          return;
         }
         if (swipeDragging && els.uberAgentDrawer.style) {
           els.uberAgentDrawer.style.transform = `translateX(${Math.max(0, dx)}px)`;
@@ -355,38 +273,88 @@
       { passive: true }
     );
 
-    const finishSwipe = () => {
-      if (!swipeDragging) {
-        swipeIgnored = false;
-        return;
-      }
-      const shouldDismiss =
-        swipeLastDx >= 72 && Math.abs(swipeLastDx) > Math.abs(swipeLastDy) * 1.6;
-      swipeDragging = false;
-      swipeIgnored = false;
-      els.uberAgentDrawer.classList.remove("is-dragging");
-      if (els.uberAgentDrawer.style) {
-        els.uberAgentDrawer.style.transform = "";
-      }
-      if (shouldDismiss) {
-        closeUberAgentDrawer({ restoreFocus: true });
-      }
-    };
-
-    els.uberAgentDrawer.addEventListener("touchend", finishSwipe, { passive: true });
-    els.uberAgentDrawer.addEventListener("touchcancel", () => {
-      swipeDragging = false;
-      swipeIgnored = false;
-      els.uberAgentDrawer.classList.remove("is-dragging");
-      if (els.uberAgentDrawer.style) {
-        els.uberAgentDrawer.style.transform = "";
-      }
-    });
+    els.uberAgentDrawer.addEventListener(
+      "touchend",
+      () => {
+        if (!swipeDragging) {
+          swipeIgnored = false;
+          return;
+        }
+        const shouldDismiss =
+          swipeLastDx >= 72 && Math.abs(swipeLastDx) > Math.abs(swipeLastDy) * 1.6;
+        resetSwipe();
+        if (shouldDismiss) closeUberAgentDrawer({ restoreFocus: true });
+      },
+      { passive: true }
+    );
+    els.uberAgentDrawer.addEventListener("touchcancel", resetSwipe);
 
     if (typeof bindUberAgentSwipeOpenGesture === "function") {
       bindUberAgentSwipeOpenGesture();
     }
+  }
 
+  function bindUberAgentEvents() {
+    if (!els.uberAgentDrawer || !els.uberAgentToggleBtn) return;
+
+    els.uberAgentToggleBtn.addEventListener("click", () => toggleUberAgentDrawer());
+    if (els.uberAgentCloseBtn) {
+      els.uberAgentCloseBtn.addEventListener("click", () => {
+        closeUberAgentDrawer({ restoreFocus: true });
+      });
+    }
+    if (els.uberAgentNewChatBtn) {
+      els.uberAgentNewChatBtn.addEventListener("click", () => {
+        const messages =
+          state.uberAgent.stateData && Array.isArray(state.uberAgent.stateData.messages)
+            ? state.uberAgent.stateData.messages
+            : [];
+        if (messages.length === 0) void handleUberAgentReset();
+        else setUberResetConfirmOpen(!state.uberAgent.resetConfirmOpen);
+      });
+    }
+    if (els.uberAgentResetConfirmBtn) {
+      els.uberAgentResetConfirmBtn.addEventListener("click", () => void handleUberAgentReset());
+    }
+    if (els.uberAgentResetCancelBtn) {
+      els.uberAgentResetCancelBtn.addEventListener("click", () => {
+        setUberResetConfirmOpen(false, { restoreFocus: true });
+      });
+    }
+    if (els.uberAgentErrorDismiss) {
+      els.uberAgentErrorDismiss.addEventListener("click", () => setUberAgentError(null));
+    }
+    if (els.uberAgentContextBtn) {
+      els.uberAgentContextBtn.addEventListener("click", () => {
+        state.uberAgent.contextEnabled = !state.uberAgent.contextEnabled;
+        updateUberContextPill();
+      });
+    }
+
+    bindUberComposerEvents();
+
+    if (els.uberAgentThread) {
+      els.uberAgentThread.addEventListener("scroll", () => updateUberScrollBottomButton());
+    }
+    if (els.uberAgentScrollBottomBtn) {
+      els.uberAgentScrollBottomBtn.addEventListener("click", () => {
+        scrollUberThreadToBottom({ smooth: true });
+      });
+    }
+    if (els.uberAgentLightbox) {
+      els.uberAgentLightbox.addEventListener("click", (event) => {
+        if (event && event.target === els.uberAgentLightbox) {
+          closeUberLightbox({ restoreFocus: true });
+        }
+      });
+    }
+    if (els.uberAgentLightboxClose) {
+      els.uberAgentLightboxClose.addEventListener("click", () => {
+        closeUberLightbox({ restoreFocus: true });
+      });
+    }
+
+    bindUberPopstateAndSwipeEvents();
     updateUberContextPill();
     updateUberComposerControls();
   }

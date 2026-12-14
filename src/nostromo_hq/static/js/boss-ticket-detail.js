@@ -1,57 +1,88 @@
-  function renderBossTicketDetail(detail) {
-    if (!els.bossDialogueDetail || !els.bossDialogueEmpty) {
-      return;
+  function resetBossTicketDetailEmpty() {
+    state.bossDialoguePendingScrollBehavior = null;
+    state.bossDialogueNeedsAnchorOnTabShow = false;
+    clearBossSpotlightHighlight();
+    if (state.bossDialogueModalOpen) {
+      closeBossDialogueModal({ restoreFocus: false, preserveNavigation: true });
     }
-    if (!detail) {
-      state.bossDialoguePendingScrollBehavior = null;
-      state.bossDialogueNeedsAnchorOnTabShow = false;
-      clearBossSpotlightHighlight();
-      if (state.bossDialogueModalOpen) {
-        closeBossDialogueModal({ restoreFocus: false, preserveNavigation: true });
-      }
-      els.bossDialogueDetail.classList.add("hidden");
-      els.bossDialogueEmpty.classList.remove("hidden");
-      if (els.bossDialogueJumpLatest) {
-        els.bossDialogueJumpLatest.classList.add("hidden");
-      }
-      if (els.bossTicketDescription && typeof els.bossTicketDescription.removeAttribute === "function") {
-        els.bossTicketDescription.removeAttribute("data-render-fingerprint");
-      }
-      if (els.bossDialogueViewport && typeof els.bossDialogueViewport.removeAttribute === "function") {
-        els.bossDialogueViewport.removeAttribute("data-rendered-ticket-id");
-      }
-      if (els.bossDialogueThread && typeof els.bossDialogueThread.removeAttribute === "function") {
-        els.bossDialogueThread.removeAttribute("data-render-fingerprint");
-        els.bossDialogueThread.removeAttribute("data-rendered-ticket-id");
-      }
-      if (els.bossWorkflowGraph && typeof els.bossWorkflowGraph.removeAttribute === "function") {
-        els.bossWorkflowGraph.removeAttribute("data-render-fingerprint");
-        els.bossWorkflowGraph.removeAttribute("data-rendered-ticket-id");
-        els.bossWorkflowGraph.removeAttribute("data-bounce-aligned");
-      }
-      syncBossMobileDetailTicketKey("—");
-      renderBossCrewControls(null);
-      renderBossDialogueTriageStatus(null);
-      if (typeof renderBossEffortAdvisor === "function") {
-        renderBossEffortAdvisor(null);
-      }
-      if (typeof updateUberContextPill === "function") {
-        updateUberContextPill();
-      }
-      return;
+    els.bossDialogueDetail.classList.add("hidden");
+    els.bossDialogueEmpty.classList.remove("hidden");
+    if (els.bossDialogueJumpLatest) {
+      els.bossDialogueJumpLatest.classList.add("hidden");
     }
+    if (els.bossTicketDescription && typeof els.bossTicketDescription.removeAttribute === "function") {
+      els.bossTicketDescription.removeAttribute("data-render-fingerprint");
+    }
+    if (els.bossDialogueViewport && typeof els.bossDialogueViewport.removeAttribute === "function") {
+      els.bossDialogueViewport.removeAttribute("data-rendered-ticket-id");
+    }
+    if (els.bossDialogueThread && typeof els.bossDialogueThread.removeAttribute === "function") {
+      els.bossDialogueThread.removeAttribute("data-render-fingerprint");
+      els.bossDialogueThread.removeAttribute("data-rendered-ticket-id");
+    }
+    if (els.bossWorkflowGraph && typeof els.bossWorkflowGraph.removeAttribute === "function") {
+      els.bossWorkflowGraph.removeAttribute("data-render-fingerprint");
+      els.bossWorkflowGraph.removeAttribute("data-rendered-ticket-id");
+      els.bossWorkflowGraph.removeAttribute("data-bounce-aligned");
+    }
+    syncBossMobileDetailTicketKey("—");
+    renderBossCrewControls(null);
+    renderBossDialogueTriageStatus(null);
+    if (typeof renderBossEffortAdvisor === "function") renderBossEffortAdvisor(null);
+    if (typeof updateUberContextPill === "function") updateUberContextPill();
+  }
 
+  function renderBossTicketDurationBadge(detail) {
+    if (!els.bossTicketDuration) return;
+    const durRun = getEffectiveTicketRun(detail);
+    const isRunLive = Boolean(durRun && durRun.status === "running");
+    let durationLabel = "";
+    if (isRunLive && durRun.started_at) {
+      const liveSecs = computeElapsedSeconds(durRun.started_at);
+      if (liveSecs !== null) {
+        durationLabel = `Running · ${formatCompactElapsed(liveSecs)}`;
+        els.bossTicketDuration.setAttribute("data-crew-elapsed-run", durRun.started_at);
+        els.bossTicketDuration.setAttribute("data-crew-elapsed-prefix", "Running · ");
+      }
+    } else {
+      els.bossTicketDuration.removeAttribute("data-crew-elapsed-run");
+      els.bossTicketDuration.removeAttribute("data-crew-elapsed-prefix");
+      if (durRun && typeof durRun.total_duration_sec === "number" && durRun.total_duration_sec > 0) {
+        durationLabel = `Duration: ${formatCompactElapsed(durRun.total_duration_sec)}`;
+      } else if (durRun && durRun.started_at && durRun.finished_at) {
+        const secs = computeElapsedSeconds(durRun.started_at, durRun.finished_at);
+        if (secs !== null && secs > 0) durationLabel = `Duration: ${formatCompactElapsed(secs)}`;
+      } else if (
+        String(detail.status || "").trim().toLowerCase() === "done" &&
+        detail.created_at &&
+        detail.updated_at
+      ) {
+        const fallbackSecs = computeElapsedSeconds(detail.created_at, detail.updated_at);
+        if (fallbackSecs !== null && fallbackSecs > 0) {
+          durationLabel = `Duration: ${formatCompactElapsed(fallbackSecs)}`;
+        }
+      }
+    }
+    if (durationLabel) {
+      els.bossTicketDuration.textContent = durationLabel;
+      els.bossTicketDuration.classList.remove("hidden");
+      els.bossTicketDuration.classList.toggle("is-live", isRunLive);
+    } else {
+      els.bossTicketDuration.textContent = "";
+      els.bossTicketDuration.classList.add("hidden");
+      els.bossTicketDuration.classList.remove("is-live");
+    }
+    syncCrewElapsedTicker();
+  }
+
+  function renderBossTicketHeaderActions(detail) {
     els.bossDialogueEmpty.classList.add("hidden");
     els.bossDialogueDetail.classList.remove("hidden");
     setNotice(els.bossDialogueError, null);
     syncBossMobileDetailTicketKey(detail.ticket_key);
     renderBossCrewControls(detail);
-    if (typeof renderBossEffortAdvisor === "function") {
-      renderBossEffortAdvisor(detail);
-    }
-    if (typeof updateUberContextPill === "function") {
-      updateUberContextPill();
-    }
+    if (typeof renderBossEffortAdvisor === "function") renderBossEffortAdvisor(detail);
+    if (typeof updateUberContextPill === "function") updateUberContextPill();
 
     els.bossTicketKey.textContent = detail.ticket_key;
     if (els.bossOpenTicketsBtn) {
@@ -71,58 +102,14 @@
       formatTicketStatusLabel(detail.status),
       ticketStatusVariant(detail.status)
     );
-    if (els.bossTicketDuration) {
-      const durRun = getEffectiveTicketRun(detail);
-      const isRunLive = Boolean(durRun && durRun.status === "running");
-      let durationLabel = "";
-      if (isRunLive && durRun.started_at) {
-        const liveSecs = computeElapsedSeconds(durRun.started_at);
-        if (liveSecs !== null) {
-          durationLabel = `Running · ${formatCompactElapsed(liveSecs)}`;
-          els.bossTicketDuration.setAttribute("data-crew-elapsed-run", durRun.started_at);
-          els.bossTicketDuration.setAttribute("data-crew-elapsed-prefix", "Running · ");
-        }
-      } else {
-        els.bossTicketDuration.removeAttribute("data-crew-elapsed-run");
-        els.bossTicketDuration.removeAttribute("data-crew-elapsed-prefix");
-        if (durRun && typeof durRun.total_duration_sec === "number" && durRun.total_duration_sec > 0) {
-          durationLabel = `Duration: ${formatCompactElapsed(durRun.total_duration_sec)}`;
-        } else if (durRun && durRun.started_at && durRun.finished_at) {
-          const secs = computeElapsedSeconds(durRun.started_at, durRun.finished_at);
-          if (secs !== null && secs > 0) {
-            durationLabel = `Duration: ${formatCompactElapsed(secs)}`;
-          }
-        } else if (
-          String(detail.status || "").trim().toLowerCase() === "done" &&
-          detail.created_at &&
-          detail.updated_at
-        ) {
-          const fallbackSecs = computeElapsedSeconds(detail.created_at, detail.updated_at);
-          if (fallbackSecs !== null && fallbackSecs > 0) {
-            durationLabel = `Duration: ${formatCompactElapsed(fallbackSecs)}`;
-          }
-        }
-      }
-      if (durationLabel) {
-        els.bossTicketDuration.textContent = durationLabel;
-        els.bossTicketDuration.classList.remove("hidden");
-        els.bossTicketDuration.classList.toggle("is-live", isRunLive);
-      } else {
-        els.bossTicketDuration.textContent = "";
-        els.bossTicketDuration.classList.add("hidden");
-        els.bossTicketDuration.classList.remove("is-live");
-      }
-      syncCrewElapsedTicker();
-    }
+    renderBossTicketDurationBadge(detail);
     els.bossTicketTitle.textContent = detail.title;
+  }
 
+  function renderBossTicketDescription(detail) {
     const branchParts = [];
-    if (detail.branch) {
-      branchParts.push(`branch: ${detail.branch}`);
-    }
-    if (detail.commit_hash) {
-      branchParts.push(`commit: ${detail.commit_hash}`);
-    }
+    if (detail.branch) branchParts.push(`branch: ${detail.branch}`);
+    if (detail.commit_hash) branchParts.push(`commit: ${detail.commit_hash}`);
     if (branchParts.length > 0) {
       const nextBranchText = branchParts.join(" · ");
       els.bossTicketBranchRow.classList.remove("hidden");
@@ -130,9 +117,7 @@
         els.bossTicketBranchRow.textContent = nextBranchText;
       }
     } else {
-      if (els.bossTicketBranchRow.textContent) {
-        els.bossTicketBranchRow.textContent = "";
-      }
+      if (els.bossTicketBranchRow.textContent) els.bossTicketBranchRow.textContent = "";
       els.bossTicketBranchRow.classList.add("hidden");
     }
 
@@ -144,13 +129,91 @@
       maxChars: DESC_CLAMP_3_CHARS,
       key: `ticket-desc|${detail.id}`,
     });
+  }
 
+  function renderBossDialogueDisclosureBar(detail, visibleCount, threadExpanded, swapChildren) {
+    if (!els.bossDialogueDisclosureBar) return;
+    if (visibleCount <= DEFAULT_BOSS_DIALOGUE_LIMIT) {
+      swapChildren(els.bossDialogueDisclosureBar);
+      els.bossDialogueDisclosureBar.classList.add("hidden");
+      return;
+    }
+    const hiddenCount = visibleCount - DEFAULT_BOSS_DIALOGUE_LIMIT;
+    const threadToggleBtn = el(
+      "button",
+      "btn-secondary btn-disclosure boss-dialogue-disclosure-btn",
+      threadExpanded
+        ? `Show latest ${DEFAULT_BOSS_DIALOGUE_LIMIT}`
+        : `Earlier messages (${hiddenCount})`
+    );
+    threadToggleBtn.type = "button";
+    threadToggleBtn.setAttribute("aria-expanded", String(threadExpanded));
+    threadToggleBtn.addEventListener("click", () => {
+      const expanding = !state.bossThreadExpanded[detail.id];
+      const activeContainer = getBossDialogueScrollContainer();
+      if (expanding && activeContainer) {
+        const beforeMetrics = getBossDialogueScrollMetrics(activeContainer);
+        state.bossDialoguePendingScrollBehavior = {
+          type: "preserve-prepend-anchor",
+          prevScrollHeight: beforeMetrics.scrollHeight,
+          prevScrollTop: beforeMetrics.scrollTop,
+        };
+      } else {
+        state.bossDialoguePendingScrollBehavior = { type: "anchor-bottom" };
+      }
+      state.bossThreadExpanded[detail.id] = expanding;
+      if (state.selectedBossTicketDetail) {
+        renderBossTicketDetail(state.selectedBossTicketDetail);
+      }
+    });
+    if (typeof document.createDocumentFragment === "function") {
+      const discFrag = document.createDocumentFragment();
+      discFrag.appendChild(threadToggleBtn);
+      swapChildren(els.bossDialogueDisclosureBar, discFrag);
+    } else {
+      swapChildren(els.bossDialogueDisclosureBar, threadToggleBtn);
+    }
+    els.bossDialogueDisclosureBar.classList.remove("hidden");
+  }
+
+  function applyBossDialogueScrollAnchor(scrollContainer, pendingScroll, sameRenderedTicket, prevMetrics) {
+    if (!scrollContainer) return;
+    if (pendingScroll && pendingScroll.type === "spotlight") return;
+    if (pendingScroll && pendingScroll.type === "preserve-prepend-anchor") {
+      const nextMetrics = getBossDialogueScrollMetrics(scrollContainer);
+      const heightDelta = Math.max(0, nextMetrics.scrollHeight - pendingScroll.prevScrollHeight);
+      scrollContainer.scrollTop = Math.max(0, pendingScroll.prevScrollTop + heightDelta);
+      scrollContainer.scrollLeft = prevMetrics.scrollLeft;
+      if (scrollContainer.dataset) scrollContainer.dataset.scrollAutoFollowed = "1";
+      return;
+    }
+    if ((pendingScroll && pendingScroll.type === "anchor-bottom") || !sameRenderedTicket) {
+      const nextMetrics = getBossDialogueScrollMetrics(scrollContainer);
+      scrollBossDialogueToBottom(scrollContainer, { smooth: false });
+      scrollContainer.scrollLeft = 0;
+      state.bossDialogueNeedsAnchorOnTabShow = Boolean(
+        scrollContainer === els.bossDialogueViewport &&
+        (state.activeTab !== "boss" || !nextMetrics.hasLayoutMetrics)
+      );
+      return;
+    }
+    const wasPinnedToBottom =
+      prevMetrics.hasLayoutMetrics &&
+      prevMetrics.distanceFromBottom <= BOSS_DIALOGUE_AUTO_FOLLOW_THRESHOLD_PX;
+    if (wasPinnedToBottom) {
+      scrollBossDialogueToBottom(scrollContainer, { smooth: false });
+    } else {
+      scrollContainer.scrollTop = prevMetrics.scrollTop;
+      scrollContainer.scrollLeft = prevMetrics.scrollLeft;
+    }
+  }
+
+  function renderBossTicketDialogueSection(detail) {
     const allEntries = Array.isArray(detail.context) ? detail.context : [];
     const dialogueEntries = allEntries.filter(
       (entry) => entry.kind === "comment" && (entry.role === "boss" || entry.role === "user")
     );
-    const visibleEntries =
-      state.bossDialogueMode === "chat" ? dialogueEntries : allEntries;
+    const visibleEntries = state.bossDialogueMode === "chat" ? dialogueEntries : allEntries;
 
     if (els.bossDialogueModeChat) {
       const isChat = state.bossDialogueMode === "chat";
@@ -164,32 +227,28 @@
     }
     if (els.bossDialogueHeading) {
       els.bossDialogueHeading.textContent =
-        state.bossDialogueMode === "all"
-          ? "Full Ticket Timeline"
-          : "Boss ↔ Ticket Author Dialogue";
+        state.bossDialogueMode === "all" ? "Full Ticket Timeline" : "Boss ↔ Ticket Author Dialogue";
     }
-
     els.bossDialogueCount.textContent =
       state.bossDialogueMode === "chat"
         ? `${dialogueEntries.length} dialogue (${allEntries.length} total)`
         : `${allEntries.length} timeline entries`;
-
     renderBossDialogueTriageStatus(detail);
 
     const swapChildren =
       typeof replaceNodeChildren === "function"
         ? replaceNodeChildren
         : (target, ...nodes) => {
-          if (!target) return;
-          if (typeof target.replaceChildren === "function") {
-            target.replaceChildren(...nodes);
-          } else {
-            clearNode(target);
-            for (const child of nodes) {
-              if (child !== null && child !== undefined) target.appendChild(child);
+            if (!target) return;
+            if (typeof target.replaceChildren === "function") {
+              target.replaceChildren(...nodes);
+            } else {
+              clearNode(target);
+              for (const child of nodes) {
+                if (child !== null && child !== undefined) target.appendChild(child);
+              }
             }
-          }
-        };
+          };
 
     const threadEl = els.bossDialogueThread;
     const scrollContainer = getBossDialogueScrollContainer();
@@ -205,24 +264,16 @@
     const nextThreadFingerprint =
       typeof buildBossDialogueThreadFingerprint === "function"
         ? buildBossDialogueThreadFingerprint(
-          detail,
-          state.bossDialogueMode,
-          threadExpanded,
-          visibleEntries.length,
-          shownEntries,
-          startIdx
-        )
+            detail, state.bossDialogueMode, threadExpanded, visibleEntries.length, shownEntries, startIdx
+          )
         : [
-          String(detail.id),
-          detail.project || "",
-          state.bossDialogueMode || "chat",
-          threadExpanded ? "1" : "0",
-          String(visibleEntries.length),
-          ...shownEntries.map(
-            (entry, i) =>
-              `${entry.id ?? startIdx + i}|${entry.role || ""}|${entry.kind || ""}|${entry.artifact_path || ""}|${entry.created_at || ""}|${entry.content ?? ""}`
-          ),
-        ].join("\u0000");
+            String(detail.id), detail.project || "", state.bossDialogueMode || "chat",
+            threadExpanded ? "1" : "0", String(visibleEntries.length),
+            ...shownEntries.map(
+              (entry, i) =>
+                `${entry.id ?? startIdx + i}|${entry.role || ""}|${entry.kind || ""}|${entry.artifact_path || ""}|${entry.created_at || ""}|${entry.content ?? ""}`
+            ),
+          ].join("\u0000");
 
     const prevThreadFingerprint =
       threadEl && typeof threadEl.getAttribute === "function"
@@ -234,16 +285,12 @@
         (threadEl.childNodes && threadEl.childNodes.length > 0))
     );
     if (prevThreadFingerprint === nextThreadFingerprint && hasThreadChildren) {
-      if (typeof clearBossSpotlightHighlight === "function") {
-        clearBossSpotlightHighlight();
-      }
+      if (typeof clearBossSpotlightHighlight === "function") clearBossSpotlightHighlight();
       if (pendingScroll && pendingScroll.type === "anchor-bottom" && scrollContainer) {
         scrollBossDialogueToBottom(scrollContainer, { smooth: false });
       }
       updateBossDialogueJumpLatest();
-      if (state.bossDialogueModalOpen) {
-        renderBossDialogueModal(detail);
-      }
+      if (state.bossDialogueModalOpen) renderBossDialogueModal(detail);
       return;
     }
 
@@ -276,58 +323,12 @@
         scrollContainer.scrollTop = 0;
         scrollContainer.scrollLeft = 0;
       }
-      if (els.bossDialogueJumpLatest) {
-        els.bossDialogueJumpLatest.classList.add("hidden");
-      }
-      if (state.bossDialogueModalOpen) {
-        renderBossDialogueModal(detail);
-      }
+      if (els.bossDialogueJumpLatest) els.bossDialogueJumpLatest.classList.add("hidden");
+      if (state.bossDialogueModalOpen) renderBossDialogueModal(detail);
       return;
     }
 
-    if (els.bossDialogueDisclosureBar) {
-      if (visibleEntries.length > DEFAULT_BOSS_DIALOGUE_LIMIT) {
-        const hiddenCount = visibleEntries.length - DEFAULT_BOSS_DIALOGUE_LIMIT;
-        const threadToggleBtn = el(
-          "button",
-          "btn-secondary btn-disclosure boss-dialogue-disclosure-btn",
-          threadExpanded
-            ? `Show latest ${DEFAULT_BOSS_DIALOGUE_LIMIT}`
-            : `Earlier messages (${hiddenCount})`
-        );
-        threadToggleBtn.type = "button";
-        threadToggleBtn.setAttribute("aria-expanded", String(threadExpanded));
-        threadToggleBtn.addEventListener("click", () => {
-          const expanding = !state.bossThreadExpanded[detail.id];
-          const activeContainer = getBossDialogueScrollContainer();
-          if (expanding && activeContainer) {
-            const beforeMetrics = getBossDialogueScrollMetrics(activeContainer);
-            state.bossDialoguePendingScrollBehavior = {
-              type: "preserve-prepend-anchor",
-              prevScrollHeight: beforeMetrics.scrollHeight,
-              prevScrollTop: beforeMetrics.scrollTop,
-            };
-          } else {
-            state.bossDialoguePendingScrollBehavior = { type: "anchor-bottom" };
-          }
-          state.bossThreadExpanded[detail.id] = expanding;
-          if (state.selectedBossTicketDetail) {
-            renderBossTicketDetail(state.selectedBossTicketDetail);
-          }
-        });
-        if (typeof document.createDocumentFragment === "function") {
-          const discFrag = document.createDocumentFragment();
-          discFrag.appendChild(threadToggleBtn);
-          swapChildren(els.bossDialogueDisclosureBar, discFrag);
-        } else {
-          swapChildren(els.bossDialogueDisclosureBar, threadToggleBtn);
-        }
-        els.bossDialogueDisclosureBar.classList.remove("hidden");
-      } else {
-        swapChildren(els.bossDialogueDisclosureBar);
-        els.bossDialogueDisclosureBar.classList.add("hidden");
-      }
-    }
+    renderBossDialogueDisclosureBar(detail, visibleEntries.length, threadExpanded, swapChildren);
 
     const threadFrag =
       typeof document.createDocumentFragment === "function"
@@ -341,18 +342,12 @@
         clamp: true,
         noteIdPrefix: "boss-msg",
       });
-      if (threadFrag) {
-        threadFrag.appendChild(li);
-      } else {
-        threadNodes.push(li);
-      }
+      if (threadFrag) threadFrag.appendChild(li);
+      else threadNodes.push(li);
     }
+    if (threadFrag) swapChildren(threadEl, threadFrag);
+    else swapChildren(threadEl, ...threadNodes);
 
-    if (threadFrag) {
-      swapChildren(threadEl, threadFrag);
-    } else {
-      swapChildren(threadEl, ...threadNodes);
-    }
     if (threadEl && typeof threadEl.setAttribute === "function") {
       threadEl.setAttribute("data-render-fingerprint", nextThreadFingerprint);
       threadEl.setAttribute("data-rendered-ticket-id", String(detail.id));
@@ -360,46 +355,20 @@
     if (els.bossDialogueViewport && typeof els.bossDialogueViewport.setAttribute === "function") {
       els.bossDialogueViewport.setAttribute("data-rendered-ticket-id", String(detail.id));
     }
-
-    if (scrollContainer) {
-      if (pendingScroll && pendingScroll.type === "spotlight") {
-        // Spotlight jump will scroll the target entry into view without bottom override.
-      } else if (pendingScroll && pendingScroll.type === "preserve-prepend-anchor") {
-        const nextMetrics = getBossDialogueScrollMetrics(scrollContainer);
-        const heightDelta = Math.max(0, nextMetrics.scrollHeight - pendingScroll.prevScrollHeight);
-        scrollContainer.scrollTop = Math.max(0, pendingScroll.prevScrollTop + heightDelta);
-        scrollContainer.scrollLeft = prevMetrics.scrollLeft;
-        if (scrollContainer.dataset) {
-          scrollContainer.dataset.scrollAutoFollowed = "1";
-        }
-      } else if ((pendingScroll && pendingScroll.type === "anchor-bottom") || !sameRenderedTicket) {
-        const nextMetrics = getBossDialogueScrollMetrics(scrollContainer);
-        scrollBossDialogueToBottom(scrollContainer, { smooth: false });
-        scrollContainer.scrollLeft = 0;
-        if (
-          scrollContainer === els.bossDialogueViewport &&
-          (state.activeTab !== "boss" || !nextMetrics.hasLayoutMetrics)
-        ) {
-          state.bossDialogueNeedsAnchorOnTabShow = true;
-        } else {
-          state.bossDialogueNeedsAnchorOnTabShow = false;
-        }
-      } else {
-        const wasPinnedToBottom =
-          prevMetrics.hasLayoutMetrics &&
-          prevMetrics.distanceFromBottom <= BOSS_DIALOGUE_AUTO_FOLLOW_THRESHOLD_PX;
-        if (wasPinnedToBottom) {
-          scrollBossDialogueToBottom(scrollContainer, { smooth: false });
-        } else {
-          scrollContainer.scrollTop = prevMetrics.scrollTop;
-          scrollContainer.scrollLeft = prevMetrics.scrollLeft;
-        }
-      }
-    }
+    applyBossDialogueScrollAnchor(scrollContainer, pendingScroll, sameRenderedTicket, prevMetrics);
     updateBossDialogueJumpLatest();
-    if (state.bossDialogueModalOpen) {
-      renderBossDialogueModal(detail);
+    if (state.bossDialogueModalOpen) renderBossDialogueModal(detail);
+  }
+
+  function renderBossTicketDetail(detail) {
+    if (!els.bossDialogueDetail || !els.bossDialogueEmpty) return;
+    if (!detail) {
+      resetBossTicketDetailEmpty();
+      return;
     }
+    renderBossTicketHeaderActions(detail);
+    renderBossTicketDescription(detail);
+    renderBossTicketDialogueSection(detail);
   }
 
   function scrollBossDesktopDetailIntoView() {

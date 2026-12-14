@@ -335,7 +335,10 @@ def test_app_js_clamping_collision_safe_persistence_and_limits(tmp_path: Path) -
     ):
         assert preserved_field not in refresh_fn
 
-    bind_fn = _extract_js_function(js, "bindEvents")
+    bind_fn = "\n".join(
+        _extract_js_function(js, name)
+        for name in ("bindEvents", "bindBossDialogueEvents", "bindBossFilterEvents")
+    )
     assert "state.overviewTelemetryExpanded = false;" in bind_fn
     assert "state.bossAgentCoreExpanded = els.bossAgentDetails.open;" in bind_fn
 
@@ -425,7 +428,9 @@ def test_cycle2_mobile_badge_containment_workload_clamp_and_state_soundness(
     assert "if (els.bossCrewLogDetails.open !== shouldOpen)" in crew_fn
     assert "els.bossCrewLogDetails.dataset.programmaticOpen = String(shouldOpen);" in crew_fn
 
-    bind_fn = _extract_js_function(js, "bindEvents")
+    bind_fn = "\n".join(
+        _extract_js_function(js, name) for name in ("bindEvents", "bindBossDialogueEvents")
+    )
     assert "els.bossCrewLogDetails.dataset.programmaticOpen" in bind_fn
     assert "els.bossCrewLogDetails.dataset.ticketId" in bind_fn
 

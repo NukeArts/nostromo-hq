@@ -129,6 +129,14 @@ def _extract_cpu_helpers(js: str) -> str:
             "createProgressBar",
             "createDetailRow",
             "setCustomTooltip",
+            "buildPerCoreCpuStrip",
+            "buildCpuMetricCard",
+            "buildMemoryMetricCard",
+            "buildDiskMetricCard",
+            "buildPowerProfileBlock",
+            "buildAgentBudgetCard",
+            "buildThermalMetricCard",
+            "buildHostMetaStrip",
             "renderMetrics",
         )
     )

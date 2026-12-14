@@ -355,7 +355,9 @@ def test_boss_crew_log_details_programmatic_sync_does_not_poison_toggle_state(
     js = client.get("/static/app.js").text
 
     crew_controls_fn = _extract_js_function(js, "renderBossCrewControls")
-    bind_events_fn = _extract_js_function(js, "bindEvents")
+    bind_events_fn = "\n".join(
+        _extract_js_function(js, name) for name in ("bindEvents", "bindBossDialogueEvents")
+    )
 
     # Extract the bossCrewLogDetails toggle listener block inside bindEvents().
     listener_match = re.search(
@@ -427,7 +429,9 @@ def test_cycle2_boss_crew_log_state_machine_and_null_prototype_soundness(
 
     crew_fn = _extract_js_function(js, "renderBossCrewControls")
     start_fn = _extract_js_function(js, "handleStartCrewClick")
-    bind_fn = _extract_js_function(js, "bindEvents")
+    bind_fn = "\n".join(
+        _extract_js_function(js, name) for name in ("bindEvents", "bindBossDialogueEvents")
+    )
     agent_fn = extract_agent_view_bundle(js, _extract_js_function)
     refresh_fn = _extract_js_function(js, "refreshDashboard")
 
