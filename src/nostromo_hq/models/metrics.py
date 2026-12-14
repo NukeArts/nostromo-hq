@@ -271,11 +271,11 @@ class PowerProfileState(BaseModel):
     """Persisted mini-PC fan/CPU throttling profile shared with autopilot and crew."""
 
     profile: PowerProfileName = "balanced"
-    max_crews: int = 2
+    max_crews: int = 3
     cpu_quota: str | None = "400%"
     nice: int = 5
-    thermal_guard_c: float = 75.0
-    description: str = "Balanced (2 crews · 4 cores · thermal guard 75°C)"
+    thermal_guard_c: float = 85.0
+    description: str = "Balanced (3 crews · 4 cores · thermal guard 85°C)"
 
 
 class PowerProfileUpdate(BaseModel):

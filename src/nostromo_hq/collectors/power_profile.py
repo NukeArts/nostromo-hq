@@ -15,7 +15,7 @@ from nostromo_hq.models import PowerProfileName, PowerProfileState
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_THERMAL_GUARD_C = 75.0
+DEFAULT_THERMAL_GUARD_C = 85.0
 
 POWER_PROFILES: dict[PowerProfileName, dict[str, Any]] = {
     "quiet": {
@@ -25,16 +25,16 @@ POWER_PROFILES: dict[PowerProfileName, dict[str, Any]] = {
         "description": "Quiet fan (1 crew max · 2 cores · nice +10)",
     },
     "balanced": {
-        "max_crews": 2,
+        "max_crews": 3,
         "cpu_quota": "400%",
         "nice": 5,
-        "description": "Balanced (2 crews · 4 cores · thermal guard)",
+        "description": "Balanced (3 crews · 4 cores · thermal guard 85°C)",
     },
     "full": {
         "max_crews": 6,
         "cpu_quota": None,
         "nice": 0,
-        "description": "Full speed (6 crews · all 6 cores uncapped)",
+        "description": "Full speed (6 crews · full cgroup CPU · 92°C brake)",
     },
 }
 

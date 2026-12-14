@@ -291,7 +291,7 @@
     const activeProfile = (state.powerProfile && state.powerProfile.profile) || "balanced";
     const profileDesc =
       (state.powerProfile && state.powerProfile.description) ||
-      "Balanced (2 crews · 4 cores · thermal guard 75°C)";
+      "Balanced (3 crews · 4 cores · thermal guard 85°C)";
     const powerBlock = el("div", "power-profile-block");
     const powerRow = el("div", "power-profile-row");
     const powerLabel = el("span", "power-profile-label", "Fan / Power Mode");

@@ -16,7 +16,7 @@ def test_power_profile_defaults_and_persistence(tmp_path: Path) -> None:
 
     default = load_power_profile(settings)
     assert default.profile == "balanced"
-    assert default.max_crews == 2
+    assert default.max_crews == 3
     assert default.cpu_quota == "400%"
     assert default.nice == 5
 
@@ -37,13 +37,13 @@ def test_power_profile_defaults_and_persistence(tmp_path: Path) -> None:
     assert full.cpu_quota is None
     assert full.nice == 0
 
-    # CrewManager dynamically reflects power profile slot ceiling (1 / 2 / 6)
+    # CrewManager dynamically reflects power profile slot ceiling (1 / 3 / 6)
     from nostromo_hq.collectors.crew import CrewManager
 
     mgr = CrewManager(settings)
     assert mgr.list_runs().max_concurrent_crews == 6
     save_power_profile(settings, "balanced")
-    assert mgr.list_runs().max_concurrent_crews == 2
+    assert mgr.list_runs().max_concurrent_crews == 3
     save_power_profile(settings, "quiet")
     assert mgr.list_runs().max_concurrent_crews == 1
 
