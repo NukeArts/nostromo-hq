@@ -366,6 +366,18 @@
     return false;
   }
 
+  function toggleFleetFilterFlag(flagName) {
+    if (depsUi.viewMode === "advisories") {
+      depsUi.viewMode = "fleet";
+      depsUi[flagName] = true;
+    } else {
+      depsUi[flagName] = !depsUi[flagName];
+    }
+    if (typeof renderDependenciesModal === "function") {
+      renderDependenciesModal();
+    }
+  }
+
   function bindDependenciesEvents() {
     const dom = getDepsDom();
     if (dom.overviewBtn) {
@@ -418,17 +430,7 @@
       });
     }
     if (dom.kpiDrift) {
-      dom.kpiDrift.addEventListener("click", () => {
-        if (depsUi.viewMode === "advisories") {
-          depsUi.viewMode = "fleet";
-          depsUi.driftOnly = true;
-        } else {
-          depsUi.driftOnly = !depsUi.driftOnly;
-        }
-        if (typeof renderDependenciesModal === "function") {
-          renderDependenciesModal();
-        }
-      });
+      dom.kpiDrift.addEventListener("click", () => toggleFleetFilterFlag("driftOnly"));
     }
     if (dom.searchInput) {
       dom.searchInput.addEventListener("input", () => {
@@ -464,30 +466,10 @@
       });
     }
     if (dom.directToggle) {
-      dom.directToggle.addEventListener("click", () => {
-        if (depsUi.viewMode === "advisories") {
-          depsUi.viewMode = "fleet";
-          depsUi.directOnly = true;
-        } else {
-          depsUi.directOnly = !depsUi.directOnly;
-        }
-        if (typeof renderDependenciesModal === "function") {
-          renderDependenciesModal();
-        }
-      });
+      dom.directToggle.addEventListener("click", () => toggleFleetFilterFlag("directOnly"));
     }
     if (dom.driftToggle) {
-      dom.driftToggle.addEventListener("click", () => {
-        if (depsUi.viewMode === "advisories") {
-          depsUi.viewMode = "fleet";
-          depsUi.driftOnly = true;
-        } else {
-          depsUi.driftOnly = !depsUi.driftOnly;
-        }
-        if (typeof renderDependenciesModal === "function") {
-          renderDependenciesModal();
-        }
-      });
+      dom.driftToggle.addEventListener("click", () => toggleFleetFilterFlag("driftOnly"));
     }
     if (dom.resetBtn) {
       dom.resetBtn.addEventListener("click", () => {

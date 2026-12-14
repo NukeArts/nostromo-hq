@@ -348,7 +348,7 @@ def test_structured_expanded_telemetry_notes_parser_and_dom_chipizer(tmp_path: P
         assert "fetch(" not in fn_body
 
     # Verify createClampableNote is invoked on Overview + Agent Latest + Agent Earlier Runs.
-    assert "createClampableNote(" in _extract_js_function(js, "renderTelemetry")
+    assert "createClampableNote(" in _extract_js_function(js, "buildTelemetryRunRow")
     agent_fn = extract_agent_view_bundle(js, _extract_js_function)
     assert agent_fn.count("createClampableNote(") >= 2
 

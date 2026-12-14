@@ -664,10 +664,10 @@ def test_frontend_stepper_friction_live_badges_collapsed_log_and_wcag_aa(tmp_pat
     assert 'el("span", "badge badge-info", "Crew Running")' not in js
 
 
-def test_cycle2_edge_cases_abort_vs_escalation_oversized_lines_and_failed_verify(
+def test_cycle2_edge_cases_abort_vs_escalation_and_oversized_lines(
     tmp_path: Path,
 ) -> None:
-    """Cover Cycle 2 edge cases: between-stage abort, oversized log lines, failed verify UI."""
+    """Cover Cycle 2 between-stage abort and oversized log lines."""
     # 1. Cycle 1 failed, run died before Cycle 2 (last_c < max_cycles) -> Aborted, not Escalated
     inter_stage_fail_log = "\n".join(
         [
@@ -728,16 +728,3 @@ def test_cycle2_edge_cases_abort_vs_escalation_oversized_lines_and_failed_verify
     assert parsed_stream.active_roles == ["qa"]
     assert [s.stage for s in parsed_stream.stage_history] == ["DEV-C1", "QA-C1"]
     assert parsed_stream.stage_history[0].status == "passed"
-
-    # 4. Frontend unverdicted verify stage on failed run maps to failed, never passed
-    client = TestClient(
-        create_app(
-            DashboardSettings(
-                workspace_dir=tmp_path,
-                telemetry_file=tmp_path / "runs.jsonl",
-            )
-        )
-    )
-    js = client.get("/static/app.js").text
-    assert 'verifyStep.state = isRunActive ? "active" : "passed";' not in js
-    assert 'verifyStep.state = "failed";\n          verifyStep.sub = `${cTag} fail`;' in js

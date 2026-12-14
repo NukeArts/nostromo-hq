@@ -381,9 +381,11 @@ def test_app_js_agent_deduplication_badge_discipline_and_idle_workloads(tmp_path
 
     # Overview telemetry uses 8-item disclosure limit and client-side re-render.
     tel_fn = _extract_js_function(js, "renderTelemetry")
+    telemetry_row_fn = _extract_js_function(js, "buildTelemetryRunRow")
     assert "DEFAULT_OVERVIEW_TELEMETRY_LIMIT" in tel_fn
-    assert "createClampableNote(" in tel_fn
+    assert "createClampableNote(" in telemetry_row_fn
     assert "fetch(" not in tel_fn
+    assert "fetch(" not in telemetry_row_fn
 
     # Workspaces condense >= 3 .agent-board files into <details> disclosure.
     ws_fn = "\n".join(

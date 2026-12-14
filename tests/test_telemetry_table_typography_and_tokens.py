@@ -490,8 +490,10 @@ def test_create_clampable_note_short_clamped_expanded_fallback_and_persistence(
     # Confirm interactive table features remain wired in renderTelemetry & renderAgentView.
     tel_fn = _extract_js_function(js, "renderTelemetry")
     assert "DEFAULT_OVERVIEW_TELEMETRY_LIMIT" in tel_fn
-    assert "createClampableNote(" in tel_fn
-    assert "badge-link" in tel_fn
+    assert "buildTelemetryRunRow(run, seenSignatures)" in tel_fn
+    telemetry_row_fn = _extract_js_function(js, "buildTelemetryRunRow")
+    assert "createClampableNote(" in telemetry_row_fn
+    assert "badge-link" in telemetry_row_fn
 
     agent_fn = extract_agent_view_bundle(js, _extract_js_function)
     assert "DEFAULT_AGENT_RUNS_LIMIT" in agent_fn

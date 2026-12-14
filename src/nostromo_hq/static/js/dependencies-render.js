@@ -330,115 +330,128 @@
     card.appendChild(trigger);
 
     if (isExpanded) {
-      const detail = el("div", "deps-row-detail");
-      const metaStrip = el("div", "deps-detail-meta-strip mono");
-      metaStrip.appendChild(el("span", "", `Normalized: ${pkg.normalized_name || pkg.name}`));
-      if (pkg.source) {
-        metaStrip.appendChild(el("span", "", `Source: ${pkg.source}`));
-      }
-      if (Array.isArray(pkg.manifests) && pkg.manifests.length > 0) {
-        metaStrip.appendChild(el("span", "", `Manifests: ${pkg.manifests.join(", ")}`));
-      }
-      detail.appendChild(metaStrip);
-
-      if (pkg.has_version_drift) {
-        const driftNote = el("div", "deps-detail-drift-callout deps-drift-callout-row");
-        driftNote.appendChild(
-          el(
-            "span",
-            "deps-drift-callout-text",
-            `Version drift detected: ${versions.join(", ")} across scanned projects.`
-          )
-        );
-        if (typeof buildDriftRemediateAction === "function") {
-          const driftBtn = buildDriftRemediateAction(pkg);
-          if (driftBtn) {
-            driftNote.appendChild(driftBtn);
-          }
-        }
-        detail.appendChild(driftNote);
-      }
-
-      if (typeof buildPackageDetailCveBlock === "function") {
-        const cveBlock = buildPackageDetailCveBlock(pkg);
-        if (cveBlock) {
-          detail.appendChild(cveBlock);
-        }
-      }
-
-      const occs = Array.isArray(pkg.project_versions) ? pkg.project_versions : [];
-      if (occs.length > 0) {
-        const tableWrap = el("div", "deps-detail-table-wrap");
-        const table = el("table", "deps-detail-table");
-        const thead = document.createElement("thead");
-        const headTr = document.createElement("tr");
-        for (const col of ["Project", "Version", "Scope", "Manifest", "Source"]) {
-          headTr.appendChild(el("th", "", col));
-        }
-        thead.appendChild(headTr);
-        table.appendChild(thead);
-
-        const tbody = document.createElement("tbody");
-        for (const occ of occs) {
-          const tr = document.createElement("tr");
-          const projTd = el("td", "mono");
-          projTd.setAttribute("data-label", "Project");
-          if (occ.project) {
-            const projBtn = el("button", "deps-project-link-btn mono", `${occ.project} ↗`);
-            projBtn.type = "button";
-            projBtn.setAttribute("data-project-nav", occ.project);
-            setCustomTooltip(
-              projBtn,
-              `Open ${occ.project} project overview`,
-              `Open project ${occ.project}`
-            );
-            projBtn.addEventListener("click", (event) => {
-              if (event && typeof event.stopPropagation === "function") {
-                event.stopPropagation();
-              }
-              if (typeof navigateFromDependenciesToProject === "function") {
-                navigateFromDependenciesToProject(occ.project);
-              }
-            });
-            projTd.appendChild(projBtn);
-          } else {
-            projTd.textContent = "—";
-          }
-          tr.appendChild(projTd);
-
-          const verTd = document.createElement("td");
-          verTd.setAttribute("data-label", "Version");
-          verTd.appendChild(
-            el(
-              "span",
-              pkg.has_version_drift ? "deps-ver-tag is-drift mono" : "deps-ver-tag mono",
-              occ.version || "unpinned"
-            )
-          );
-          tr.appendChild(verTd);
-
-          const scopeTd = el("td", "", occ.is_direct ? "Direct" : "Transitive");
-          scopeTd.setAttribute("data-label", "Scope");
-          tr.appendChild(scopeTd);
-
-          const manifestTd = el("td", "mono", occ.manifest || "—");
-          manifestTd.setAttribute("data-label", "Manifest");
-          tr.appendChild(manifestTd);
-
-          const sourceTd = el("td", "mono", occ.source || pkg.source || "—");
-          sourceTd.setAttribute("data-label", "Source");
-          tr.appendChild(sourceTd);
-          tbody.appendChild(tr);
-        }
-        table.appendChild(tbody);
-        tableWrap.appendChild(table);
-        detail.appendChild(tableWrap);
-      }
-
-      card.appendChild(detail);
+      card.appendChild(buildPackageDetailSection(pkg, versions));
     }
 
     return card;
+  }
+
+  function buildPackageDetailSection(pkg, versions) {
+    const detail = el("div", "deps-row-detail");
+    const metaStrip = el("div", "deps-detail-meta-strip mono");
+    metaStrip.appendChild(el("span", "", `Normalized: ${pkg.normalized_name || pkg.name}`));
+    if (pkg.source) {
+      metaStrip.appendChild(el("span", "", `Source: ${pkg.source}`));
+    }
+    if (Array.isArray(pkg.manifests) && pkg.manifests.length > 0) {
+      metaStrip.appendChild(el("span", "", `Manifests: ${pkg.manifests.join(", ")}`));
+    }
+    detail.appendChild(metaStrip);
+
+    if (pkg.has_version_drift) {
+      const driftNote = el("div", "deps-detail-drift-callout deps-drift-callout-row");
+      driftNote.appendChild(
+        el(
+          "span",
+          "deps-drift-callout-text",
+          `Version drift detected: ${versions.join(", ")} across scanned projects.`
+        )
+      );
+      if (typeof buildDriftRemediateAction === "function") {
+        const driftBtn = buildDriftRemediateAction(pkg);
+        if (driftBtn) {
+          driftNote.appendChild(driftBtn);
+        }
+      }
+      detail.appendChild(driftNote);
+    }
+
+    if (typeof buildPackageDetailCveBlock === "function") {
+      const cveBlock = buildPackageDetailCveBlock(pkg);
+      if (cveBlock) {
+        detail.appendChild(cveBlock);
+      }
+    }
+
+    const occs = Array.isArray(pkg.project_versions) ? pkg.project_versions : [];
+    if (occs.length > 0) {
+      detail.appendChild(buildPackageOccurrencesTable(pkg, occs));
+    }
+    return detail;
+  }
+
+  function buildPackageOccurrencesTable(pkg, occs) {
+    const tableWrap = el("div", "deps-detail-table-wrap");
+    const table = el("table", "deps-detail-table");
+    const thead = document.createElement("thead");
+    const headTr = document.createElement("tr");
+    for (const col of ["Project", "Version", "Scope", "Manifest", "Source"]) {
+      headTr.appendChild(el("th", "", col));
+    }
+    thead.appendChild(headTr);
+    table.appendChild(thead);
+
+    const tbody = document.createElement("tbody");
+    for (const occ of occs) {
+      const tr = document.createElement("tr");
+      const projTd = el("td", "mono");
+      projTd.setAttribute("data-label", "Project");
+      if (occ.project) {
+        projTd.appendChild(
+          buildDepsProjectNavButton(occ.project, "deps-project-link-btn mono", `${occ.project} ↗`)
+        );
+      } else {
+        projTd.textContent = "—";
+      }
+      tr.appendChild(projTd);
+
+      const verTd = document.createElement("td");
+      verTd.setAttribute("data-label", "Version");
+      verTd.appendChild(
+        el(
+          "span",
+          pkg.has_version_drift ? "deps-ver-tag is-drift mono" : "deps-ver-tag mono",
+          occ.version || "unpinned"
+        )
+      );
+      tr.appendChild(verTd);
+
+      const scopeTd = el("td", "", occ.is_direct ? "Direct" : "Transitive");
+      scopeTd.setAttribute("data-label", "Scope");
+      tr.appendChild(scopeTd);
+
+      const manifestTd = el("td", "mono", occ.manifest || "—");
+      manifestTd.setAttribute("data-label", "Manifest");
+      tr.appendChild(manifestTd);
+
+      const sourceTd = el("td", "mono", occ.source || pkg.source || "—");
+      sourceTd.setAttribute("data-label", "Source");
+      tr.appendChild(sourceTd);
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    tableWrap.appendChild(table);
+    return tableWrap;
+  }
+
+  function buildDepsProjectNavButton(projectName, className, label) {
+    const button = el("button", className, label);
+    button.type = "button";
+    button.setAttribute("data-project-nav", projectName);
+    setCustomTooltip(
+      button,
+      `Open ${projectName} project overview`,
+      `Open project ${projectName}`
+    );
+    button.addEventListener("click", (event) => {
+      if (event && typeof event.stopPropagation === "function") {
+        event.stopPropagation();
+      }
+      if (typeof navigateFromDependenciesToProject === "function") {
+        navigateFromDependenciesToProject(projectName);
+      }
+    });
+    return button;
   }
 
   function buildEmptyDepsState() {
@@ -494,78 +507,7 @@
       if (hasActiveDepsFilters() && rows.length === 0) {
         continue;
       }
-      const isExpanded =
-        depsUi.expandedProjects.has(proj.project) ||
-        Boolean(depsUi.projectFilter && depsUi.projectFilter === proj.project);
-
-      const group = el("section", "deps-project-group");
-      const header = el("div", "deps-project-header");
-
-      const toggleBtn = el("button", "deps-project-toggle-btn");
-      toggleBtn.type = "button";
-      toggleBtn.setAttribute("aria-expanded", isExpanded ? "true" : "false");
-
-      const left = el("div", "deps-project-header-left");
-      left.appendChild(el("span", "deps-row-chevron", isExpanded ? "▾" : "▸"));
-      left.appendChild(el("span", "deps-project-name mono", proj.project));
-      toggleBtn.appendChild(left);
-
-      const ecoSummary = Object.entries(proj.ecosystems || {})
-        .filter(([, count]) => count > 0)
-        .map(([eco, count]) => `${formatDepsEcosystemLabel(eco)} ${count}`)
-        .join(" · ");
-      const statsText = ecoSummary
-        ? `${rows.length} shown · ${ecoSummary}`
-        : `${rows.length} libraries`;
-      toggleBtn.appendChild(el("span", "deps-project-stats mono", statsText));
-
-      toggleBtn.addEventListener("click", () => {
-        if (depsUi.expandedProjects.has(proj.project)) {
-          depsUi.expandedProjects.delete(proj.project);
-        } else {
-          depsUi.expandedProjects.add(proj.project);
-        }
-        renderDependenciesModal();
-      });
-      header.appendChild(toggleBtn);
-
-      const openBtn = el("button", "btn-secondary deps-project-open-btn", "Open Project ↗");
-      openBtn.type = "button";
-      openBtn.setAttribute("data-project-nav", proj.project);
-      setCustomTooltip(
-        openBtn,
-        `Open ${proj.project} project overview`,
-        `Open project ${proj.project}`
-      );
-      openBtn.addEventListener("click", (event) => {
-        if (event && typeof event.stopPropagation === "function") {
-          event.stopPropagation();
-        }
-        if (typeof navigateFromDependenciesToProject === "function") {
-          navigateFromDependenciesToProject(proj.project);
-        }
-      });
-      header.appendChild(openBtn);
-      group.appendChild(header);
-
-      if (isExpanded) {
-        const rowsWrap = el("div", "deps-project-rows");
-        if (rows.length === 0) {
-          rowsWrap.appendChild(
-            el("div", "deps-scope-muted", "No external dependencies detected in this project.")
-          );
-        } else {
-          for (let i = 0; i < rows.length; i += 1) {
-            const item = rows[i];
-            const key = `proj:${proj.project}:${item.ecosystem}:${item.normalized_name}:${item.versions[0]}:${i}`;
-            rowsWrap.appendChild(
-              buildPackageRowNode(item, { rowKey: key, hideProjectCount: true })
-            );
-          }
-        }
-        group.appendChild(rowsWrap);
-      }
-      groups.push(group);
+      groups.push(buildDepsProjectGroup(proj, rows));
     }
 
     if (groups.length === 0) {
@@ -573,6 +515,70 @@
     } else {
       replaceNodeChildren(dom.listBody, ...groups);
     }
+  }
+
+  function buildDepsProjectGroup(proj, rows) {
+    const isExpanded =
+      depsUi.expandedProjects.has(proj.project) ||
+      Boolean(depsUi.projectFilter && depsUi.projectFilter === proj.project);
+
+    const group = el("section", "deps-project-group");
+    const header = el("div", "deps-project-header");
+
+    const toggleBtn = el("button", "deps-project-toggle-btn");
+    toggleBtn.type = "button";
+    toggleBtn.setAttribute("aria-expanded", isExpanded ? "true" : "false");
+
+    const left = el("div", "deps-project-header-left");
+    left.appendChild(el("span", "deps-row-chevron", isExpanded ? "▾" : "▸"));
+    left.appendChild(el("span", "deps-project-name mono", proj.project));
+    toggleBtn.appendChild(left);
+
+    const ecoSummary = Object.entries(proj.ecosystems || {})
+      .filter(([, count]) => count > 0)
+      .map(([eco, count]) => `${formatDepsEcosystemLabel(eco)} ${count}`)
+      .join(" · ");
+    const statsText = ecoSummary
+      ? `${rows.length} shown · ${ecoSummary}`
+      : `${rows.length} libraries`;
+    toggleBtn.appendChild(el("span", "deps-project-stats mono", statsText));
+
+    toggleBtn.addEventListener("click", () => {
+      if (depsUi.expandedProjects.has(proj.project)) {
+        depsUi.expandedProjects.delete(proj.project);
+      } else {
+        depsUi.expandedProjects.add(proj.project);
+      }
+      renderDependenciesModal();
+    });
+    header.appendChild(toggleBtn);
+
+    const openBtn = buildDepsProjectNavButton(
+      proj.project,
+      "btn-secondary deps-project-open-btn",
+      "Open Project ↗"
+    );
+    header.appendChild(openBtn);
+    group.appendChild(header);
+
+    if (isExpanded) {
+      const rowsWrap = el("div", "deps-project-rows");
+      if (rows.length === 0) {
+        rowsWrap.appendChild(
+          el("div", "deps-scope-muted", "No external dependencies detected in this project.")
+        );
+      } else {
+        for (let i = 0; i < rows.length; i += 1) {
+          const item = rows[i];
+          const key = `proj:${proj.project}:${item.ecosystem}:${item.normalized_name}:${item.versions[0]}:${i}`;
+          rowsWrap.appendChild(
+            buildPackageRowNode(item, { rowKey: key, hideProjectCount: true })
+          );
+        }
+      }
+      group.appendChild(rowsWrap);
+    }
+    return group;
   }
 
   function renderDependenciesModal() {

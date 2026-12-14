@@ -320,16 +320,18 @@ def test_state_persistence_duplicate_timestamps_filter_shrink_and_r_shortcut(
 
     # Duplicate timestamps get distinct keys via content hash + per-render duplicate counter.
     tel_fn = _extract_js_function(js, "renderTelemetry")
+    telemetry_row_fn = _extract_js_function(js, "buildTelemetryRunRow")
     assert "const seenSignatures = new Map();" in tel_fn
-    assert "nextDuplicateIndex(seenSignatures, buildRunSignature(run))" in tel_fn
-    assert 'buildRunNoteKey("overview", run, dupIdx)' in tel_fn
+    assert "nextDuplicateIndex(seenSignatures, buildRunSignature(run))" in telemetry_row_fn
+    assert 'buildRunNoteKey("overview", run, dupIdx)' in telemetry_row_fn
 
-    # Filtering down to 0 matching runs hides disclosure bar cleanly before early return.
-    assert 'els.telemetryDisclosureBar.classList.add("hidden");' in tel_fn
-    assert "if (runs.length === 0)" in tel_fn
-    assert tel_fn.index('els.telemetryDisclosureBar.classList.add("hidden");') < tel_fn.index(
-        "if (runs.length === 0)"
-    )
+    # Filtering down to 0 matching runs clears and hides the disclosure bar.
+    empty_branch = tel_fn.split("if (runs.length === 0)", 1)[1].split("return;", 1)[0]
+    assert "renderTelemetryDisclosureBar(runs, visibleRuns, isExpanded);" in empty_branch
+    disclosure_fn = _extract_js_function(js, "renderTelemetryDisclosureBar")
+    assert "runs.length <= DEFAULT_OVERVIEW_TELEMETRY_LIMIT" in disclosure_fn
+    assert "replaceNodeChildren(bar);" in disclosure_fn
+    assert 'bar.classList.add("hidden");' in disclosure_fn
 
     # R shortcut stays active on Show more / disclosure buttons / <details><summary>
     # and stays suppressed only on editable inputs/selects/textareas/contentEditable.
