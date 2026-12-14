@@ -16,6 +16,15 @@
 }
 
 @media (max-width: 960px) {
+  .header-controls {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .header-controls > * {
+    flex: 0 0 auto;
+  }
+
   .overview-active-crews-header,
   .boss-active-crews-header {
     flex-wrap: wrap;
@@ -75,15 +84,19 @@
   .header-controls {
     width: 100%;
     justify-content: flex-start;
-    gap: 5px;
-    flex-wrap: nowrap;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .header-power-profile-switch {
+    flex: 0 0 auto;
+    max-width: 100%;
   }
 
   .live-refresh-pill {
     min-height: 34px;
-    padding: 0 2px 0 8px;
-    flex: 0 1 auto;
-    min-width: 0;
+    padding: 0 4px 0 8px;
+    flex: 0 0 auto;
   }
 
   .live-status-btn {
