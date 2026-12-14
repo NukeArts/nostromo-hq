@@ -1,116 +1,105 @@
   function renderProjectModalTicketCounts(overview) {
+    if (!els.projectModalTicketsBody) return;
     const tickets = overview.tickets || {};
-    if (els.projectModalTicketsBody) {
-      clearNode(els.projectModalTicketsBody);
-      const done = Number(tickets.done) || 0;
-      const open = Number(tickets.open) || 0;
-      const inProgress = Number(tickets.in_progress) || 0;
-      const inReview = Number(tickets.in_review) || 0;
-      const blocked = Number(tickets.blocked) || 0;
-      const active = inProgress + inReview;
-      const total = Number(tickets.total) || done + open + active + blocked;
+    clearNode(els.projectModalTicketsBody);
+    const done = Number(tickets.done) || 0;
+    const open = Number(tickets.open) || 0;
+    const inProgress = Number(tickets.in_progress) || 0;
+    const inReview = Number(tickets.in_review) || 0;
+    const blocked = Number(tickets.blocked) || 0;
+    const active = inProgress + inReview;
+    const total = Number(tickets.total) || done + open + active + blocked;
 
-      const summaryParts = [`${done} Done`, `${open} Open`, `${active} Active`];
-      if (blocked > 0) {
-        summaryParts.push(`${blocked} Blocked`);
-      }
-      els.projectModalTicketsBody.appendChild(
-        el("div", "project-modal-tickets-summary mono", summaryParts.join(" · "))
-      );
-      els.projectModalTicketsBody.appendChild(
-        el(
-          "div",
-          "project-modal-meta-sub mono",
-          total > 0 ? `${total} total ticket${total === 1 ? "" : "s"}` : "No tickets tracked yet"
-        )
-      );
+    const summaryParts = [`${done} Done`, `${open} Open`, `${active} Active`];
+    if (blocked > 0) {
+      summaryParts.push(`${blocked} Blocked`);
     }
+    els.projectModalTicketsBody.appendChild(
+      el("div", "project-modal-tickets-summary mono", summaryParts.join(" · "))
+    );
+    els.projectModalTicketsBody.appendChild(
+      el(
+        "div",
+        "project-modal-meta-sub mono",
+        total > 0 ? `${total} total ticket${total === 1 ? "" : "s"}` : "No tickets tracked yet"
+      )
+    );
   }
 
   function renderProjectModalCrewStrip(overview) {
+    if (!els.projectModalCrewStrip) return;
     const tickets = overview.tickets || {};
-    if (els.projectModalCrewStrip) {
-      clearNode(els.projectModalCrewStrip);
-      const activeCrew = tickets.active_crew || null;
-      if (activeCrew && activeCrew.ticket_key) {
-        els.projectModalCrewStrip.classList.remove("hidden");
-        const crewBtn = el("button", "project-modal-crew-btn");
-        crewBtn.type = "button";
-        crewBtn.setAttribute("data-ticket-key", activeCrew.ticket_key);
-        const crewLeft = el("span", "project-modal-crew-left");
-        const liveDot = el("span", "live-dot", "");
-        liveDot.setAttribute("aria-hidden", "true");
-        crewLeft.appendChild(liveDot);
-        const actorLabel = activeCrew.crew_id ? `${activeCrew.crew_id} · ` : "Active Crew · ";
-        crewLeft.appendChild(
-          el("span", "project-modal-crew-ident mono", `${actorLabel}${activeCrew.ticket_key}`)
-        );
-        crewLeft.appendChild(
-          el("span", "project-modal-crew-stage", formatProjectCrewStage(activeCrew.stage))
-        );
-        crewBtn.appendChild(crewLeft);
-        crewBtn.appendChild(el("span", "project-modal-crew-cta", "Open in Boss →"));
-        const crewTip = `Jump to ${activeCrew.ticket_key} in Boss tab`;
-        setCustomTooltip(crewBtn, crewTip, crewTip);
-        crewBtn.addEventListener("click", () => {
-          closeProjectOverviewModal({ restoreFocus: false });
-          void navigateToTicketKey(activeCrew.ticket_key);
-        });
-        els.projectModalCrewStrip.appendChild(crewBtn);
-      } else {
-        els.projectModalCrewStrip.classList.add("hidden");
-      }
+    clearNode(els.projectModalCrewStrip);
+    const activeCrew = tickets.active_crew || null;
+    if (!activeCrew || !activeCrew.ticket_key) {
+      els.projectModalCrewStrip.classList.add("hidden");
+      return;
     }
+    els.projectModalCrewStrip.classList.remove("hidden");
+    const crewBtn = el("button", "project-modal-crew-btn");
+    crewBtn.type = "button";
+    crewBtn.setAttribute("data-ticket-key", activeCrew.ticket_key);
+    const crewLeft = el("span", "project-modal-crew-left");
+    const liveDot = el("span", "live-dot", "");
+    liveDot.setAttribute("aria-hidden", "true");
+    crewLeft.appendChild(liveDot);
+    const actorLabel = activeCrew.crew_id ? `${activeCrew.crew_id} · ` : "Active Crew · ";
+    crewLeft.appendChild(
+      el("span", "project-modal-crew-ident mono", `${actorLabel}${activeCrew.ticket_key}`)
+    );
+    crewLeft.appendChild(
+      el("span", "project-modal-crew-stage", formatProjectCrewStage(activeCrew.stage))
+    );
+    crewBtn.appendChild(crewLeft);
+    crewBtn.appendChild(el("span", "project-modal-crew-cta", "Open in Boss →"));
+    const crewTip = `Jump to ${activeCrew.ticket_key} in Boss tab`;
+    setCustomTooltip(crewBtn, crewTip, crewTip);
+    crewBtn.addEventListener("click", () => {
+      closeProjectOverviewModal({ restoreFocus: false });
+      void navigateToTicketKey(activeCrew.ticket_key);
+    });
+    els.projectModalCrewStrip.appendChild(crewBtn);
   }
 
   function renderProjectModalDownloads(overview) {
-    if (els.projectModalDownloadsBody) {
-      clearNode(els.projectModalDownloadsBody);
-      const downloads = Array.isArray(overview.downloads) ? overview.downloads : [];
-      if (downloads.length === 0) {
-        els.projectModalDownloadsBody.appendChild(
-          el("p", "project-modal-downloads-empty", "No downloadable packages")
-        );
-      } else {
-        const ul = el("ul", "project-downloads-list");
-        for (const item of downloads) {
-          if (!item || !isSafeProjectDownloadUrl(item.download_url)) {
-            continue;
-          }
-          const li = el("li", "project-download-row");
-          const info = el("div", "project-download-info");
-          info.appendChild(el("span", "project-download-name mono", item.filename || item.id));
-          info.appendChild(
-            el(
-              "span",
-              "project-download-meta mono",
-              `${item.label || "Package"} · ${formatBytes(item.size_bytes)}`
-            )
-          );
-          li.appendChild(info);
-
-          const link = el("a", "btn-secondary project-download-link", "Download");
-          link.href = item.download_url;
-          if (item.filename) {
-            link.setAttribute("download", item.filename);
-          }
-          setCustomTooltip(
-            link,
-            `Download ${item.filename || "package"}`,
-            `Download ${item.filename || "package"}`
-          );
-          li.appendChild(link);
-          ul.appendChild(li);
-        }
-        if (ul.childNodes.length === 0) {
-          els.projectModalDownloadsBody.appendChild(
-            el("p", "project-modal-downloads-empty", "No downloadable packages")
-          );
-        } else {
-          els.projectModalDownloadsBody.appendChild(ul);
-        }
-      }
+    if (!els.projectModalDownloadsBody) return;
+    clearNode(els.projectModalDownloadsBody);
+    const rawDownloads = Array.isArray(overview.downloads) ? overview.downloads : [];
+    const downloads = rawDownloads.filter((item) => item && isSafeProjectDownloadUrl(item.download_url));
+    if (downloads.length === 0) {
+      els.projectModalDownloadsBody.appendChild(
+        el("p", "project-modal-downloads-empty", "No downloadable packages")
+      );
+      return;
     }
+    const ul = el("ul", "project-downloads-list");
+    for (const item of downloads) {
+      const li = el("li", "project-download-row");
+      const info = el("div", "project-download-info");
+      info.appendChild(el("span", "project-download-name mono", item.filename || item.id));
+      info.appendChild(
+        el(
+          "span",
+          "project-download-meta mono",
+          `${item.label || "Package"} · ${formatBytes(item.size_bytes)}`
+        )
+      );
+      li.appendChild(info);
+
+      const link = el("a", "btn-secondary project-download-link", "Download");
+      link.href = item.download_url;
+      if (item.filename) {
+        link.setAttribute("download", item.filename);
+      }
+      setCustomTooltip(
+        link,
+        `Download ${item.filename || "package"}`,
+        `Download ${item.filename || "package"}`
+      );
+      li.appendChild(link);
+      ul.appendChild(li);
+    }
+    els.projectModalDownloadsBody.appendChild(ul);
   }
 
   async function submitProjectArchive(projectName) {
@@ -186,33 +175,7 @@
     renderProjectArchiveIdle(overview, hasActiveCrew);
   }
 
-  function renderProjectModalData(overview) {
-    if (!overview) {
-      return;
-    }
-    if (els.projectModalError) {
-      clearNode(els.projectModalError);
-      els.projectModalError.classList.add("hidden");
-    }
-    if (els.projectModalBody) {
-      els.projectModalBody.classList.remove("hidden");
-    }
-    if (els.projectModalTitle) {
-      els.projectModalTitle.textContent = overview.name || "—";
-    }
-    if (els.projectModalVersionBadge) {
-      const ver = typeof overview.version === "string" ? overview.version.trim() : "";
-      if (ver) {
-        els.projectModalVersionBadge.textContent = ver;
-        els.projectModalVersionBadge.classList.remove("hidden");
-      } else {
-        els.projectModalVersionBadge.textContent = "";
-        els.projectModalVersionBadge.classList.add("hidden");
-      }
-    }
-
-    renderProjectModalDocs(overview, "readme");
-
+  function renderProjectModalServiceAndLinks(overview) {
     const svc = overview.service || null;
     if (els.projectModalServiceBadge) {
       if (!svc) {
@@ -224,7 +187,6 @@
         setBadge(els.projectModalServiceBadge, "Stopped", "warn");
       }
     }
-
     if (els.projectModalOpenApp) {
       const liveUrl = svc && svc.active ? svc.lan_url || svc.local_url : null;
       if (liveUrl && isSafeHttpUrl(liveUrl)) {
@@ -242,72 +204,80 @@
         els.projectModalOpenApp.removeAttribute("href");
       }
     }
-
     if (els.projectModalDescription) {
       const desc = typeof overview.description === "string" ? overview.description.trim() : "";
-      if (desc) {
-        els.projectModalDescription.textContent = desc;
-        els.projectModalDescription.classList.remove("is-muted");
-      } else {
-        els.projectModalDescription.textContent = "No project description found.";
-        els.projectModalDescription.classList.add("is-muted");
-      }
+      els.projectModalDescription.textContent = desc || "No project description found.";
+      els.projectModalDescription.classList[desc ? "remove" : "add"]("is-muted");
+    }
+  }
+
+  function renderProjectModalGitSummary(overview) {
+    if (!els.projectModalGitBody) return;
+    clearNode(els.projectModalGitBody);
+    const git = overview.git || {};
+    if (!git.is_git_repo) {
+      els.projectModalGitBody.appendChild(
+        el("div", "project-modal-meta-muted", "Not a Git repository")
+      );
+      return;
+    }
+    const topLine = el("div", "project-modal-git-line mono");
+    const branchText = git.branch || "HEAD unborn";
+    const branchEl = el("span", "project-modal-git-branch", branchText);
+    setCustomTooltip(branchEl, branchText);
+    topLine.appendChild(branchEl);
+    topLine.appendChild(el("span", "project-modal-meta-sep", "·"));
+    const dirtyCount = Number(git.dirty_files_count) || 0;
+    topLine.appendChild(
+      git.dirty
+        ? el("span", "project-modal-git-status is-dirty", `Dirty (${dirtyCount})`)
+        : el("span", "project-modal-git-status is-clean", "Clean")
+    );
+    els.projectModalGitBody.appendChild(topLine);
+
+    if (!git.last_commit) {
+      els.projectModalGitBody.appendChild(
+        el("div", "project-modal-meta-muted", "No commits yet")
+      );
+      return;
+    }
+    const commitLine = el("div", "project-modal-commit-line");
+    commitLine.appendChild(el("span", "commit-sha mono", git.last_commit.short_sha || ""));
+    const subj = el("span", "project-modal-commit-subject", git.last_commit.subject || "");
+    if (git.last_commit.subject) {
+      setCustomTooltip(subj, git.last_commit.subject);
+    }
+    commitLine.appendChild(subj);
+    els.projectModalGitBody.appendChild(commitLine);
+    if (git.last_commit.committed_at) {
+      els.projectModalGitBody.appendChild(
+        el("div", "project-modal-meta-sub mono", formatTimestamp(git.last_commit.committed_at))
+      );
+    }
+  }
+
+  function renderProjectModalData(overview) {
+    if (!overview) return;
+    if (els.projectModalError) {
+      clearNode(els.projectModalError);
+      els.projectModalError.classList.add("hidden");
+    }
+    if (els.projectModalBody) {
+      els.projectModalBody.classList.remove("hidden");
+    }
+    if (els.projectModalTitle) {
+      els.projectModalTitle.textContent = overview.name || "—";
+    }
+    if (els.projectModalVersionBadge) {
+      const ver = typeof overview.version === "string" ? overview.version.trim() : "";
+      els.projectModalVersionBadge.textContent = ver;
+      els.projectModalVersionBadge.classList[ver ? "remove" : "add"]("hidden");
     }
 
-    if (els.projectModalGitBody) {
-      clearNode(els.projectModalGitBody);
-      const git = overview.git || {};
-      if (!git.is_git_repo) {
-        els.projectModalGitBody.appendChild(
-          el("div", "project-modal-meta-muted", "Not a Git repository")
-        );
-      } else {
-        const topLine = el("div", "project-modal-git-line mono");
-        const branchText = git.branch || "HEAD unborn";
-        const branchEl = el("span", "project-modal-git-branch", branchText);
-        setCustomTooltip(branchEl, branchText);
-        topLine.appendChild(branchEl);
-        topLine.appendChild(el("span", "project-modal-meta-sep", "·"));
-        if (git.dirty) {
-          const dirtyCount = Number(git.dirty_files_count) || 0;
-          topLine.appendChild(
-            el("span", "project-modal-git-status is-dirty", `Dirty (${dirtyCount})`)
-          );
-        } else {
-          topLine.appendChild(el("span", "project-modal-git-status is-clean", "Clean"));
-        }
-        els.projectModalGitBody.appendChild(topLine);
-
-        if (git.last_commit) {
-          const commitLine = el("div", "project-modal-commit-line");
-          commitLine.appendChild(
-            el("span", "commit-sha mono", git.last_commit.short_sha || "")
-          );
-          const subj = el("span", "project-modal-commit-subject", git.last_commit.subject || "");
-          if (git.last_commit.subject) {
-            setCustomTooltip(subj, git.last_commit.subject);
-          }
-          commitLine.appendChild(subj);
-          els.projectModalGitBody.appendChild(commitLine);
-          if (git.last_commit.committed_at) {
-            els.projectModalGitBody.appendChild(
-              el(
-                "div",
-                "project-modal-meta-sub mono",
-                formatTimestamp(git.last_commit.committed_at)
-              )
-            );
-          }
-        } else {
-          els.projectModalGitBody.appendChild(
-            el("div", "project-modal-meta-muted", "No commits yet")
-          );
-        }
-      }
-    }
-
+    renderProjectModalDocs(overview, "readme");
+    renderProjectModalServiceAndLinks(overview);
+    renderProjectModalGitSummary(overview);
     renderProjectModalTicketCounts(overview);
-
     renderProjectModalCrewStrip(overview);
 
     if (els.projectModalDesignChip) {
@@ -319,7 +289,6 @@
     }
 
     renderProjectModalDownloads(overview);
-
     renderProjectModalArchiveControls(overview);
   }
 

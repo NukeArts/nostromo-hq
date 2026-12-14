@@ -268,8 +268,9 @@ def test_keydown_listener_coexistence_with_tab_keyboard_navigation(tmp_path: Pat
     bind_events_fn = _extract_js_function_body(js, "bindEvents")
     assert 'document.addEventListener("keydown", handleGlobalKeydown);' in bind_events_fn
 
+    tab_events_fn = _extract_js_function_body(js, "bindTabAndHeaderEvents")
     tab_keydown_block = _extract_brace_block(
-        bind_events_fn, r'btn\.addEventListener\(\s*"keydown"\s*,\s*\(event\)\s*=>\s*\{'
+        tab_events_fn, r'btn\.addEventListener\(\s*"keydown"\s*,\s*\(event\)\s*=>\s*\{'
     )
     for nav_key in ("ArrowRight", "ArrowLeft", "Home", "End"):
         assert f'event.key === "{nav_key}"' in tab_keydown_block

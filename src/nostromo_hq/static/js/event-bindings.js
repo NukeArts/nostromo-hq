@@ -1,5 +1,4 @@
-  function bindEvents() {
-    initDarkTooltipController();
+  function bindTabAndHeaderEvents() {
     if (
       els.headerPowerProfileSwitch &&
       typeof els.headerPowerProfileSwitch.querySelectorAll === "function"
@@ -7,9 +6,7 @@
       els.headerPowerProfileSwitch.querySelectorAll(".power-profile-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
           const target = btn.getAttribute("data-power-profile");
-          if (target && typeof setPowerProfile === "function") {
-            void setPowerProfile(target);
-          }
+          if (target && typeof setPowerProfile === "function") void setPowerProfile(target);
         });
       });
     }
@@ -17,26 +14,17 @@
       btn.addEventListener("click", () => {
         setActiveTab(btn.dataset.tab || "overview", { pushHistory: true });
       });
-
       btn.addEventListener("keydown", (event) => {
         const total = els.tabButtons.length;
         let nextIdx = null;
-        if (event.key === "ArrowRight") {
-          nextIdx = (idx + 1) % total;
-        } else if (event.key === "ArrowLeft") {
-          nextIdx = (idx - 1 + total) % total;
-        } else if (event.key === "Home") {
-          nextIdx = 0;
-        } else if (event.key === "End") {
-          nextIdx = total - 1;
-        }
+        if (event.key === "ArrowRight") nextIdx = (idx + 1) % total;
+        else if (event.key === "ArrowLeft") nextIdx = (idx - 1 + total) % total;
+        else if (event.key === "Home") nextIdx = 0;
+        else if (event.key === "End") nextIdx = total - 1;
         if (nextIdx !== null) {
           event.preventDefault();
           const targetTab = els.tabButtons[nextIdx];
-          setActiveTab(targetTab.dataset.tab || "overview", {
-            focusTab: true,
-            pushHistory: true,
-          });
+          setActiveTab(targetTab.dataset.tab || "overview", { focusTab: true, pushHistory: true });
         }
       });
     });
@@ -51,10 +39,22 @@
       }
     });
 
+    els.refreshBtn.addEventListener("click", () => {
+      void refreshDashboard();
+    });
+    if (els.liveRefreshToggle) {
+      els.liveRefreshToggle.addEventListener("click", () => toggleLiveRefresh());
+    }
+    if (els.refreshInterval) {
+      els.refreshInterval.addEventListener("change", () => {
+        setRefreshIntervalSeconds(els.refreshInterval.value);
+      });
+    }
+  }
+
+  function bindBossDialogueEvents() {
     if (els.bossTicketsPanel) {
-      if (els.bossTicketsPanel.dataset) {
-        els.bossTicketsPanel.dataset.mobileView = state.bossMobileView;
-      }
+      if (els.bossTicketsPanel.dataset) els.bossTicketsPanel.dataset.mobileView = state.bossMobileView;
       if (typeof els.bossTicketsPanel.setAttribute === "function") {
         els.bossTicketsPanel.setAttribute("data-mobile-view", state.bossMobileView);
       }
@@ -66,19 +66,13 @@
       });
     }
     if (els.bossDialogueModeChat) {
-      els.bossDialogueModeChat.addEventListener("click", () => {
-        setBossDialogueMode("chat");
-      });
+      els.bossDialogueModeChat.addEventListener("click", () => setBossDialogueMode("chat"));
     }
     if (els.bossDialogueModeAll) {
-      els.bossDialogueModeAll.addEventListener("click", () => {
-        setBossDialogueMode("all");
-      });
+      els.bossDialogueModeAll.addEventListener("click", () => setBossDialogueMode("all"));
     }
     if (els.bossDialogueViewport) {
-      els.bossDialogueViewport.addEventListener("scroll", () => {
-        updateBossDialogueJumpLatest();
-      });
+      els.bossDialogueViewport.addEventListener("scroll", () => updateBossDialogueJumpLatest());
     }
     if (els.bossDialogueJumpLatest) {
       els.bossDialogueJumpLatest.addEventListener("click", () => {
@@ -92,50 +86,9 @@
         openBossDialogueModal(els.bossDialogueExpandBtn);
       });
     }
-    if (els.bossDialogueModalBackdrop) {
-      els.bossDialogueModalBackdrop.addEventListener("click", (event) => {
-        if (event && event.target === els.bossDialogueModalBackdrop) {
-          closeBossDialogueModal({ restoreFocus: true });
-        }
-      });
-    }
-    if (els.bossDialogueModalClose) {
-      els.bossDialogueModalClose.addEventListener("click", () => {
-        closeBossDialogueModal({ restoreFocus: true });
-      });
-    }
-    if (els.bossDialogueModalModeChat) {
-      els.bossDialogueModalModeChat.addEventListener("click", () => {
-        setBossDialogueMode("chat", { fromModal: true });
-      });
-    }
-    if (els.bossDialogueModalModeAll) {
-      els.bossDialogueModalModeAll.addEventListener("click", () => {
-        setBossDialogueMode("all", { fromModal: true });
-      });
-    }
-    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-      window.addEventListener("popstate", (event) => {
-        if (state.bossDialogueModalIgnoringPopstate) {
-          state.bossDialogueModalIgnoringPopstate = false;
-          return;
-        }
-        if (
-          state.bossDialogueModalOpen &&
-          !(event && event.state && event.state.__bossDialogueModal)
-        ) {
-          closeBossDialogueModal({ restoreFocus: true, fromPopstate: true });
-        }
-      });
-      window.addEventListener("resize", () => {
-        updateBossDialogueJumpLatest();
-      });
-    }
     if (els.bossAskReasoningBtn) {
       els.bossAskReasoningBtn.addEventListener("click", () => {
-        if (els.bossDialogueRole) {
-          els.bossDialogueRole.value = "boss";
-        }
+        if (els.bossDialogueRole) els.bossDialogueRole.value = "boss";
         const key = state.selectedBossTicketDetail
           ? state.selectedBossTicketDetail.ticket_key
           : "this ticket";
@@ -147,9 +100,7 @@
     if (els.bossDialogueModeWrite) {
       els.bossDialogueModeWrite.addEventListener("click", () => {
         setBossComposerMode("write");
-        if (els.bossDialogueInput) {
-          els.bossDialogueInput.focus();
-        }
+        if (els.bossDialogueInput) els.bossDialogueInput.focus();
       });
     }
     if (els.bossDialogueModePreview) {
@@ -158,24 +109,16 @@
       });
     }
     if (els.bossStartCrewBtn) {
-      els.bossStartCrewBtn.addEventListener("click", () => {
-        void handleStartCrewClick();
-      });
+      els.bossStartCrewBtn.addEventListener("click", () => void handleStartCrewClick());
     }
     if (els.bossBumpTicketBtn) {
-      els.bossBumpTicketBtn.addEventListener("click", () => {
-        void handleBossBumpTicketClick();
-      });
+      els.bossBumpTicketBtn.addEventListener("click", () => void handleBossBumpTicketClick());
     }
     if (els.bossReopenTicketBtn) {
-      els.bossReopenTicketBtn.addEventListener("click", () => {
-        void handleReopenTicketClick();
-      });
+      els.bossReopenTicketBtn.addEventListener("click", () => void handleReopenTicketClick());
     }
     if (els.bossRerunDoneBtn) {
-      els.bossRerunDoneBtn.addEventListener("click", () => {
-        openBossRerunDoneConfirm();
-      });
+      els.bossRerunDoneBtn.addEventListener("click", () => openBossRerunDoneConfirm());
     }
     if (els.bossRerunDoneConfirmBtn) {
       els.bossRerunDoneConfirmBtn.addEventListener("click", () => {
@@ -202,18 +145,16 @@
       els.bossCrewLogDetails.addEventListener("toggle", () => {
         const expectedProgrammatic = els.bossCrewLogDetails.dataset.programmaticOpen;
         delete els.bossCrewLogDetails.dataset.programmaticOpen;
-        if (expectedProgrammatic === String(els.bossCrewLogDetails.open)) {
-          return;
-        }
+        if (expectedProgrammatic === String(els.bossCrewLogDetails.open)) return;
         const ticketIdKey =
           els.bossCrewLogDetails.dataset.ticketId ||
           (state.selectedBossTicketId !== null ? String(state.selectedBossTicketId) : "");
-        if (ticketIdKey) {
-          state.bossCrewLogExpanded[ticketIdKey] = els.bossCrewLogDetails.open;
-        }
+        if (ticketIdKey) state.bossCrewLogExpanded[ticketIdKey] = els.bossCrewLogDetails.open;
       });
     }
+  }
 
+  function bindBossFilterEvents() {
     for (const cluster of getAutopilotClusters()) {
       if (cluster.switchEl) {
         cluster.switchEl.addEventListener("change", () => {
@@ -221,35 +162,21 @@
         });
       }
       if (cluster.sweepBtn) {
-        cluster.sweepBtn.addEventListener("click", () => {
-          void handleAutopilotTrigger();
-        });
+        cluster.sweepBtn.addEventListener("click", () => void handleAutopilotTrigger());
       }
     }
 
-    els.refreshBtn.addEventListener("click", () => {
-      void refreshDashboard();
-    });
-
     if (els.workloadsViewResources) {
-      els.workloadsViewResources.addEventListener("click", () => {
-        setWorkloadsViewMode("resources");
-      });
+      els.workloadsViewResources.addEventListener("click", () => setWorkloadsViewMode("resources"));
     }
     if (els.workloadsViewCommands) {
-      els.workloadsViewCommands.addEventListener("click", () => {
-        setWorkloadsViewMode("commands");
-      });
+      els.workloadsViewCommands.addEventListener("click", () => setWorkloadsViewMode("commands"));
     }
     if (els.workloadsFreezeBtn) {
-      els.workloadsFreezeBtn.addEventListener("click", () => {
-        toggleWorkloadFreeze("overview");
-      });
+      els.workloadsFreezeBtn.addEventListener("click", () => toggleWorkloadFreeze("overview"));
     }
     if (els.workloadsClearBtn) {
-      els.workloadsClearBtn.addEventListener("click", () => {
-        clearRecentWorkloads("overview");
-      });
+      els.workloadsClearBtn.addEventListener("click", () => clearRecentWorkloads("overview"));
     }
     if (els.workloadsList) {
       els.workloadsList.addEventListener("scroll", () => {
@@ -263,57 +190,43 @@
       });
     }
 
-    if (els.projectOverviewBackdrop) {
-      els.projectOverviewBackdrop.addEventListener("click", (event) => {
-        if (event && event.target === els.projectOverviewBackdrop) {
-          closeProjectOverviewModal({ restoreFocus: true });
-        }
-      });
-    }
-    if (els.projectModalClose) {
-      els.projectModalClose.addEventListener("click", () => {
-        closeProjectOverviewModal({ restoreFocus: true });
-      });
-    }
-    if (els.archivedProjectsBtn) {
-      els.archivedProjectsBtn.addEventListener("click", () => {
-        void openArchivedProjectsModal();
-      });
-    }
-    if (els.archivedProjectsClose) {
-      els.archivedProjectsClose.addEventListener("click", () => {
-        closeArchivedProjectsModal();
-      });
-    }
-    if (els.archivedProjectsBackdrop) {
-      els.archivedProjectsBackdrop.addEventListener("click", (event) => {
-        if (event && event.target === els.archivedProjectsBackdrop) {
-          closeArchivedProjectsModal();
-        }
-      });
-    }
-    if (els.metricsReportBtn) {
-      els.metricsReportBtn.addEventListener("click", () => {
-        openMetricsReportModal();
-      });
-    }
-    if (els.metricsReportClose) {
-      els.metricsReportClose.addEventListener("click", () => {
-        closeMetricsReportModal();
-      });
-    }
-    if (els.metricsReportBackdrop) {
-      els.metricsReportBackdrop.addEventListener("click", (event) => {
-        if (event && event.target === els.metricsReportBackdrop) {
-          closeMetricsReportModal();
-        }
-      });
-    }
+    const onFilterChange = () => {
+      state.filters.project = els.filterProject.value;
+      state.filters.role = els.filterRole.value;
+      if (els.filterCrew) state.filters.crew = els.filterCrew.value;
+      state.filters.status = els.filterStatus.value;
+      void refreshTelemetryOnly();
+    };
+
+    els.filterProject.addEventListener("change", onFilterChange);
+    els.filterRole.addEventListener("change", onFilterChange);
+    if (els.filterCrew) els.filterCrew.addEventListener("change", onFilterChange);
+    els.filterStatus.addEventListener("change", onFilterChange);
+
+    els.filterResetBtn.addEventListener("click", () => {
+      state.filters.project = "";
+      state.filters.role = "";
+      state.filters.crew = "";
+      state.filters.status = "";
+      state.overviewTelemetryExpanded = false;
+      els.filterProject.value = "";
+      els.filterRole.value = "";
+      if (els.filterCrew) els.filterCrew.value = "";
+      els.filterStatus.value = "";
+      void refreshTelemetryOnly();
+    });
+  }
+
+  function bindMetricsWindowEvents() {
     if (els.metricsReportCsvBtn) {
       els.metricsReportCsvBtn.addEventListener("click", () => {
         const win = state.metricsReportWindow || "24h";
         if (typeof window !== "undefined" && typeof window.open === "function") {
-          window.open(`/api/metrics/report.csv?window=${encodeURIComponent(win)}`, "_blank", "noopener,noreferrer");
+          window.open(
+            `/api/metrics/report.csv?window=${encodeURIComponent(win)}`,
+            "_blank",
+            "noopener,noreferrer"
+          );
         }
       });
     }
@@ -355,6 +268,59 @@
         void fetchMetricsHistory(state.metricsHistoryWindow);
       }
     }
+  }
+
+  function bindModalCloseEvents() {
+    if (els.bossDialogueModalBackdrop) {
+      els.bossDialogueModalBackdrop.addEventListener("click", (event) => {
+        if (event && event.target === els.bossDialogueModalBackdrop) {
+          closeBossDialogueModal({ restoreFocus: true });
+        }
+      });
+    }
+    if (els.bossDialogueModalClose) {
+      els.bossDialogueModalClose.addEventListener("click", () => {
+        closeBossDialogueModal({ restoreFocus: true });
+      });
+    }
+    if (els.bossDialogueModalModeChat) {
+      els.bossDialogueModalModeChat.addEventListener("click", () => {
+        setBossDialogueMode("chat", { fromModal: true });
+      });
+    }
+    if (els.bossDialogueModalModeAll) {
+      els.bossDialogueModalModeAll.addEventListener("click", () => {
+        setBossDialogueMode("all", { fromModal: true });
+      });
+    }
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("popstate", (event) => {
+        if (state.bossDialogueModalIgnoringPopstate) {
+          state.bossDialogueModalIgnoringPopstate = false;
+          return;
+        }
+        if (
+          state.bossDialogueModalOpen &&
+          !(event && event.state && event.state.__bossDialogueModal)
+        ) {
+          closeBossDialogueModal({ restoreFocus: true, fromPopstate: true });
+        }
+      });
+      window.addEventListener("resize", () => updateBossDialogueJumpLatest());
+    }
+
+    if (els.projectOverviewBackdrop) {
+      els.projectOverviewBackdrop.addEventListener("click", (event) => {
+        if (event && event.target === els.projectOverviewBackdrop) {
+          closeProjectOverviewModal({ restoreFocus: true });
+        }
+      });
+    }
+    if (els.projectModalClose) {
+      els.projectModalClose.addEventListener("click", () => {
+        closeProjectOverviewModal({ restoreFocus: true });
+      });
+    }
     if (els.projectModalViewBoss) {
       els.projectModalViewBoss.addEventListener("click", () => {
         if (state.projectModalProject) {
@@ -362,66 +328,46 @@
         }
       });
     }
+    if (els.archivedProjectsBtn) {
+      els.archivedProjectsBtn.addEventListener("click", () => void openArchivedProjectsModal());
+    }
+    if (els.archivedProjectsClose) {
+      els.archivedProjectsClose.addEventListener("click", () => closeArchivedProjectsModal());
+    }
+    if (els.archivedProjectsBackdrop) {
+      els.archivedProjectsBackdrop.addEventListener("click", (event) => {
+        if (event && event.target === els.archivedProjectsBackdrop) closeArchivedProjectsModal();
+      });
+    }
+    if (els.metricsReportBtn) {
+      els.metricsReportBtn.addEventListener("click", () => openMetricsReportModal());
+    }
+    if (els.metricsReportClose) {
+      els.metricsReportClose.addEventListener("click", () => closeMetricsReportModal());
+    }
+    if (els.metricsReportBackdrop) {
+      els.metricsReportBackdrop.addEventListener("click", (event) => {
+        if (event && event.target === els.metricsReportBackdrop) closeMetricsReportModal();
+      });
+    }
 
     initDraggableResizableModals();
+  }
 
+  function bindEvents() {
+    initDarkTooltipController();
+    bindTabAndHeaderEvents();
+    bindBossDialogueEvents();
+    bindBossFilterEvents();
+    bindMetricsWindowEvents();
+    bindModalCloseEvents();
     document.addEventListener("keydown", handleGlobalKeydown);
-
-    if (els.liveRefreshToggle) {
-      els.liveRefreshToggle.addEventListener("click", () => {
-        toggleLiveRefresh();
-      });
-    }
-
-    if (els.refreshInterval) {
-      els.refreshInterval.addEventListener("change", () => {
-        setRefreshIntervalSeconds(els.refreshInterval.value);
-      });
-    }
-
-    const onFilterChange = () => {
-      state.filters.project = els.filterProject.value;
-      state.filters.role = els.filterRole.value;
-      if (els.filterCrew) {
-        state.filters.crew = els.filterCrew.value;
-      }
-      state.filters.status = els.filterStatus.value;
-      void refreshTelemetryOnly();
-    };
-
-    els.filterProject.addEventListener("change", onFilterChange);
-    els.filterRole.addEventListener("change", onFilterChange);
-    if (els.filterCrew) {
-      els.filterCrew.addEventListener("change", onFilterChange);
-    }
-    els.filterStatus.addEventListener("change", onFilterChange);
-
-    els.filterResetBtn.addEventListener("click", () => {
-      state.filters.project = "";
-      state.filters.role = "";
-      state.filters.crew = "";
-      state.filters.status = "";
-      state.overviewTelemetryExpanded = false;
-      els.filterProject.value = "";
-      els.filterRole.value = "";
-      if (els.filterCrew) {
-        els.filterCrew.value = "";
-      }
-      els.filterStatus.value = "";
-      void refreshTelemetryOnly();
-    });
 
     bindUberAgentEvents();
     bindDesignStudioEvents();
     bindThemeTextSizeAndLightboxEvents();
-    if (typeof bindTimelineEvents === "function") {
-      bindTimelineEvents();
-    }
-    if (typeof bindAuditLoopsMetaEvents === "function") {
-      bindAuditLoopsMetaEvents();
-    }
-    if (typeof bindQualityChainEvents === "function") {
-      bindQualityChainEvents();
-    }
+    if (typeof bindTimelineEvents === "function") bindTimelineEvents();
+    if (typeof bindAuditLoopsMetaEvents === "function") bindAuditLoopsMetaEvents();
+    if (typeof bindQualityChainEvents === "function") bindQualityChainEvents();
   }
 

@@ -211,7 +211,14 @@ def test_markdown_rendering_in_description_and_dialogue_with_xss_safety(tmp_path
     assert '"(Empty file)"' in root_md_fn
 
     # #boss-ticket-description uses applyClampToMarkdownElement with author-friendly empty fallback.
-    detail_fn = _extract_js_function(js, "renderBossTicketDetail")
+    detail_fn = "\n".join(
+        _extract_js_function(js, name)
+        for name in (
+            "renderBossTicketDetail",
+            "renderBossTicketDescription",
+            "renderBossTicketDialogueSection",
+        )
+    )
     assert "applyClampToMarkdownElement(els.bossTicketDescription" in detail_fn
     assert '"No initial description provided by the ticket author."' in detail_fn
     assert 'clampClass: "md-clamped-desc"' in detail_fn
@@ -271,7 +278,9 @@ def test_composer_write_preview_toggle_and_submission_contract(tmp_path: Path) -
     assert 'setBossComposerMode("write");' in submit_fn
     assert "const content = els.bossDialogueInput.value;" in submit_fn
 
-    bind_fn = _extract_js_function(js, "bindEvents")
+    bind_fn = "\n".join(
+        _extract_js_function(js, name) for name in ("bindEvents", "bindBossDialogueEvents")
+    )
     assert "els.bossDialogueModeWrite.addEventListener" in bind_fn
     assert "els.bossDialogueModePreview.addEventListener" in bind_fn
     assert 'setBossComposerMode("write");' in bind_fn
@@ -457,7 +466,14 @@ def test_human_readable_enum_labels_zero_raw_snake_case_and_filter_key_preservat
     assert "formatTicketStatusLabel(ticket.status)" in list_fn
 
     # Boss ticket detail header & timeline headers format type, status, role, and kind.
-    detail_fn = _extract_js_function(js, "renderBossTicketDetail")
+    detail_fn = "\n".join(
+        _extract_js_function(js, name)
+        for name in (
+            "renderBossTicketDetail",
+            "renderBossTicketHeaderActions",
+            "renderBossTicketDialogueSection",
+        )
+    )
     entry_builder_fn = _extract_js_function(js, "buildBossDialogueEntryNode")
     assert "formatTicketTypeLabel(detail.type)" in detail_fn
     assert "formatTicketStatusLabel(detail.status)" in detail_fn
