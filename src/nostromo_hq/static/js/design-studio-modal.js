@@ -122,8 +122,8 @@
 
     els.dsBackdrop.classList.remove("hidden");
     els.dsBackdrop.setAttribute("aria-hidden", "false");
-    if (document.body && document.body.classList) {
-      document.body.classList.add("has-open-modal");
+    if (typeof syncModalBodyScrollLock === "function") {
+      syncModalBodyScrollLock();
     }
 
     renderDesignStudioModal();
@@ -175,8 +175,8 @@
       els.dsBackdrop.classList.add("hidden");
       els.dsBackdrop.setAttribute("aria-hidden", "true");
     }
-    if (document.body && document.body.classList && !state.projectModalOpen) {
-      document.body.classList.remove("has-open-modal");
+    if (typeof syncModalBodyScrollLock === "function") {
+      syncModalBodyScrollLock();
     }
 
     if (

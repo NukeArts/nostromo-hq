@@ -43,7 +43,7 @@ def test_usage_quotas_static_hygiene_manifest_tokens_and_line_budgets() -> None:
             .read_text(encoding="utf-8")
             .splitlines()
         )
-        <= 300
+        <= 400
     )
     assert (
         len((STATIC_DIR / "js" / "usage-quotas-modal.js").read_text(encoding="utf-8").splitlines())

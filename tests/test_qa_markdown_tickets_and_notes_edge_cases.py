@@ -434,10 +434,12 @@ def test_godel_probe4_human_label_fallbacks_unknown_enums_and_filter_key_integri
     # Zero raw snake_case or legacy "author (user)" string in Boss display rendering.
     assert "author (user)" not in js
     detail_fn = _extract_js_function(js, "renderBossTicketDetail")
+    entry_builder_fn = _extract_js_function(js, "buildBossDialogueEntryNode")
     assert "els.bossTicketType.textContent = formatTicketTypeLabel(detail.type);" in detail_fn
     assert "formatTicketStatusLabel(detail.status)" in detail_fn
-    assert "formatActorRoleLabel(entry.role)" in detail_fn
-    assert "formatTimelineKindLabel(entry.kind)" in detail_fn
+    assert "buildBossDialogueEntryNode(detail, entry, origIdx" in detail_fn
+    assert "formatActorRoleLabel(entry.role)" in entry_builder_fn
+    assert "formatTimelineKindLabel(entry.kind)" in entry_builder_fn
 
     # Optional V8 behavioral check for unknown future snake_case & prototype keys.
     node_bin = _find_node_binary()

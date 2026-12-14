@@ -337,47 +337,10 @@
     for (let i = 0; i < shownEntries.length; i += 1) {
       const entry = shownEntries[i];
       const origIdx = startIdx + i;
-      const entryKey = `ticket-msg|${detail.id}|${entry.id ?? origIdx}|${entry.created_at || ""}`;
-      const roleClass =
-        entry.role === "boss" ? "is-boss" : entry.role === "user" ? "is-user" : "";
-      const li = el("li", `boss-dialogue-msg ${roleClass}`.trim());
-      li.setAttribute("data-context-entry-key", entryKey);
-
-      const hdr = el("div", "boss-dialogue-msg-header");
-      const leftMeta = el("div", "boss-dialogue-meta-group");
-      const roleVariant =
-        entry.role === "boss" ? "info" : entry.role === "user" ? "ok" : "neutral";
-      const roleLabel = formatActorRoleLabel(entry.role);
-      leftMeta.appendChild(el("span", `badge badge-${roleVariant}`, roleLabel));
-
-      const kindLabel = formatTimelineKindLabel(entry.kind);
-      const detailMetaParts = [kindLabel, entry.artifact_path].filter(Boolean);
-      if (detailMetaParts.length > 0) {
-        leftMeta.appendChild(el("span", "panel-meta mono", detailMetaParts.join(" · ")));
-      }
-      hdr.appendChild(leftMeta);
-      hdr.appendChild(el("span", "panel-meta mono", formatTimestamp(entry.created_at)));
-
-      const isStatusChange =
-        String(entry.kind || "").trim().toLowerCase() === "status_change";
-      const displayContent = isStatusChange
-        ? formatStatusChangeContent(entry.content)
-        : entry.content;
-
-      li.appendChild(hdr);
-      li.appendChild(
-        createClampableMarkdown({
-          text: displayContent,
-          fallback: "—",
-          clampClass: "md-clamped-msg",
-          maxLines: MSG_CLAMP_4_LINES,
-          maxChars: MSG_CLAMP_4_CHARS,
-          key: entryKey,
-          bodyClass: "boss-dialogue-msg-body",
-          noteIdPrefix: "boss-msg",
-          project: detail.project || "",
-        })
-      );
+      const li = buildBossDialogueEntryNode(detail, entry, origIdx, {
+        clamp: true,
+        noteIdPrefix: "boss-msg",
+      });
       if (threadFrag) {
         threadFrag.appendChild(li);
       } else {

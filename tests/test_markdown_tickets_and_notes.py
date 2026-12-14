@@ -217,10 +217,14 @@ def test_markdown_rendering_in_description_and_dialogue_with_xss_safety(tmp_path
     assert 'clampClass: "md-clamped-desc"' in detail_fn
     assert "key: `ticket-desc|${detail.id}`" in detail_fn
 
-    # #boss-dialogue-thread uses createClampableMarkdown for both Author Dialogue & Full Timeline.
-    assert "createClampableMarkdown({" in detail_fn
-    assert 'clampClass: "md-clamped-msg"' in detail_fn
-    assert "ticket-msg|${detail.id}|${entry.id ?? origIdx}|${entry.created_at ||" in detail_fn
+    # #boss-dialogue-thread delegates to buildBossDialogueEntryNode (createClampableMarkdown).
+    assert "buildBossDialogueEntryNode(detail, entry, origIdx" in detail_fn
+    entry_builder_fn = _extract_js_function(js, "buildBossDialogueEntryNode")
+    assert "createClampableMarkdown({" in entry_builder_fn
+    assert 'clampClass: "md-clamped-msg"' in entry_builder_fn
+    assert (
+        "ticket-msg|${detail.id}|${entry.id ?? origIdx}|${entry.created_at ||" in entry_builder_fn
+    )
 
     # shouldClampMarkdown detects length, line count, code fences, tables, lists & multi-blocks.
     should_md_fn = _extract_js_function(js, "shouldClampMarkdown")
@@ -454,10 +458,12 @@ def test_human_readable_enum_labels_zero_raw_snake_case_and_filter_key_preservat
 
     # Boss ticket detail header & timeline headers format type, status, role, and kind.
     detail_fn = _extract_js_function(js, "renderBossTicketDetail")
+    entry_builder_fn = _extract_js_function(js, "buildBossDialogueEntryNode")
     assert "formatTicketTypeLabel(detail.type)" in detail_fn
     assert "formatTicketStatusLabel(detail.status)" in detail_fn
-    assert "formatActorRoleLabel(entry.role)" in detail_fn
-    assert "formatTimelineKindLabel(entry.kind)" in detail_fn
+    assert "buildBossDialogueEntryNode(detail, entry, origIdx" in detail_fn
+    assert "formatActorRoleLabel(entry.role)" in entry_builder_fn
+    assert "formatTimelineKindLabel(entry.kind)" in entry_builder_fn
 
 
 def test_styles_css_md_prose_clamping_composer_notes_and_wcag_aa_contrast(tmp_path: Path) -> None:

@@ -558,29 +558,6 @@
     }
   }
 
-  function syncModalBodyLock() {
-    if (document.body && document.body.classList) {
-      const secOpen = Boolean(typeof secAuditUi !== "undefined" && secAuditUi && secAuditUi.modalOpen);
-      const refOpen = Boolean(typeof refAuditUi !== "undefined" && refAuditUi && refAuditUi.modalOpen);
-      const depsOpen = Boolean(
-        state.dependenciesModalOpen || (typeof depsUi !== "undefined" && depsUi && depsUi.open)
-      );
-      const usageQuotasOpen = Boolean(
-        state.usageQuotasModalOpen ||
-          (typeof usageQuotasUi !== "undefined" && usageQuotasUi && usageQuotasUi.open)
-      );
-      const anyOpen = Boolean(
-        state.projectModalOpen ||
-          state.bossDialogueModalOpen ||
-          secOpen ||
-          refOpen ||
-          depsOpen ||
-          usageQuotasOpen
-      );
-      document.body.classList.toggle("has-open-modal", anyOpen);
-    }
-  }
-
   function openProjectOverviewModal(projectName, triggerEl = null) {
     const trimmed = String(projectName || "").trim();
     if (!trimmed || !els.projectOverviewBackdrop || !els.projectOverviewModal) {

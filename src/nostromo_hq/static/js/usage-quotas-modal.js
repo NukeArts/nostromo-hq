@@ -653,9 +653,6 @@
 
     dom.backdrop.classList.remove("hidden");
     dom.backdrop.setAttribute("aria-hidden", "false");
-    if (typeof syncModalBodyLock === "function") {
-      syncModalBodyLock();
-    }
     if (typeof syncModalBodyScrollLock === "function") {
       syncModalBodyScrollLock();
     }
@@ -681,9 +678,6 @@
       dom.backdrop.setAttribute("aria-hidden", "true");
     }
 
-    if (typeof syncModalBodyLock === "function") {
-      syncModalBodyLock();
-    }
     if (typeof syncModalBodyScrollLock === "function") {
       syncModalBodyScrollLock();
     }

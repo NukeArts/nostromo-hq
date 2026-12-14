@@ -48,15 +48,6 @@
     return liveRunMap;
   }
 
-  function _syncAuditModalBodyLocks() {
-    if (typeof syncModalBodyLock === "function") {
-      syncModalBodyLock();
-    }
-    if (typeof syncModalBodyScrollLock === "function") {
-      syncModalBodyScrollLock();
-    }
-  }
-
   function createAuditModalController(config) {
     const prefix = config.prefix;
     const apiSlug = config.apiSlug;
@@ -634,7 +625,9 @@
       if (updatedEl) updatedEl.textContent = "Loading…";
       backdropEl.classList.remove("hidden");
       backdropEl.setAttribute("aria-hidden", "false");
-      _syncAuditModalBodyLocks();
+      if (typeof syncModalBodyScrollLock === "function") {
+        syncModalBodyScrollLock();
+      }
       if (typeof config.loadLoop === "function") config.loadLoop(projectName);
       renderModalBody();
       if (typeof modalEl.focus === "function") modalEl.focus();
@@ -665,7 +658,9 @@
         backdropEl.classList.add("hidden");
         backdropEl.setAttribute("aria-hidden", "true");
       }
-      _syncAuditModalBodyLocks();
+      if (typeof syncModalBodyScrollLock === "function") {
+        syncModalBodyScrollLock();
+      }
       if (
         restoreFocus &&
         ui.lastTriggerEl &&
