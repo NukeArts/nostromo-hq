@@ -771,3 +771,22 @@
     margin-left: 0;
   }
 }
+
+@media (max-width: 640px) {
+  .alm-header {
+    gap: 6px 8px;
+  }
+
+  .alm-header-left {
+    flex: 1 1 100%;
+    gap: 6px 8px;
+  }
+
+  .alm-header-right {
+    width: 100%;
+    margin-left: 0;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}

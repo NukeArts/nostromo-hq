@@ -102,7 +102,8 @@
           els.bossActiveCrewsBadge.textContent = `${liveRuns.length}/${maxSlots} busy`;
           els.bossActiveCrewsBadge.className = "badge badge-warn";
         } else {
-          els.bossActiveCrewsBadge.textContent = `${maxSlots - liveRuns.length} slot open`;
+          const openSlots = maxSlots - liveRuns.length;
+          els.bossActiveCrewsBadge.textContent = `${openSlots} ${openSlots === 1 ? "slot" : "slots"} open`;
           els.bossActiveCrewsBadge.className = "panel-meta mono";
         }
       }
