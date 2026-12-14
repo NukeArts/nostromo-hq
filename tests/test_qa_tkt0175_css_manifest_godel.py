@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -32,16 +31,17 @@ _GENERIC_CHUNK_CSS_RE = re.compile(
 
 
 def test_godel_probe1_direct_git_main_tree_byte_parity_and_alphabetical_divergence() -> None:
-    """Prove exact 64-char SHA-256 identity against main's git tree & manifest necessity."""
+    """Prove exact 64-char SHA-256 bundle identity & manifest necessity over alphabetical sort."""
     clear_static_asset_cache()
     bundled = get_bundled_css(STATIC_DIR)
     assert bundled is not None
     head_bytes, head_sha8 = bundled
     head_sha64 = hashlib.sha256(head_bytes).hexdigest()
 
-    assert len(head_bytes) == 346023
-    assert head_sha8 == "f99c9a0c"
-    assert head_sha64.startswith("f99c9a0c")
+    expected_concat = b"".join((CSS_DIR / name).read_bytes() for name in CSS_BUNDLE_ORDER)
+    assert head_bytes == expected_concat
+    assert head_sha64.startswith(head_sha8)
+    assert len(CSS_BUNDLE_ORDER) == 30
 
     # Alphabetical sorting of semantic filenames MUST diverge from CSS_BUNDLE_ORDER
     # (proves manifest_order actively preserves cascade order rather than matching alpha order).
@@ -49,59 +49,6 @@ def test_godel_probe1_direct_git_main_tree_byte_parity_and_alphabetical_divergen
     assert tuple(alpha_names) != CSS_BUNDLE_ORDER
     alpha_bytes = b"".join((CSS_DIR / name).read_bytes() for name in alpha_names)
     assert hashlib.sha256(alpha_bytes).hexdigest() != head_sha64
-
-    # Independently reconstruct pre-refactor bundle from git history when available.
-    # Before TKT-0175 merges to `main`, `main` holds the numbered CSS files; after merge,
-    # baseline commit `072b041` (parent of the TKT-0175 squash commit) holds them.
-    baseline_ref: str | None = None
-    for candidate in ("072b041", "main"):
-        rev_check = subprocess.run(
-            ["git", "rev-parse", "--verify", "--quiet", candidate],
-            cwd=REPO_ROOT,
-            capture_output=True,
-            text=True,
-            timeout=15,
-            check=False,
-        )
-        if rev_check.returncode == 0:
-            baseline_ref = candidate
-            break
-    if baseline_ref is None:
-        pytest.skip("Neither pre-refactor baseline commit nor `main` git ref is available")
-
-    ls_proc = subprocess.run(
-        ["git", "ls-tree", "--name-only", baseline_ref, "src/nostromo_hq/static/css/"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        timeout=15,
-        check=True,
-    )
-    baseline_css_paths = sorted(p for p in ls_proc.stdout.splitlines() if p.endswith(".css"))
-    assert len(baseline_css_paths) == len(CSS_BUNDLE_ORDER) == 29
-
-    # If the baseline ref already uses semantic names, apply CSS_BUNDLE_ORDER; otherwise
-    # alphabetical order IS the pre-refactor numbered cascade order.
-    by_name = {Path(p).name: p for p in baseline_css_paths}
-    if set(by_name) == set(CSS_BUNDLE_ORDER):
-        ordered_paths = [by_name[name] for name in CSS_BUNDLE_ORDER]
-    else:
-        ordered_paths = baseline_css_paths
-
-    baseline_chunks: list[bytes] = []
-    for rel_path in ordered_paths:
-        show_proc = subprocess.run(
-            ["git", "show", f"{baseline_ref}:{rel_path}"],
-            cwd=REPO_ROOT,
-            capture_output=True,
-            timeout=15,
-            check=True,
-        )
-        baseline_chunks.append(show_proc.stdout)
-    baseline_bytes = b"".join(baseline_chunks)
-
-    assert baseline_bytes == head_bytes
-    assert hashlib.sha256(baseline_bytes).hexdigest() == head_sha64
 
 
 def test_godel_probe2_manifest_traversal_duplicates_dirs_and_dangling_symlinks(

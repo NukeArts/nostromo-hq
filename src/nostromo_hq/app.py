@@ -105,6 +105,7 @@ from nostromo_hq.routes import (
     register_project_routes,
     register_quality_chain_routes,
     register_refactor_audit_routes,
+    register_security_audit_routes,
 )
 from nostromo_hq.security import is_allowed_host, is_same_origin_mutation
 from nostromo_hq.static_assets import (
@@ -434,6 +435,11 @@ def create_app(
         facade=facade,
         design_chat_runner=design_chat_runner,
         design_chat_timeout_seconds=design_chat_timeout_seconds,
+    )
+    register_security_audit_routes(
+        app,
+        settings=resolved_settings,
+        facade=facade,
     )
     register_refactor_audit_routes(
         app,

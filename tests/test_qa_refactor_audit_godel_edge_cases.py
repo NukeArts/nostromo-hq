@@ -738,8 +738,10 @@ const sandbox = {
   },
 };
 
-const refSrc = fs.readFileSync(process.argv[2], "utf8");
-const loopSrc = fs.readFileSync(process.argv[3], "utf8");
+const refSrc =
+  fs.readFileSync(process.argv[2], "utf8") + "\n" + fs.readFileSync(process.argv[3], "utf8");
+const loopSrc =
+  fs.readFileSync(process.argv[4], "utf8") + "\n" + fs.readFileSync(process.argv[5], "utf8");
 const mdConstsMatch = fullJs.match(
   /  const MAX_MD_BLOCK_DEPTH[\s\S]*?MD_TABLE_SEP_CELL_RE[^\n]*\n/
 );
@@ -936,7 +938,9 @@ console.log("GODEL_FRONTEND_PROBES_OK");
             "-e",
             script,
             str(app_js),
+            str(STATIC_DIR / "js" / "audit-modal-shared.js"),
             str(STATIC_DIR / "js" / "refactor-audit.js"),
+            str(STATIC_DIR / "js" / "audit-loop-shared.js"),
             str(STATIC_DIR / "js" / "refactor-audit-loop.js"),
         ],
         capture_output=True,

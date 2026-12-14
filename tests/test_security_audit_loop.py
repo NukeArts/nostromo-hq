@@ -555,8 +555,16 @@ def test_frontend_static_guardrails_and_file_size_budgets() -> None:
     ):
         assert len(touched.read_text(encoding="utf-8").splitlines()) <= 800
 
-    js_text = loop_js.read_text(encoding="utf-8")
-    css_text = loop_css.read_text(encoding="utf-8")
+    js_text = (
+        (STATIC_DIR / "js" / "audit-loop-shared.js").read_text(encoding="utf-8")
+        + "\n"
+        + loop_js.read_text(encoding="utf-8")
+    )
+    css_text = (
+        (STATIC_DIR / "css" / "audit-loop-shared.css").read_text(encoding="utf-8")
+        + "\n"
+        + loop_css.read_text(encoding="utf-8")
+    )
     proj_text = proj_html.read_text(encoding="utf-8")
     audit_text = audit_html.read_text(encoding="utf-8")
 
@@ -617,13 +625,15 @@ def test_frontend_loop_vm_rendering_phase_labels_and_poll_teardown() -> None:
     if node is None:
         pytest.skip("Node.js runtime not available")
 
+    shared_loop_js_path = STATIC_DIR / "js" / "audit-loop-shared.js"
     loop_js_path = STATIC_DIR / "js" / "security-audit-loop.js"
     script = r"""
 const fs = require("fs");
 const vm = require("vm");
 const assert = require("assert");
 
-const src = fs.readFileSync(process.argv[1], "utf8");
+const src =
+  fs.readFileSync(process.argv[1], "utf8") + "\n" + fs.readFileSync(process.argv[2], "utf8");
 
 class ClassList {
   constructor(initial = "") {
@@ -856,7 +866,7 @@ api.teardownSecurityAuditLoopIfClosed();
 assert.strictEqual(activeTimers.size, 0);
 """
     proc = subprocess.run(
-        [node, "-e", script, str(loop_js_path)],
+        [node, "-e", script, str(shared_loop_js_path), str(loop_js_path)],
         capture_output=True,
         text=True,
         check=False,

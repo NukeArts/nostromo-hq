@@ -8,6 +8,7 @@ from nostromo_hq.routes.operations import register_operations_routes
 from nostromo_hq.routes.projects import register_project_routes
 from nostromo_hq.routes.quality_chain import register_quality_chain_routes
 from nostromo_hq.routes.refactor_audit import register_refactor_audit_routes
+from nostromo_hq.routes.security_audit import register_security_audit_routes
 
 __all__ = [
     "register_audit_loops_routes",
@@ -16,4 +17,5 @@ __all__ = [
     "register_project_routes",
     "register_quality_chain_routes",
     "register_refactor_audit_routes",
+    "register_security_audit_routes",
 ]

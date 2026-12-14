@@ -79,51 +79,51 @@
 
       <div
         id="ref-audit-loop-strip"
-        class="ref-loop-strip ref-loop-strip-modal"
+        class="audit-loop-strip audit-loop-strip-modal ref-loop-strip ref-loop-strip-modal"
         data-ref-loop-surface="audit"
         aria-label="Refactor Until Clean Loop"
       >
-        <div class="ref-loop-main-row">
-          <div class="ref-loop-status-group">
-            <span class="ref-loop-title">Refactor Loop</span>
+        <div class="audit-loop-main-row ref-loop-main-row">
+          <div class="audit-loop-status-group ref-loop-status-group">
+            <span class="audit-loop-title ref-loop-title">Refactor Loop</span>
             <span
               id="ref-audit-loop-badge"
-              class="ref-loop-phase-badge is-idle"
+              class="audit-loop-phase-badge ref-loop-phase-badge is-idle"
               data-ref-loop-badge
             >Idle</span>
             <span
               id="ref-audit-loop-trend"
-              class="ref-loop-trend mono hidden"
+              class="audit-loop-trend ref-loop-trend mono hidden"
               data-ref-loop-trend
             ></span>
           </div>
-          <div class="ref-loop-controls">
+          <div class="audit-loop-controls ref-loop-controls">
             <div
               id="ref-audit-loop-scope"
-              class="metrics-window-switch ref-loop-switch"
+              class="metrics-window-switch audit-loop-switch ref-loop-switch"
               role="group"
               aria-label="Refactor loop target severity"
               data-ref-loop-scope-group
             >
-              <button type="button" class="metrics-window-btn ref-loop-seg-btn" data-ref-loop-scope="high" aria-pressed="false" data-tooltip="Refactor Critical and High findings until clean">High+</button>
-              <button type="button" class="metrics-window-btn ref-loop-seg-btn is-active" data-ref-loop-scope="medium" aria-pressed="true" data-tooltip="Refactor Critical, High, and Medium findings until clean">Med+</button>
-              <button type="button" class="metrics-window-btn ref-loop-seg-btn" data-ref-loop-scope="low" aria-pressed="false" data-tooltip="Refactor Critical, High, Medium, and Low findings until clean">All</button>
+              <button type="button" class="metrics-window-btn audit-loop-seg-btn ref-loop-seg-btn" data-ref-loop-scope="high" aria-pressed="false" data-tooltip="Refactor Critical and High findings until clean">High+</button>
+              <button type="button" class="metrics-window-btn audit-loop-seg-btn ref-loop-seg-btn is-active" data-ref-loop-scope="medium" aria-pressed="true" data-tooltip="Refactor Critical, High, and Medium findings until clean">Med+</button>
+              <button type="button" class="metrics-window-btn audit-loop-seg-btn ref-loop-seg-btn" data-ref-loop-scope="low" aria-pressed="false" data-tooltip="Refactor Critical, High, Medium, and Low findings until clean">All</button>
             </div>
             <div
               id="ref-audit-loop-rounds"
-              class="metrics-window-switch ref-loop-switch"
+              class="metrics-window-switch audit-loop-switch ref-loop-switch"
               role="group"
               aria-label="Refactor loop max rounds"
               data-ref-loop-rounds-group
             >
-              <button type="button" class="metrics-window-btn ref-loop-seg-btn" data-ref-loop-rounds="2" aria-pressed="false" data-tooltip="Maximum 2 audit-fix rounds">2</button>
-              <button type="button" class="metrics-window-btn ref-loop-seg-btn is-active" data-ref-loop-rounds="3" aria-pressed="true" data-tooltip="Maximum 3 audit-fix rounds">3</button>
-              <button type="button" class="metrics-window-btn ref-loop-seg-btn" data-ref-loop-rounds="5" aria-pressed="false" data-tooltip="Maximum 5 audit-fix rounds">5</button>
+              <button type="button" class="metrics-window-btn audit-loop-seg-btn ref-loop-seg-btn" data-ref-loop-rounds="2" aria-pressed="false" data-tooltip="Maximum 2 audit-fix rounds">2</button>
+              <button type="button" class="metrics-window-btn audit-loop-seg-btn ref-loop-seg-btn is-active" data-ref-loop-rounds="3" aria-pressed="true" data-tooltip="Maximum 3 audit-fix rounds">3</button>
+              <button type="button" class="metrics-window-btn audit-loop-seg-btn ref-loop-seg-btn" data-ref-loop-rounds="5" aria-pressed="false" data-tooltip="Maximum 5 audit-fix rounds">5</button>
             </div>
             <button
               type="button"
               id="ref-audit-loop-toggle-btn"
-              class="btn-secondary ref-loop-toggle-btn"
+              class="btn-secondary audit-loop-toggle-btn ref-loop-toggle-btn"
               data-ref-loop-toggle
               data-tooltip="Run autonomous Audit → Fix → Re-Audit rounds until matching refactoring findings reach zero"
             >Start Refactor Loop</button>
@@ -131,12 +131,12 @@
         </div>
         <div
           id="ref-audit-loop-subrow"
-          class="ref-loop-subrow hidden"
+          class="audit-loop-subrow ref-loop-subrow hidden"
           data-ref-loop-subrow
         >
           <div class="workflow-graph ref-loop-workflow-graph hidden" data-ref-loop-graph role="group" aria-label="Refactor Until Clean workflow graph"></div>
-          <div class="ref-loop-tickets hidden" data-ref-loop-tickets></div>
-          <div class="ref-loop-friction hidden" data-ref-loop-friction role="status"></div>
+          <div class="audit-loop-tickets ref-loop-tickets hidden" data-ref-loop-tickets></div>
+          <div class="audit-loop-friction ref-loop-friction hidden" data-ref-loop-friction role="status"></div>
         </div>
       </div>
 

@@ -172,13 +172,15 @@ def test_godel_c2_trigger_refactor_audit_project_switch_races() -> None:
     if node is None:
         pytest.skip("Node.js runtime not available")
 
+    shared_modal_js = STATIC_DIR / "js" / "audit-modal-shared.js"
     ref_js = STATIC_DIR / "js" / "refactor-audit.js"
     script = r"""
 const fs = require("fs");
 const vm = require("vm");
 const assert = require("assert");
 
-const refSrc = fs.readFileSync(process.argv[1], "utf8");
+const refSrc =
+  fs.readFileSync(process.argv[1], "utf8") + "\n" + fs.readFileSync(process.argv[2], "utf8");
 
 function deferred() {
   let resolve, reject;
@@ -334,7 +336,7 @@ run().catch((err) => {
 });
 """
     proc = subprocess.run(
-        [node, "-e", script, str(ref_js)],
+        [node, "-e", script, str(shared_modal_js), str(ref_js)],
         capture_output=True,
         text=True,
         timeout=15,
@@ -351,6 +353,7 @@ def test_godel_c2_ticket_status_formatting_boundaries_and_precedence() -> None:
         pytest.skip("Node.js runtime not available")
 
     app_js = materialized_app_js_path()
+    shared_modal_js = STATIC_DIR / "js" / "audit-modal-shared.js"
     ref_js = STATIC_DIR / "js" / "refactor-audit.js"
     script = r"""
 const fs = require("fs");
@@ -358,7 +361,8 @@ const vm = require("vm");
 const assert = require("assert");
 
 const fullJs = fs.readFileSync(process.argv[1], "utf8");
-const refSrc = fs.readFileSync(process.argv[2], "utf8");
+const refSrc =
+  fs.readFileSync(process.argv[2], "utf8") + "\n" + fs.readFileSync(process.argv[3], "utf8");
 
 function extractBlock(startRe, endRe) {
   const sm = startRe.exec(fullJs);
@@ -500,7 +504,7 @@ assert.strictEqual(sandboxB.__fn(null), "");
 console.log("OK");
 """
     proc = subprocess.run(
-        [node, "-e", script, str(app_js), str(ref_js)],
+        [node, "-e", script, str(app_js), str(shared_modal_js), str(ref_js)],
         capture_output=True,
         text=True,
         timeout=15,

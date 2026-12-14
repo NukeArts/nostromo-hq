@@ -356,13 +356,15 @@ def test_godel_c3_frontend_inflight_error_close_reopen_and_ticket_jump() -> None
     if node is None:
         pytest.skip("Node.js runtime not available")
 
+    shared_loop_js_path = STATIC_DIR / "js" / "audit-loop-shared.js"
     loop_js_path = STATIC_DIR / "js" / "security-audit-loop.js"
     script = r"""
 const fs = require("fs");
 const vm = require("vm");
 const assert = require("assert");
 
-const src = fs.readFileSync(process.argv[1], "utf8");
+const src =
+  fs.readFileSync(process.argv[1], "utf8") + "\n" + fs.readFileSync(process.argv[2], "utf8");
 
 class ClassList {
   constructor(initial = "") {
@@ -616,7 +618,7 @@ main().catch((err) => {
 });
 """
     proc = subprocess.run(
-        [node, "-e", script, str(loop_js_path)],
+        [node, "-e", script, str(shared_loop_js_path), str(loop_js_path)],
         capture_output=True,
         text=True,
         check=False,

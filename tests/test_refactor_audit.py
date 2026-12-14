@@ -541,6 +541,14 @@ def test_refactor_audit_ticket_status_labels_human_readable_title_case() -> None
         pytest.skip("Node.js runtime not available")
 
     app_js = materialized_app_js_path()
+    shared_modal_js = (
+        Path(__file__).resolve().parent.parent
+        / "src"
+        / "nostromo_hq"
+        / "static"
+        / "js"
+        / "audit-modal-shared.js"
+    )
     ref_js = (
         Path(__file__).resolve().parent.parent
         / "src"
@@ -555,7 +563,8 @@ const vm = require("vm");
 const assert = require("assert");
 
 const fullJs = fs.readFileSync(process.argv[1], "utf8");
-const refSrc = fs.readFileSync(process.argv[2], "utf8");
+const refSrc =
+  fs.readFileSync(process.argv[2], "utf8") + "\n" + fs.readFileSync(process.argv[3], "utf8");
 
 function extractConstBlock(startRe, endRe) {
   const sm = startRe.exec(fullJs);
@@ -661,7 +670,7 @@ assert.strictEqual(t.formatRefTicketStatus("blocked"), "Blocked");
 console.log("OK");
 """
     proc = subprocess.run(
-        [node, "-e", script, str(app_js), str(ref_js)],
+        [node, "-e", script, str(app_js), str(shared_modal_js), str(ref_js)],
         capture_output=True,
         text=True,
         timeout=15,
@@ -675,14 +684,12 @@ def test_refactor_audit_css_mobile_wrap_prose_scaling_and_tap_targets() -> None:
     """Regression test for Cycle 2 UI findings: mobile action wrap, A+ prose scaling, 34px taps."""
     import re
 
+    css_dir = Path(__file__).resolve().parent.parent / "src" / "nostromo_hq" / "static" / "css"
     css = (
-        Path(__file__).resolve().parent.parent
-        / "src"
-        / "nostromo_hq"
-        / "static"
-        / "css"
-        / "refactor-audit.css"
-    ).read_text(encoding="utf-8")
+        (css_dir / "audit-loop-shared.css").read_text(encoding="utf-8")
+        + "\n"
+        + (css_dir / "refactor-audit.css").read_text(encoding="utf-8")
+    )
 
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b", css)
     assert not re.search(r"\b(?:rgba?|hsla?)\(", css)
@@ -721,6 +728,14 @@ def test_refactor_audit_report_fetch_guards_stale_project_switch() -> None:
     if node is None:
         pytest.skip("Node.js runtime not available")
 
+    shared_modal_js = (
+        Path(__file__).resolve().parent.parent
+        / "src"
+        / "nostromo_hq"
+        / "static"
+        / "js"
+        / "audit-modal-shared.js"
+    )
     ref_js = (
         Path(__file__).resolve().parent.parent
         / "src"
@@ -731,7 +746,8 @@ def test_refactor_audit_report_fetch_guards_stale_project_switch() -> None:
     )
     script = r"""
 const fs = require("fs"), vm = require("vm"), assert = require("assert");
-const refSrc = fs.readFileSync(process.argv[1], "utf8");
+const refSrc =
+  fs.readFileSync(process.argv[1], "utf8") + "\n" + fs.readFileSync(process.argv[2], "utf8");
 class E {
   constructor(t = "div", c = "", x = "") {
     this.tagName = t.toUpperCase(); this.className = c; this.textContent = x;
@@ -783,7 +799,11 @@ const okResp = (project, content) => ({
 })().catch((e) => { console.error(e); process.exit(1); });
 """
     proc = subprocess.run(
-        [node, "-e", script, str(ref_js)], capture_output=True, text=True, timeout=15, check=False
+        [node, "-e", script, str(shared_modal_js), str(ref_js)],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
     )
     assert proc.returncode == 0, f"Node check failed:\n{proc.stdout}\n{proc.stderr}"
     assert "OK" in proc.stdout

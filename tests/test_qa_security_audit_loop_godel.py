@@ -347,13 +347,15 @@ def test_godel_frontend_concurrent_polls_and_modal_teardown() -> None:
     assert syntax_proc.returncode == 0, f"Bundled app.js syntax error: {syntax_proc.stderr}"
 
     # 2. Adversarial Node VM probes for concurrent out-of-order polls and dual-modal teardown
+    shared_loop_js_path = STATIC_DIR / "js" / "audit-loop-shared.js"
     loop_js_path = STATIC_DIR / "js" / "security-audit-loop.js"
     script = r"""
 const fs = require("fs");
 const vm = require("vm");
 const assert = require("assert");
 
-const src = fs.readFileSync(process.argv[1], "utf8");
+const src =
+  fs.readFileSync(process.argv[1], "utf8") + "\n" + fs.readFileSync(process.argv[2], "utf8");
 
 class ClassList {
   constructor(initial = "") {
@@ -578,7 +580,7 @@ main().catch((err) => {
 });
 """
     proc = subprocess.run(
-        [node, "-e", script, str(loop_js_path)],
+        [node, "-e", script, str(shared_loop_js_path), str(loop_js_path)],
         capture_output=True,
         text=True,
         check=False,
@@ -593,7 +595,11 @@ main().catch((err) => {
 def test_godel_light_dark_contrast_and_zero_hover_cls() -> None:
     """GÖDEL Probe 5: Light/Dark WCAG AA contrast (>= 4.5:1) and 0px hover CLS on loop strip."""
     tokens_css = (STATIC_DIR / "css" / "tokens-and-header.css").read_text(encoding="utf-8")
-    loop_css = (STATIC_DIR / "css" / "security-audit-loop.css").read_text(encoding="utf-8")
+    loop_css = (
+        (STATIC_DIR / "css" / "audit-loop-shared.css").read_text(encoding="utf-8")
+        + "\n"
+        + (STATIC_DIR / "css" / "security-audit-loop.css").read_text(encoding="utf-8")
+    )
     bundled_css_bytes, _ = get_bundled_css(STATIC_DIR)
     bundled_css = bundled_css_bytes.decode("utf-8")
 
@@ -800,7 +806,11 @@ def test_godel_extreme_corrupt_json_types_and_mobile_scroll_rules(tmp_path: Path
     assert d["history"][0]["ticket_keys"] == []
 
     # Verify mobile CSS unifies scroll on .sec-audit-modal without mid-word title breaks
-    loop_css = (STATIC_DIR / "css" / "security-audit-loop.css").read_text(encoding="utf-8")
+    loop_css = (
+        (STATIC_DIR / "css" / "audit-loop-shared.css").read_text(encoding="utf-8")
+        + "\n"
+        + (STATIC_DIR / "css" / "security-audit-loop.css").read_text(encoding="utf-8")
+    )
     mobile_block = loop_css.split("@media (max-width: 720px)", 1)[1]
     assert "overflow-y: auto;" in mobile_block
     assert "overscroll-behavior: contain;" in mobile_block
@@ -815,13 +825,15 @@ def test_godel_same_project_modal_open_during_inflight_start() -> None:
     if node is None:
         pytest.skip("Node.js runtime not available")
 
+    shared_loop_js_path = STATIC_DIR / "js" / "audit-loop-shared.js"
     loop_js_path = STATIC_DIR / "js" / "security-audit-loop.js"
     script = r"""
 const fs = require("fs");
 const vm = require("vm");
 const assert = require("assert");
 
-const src = fs.readFileSync(process.argv[1], "utf8");
+const src =
+  fs.readFileSync(process.argv[1], "utf8") + "\n" + fs.readFileSync(process.argv[2], "utf8");
 
 class ClassList {
   constructor(initial = "") {
@@ -982,7 +994,7 @@ main().catch((err) => {
 });
 """
     proc = subprocess.run(
-        [node, "-e", script, str(loop_js_path)],
+        [node, "-e", script, str(shared_loop_js_path), str(loop_js_path)],
         capture_output=True,
         text=True,
         check=False,

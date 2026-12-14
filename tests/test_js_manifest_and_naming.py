@@ -59,7 +59,19 @@ def test_js_bundle_order_manifest_bidirectional_parity() -> None:
         if p.is_file() and not p.is_symlink()
     )
     assert len(JS_BUNDLE_ORDER) == len(set(JS_BUNDLE_ORDER)), "Duplicate entries in JS_BUNDLE_ORDER"
-    assert len(JS_BUNDLE_ORDER) == 56
+    assert len(JS_BUNDLE_ORDER) == 58
+    assert JS_BUNDLE_ORDER.index("audit-modal-shared.js") < JS_BUNDLE_ORDER.index(
+        "security-audit-modal.js"
+    )
+    assert JS_BUNDLE_ORDER.index("audit-modal-shared.js") < JS_BUNDLE_ORDER.index(
+        "refactor-audit.js"
+    )
+    assert JS_BUNDLE_ORDER.index("audit-loop-shared.js") < JS_BUNDLE_ORDER.index(
+        "security-audit-loop.js"
+    )
+    assert JS_BUNDLE_ORDER.index("audit-loop-shared.js") < JS_BUNDLE_ORDER.index(
+        "refactor-audit-loop.js"
+    )
 
     manifest_set = set(JS_BUNDLE_ORDER)
     disk_set = set(disk_files)
@@ -93,7 +105,7 @@ def test_js_bundle_order_manifest_bidirectional_parity() -> None:
 def test_js_module_naming_hygiene_line_budget_and_no_js_includes() -> None:
     """Every JS module uses kebab-case, respects line budgets, and contains zero JS includes."""
     all_js_files = sorted(JS_DIR.rglob("*.js"))
-    assert len(all_js_files) == 56
+    assert len(all_js_files) == 58
 
     for js_path in all_js_files:
         name = js_path.name
@@ -147,7 +159,7 @@ def test_all_js_modules_and_assembled_bundle_pass_standalone_node_check() -> Non
     assert node_bin is not None, "Expected local Node.js runtime for JS syntax validation"
 
     all_js_files = sorted(JS_DIR.rglob("*.js"))
-    assert len(all_js_files) == 56
+    assert len(all_js_files) == 58
     for js_path in all_js_files:
         proc = subprocess.run(
             [node_bin, "--check", str(js_path)],

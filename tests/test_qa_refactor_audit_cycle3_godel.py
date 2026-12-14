@@ -64,7 +64,11 @@ def test_godel_c3_materialized_css_cascade_specificity_and_mobile_rules() -> Non
     assert "no-cache" in resp.headers.get("cache-control", "").lower()
     bundle_css = resp.text
 
-    ref_css = (STATIC_DIR / "css" / "refactor-audit.css").read_text(encoding="utf-8")
+    ref_css = (
+        (STATIC_DIR / "css" / "audit-loop-shared.css").read_text(encoding="utf-8")
+        + "\n"
+        + (STATIC_DIR / "css" / "refactor-audit.css").read_text(encoding="utf-8")
+    )
 
     # 1. Balanced braces and zero hard-coded color literals in refactor-audit.css
     assert ref_css.count("{") == ref_css.count("}"), "Unbalanced braces in refactor-audit.css"
@@ -170,13 +174,15 @@ def test_godel_c3_dispatch_fix_cross_project_and_mid_refresh_races() -> None:
     if node is None:
         pytest.skip("Node.js runtime not available")
 
+    shared_modal_js = STATIC_DIR / "js" / "audit-modal-shared.js"
     ref_js = STATIC_DIR / "js" / "refactor-audit.js"
     script = r"""
 const fs = require("fs");
 const vm = require("vm");
 const assert = require("assert");
 
-const refSrc = fs.readFileSync(process.argv[1], "utf8");
+const refSrc =
+  fs.readFileSync(process.argv[1], "utf8") + "\n" + fs.readFileSync(process.argv[2], "utf8");
 
 class FakeClassList {
   constructor(owner) {
@@ -403,7 +409,7 @@ const reportPayload = (project) => ({
 });
 """
     proc = subprocess.run(
-        [node, "-e", script, str(ref_js)],
+        [node, "-e", script, str(shared_modal_js), str(ref_js)],
         capture_output=True,
         text=True,
         timeout=15,
@@ -419,13 +425,15 @@ def test_godel_c3_font_cycling_view_persistence_and_prose_dom_matching() -> None
     if node is None:
         pytest.skip("Node.js runtime not available")
 
+    shared_modal_js = STATIC_DIR / "js" / "audit-modal-shared.js"
     ref_js = STATIC_DIR / "js" / "refactor-audit.js"
     script = r"""
 const fs = require("fs");
 const vm = require("vm");
 const assert = require("assert");
 
-const refSrc = fs.readFileSync(process.argv[1], "utf8");
+const refSrc =
+  fs.readFileSync(process.argv[1], "utf8") + "\n" + fs.readFileSync(process.argv[2], "utf8");
 
 class FakeClassList {
   constructor() { this.set = new Set(); }
@@ -610,7 +618,7 @@ const { refAuditUi, bindRefactorAuditEvents, openProjectRefactorAuditReport } = 
 });
 """
     proc = subprocess.run(
-        [node, "-e", script, str(ref_js)],
+        [node, "-e", script, str(shared_modal_js), str(ref_js)],
         capture_output=True,
         text=True,
         timeout=15,

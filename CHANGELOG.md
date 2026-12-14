@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.7.4] — 2026-12-14
+
+### Changed
+- **Unified Security Audit & Refactor Audit Full-Stack Pipelines (`TKT-0202`):** Consolidated the duplicated Security Audit and Refactor Audit stacks into parameterized shared bases across backend managers (`collectors/_audit_base.py`), autonomous loop state machines (`collectors/_audit_loop_base.py`, decomposing `_run_loop_worker` into `_resume_previous_round()`, `_run_audit_round()`, and `_dispatch_and_wait_round()`), HTTP routes (`routes/_audit_routes.py`, moving the 7 Security Audit endpoints into `routes/security_audit.py`), frontend JS controllers (`audit-loop-shared.js`, `audit-modal-shared.js`, removing duplicate helpers from `design-studio-modal.js`), and shared loop/modal CSS (`audit-loop-shared.css`), closing copy-paste drifts on `.agent-board` symlink rejection, strict HTTP `400` payload validation, Security modal scroll containment/body lock, `A+` prose scaling, and Title Case ticket status labels while preserving all public APIs, URLs, DOM IDs, and Security (`--info-*`) vs Refactor (`--meta-*`) themes.
+
 ## [v0.7.3] — 2026-12-14
 
 ### Changed

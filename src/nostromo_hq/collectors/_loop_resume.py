@@ -121,7 +121,12 @@ def _format_loop_summary(state: dict[str, Any]) -> str:
     return f"Cycle {rnd}/{max_r}"
 
 
-def _sanitize_loaded_state(project: str, raw: Any) -> tuple[dict[str, Any], bool]:
+def _sanitize_loaded_state(
+    project: str,
+    raw: Any,
+    *,
+    loop_label: str = "hardening loop",
+) -> tuple[dict[str, Any], bool]:
     if not isinstance(raw, dict):
         return _default_state(project), False
     base = _default_state(project)
@@ -166,7 +171,7 @@ def _sanitize_loaded_state(project: str, raw: Any) -> tuple[dict[str, Any], bool
         phase = "stopped" if base["phase"] in (NON_TERMINAL_PHASES | {"idle"}) else base["phase"]
         msg = (
             base["friction_summary"]
-            or "Previous hardening loop was interrupted by a server restart."
+            or f"Previous {loop_label} was interrupted by a server restart."
         )
         base.update(
             running=False,

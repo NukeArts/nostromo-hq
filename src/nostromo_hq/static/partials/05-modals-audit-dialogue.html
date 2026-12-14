@@ -74,51 +74,51 @@
 
       <div
         id="sec-audit-loop-strip"
-        class="sec-loop-strip sec-loop-strip-modal"
+        class="audit-loop-strip audit-loop-strip-modal sec-loop-strip sec-loop-strip-modal"
         data-sec-loop-surface="audit"
         aria-label="Security Harden Loop"
       >
-        <div class="sec-loop-main-row">
-          <div class="sec-loop-status-group">
-            <span class="sec-loop-title">Harden Loop</span>
+        <div class="audit-loop-main-row sec-loop-main-row">
+          <div class="audit-loop-status-group sec-loop-status-group">
+            <span class="audit-loop-title sec-loop-title">Harden Loop</span>
             <span
               id="sec-audit-loop-badge"
-              class="sec-loop-phase-badge is-idle"
+              class="audit-loop-phase-badge sec-loop-phase-badge is-idle"
               data-sec-loop-badge
             >Idle</span>
             <span
               id="sec-audit-loop-trend"
-              class="sec-loop-trend mono hidden"
+              class="audit-loop-trend sec-loop-trend mono hidden"
               data-sec-loop-trend
             ></span>
           </div>
-          <div class="sec-loop-controls">
+          <div class="audit-loop-controls sec-loop-controls">
             <div
               id="sec-audit-loop-scope"
-              class="metrics-window-switch sec-loop-switch"
+              class="metrics-window-switch audit-loop-switch sec-loop-switch"
               role="group"
               aria-label="Harden loop target severity"
               data-sec-loop-scope-group
             >
-              <button type="button" class="metrics-window-btn sec-loop-seg-btn" data-sec-loop-scope="high" aria-pressed="false" data-tooltip="Fix Critical and High findings until clean">High+</button>
-              <button type="button" class="metrics-window-btn sec-loop-seg-btn is-active" data-sec-loop-scope="medium" aria-pressed="true" data-tooltip="Fix Critical, High, and Medium findings until clean">Med+</button>
-              <button type="button" class="metrics-window-btn sec-loop-seg-btn" data-sec-loop-scope="low" aria-pressed="false" data-tooltip="Fix Critical, High, Medium, and Low findings until clean">All</button>
+              <button type="button" class="metrics-window-btn audit-loop-seg-btn sec-loop-seg-btn" data-sec-loop-scope="high" aria-pressed="false" data-tooltip="Fix Critical and High findings until clean">High+</button>
+              <button type="button" class="metrics-window-btn audit-loop-seg-btn sec-loop-seg-btn is-active" data-sec-loop-scope="medium" aria-pressed="true" data-tooltip="Fix Critical, High, and Medium findings until clean">Med+</button>
+              <button type="button" class="metrics-window-btn audit-loop-seg-btn sec-loop-seg-btn" data-sec-loop-scope="low" aria-pressed="false" data-tooltip="Fix Critical, High, Medium, and Low findings until clean">All</button>
             </div>
             <div
               id="sec-audit-loop-rounds"
-              class="metrics-window-switch sec-loop-switch"
+              class="metrics-window-switch audit-loop-switch sec-loop-switch"
               role="group"
               aria-label="Harden loop max rounds"
               data-sec-loop-rounds-group
             >
-              <button type="button" class="metrics-window-btn sec-loop-seg-btn" data-sec-loop-rounds="2" aria-pressed="false" data-tooltip="Maximum 2 audit-fix rounds">2</button>
-              <button type="button" class="metrics-window-btn sec-loop-seg-btn is-active" data-sec-loop-rounds="3" aria-pressed="true" data-tooltip="Maximum 3 audit-fix rounds">3</button>
-              <button type="button" class="metrics-window-btn sec-loop-seg-btn" data-sec-loop-rounds="5" aria-pressed="false" data-tooltip="Maximum 5 audit-fix rounds">5</button>
+              <button type="button" class="metrics-window-btn audit-loop-seg-btn sec-loop-seg-btn" data-sec-loop-rounds="2" aria-pressed="false" data-tooltip="Maximum 2 audit-fix rounds">2</button>
+              <button type="button" class="metrics-window-btn audit-loop-seg-btn sec-loop-seg-btn is-active" data-sec-loop-rounds="3" aria-pressed="true" data-tooltip="Maximum 3 audit-fix rounds">3</button>
+              <button type="button" class="metrics-window-btn audit-loop-seg-btn sec-loop-seg-btn" data-sec-loop-rounds="5" aria-pressed="false" data-tooltip="Maximum 5 audit-fix rounds">5</button>
             </div>
             <button
               type="button"
               id="sec-audit-loop-toggle-btn"
-              class="btn-accent sec-loop-toggle-btn"
+              class="btn-secondary audit-loop-toggle-btn sec-loop-toggle-btn"
               data-sec-loop-toggle
               data-tooltip="Run autonomous Audit → Fix → Re-Audit rounds until matching findings reach zero"
             >Start Harden Loop</button>
@@ -126,11 +126,11 @@
         </div>
         <div
           id="sec-audit-loop-subrow"
-          class="sec-loop-subrow hidden"
+          class="audit-loop-subrow sec-loop-subrow hidden"
           data-sec-loop-subrow
         >
-          <div class="sec-loop-tickets hidden" data-sec-loop-tickets></div>
-          <div class="sec-loop-friction hidden" data-sec-loop-friction role="status"></div>
+          <div class="audit-loop-tickets sec-loop-tickets hidden" data-sec-loop-tickets></div>
+          <div class="audit-loop-friction sec-loop-friction hidden" data-sec-loop-friction role="status"></div>
         </div>
       </div>
 

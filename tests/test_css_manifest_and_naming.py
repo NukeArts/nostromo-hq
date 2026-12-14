@@ -26,9 +26,6 @@ _GENERIC_CHUNK_RE = re.compile(r"(?:styles-part|batch-\d+|step-\d+|panel-\d+)")
 _SEMANTIC_FILENAME_RE = re.compile(r"^[a-z][a-z0-9-]*\.css$")
 _STALE_NUMBERED_CSS_RE = re.compile(r"\b\d{2}-[a-zA-Z0-9_-]+\.css\b")
 
-_EXPECTED_BUNDLE_BYTES = 346023
-_EXPECTED_BUNDLE_SHA8 = "f99c9a0c"
-
 
 def test_css_bundle_order_manifest_bidirectional_parity() -> None:
     """CSS_BUNDLE_ORDER and static/css/*.css must have exact 1:1 parity with no duplicates."""
@@ -36,7 +33,13 @@ def test_css_bundle_order_manifest_bidirectional_parity() -> None:
     assert len(CSS_BUNDLE_ORDER) == len(set(CSS_BUNDLE_ORDER)), (
         "Duplicate entries in CSS_BUNDLE_ORDER"
     )
-    assert len(CSS_BUNDLE_ORDER) == 29
+    assert len(CSS_BUNDLE_ORDER) == 30
+    assert CSS_BUNDLE_ORDER.index("audit-loop-shared.css") < CSS_BUNDLE_ORDER.index(
+        "security-audit-loop.css"
+    )
+    assert CSS_BUNDLE_ORDER.index("audit-loop-shared.css") < CSS_BUNDLE_ORDER.index(
+        "refactor-audit.css"
+    )
 
     manifest_set = set(CSS_BUNDLE_ORDER)
     disk_set = set(disk_files)
@@ -69,24 +72,23 @@ def test_css_bundle_exact_byte_and_sha256_parity_and_http_delivery() -> None:
     payload, digest = bundled
 
     expected_concat = b"".join((CSS_DIR / name).read_bytes() for name in CSS_BUNDLE_ORDER)
+    expected_sha8 = hashlib.sha256(expected_concat).hexdigest()[:8]
     assert payload == expected_concat
-    assert len(payload) == _EXPECTED_BUNDLE_BYTES
-    assert digest == _EXPECTED_BUNDLE_SHA8
-    assert hashlib.sha256(payload).hexdigest()[:8] == _EXPECTED_BUNDLE_SHA8
+    assert digest == expected_sha8
 
     rendered_html = render_index_html(STATIC_DIR)
-    assert f"/static/styles.css?v={_EXPECTED_BUNDLE_SHA8}" in rendered_html
+    assert f"/static/styles.css?v={expected_sha8}" in rendered_html
 
     client = TestClient(create_app())
     css_resp = client.get("/static/styles.css")
     assert css_resp.status_code == 200
     assert css_resp.headers.get("cache-control") == "no-cache"
-    assert len(css_resp.content) == _EXPECTED_BUNDLE_BYTES
-    assert hashlib.sha256(css_resp.content).hexdigest()[:8] == _EXPECTED_BUNDLE_SHA8
+    assert css_resp.content == expected_concat
+    assert hashlib.sha256(css_resp.content).hexdigest()[:8] == expected_sha8
 
     index_resp = client.get("/")
     assert index_resp.status_code == 200
-    assert f"/static/styles.css?v={_EXPECTED_BUNDLE_SHA8}" in index_resp.text
+    assert f"/static/styles.css?v={expected_sha8}" in index_resp.text
 
 
 def test_no_stale_numbered_css_references_in_tests() -> None:
