@@ -425,7 +425,10 @@ def test_godel_probe4_human_label_fallbacks_unknown_enums_and_filter_key_integri
     assert "key.split(/[ _\\-\\s]+/)" in label_fn or "key.split(/[_\\-\\s]+/)" in label_fn
 
     # Status filter bar retains exact raw API enum keys while displaying Title Case labels.
-    list_fn = _extract_js_function(js, "renderBossTicketList")
+    list_fn = "\n".join(
+        _extract_js_function(js, name)
+        for name in ("renderBossTicketList", "_renderBossTicketsStatusBar", "buildBossTicketCard")
+    )
     for raw_key in ("", "open", "in_progress", "in_review", "blocked", "done"):
         assert f'key: "{raw_key}"' in list_fn
     assert 'btn.setAttribute("data-status", item.key);' in list_fn

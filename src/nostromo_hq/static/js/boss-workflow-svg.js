@@ -128,25 +128,150 @@
     }
   }
 
+  function _buildWorkflowGraphNodeEl(node, detail) {
+    const isClickable = Boolean(node.entryMeta);
+    const nodeEl = el(
+      isClickable ? "button" : "div",
+      `wf-node crew-step-node is-${node.state}${isClickable ? " is-clickable" : ""}`
+    );
+    if (isClickable) {
+      nodeEl.type = "button";
+      nodeEl.addEventListener("click", () => jumpToBossTimelineEntry(detail, node.entryMeta));
+    } else {
+      nodeEl.tabIndex = 0;
+    }
+    nodeEl.setAttribute("data-node-id", node.id);
+    nodeEl.setAttribute("data-node-kind", node.kind);
+    nodeEl.setAttribute("data-state", node.state);
+    if (node.cycle !== null && node.cycle !== undefined) {
+      nodeEl.setAttribute("data-cycle", String(node.cycle));
+    }
+    if (node.state === "active") nodeEl.setAttribute("aria-current", "step");
+
+    const hasDur = node.durationSec !== undefined && node.durationSec !== null;
+    const statusLabel = hasDur
+      ? `${node.statusText} · ${formatCompactElapsed(node.durationSec)}`
+      : node.statusText;
+    const tipWithDur = hasDur
+      ? `${node.tooltip}\nDuration: ${formatCompactElapsed(node.durationSec)}`
+      : node.tooltip;
+    setCustomTooltip(nodeEl, tipWithDur, node.ariaLabel);
+
+    const head = el("span", "wf-node-head");
+    const glyph = el("span", "wf-node-glyph", STEPPER_STATE_GLYPHS[node.state] || "○");
+    glyph.setAttribute("aria-hidden", "true");
+    head.appendChild(glyph);
+    head.appendChild(el("span", "wf-node-label", node.label));
+    nodeEl.appendChild(head);
+
+    const statusSpan = el("span", "wf-node-status mono", statusLabel);
+    if (node.state === "active" && node.liveStartedAt) {
+      statusSpan.setAttribute("data-crew-elapsed-run", node.liveStartedAt);
+      statusSpan.setAttribute("data-crew-elapsed-prefix", `${node.statusText} · `);
+      if (node.tooltip) nodeEl.setAttribute("data-wf-tooltip-base", node.tooltip);
+    }
+    nodeEl.appendChild(statusSpan);
+    return nodeEl;
+  }
+
+  function _attachWorkflowNodeDuration(nodeObj, runForGraph) {
+    if (!nodeObj || !runForGraph) return;
+    const sec = findStageTimingSeconds(runForGraph, nodeObj.kind, nodeObj.cycle);
+    if (sec !== null) nodeObj.durationSec = sec;
+    if (nodeObj.state !== "active") return;
+    const liveStart =
+      (typeof findStageTimingStartedAt === "function"
+        ? findStageTimingStartedAt(runForGraph, nodeObj.kind, nodeObj.cycle)
+        : null) ||
+      (runForGraph.status === "running"
+        ? runForGraph.stage_started_at || runForGraph.started_at || null
+        : null);
+    if (!liveStart) return;
+    nodeObj.liveStartedAt = String(liveStart);
+    if (nodeObj.durationSec === undefined || nodeObj.durationSec === null) {
+      const liveSec = computeElapsedSeconds(nodeObj.liveStartedAt);
+      if (liveSec !== null) nodeObj.durationSec = liveSec;
+    }
+  }
+
+  function _buildWorkflowBounceLane(bounces, estimatedNodeCenters, estimatedTotalW) {
+    const lane = el("div", "workflow-bounce-lane");
+    const bounceSvg = createWorkflowSvgEl("svg", {
+      class: "workflow-bounce-svg",
+      height: "24",
+      viewBox: `0 0 ${estimatedTotalW} 24`,
+      "aria-hidden": "true",
+      focusable: "false",
+    });
+    for (const bounce of bounces) {
+      const x1 = estimatedNodeCenters[bounce.fromNodeId] || 180;
+      const x2 = estimatedNodeCenters[bounce.toNodeId] || x1 + 80;
+      const geom = buildWorkflowBounceGeometry(x1, x2);
+      const grp = createWorkflowSvgEl("g", {
+        class: "workflow-bounce-group",
+        "data-bounce-id": bounce.id,
+        "data-from-cycle": String(bounce.fromCycle),
+        "data-to-cycle": String(bounce.toCycle),
+        "data-from-node": bounce.fromNodeId,
+        "data-to-node": bounce.toNodeId,
+      });
+      grp.appendChild(createWorkflowSvgEl("path", { class: "workflow-bounce-path", d: geom.d }));
+      grp.appendChild(
+        createWorkflowSvgEl("polygon", { class: "workflow-bounce-head", points: geom.headPoints })
+      );
+      const labelEl = createWorkflowSvgEl("text", {
+        class: "workflow-bounce-label",
+        x: geom.labelX,
+        y: "22",
+      });
+      labelEl.textContent = bounce.shortLabel;
+      grp.appendChild(labelEl);
+      bounceSvg.appendChild(grp);
+    }
+    lane.appendChild(bounceSvg);
+    return lane;
+  }
+
+  function _buildWorkflowCycleFrame(cyc, detail, cursorX, estimatedNodeCenters) {
+    const frameCls = `workflow-cycle-frame${cyc.failed ? " is-failed" : cyc.active ? " is-active" : ""}`;
+    const frame = el("div", frameCls);
+    frame.setAttribute("data-cycle", String(cyc.cycle));
+
+    const tag = el("span", "workflow-cycle-tag mono", `C${cyc.cycle}`);
+    tag.setAttribute("aria-hidden", "true");
+    frame.appendChild(tag);
+
+    frame.appendChild(_buildWorkflowGraphNodeEl(cyc.dev, detail));
+    estimatedNodeCenters[cyc.dev.id] = cursorX + 6 + 32;
+    frame.appendChild(
+      cyc.verifiers.length >= 2 ? createWorkflowForkSvg() : createWorkflowForwardArrowSvg()
+    );
+
+    const stack = el("div", "workflow-verifiers-stack");
+    for (const vNode of cyc.verifiers) {
+      stack.appendChild(_buildWorkflowGraphNodeEl(vNode, detail));
+      estimatedNodeCenters[vNode.id] = cursorX + 6 + 64 + 18 + 32;
+    }
+    frame.appendChild(stack);
+    return frame;
+  }
+
   function renderBossWorkflowGraph(graph, detail) {
     const graphEl = ensureBossWorkflowGraphEl();
-    if (!graphEl) {
-      return;
-    }
+    if (!graphEl) return;
     const swapChildren =
       typeof replaceNodeChildren === "function"
         ? replaceNodeChildren
         : (target, ...nodes) => {
-          if (!target) return;
-          if (typeof target.replaceChildren === "function") {
-            target.replaceChildren(...nodes);
-          } else {
-            clearNode(target);
-            for (const child of nodes) {
-              if (child !== null && child !== undefined) target.appendChild(child);
+            if (!target) return;
+            if (typeof target.replaceChildren === "function") target.replaceChildren(...nodes);
+            else {
+              clearNode(target);
+              for (const child of nodes) {
+                if (child !== null && child !== undefined) target.appendChild(child);
+              }
             }
-          }
-        };
+          };
 
     const ticketIdKey =
       graph.ticketId !== null && graph.ticketId !== undefined
@@ -164,7 +289,6 @@
     const isSameTicket = prevTicketId === ticketIdKey;
 
     graphEl.classList.remove("hidden");
-
     if (isSameTicket && prevFingerprint === nextFingerprint) {
       if (
         graph.bounces.length > 0 &&
@@ -173,9 +297,7 @@
       ) {
         scheduleWorkflowBounceAlignment(graphEl);
       }
-      if (typeof syncCrewElapsedTicker === "function") {
-        syncCrewElapsedTicker();
-      }
+      if (typeof syncCrewElapsedTicker === "function") syncCrewElapsedTicker();
       return;
     }
 
@@ -184,14 +306,11 @@
         ? graphEl.querySelector(".workflow-graph-rail")
         : null;
     const prevRailScrollLeft =
-      isSameTicket &&
-        existingRail &&
-        typeof existingRail.scrollLeft === "number" &&
-        Number.isFinite(existingRail.scrollLeft)
+      isSameTicket && existingRail && typeof existingRail.scrollLeft === "number" &&
+      Number.isFinite(existingRail.scrollLeft)
         ? existingRail.scrollLeft
         : 0;
 
-    // Header row
     const header = el("div", "workflow-graph-header");
     const headerLeft = el("div", "workflow-graph-header-left");
     headerLeft.appendChild(el("span", "workflow-graph-title", "Workflow"));
@@ -204,184 +323,39 @@
       header.appendChild(el("span", "workflow-graph-hint", "Click node to inspect"));
     }
 
-    // Scrollable rail & canvas
+    const runForGraph = detail ? getEffectiveTicketRun(detail) : null;
+    for (const n of graph.initialNodes) _attachWorkflowNodeDuration(n, runForGraph);
+    for (const c of graph.cycles) {
+      _attachWorkflowNodeDuration(c.dev, runForGraph);
+      for (const v of c.verifiers) _attachWorkflowNodeDuration(v, runForGraph);
+    }
+    _attachWorkflowNodeDuration(graph.terminal, runForGraph);
+
     const rail = el("div", "workflow-graph-rail");
     rail.setAttribute("data-rendered-ticket-id", ticketIdKey);
     const canvas = el("div", "workflow-graph-canvas");
     const track = el("div", "workflow-graph-track");
 
-    const renderNode = (node) => {
-      const isClickable = Boolean(node.entryMeta);
-      const tagName = isClickable ? "button" : "div";
-      const cls = `wf-node crew-step-node is-${node.state}${isClickable ? " is-clickable" : ""}`;
-      const nodeEl = el(tagName, cls);
-      if (isClickable) {
-        nodeEl.type = "button";
-        nodeEl.addEventListener("click", () => {
-          jumpToBossTimelineEntry(detail, node.entryMeta);
-        });
-      } else {
-        nodeEl.tabIndex = 0;
-      }
-      nodeEl.setAttribute("data-node-id", node.id);
-      nodeEl.setAttribute("data-node-kind", node.kind);
-      nodeEl.setAttribute("data-state", node.state);
-      if (node.cycle !== null && node.cycle !== undefined) {
-        nodeEl.setAttribute("data-cycle", String(node.cycle));
-      }
-      if (node.state === "active") {
-        nodeEl.setAttribute("aria-current", "step");
-      }
-      const statusLabel = node.durationSec !== undefined && node.durationSec !== null
-        ? `${node.statusText} · ${formatCompactElapsed(node.durationSec)}`
-        : node.statusText;
-      const tipWithDur = node.durationSec !== undefined && node.durationSec !== null
-        ? `${node.tooltip}\nDuration: ${formatCompactElapsed(node.durationSec)}`
-        : node.tooltip;
-      setCustomTooltip(nodeEl, tipWithDur, node.ariaLabel);
-
-      const head = el("span", "wf-node-head");
-      const glyph = el("span", "wf-node-glyph", STEPPER_STATE_GLYPHS[node.state] || "○");
-      glyph.setAttribute("aria-hidden", "true");
-      head.appendChild(glyph);
-      head.appendChild(el("span", "wf-node-label", node.label));
-      nodeEl.appendChild(head);
-      const statusSpan = el("span", "wf-node-status mono", statusLabel);
-      if (node.state === "active" && node.liveStartedAt) {
-        statusSpan.setAttribute("data-crew-elapsed-run", node.liveStartedAt);
-        statusSpan.setAttribute("data-crew-elapsed-prefix", `${node.statusText} · `);
-        if (node.tooltip) {
-          nodeEl.setAttribute("data-wf-tooltip-base", node.tooltip);
-        }
-      }
-      nodeEl.appendChild(statusSpan);
-      return nodeEl;
-    };
-
-    const runForGraph = detail ? getEffectiveTicketRun(detail) : null;
-    const attachNodeDurations = (nodeObj) => {
-      if (!nodeObj || !runForGraph) return;
-      const sec = findStageTimingSeconds(runForGraph, nodeObj.kind, nodeObj.cycle);
-      if (sec !== null) {
-        nodeObj.durationSec = sec;
-      }
-      if (nodeObj.state === "active") {
-        const liveStart =
-          (typeof findStageTimingStartedAt === "function"
-            ? findStageTimingStartedAt(runForGraph, nodeObj.kind, nodeObj.cycle)
-            : null) ||
-          (runForGraph.status === "running"
-            ? runForGraph.stage_started_at || runForGraph.started_at || null
-            : null);
-        if (liveStart) {
-          nodeObj.liveStartedAt = String(liveStart);
-          if (nodeObj.durationSec === undefined || nodeObj.durationSec === null) {
-            const liveSec = computeElapsedSeconds(nodeObj.liveStartedAt);
-            if (liveSec !== null) {
-              nodeObj.durationSec = liveSec;
-            }
-          }
-        }
-      }
-    };
-    for (const n of graph.initialNodes) attachNodeDurations(n);
-    for (const c of graph.cycles) {
-      attachNodeDurations(c.dev);
-      for (const v of c.verifiers) attachNodeDurations(v);
-    }
-    attachNodeDurations(graph.terminal);
-
-    // Initial nodes (Spec [+ Design])
     for (const initNode of graph.initialNodes) {
-      track.appendChild(renderNode(initNode));
+      track.appendChild(_buildWorkflowGraphNodeEl(initNode, detail));
       track.appendChild(createWorkflowForwardArrowSvg());
     }
 
-    // Cycle frames (C1..CN)
     const estimatedNodeCenters = Object.create(null);
     let cursorX = graph.initialNodes.length * (68 + 14);
-    for (let idx = 0; idx < graph.cycles.length; idx += 1) {
-      const cyc = graph.cycles[idx];
-      const frameCls = `workflow-cycle-frame${cyc.failed ? " is-failed" : cyc.active ? " is-active" : ""}`;
-      const frame = el("div", frameCls);
-      frame.setAttribute("data-cycle", String(cyc.cycle));
-
-      const tag = el("span", "workflow-cycle-tag mono", `C${cyc.cycle}`);
-      tag.setAttribute("aria-hidden", "true");
-      frame.appendChild(tag);
-
-      frame.appendChild(renderNode(cyc.dev));
-      estimatedNodeCenters[cyc.dev.id] = cursorX + 6 + 32;
-
-      if (cyc.verifiers.length >= 2) {
-        frame.appendChild(createWorkflowForkSvg());
-      } else {
-        frame.appendChild(createWorkflowForwardArrowSvg());
-      }
-
-      const stack = el("div", "workflow-verifiers-stack");
-      for (const vNode of cyc.verifiers) {
-        stack.appendChild(renderNode(vNode));
-        estimatedNodeCenters[vNode.id] = cursorX + 6 + 64 + 18 + 32;
-      }
-      frame.appendChild(stack);
-      track.appendChild(frame);
-
+    for (const cyc of graph.cycles) {
+      track.appendChild(_buildWorkflowCycleFrame(cyc, detail, cursorX, estimatedNodeCenters));
       cursorX += 156;
       track.appendChild(createWorkflowForwardArrowSvg());
       cursorX += 14;
     }
 
-    // Terminal node
-    track.appendChild(renderNode(graph.terminal));
-    const estimatedTotalW = Math.max(320, cursorX + 70);
+    track.appendChild(_buildWorkflowGraphNodeEl(graph.terminal, detail));
     canvas.appendChild(track);
-
-    // Dedicated bounce-back SVG channel (rendered only when bounces exist)
     if (graph.bounces.length > 0) {
-      const lane = el("div", "workflow-bounce-lane");
-      const bounceSvg = createWorkflowSvgEl("svg", {
-        class: "workflow-bounce-svg",
-        height: "24",
-        viewBox: `0 0 ${estimatedTotalW} 24`,
-        "aria-hidden": "true",
-        focusable: "false",
-      });
-      for (const bounce of graph.bounces) {
-        const x1 = estimatedNodeCenters[bounce.fromNodeId] || 180;
-        const x2 = estimatedNodeCenters[bounce.toNodeId] || x1 + 80;
-        const geom = buildWorkflowBounceGeometry(x1, x2);
-        const grp = createWorkflowSvgEl("g", {
-          class: "workflow-bounce-group",
-          "data-bounce-id": bounce.id,
-          "data-from-cycle": String(bounce.fromCycle),
-          "data-to-cycle": String(bounce.toCycle),
-          "data-from-node": bounce.fromNodeId,
-          "data-to-node": bounce.toNodeId,
-        });
-        grp.appendChild(
-          createWorkflowSvgEl("path", {
-            class: "workflow-bounce-path",
-            d: geom.d,
-          })
-        );
-        grp.appendChild(
-          createWorkflowSvgEl("polygon", {
-            class: "workflow-bounce-head",
-            points: geom.headPoints,
-          })
-        );
-        const labelEl = createWorkflowSvgEl("text", {
-          class: "workflow-bounce-label",
-          x: geom.labelX,
-          y: "22",
-        });
-        labelEl.textContent = bounce.shortLabel;
-        grp.appendChild(labelEl);
-        bounceSvg.appendChild(grp);
-      }
-      lane.appendChild(bounceSvg);
-      canvas.appendChild(lane);
+      canvas.appendChild(
+        _buildWorkflowBounceLane(graph.bounces, estimatedNodeCenters, Math.max(320, cursorX + 70))
+      );
     }
 
     rail.appendChild(canvas);
@@ -390,18 +364,11 @@
     graphEl.setAttribute("data-rendered-ticket-id", ticketIdKey);
     graphEl.setAttribute("data-bounce-aligned", graph.bounces.length > 0 ? "0" : "1");
 
-    if (isSameTicket && prevRailScrollLeft > 0) {
-      rail.scrollLeft = prevRailScrollLeft;
-    } else if (!isSameTicket) {
-      rail.scrollLeft = 0;
-    }
+    if (isSameTicket && prevRailScrollLeft > 0) rail.scrollLeft = prevRailScrollLeft;
+    else if (!isSameTicket) rail.scrollLeft = 0;
 
-    if (graph.bounces.length > 0) {
-      scheduleWorkflowBounceAlignment(graphEl);
-    }
-    if (typeof syncCrewElapsedTicker === "function") {
-      syncCrewElapsedTicker();
-    }
+    if (graph.bounces.length > 0) scheduleWorkflowBounceAlignment(graphEl);
+    if (typeof syncCrewElapsedTicker === "function") syncCrewElapsedTicker();
   }
 
   function renderBossCrewStepper(ticketRun, detailOverride) {

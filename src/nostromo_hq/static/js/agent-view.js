@@ -124,30 +124,13 @@
     };
   }
 
-  function renderAgentSummaryPanel(ctx) {
-    const {
-      agent, hasLiveScaffold, existingSummaryPanel, badgeMeta, historyRuns,
-      resolvedLatestRun, resolvedIdleStatus, isReportView, activeCount, activeCrews,
-    } = ctx;
-
-    // Window 1: Agent Summary & Latest Activity
-    const summaryPanel = hasLiveScaffold
-      ? existingSummaryPanel
-      : el("section", "panel agent-summary-panel");
-    const summaryHeader = el("div", "panel-header");
-    const titleWrap = el("div", "panel-title-wrap");
-    titleWrap.appendChild(el("h2", "panel-title", `${agent.label} Agent`));
-    titleWrap.appendChild(
-      el(
-        "span",
-        "panel-meta mono",
-        agent.description
-          ? `${agent.artifact_filename} · ${agent.description}`
-          : agent.artifact_filename
-      )
-    );
-    summaryHeader.appendChild(titleWrap);
-
+  function buildAgentSummaryStatusBadges(
+    agent,
+    activeCrews,
+    activeCount,
+    badgeMeta,
+    resolvedIdleStatus
+  ) {
     const headerBadges = el("div", "workspace-badges agent-summary-status");
     const stageTokenMap = {
       RESEARCH: "Research",
@@ -223,32 +206,26 @@
     } else {
       headerBadges.appendChild(el("span", "badge badge-neutral", "Idle"));
     }
-    summaryHeader.appendChild(headerBadges);
+    return headerBadges;
+  }
 
-    const summaryBody = el("div", "panel-body agent-summary-body");
-
+  function _resolveSuccessRateSublabel(agent, activeCrews, activeCount) {
     const workloadCountLabel =
       activeCount > 0 ? `${activeCount} active workload${activeCount === 1 ? "" : "s"}` : "";
-    let successRateSub = "No active workloads";
-    if (agent.is_running) {
-      if (activeCrews.length >= 2) {
-        const crewsLabel = `${activeCrews.length} active crews`;
-        successRateSub = workloadCountLabel
-          ? `${crewsLabel} · ${workloadCountLabel}`
-          : crewsLabel;
-      } else if (agent.active_stage && workloadCountLabel) {
-        successRateSub = `${agent.active_stage} · ${workloadCountLabel}`;
-      } else if (workloadCountLabel) {
-        successRateSub = workloadCountLabel;
-      } else if (agent.active_stage) {
-        successRateSub = `Active · ${agent.active_stage}`;
-      } else {
-        successRateSub = "Active";
-      }
-    } else if (workloadCountLabel) {
-      successRateSub = workloadCountLabel;
+    if (!agent.is_running) return workloadCountLabel || "No active workloads";
+    if (activeCrews.length >= 2) {
+      const crewsLabel = `${activeCrews.length} active crews`;
+      return workloadCountLabel ? `${crewsLabel} · ${workloadCountLabel}` : crewsLabel;
     }
+    if (agent.active_stage && workloadCountLabel) {
+      return `${agent.active_stage} · ${workloadCountLabel}`;
+    }
+    if (workloadCountLabel) return workloadCountLabel;
+    if (agent.active_stage) return `Active · ${agent.active_stage}`;
+    return "Active";
+  }
 
+  function buildAgentSummaryMetrics(agent, historyRuns, resolvedLatestRun, activeCrews, activeCount) {
     const projectCounts = Object.create(null);
     let lastPassRun = null;
     let lastFailRun = null;
@@ -332,7 +309,7 @@
         label: "Success Rate",
         value:
           agent.success_rate_percent !== null ? formatPercent(agent.success_rate_percent) : "N/A",
-        sub: successRateSub,
+        sub: _resolveSuccessRateSublabel(agent, activeCrews, activeCount),
         tooltip: successTipParts.join("\n"),
       },
     ];
@@ -348,12 +325,10 @@
       card.appendChild(el("span", "kpi-sub", kpi.sub));
       kpiStrip.appendChild(card);
     }
-    summaryBody.appendChild(kpiStrip);
+    return kpiStrip;
+  }
 
-    if (activeCrews.length > 0 && typeof buildAgentRunningStrip === "function") {
-      summaryBody.appendChild(buildAgentRunningStrip(agent, activeCrews));
-    }
-
+  function buildAgentLatestActivityBox(agent, resolvedLatestRun, isReportView) {
     const latestBox = el("div", `agent-latest-box${isReportView ? "" : " hidden"}`);
     latestBox.hidden = !isReportView;
     const latestHeader = el("div", "agent-latest-header");
@@ -394,7 +369,45 @@
         )
       );
     }
+    return latestBox;
+  }
+
+  function renderAgentSummaryPanel(ctx) {
+    const {
+      agent, hasLiveScaffold, existingSummaryPanel, badgeMeta, historyRuns,
+      resolvedLatestRun, resolvedIdleStatus, isReportView, activeCount, activeCrews,
+    } = ctx;
+
+    const summaryPanel = hasLiveScaffold
+      ? existingSummaryPanel
+      : el("section", "panel agent-summary-panel");
+    const summaryHeader = el("div", "panel-header");
+    const titleWrap = el("div", "panel-title-wrap");
+    titleWrap.appendChild(el("h2", "panel-title", `${agent.label} Agent`));
+    titleWrap.appendChild(
+      el(
+        "span",
+        "panel-meta mono",
+        agent.description
+          ? `${agent.artifact_filename} · ${agent.description}`
+          : agent.artifact_filename
+      )
+    );
+    summaryHeader.appendChild(titleWrap);
+    summaryHeader.appendChild(
+      buildAgentSummaryStatusBadges(agent, activeCrews, activeCount, badgeMeta, resolvedIdleStatus)
+    );
+
+    const summaryBody = el("div", "panel-body agent-summary-body");
+    summaryBody.appendChild(
+      buildAgentSummaryMetrics(agent, historyRuns, resolvedLatestRun, activeCrews, activeCount)
+    );
+    if (activeCrews.length > 0 && typeof buildAgentRunningStrip === "function") {
+      summaryBody.appendChild(buildAgentRunningStrip(agent, activeCrews));
+    }
+    const latestBox = buildAgentLatestActivityBox(agent, resolvedLatestRun, isReportView);
     summaryBody.appendChild(latestBox);
+
     if (typeof document.createDocumentFragment === "function") {
       const summaryFrag = document.createDocumentFragment();
       summaryFrag.appendChild(summaryHeader);
@@ -403,7 +416,6 @@
     } else {
       swapAgentViewChildren(summaryPanel, summaryHeader, summaryBody);
     }
-
     return { summaryPanel, latestBox };
   }
 

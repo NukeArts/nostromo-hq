@@ -286,6 +286,7 @@ const refSrc =
   fs.readFileSync(process.argv[2], "utf8") + "\n" + fs.readFileSync(process.argv[3], "utf8");
 const loopSrc =
   fs.readFileSync(process.argv[4], "utf8") + "\n" + fs.readFileSync(process.argv[5], "utf8");
+const draggableSrc = fs.readFileSync(process.argv[6], "utf8");
 const mdConstsMatch = fullJs.match(
   /  const MAX_MD_BLOCK_DEPTH[\s\S]*?MD_TABLE_SEP_CELL_RE[^\n]*\n/
 );
@@ -314,11 +315,10 @@ const mdHelpers = mdConsts + "\n" + [
   "renderSecAuditMarkdown",
   "syncModalBodyLock",
   "syncModalBodyScrollLock",
-  "initDraggableResizableModals",
   "handleGlobalKeydown",
 ].map((fn) => {
   try { return extractFn(fn); } catch (_e) { return ""; }
-}).join("\n\n");
+}).join("\n\n") + "\n" + draggableSrc;
 
 vm.createContext(sandbox);
 vm.runInContext(
@@ -486,6 +486,7 @@ console.log("GODEL_FRONTEND_PROBES_OK");
             str(STATIC_DIR / "js" / "refactor-audit.js"),
             str(STATIC_DIR / "js" / "audit-loop-shared.js"),
             str(STATIC_DIR / "js" / "refactor-audit-loop.js"),
+            str(STATIC_DIR / "js" / "draggable-modals.js"),
         ],
         capture_output=True,
         text=True,

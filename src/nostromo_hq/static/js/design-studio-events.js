@@ -1,23 +1,27 @@
-  function bindDesignStudioEvents() {
-    if (typeof bindSecurityAuditEvents === "function") {
-      bindSecurityAuditEvents();
+  function _applyDesignStudioDefaultTheme(theme) {
+    state.designStudio.customDefaultTheme = theme;
+    state.designStudio.dirty = true;
+    if (state.designStudio.messages.length === 0 && !state.designStudio.brandEditedManually) {
+      ensureDesignProposalSeeded(true);
+    } else {
+      if (state.designStudio.brandMarkdown) {
+        state.designStudio.brandMarkdown = syncDesignStudioBrandFrontmatterTheme(
+          state.designStudio.brandMarkdown,
+          theme
+        );
+      }
+      if (state.designStudio.proposal) {
+        state.designStudio.proposal.default_theme = theme;
+        state.designStudio.proposal.brand_markdown = syncDesignStudioBrandFrontmatterTheme(
+          state.designStudio.proposal.brand_markdown,
+          theme
+        );
+      }
     }
-    if (typeof bindSecurityAuditLoopEvents === "function") {
-      bindSecurityAuditLoopEvents();
-    }
-    if (typeof bindRefactorAuditEvents === "function") {
-      bindRefactorAuditEvents();
-    }
-    if (typeof bindRefactorAuditLoopEvents === "function") {
-      bindRefactorAuditLoopEvents();
-    }
-    if (typeof bindDependenciesEvents === "function") {
-      bindDependenciesEvents();
-    }
-    if (typeof bindUsageQuotasEvents === "function") {
-      bindUsageQuotasEvents();
-    }
+    renderDesignStudioModal();
+  }
 
+  function _bindDesignStudioModalChromeEvents() {
     if (els.projectModalOpenDesignStudio) {
       els.projectModalOpenDesignStudio.addEventListener("click", () => {
         if (state.projectModalProject) {
@@ -25,52 +29,33 @@
         }
       });
     }
-
     if (els.dsModalClose) {
-      els.dsModalClose.addEventListener("click", () => {
-        closeDesignStudioModal({ restoreFocus: true });
-      });
+      els.dsModalClose.addEventListener("click", () => closeDesignStudioModal({ restoreFocus: true }));
     }
-
     if (els.dsFooterCancelBtn) {
-      els.dsFooterCancelBtn.addEventListener("click", () => {
-        closeDesignStudioModal({ restoreFocus: true });
-      });
+      els.dsFooterCancelBtn.addEventListener("click", () => closeDesignStudioModal({ restoreFocus: true }));
     }
-
     if (els.dsBackdrop) {
       els.dsBackdrop.addEventListener("click", (event) => {
-        if (event && event.target === els.dsBackdrop) {
-          closeDesignStudioModal({ restoreFocus: true });
-        }
+        if (event && event.target === els.dsBackdrop) closeDesignStudioModal({ restoreFocus: true });
       });
     }
-
     if (els.dsAlertDismiss) {
-      els.dsAlertDismiss.addEventListener("click", () => {
-        setDesignStudioAlert("");
-      });
+      els.dsAlertDismiss.addEventListener("click", () => setDesignStudioAlert(""));
     }
-
     for (const btn of els.dsModeButtons) {
       btn.addEventListener("click", () => {
         const nextMode = btn.getAttribute("data-ds-mode");
-        if (!nextMode || state.designStudio.modeChoice === nextMode) {
-          return;
-        }
+        if (!nextMode || state.designStudio.modeChoice === nextMode) return;
         state.designStudio.modeChoice = nextMode;
         state.designStudio.dirty = true;
         setDesignStudioAlert("");
-        if (nextMode === "custom") {
-          ensureDesignProposalSeeded(false);
-        }
+        if (nextMode === "custom") ensureDesignProposalSeeded(false);
         renderDesignStudioModal();
       });
     }
-
     if (els.dsStepBar && typeof els.dsStepBar.querySelectorAll === "function") {
-      const stepBtns = els.dsStepBar.querySelectorAll(".ds-step-btn");
-      for (const btn of stepBtns) {
+      for (const btn of els.dsStepBar.querySelectorAll(".ds-step-btn")) {
         btn.addEventListener("click", () => {
           const stepNum = Number(btn.getAttribute("data-ds-step"));
           if (stepNum >= 1 && stepNum <= 4) {
@@ -81,7 +66,30 @@
         });
       }
     }
+    if (els.dsFooterBackBtn) {
+      els.dsFooterBackBtn.addEventListener("click", () => {
+        if (state.designStudio.modeChoice === "custom" && state.designStudio.step > 1) {
+          state.designStudio.step -= 1;
+          setDesignStudioAlert("");
+          renderDesignStudioModal();
+        }
+      });
+    }
+    if (els.dsFooterPrimaryBtn) {
+      els.dsFooterPrimaryBtn.addEventListener("click", () => {
+        const ds = state.designStudio;
+        if (ds.modeChoice === "custom" && ds.step < 4) {
+          ds.step += 1;
+          setDesignStudioAlert("");
+          renderDesignStudioModal();
+        } else {
+          void saveDesignStudioBrand();
+        }
+      });
+    }
+  }
 
+  function _bindDesignStudioInspirationEvents() {
     if (els.dsVibeInput) {
       els.dsVibeInput.addEventListener("input", () => {
         state.designStudio.vibeNote = els.dsVibeInput.value || "";
@@ -92,66 +100,17 @@
         renderDesignStudioHeader();
       });
     }
-
     if (els.dsCustomThemeLight) {
-      els.dsCustomThemeLight.addEventListener("click", () => {
-        state.designStudio.customDefaultTheme = "light";
-        state.designStudio.dirty = true;
-        if (state.designStudio.messages.length === 0 && !state.designStudio.brandEditedManually) {
-          ensureDesignProposalSeeded(true);
-        } else {
-          if (state.designStudio.brandMarkdown) {
-            state.designStudio.brandMarkdown = syncDesignStudioBrandFrontmatterTheme(
-              state.designStudio.brandMarkdown,
-              "light"
-            );
-          }
-          if (state.designStudio.proposal) {
-            state.designStudio.proposal.default_theme = "light";
-            state.designStudio.proposal.brand_markdown = syncDesignStudioBrandFrontmatterTheme(
-              state.designStudio.proposal.brand_markdown,
-              "light"
-            );
-          }
-        }
-        renderDesignStudioModal();
-      });
+      els.dsCustomThemeLight.addEventListener("click", () => _applyDesignStudioDefaultTheme("light"));
     }
-
     if (els.dsCustomThemeDark) {
-      els.dsCustomThemeDark.addEventListener("click", () => {
-        state.designStudio.customDefaultTheme = "dark";
-        state.designStudio.dirty = true;
-        if (state.designStudio.messages.length === 0 && !state.designStudio.brandEditedManually) {
-          ensureDesignProposalSeeded(true);
-        } else {
-          if (state.designStudio.brandMarkdown) {
-            state.designStudio.brandMarkdown = syncDesignStudioBrandFrontmatterTheme(
-              state.designStudio.brandMarkdown,
-              "dark"
-            );
-          }
-          if (state.designStudio.proposal) {
-            state.designStudio.proposal.default_theme = "dark";
-            state.designStudio.proposal.brand_markdown = syncDesignStudioBrandFrontmatterTheme(
-              state.designStudio.proposal.brand_markdown,
-              "dark"
-            );
-          }
-        }
-        renderDesignStudioModal();
-      });
+      els.dsCustomThemeDark.addEventListener("click", () => _applyDesignStudioDefaultTheme("dark"));
     }
-
     if (els.dsUrlForm && els.dsUrlInput) {
       els.dsUrlForm.addEventListener("submit", (event) => {
-        if (event && typeof event.preventDefault === "function") {
-          event.preventDefault();
-        }
+        if (event && typeof event.preventDefault === "function") event.preventDefault();
         const raw = (els.dsUrlInput.value || "").trim();
-        if (!raw) {
-          return;
-        }
+        if (!raw) return;
         const normalizedUrl = normalizeDesignExampleUrl(raw);
         if (!normalizedUrl) {
           setDesignStudioAlert("Enter a valid HTTP(S) inspiration URL (e.g. linear.app).", "danger");
@@ -174,11 +133,8 @@
         renderDesignStudioHeader();
       });
     }
-
     if (els.dsRefDropzone && els.dsRefFileInput) {
-      els.dsRefDropzone.addEventListener("click", () => {
-        els.dsRefFileInput.click();
-      });
+      els.dsRefDropzone.addEventListener("click", () => els.dsRefFileInput.click());
       els.dsRefDropzone.addEventListener("keydown", (event) => {
         if (event && (event.key === "Enter" || event.key === " ")) {
           event.preventDefault();
@@ -186,23 +142,17 @@
         }
       });
       els.dsRefDropzone.addEventListener("dragover", (event) => {
-        if (event && typeof event.preventDefault === "function") {
-          event.preventDefault();
-        }
+        if (event && typeof event.preventDefault === "function") event.preventDefault();
         els.dsRefDropzone.classList.add("is-dragover");
       });
       els.dsRefDropzone.addEventListener("dragleave", () => {
         els.dsRefDropzone.classList.remove("is-dragover");
       });
       els.dsRefDropzone.addEventListener("drop", (event) => {
-        if (event && typeof event.preventDefault === "function") {
-          event.preventDefault();
-        }
+        if (event && typeof event.preventDefault === "function") event.preventDefault();
         els.dsRefDropzone.classList.remove("is-dragover");
         const files = event && event.dataTransfer ? event.dataTransfer.files : null;
-        if (files && files.length > 0) {
-          void uploadDesignStudioRefFiles(files);
-        }
+        if (files && files.length > 0) void uploadDesignStudioRefFiles(files);
       });
       els.dsRefFileInput.addEventListener("change", () => {
         if (els.dsRefFileInput.files && els.dsRefFileInput.files.length > 0) {
@@ -211,40 +161,34 @@
         }
       });
     }
+  }
 
+  function _bindDesignStudioChatAndBrandEvents() {
     if (els.dsStageStep3 && typeof els.dsStageStep3.querySelectorAll === "function") {
-      const starterChips = els.dsStageStep3.querySelectorAll(".ds-starter-chip");
-      for (const chip of starterChips) {
+      for (const chip of els.dsStageStep3.querySelectorAll(".ds-starter-chip")) {
         chip.addEventListener("click", () => {
-          const prompt = chip.getAttribute("data-ds-prompt") || chip.textContent || "";
-          void sendDesignStudioChat(prompt);
+          void sendDesignStudioChat(chip.getAttribute("data-ds-prompt") || chip.textContent || "");
         });
       }
     }
-
     if (els.dsChatForm && els.dsChatInput) {
       els.dsChatForm.addEventListener("submit", (event) => {
-        if (event && typeof event.preventDefault === "function") {
-          event.preventDefault();
-        }
+        if (event && typeof event.preventDefault === "function") event.preventDefault();
         void sendDesignStudioChat(els.dsChatInput.value || "");
       });
     }
-
     if (els.dsStep3TabChat) {
       els.dsStep3TabChat.addEventListener("click", () => {
         state.designStudio.step3MobilePane = "chat";
         renderDesignStudioChatAndBrief();
       });
     }
-
     if (els.dsStep3TabBrief) {
       els.dsStep3TabBrief.addEventListener("click", () => {
         state.designStudio.step3MobilePane = "brief";
         renderDesignStudioChatAndBrief();
       });
     }
-
     if (els.dsBrandModePreview) {
       els.dsBrandModePreview.addEventListener("click", () => {
         if (els.dsBrandEditTextarea && state.designStudio.brandViewMode === "edit") {
@@ -254,14 +198,12 @@
         renderDesignStudioStep4();
       });
     }
-
     if (els.dsBrandModeEdit) {
       els.dsBrandModeEdit.addEventListener("click", () => {
         state.designStudio.brandViewMode = "edit";
         renderDesignStudioStep4();
       });
     }
-
     if (els.dsBrandEditTextarea) {
       els.dsBrandEditTextarea.addEventListener("input", () => {
         state.designStudio.brandMarkdown = els.dsBrandEditTextarea.value;
@@ -270,41 +212,29 @@
         renderDesignStudioHeader();
       });
     }
-
     if (els.dsPragmaticRestyleSwitch) {
       els.dsPragmaticRestyleSwitch.addEventListener("change", () => {
         state.designStudio.createRestyleTicket = Boolean(els.dsPragmaticRestyleSwitch.checked);
       });
     }
-
     if (els.dsCustomRestyleSwitch) {
       els.dsCustomRestyleSwitch.addEventListener("change", () => {
         state.designStudio.createRestyleTicket = Boolean(els.dsCustomRestyleSwitch.checked);
       });
     }
+  }
 
-    if (els.dsFooterBackBtn) {
-      els.dsFooterBackBtn.addEventListener("click", () => {
-        if (state.designStudio.modeChoice === "custom" && state.designStudio.step > 1) {
-          state.designStudio.step -= 1;
-          setDesignStudioAlert("");
-          renderDesignStudioModal();
-        }
-      });
-    }
+  function bindDesignStudioEvents() {
+    if (typeof bindSecurityAuditEvents === "function") bindSecurityAuditEvents();
+    if (typeof bindSecurityAuditLoopEvents === "function") bindSecurityAuditLoopEvents();
+    if (typeof bindRefactorAuditEvents === "function") bindRefactorAuditEvents();
+    if (typeof bindRefactorAuditLoopEvents === "function") bindRefactorAuditLoopEvents();
+    if (typeof bindDependenciesEvents === "function") bindDependenciesEvents();
+    if (typeof bindUsageQuotasEvents === "function") bindUsageQuotasEvents();
 
-    if (els.dsFooterPrimaryBtn) {
-      els.dsFooterPrimaryBtn.addEventListener("click", () => {
-        const ds = state.designStudio;
-        if (ds.modeChoice === "custom" && ds.step < 4) {
-          ds.step += 1;
-          setDesignStudioAlert("");
-          renderDesignStudioModal();
-        } else {
-          void saveDesignStudioBrand();
-        }
-      });
-    }
+    _bindDesignStudioModalChromeEvents();
+    _bindDesignStudioInspirationEvents();
+    _bindDesignStudioChatAndBrandEvents();
   }
 
   setActiveTab(resolveInitialTabFromHash(), { updateHash: false });

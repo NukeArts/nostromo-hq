@@ -274,296 +274,243 @@
     return `${pad(d.getDate())}.${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   }
 
-  function buildMetricsReportChartsSection(points, windowKey) {
-    const validPoints = Array.isArray(points)
-      ? points.filter((p) => p && typeof p.ts === "number" && Number.isFinite(p.ts))
-      : [];
-    if (validPoints.length < 2 || typeof document.createElementNS !== "function") {
-      return null;
+  function _fmtMetricsInspectorVal(v, digits = 1, suffix = "") {
+    return v === null || v === undefined || !Number.isFinite(Number(v))
+      ? "—"
+      : `${Number(v).toFixed(digits)}${suffix}`;
+  }
+
+  function _computeMetricsChartYBounds(cfg, validPoints) {
+    let rawMin = cfg.minY !== undefined ? cfg.minY : Infinity;
+    let rawMax = cfg.maxY !== undefined ? cfg.maxY : -Infinity;
+    for (const s of cfg.series) {
+      for (const p of validPoints) {
+        const val = p[s.key];
+        if (typeof val === "number" && Number.isFinite(val)) {
+          if (cfg.minY === undefined && val < rawMin) rawMin = val;
+          if (cfg.maxY === undefined && val > rawMax) rawMax = val;
+        }
+      }
+    }
+    if (cfg.refLine && typeof cfg.refLine.value === "number") {
+      if (cfg.maxY === undefined && cfg.refLine.value > rawMax) rawMax = cfg.refLine.value;
+      if (cfg.minY === undefined && cfg.refLine.value < rawMin) rawMin = cfg.refLine.value;
+    }
+    if (!Number.isFinite(rawMin)) rawMin = 0;
+    if (!Number.isFinite(rawMax)) rawMax = 1;
+    if (cfg.minCeiling !== undefined && rawMax < cfg.minCeiling) rawMax = cfg.minCeiling;
+    if (rawMax <= rawMin) rawMax = rawMin + 1;
+    const yRange = rawMax - rawMin;
+    return {
+      yMin: cfg.minY !== undefined ? cfg.minY : Math.max(0, rawMin - yRange * 0.08),
+      yMax: cfg.maxY !== undefined ? cfg.maxY : rawMax + yRange * 0.12,
+    };
+  }
+
+  function _appendMetricsChartAxesAndRef(svg, cfg, layout, yMin, yMax, yFor) {
+    const { W, padL, padR } = layout;
+    for (const tick of [yMax, (yMax + yMin) / 2, yMin]) {
+      const y = yFor(tick);
+      const line = document.createElementNS(SVG_NS, "line");
+      line.setAttribute("x1", String(padL));
+      line.setAttribute("x2", String(W - padR));
+      line.setAttribute("y1", y.toFixed(1));
+      line.setAttribute("y2", y.toFixed(1));
+      line.setAttribute("class", "metrics-chart-gridline");
+      svg.appendChild(line);
+
+      const label = document.createElementNS(SVG_NS, "text");
+      label.setAttribute("x", String(padL - 6));
+      label.setAttribute("y", (y + 3.5).toFixed(1));
+      label.setAttribute("text-anchor", "end");
+      label.setAttribute("class", "metrics-chart-axis-text");
+      label.textContent = cfg.formatY ? cfg.formatY(tick) : `${tick.toFixed(0)}`;
+      svg.appendChild(label);
     }
 
-    const section = el("div", "metrics-charts-section");
+    if (cfg.refLine && cfg.refLine.value >= yMin && cfg.refLine.value <= yMax) {
+      const ry = yFor(cfg.refLine.value);
+      const rLine = document.createElementNS(SVG_NS, "line");
+      rLine.setAttribute("x1", String(padL));
+      rLine.setAttribute("x2", String(W - padR));
+      rLine.setAttribute("y1", ry.toFixed(1));
+      rLine.setAttribute("y2", ry.toFixed(1));
+      rLine.setAttribute("class", `metrics-chart-refline ${cfg.refLine.colorClass || ""}`);
+      svg.appendChild(rLine);
+      if (cfg.refLine.label) {
+        const rLbl = document.createElementNS(SVG_NS, "text");
+        rLbl.setAttribute("x", String(W - padR - 2));
+        rLbl.setAttribute("y", (ry - 3).toFixed(1));
+        rLbl.setAttribute("text-anchor", "end");
+        rLbl.setAttribute("class", `metrics-chart-ref-label ${cfg.refLine.colorClass || ""}`);
+        rLbl.textContent = cfg.refLine.label;
+        svg.appendChild(rLbl);
+      }
+    }
+  }
 
-    const inspector = el("div", "metrics-chart-inspector mono");
-    inspector.setAttribute("aria-live", "polite");
-    const defaultInspectorHint =
-      "Hover or drag across any graph to inspect exact readings at any timestamp";
-    inspector.textContent = defaultInspectorHint;
-    section.appendChild(inspector);
-
-    const grid = el("div", "metrics-charts-grid");
-    const chartControllers = [];
-
-    const fmtVal = (v, digits = 1, suffix = "") =>
-      v === null || v === undefined || !Number.isFinite(Number(v))
-        ? "—"
-        : `${Number(v).toFixed(digits)}${suffix}`;
-
-    const setHoverIndex = (idx) => {
-      if (idx === null || idx < 0 || idx >= validPoints.length) {
-        inspector.textContent = defaultInspectorHint;
-        inspector.classList.remove("is-active");
-        for (const ctrl of chartControllers) {
-          ctrl.setCrosshair(null);
+  function _appendMetricsChartSeries(svg, cfg, validPoints, xFor, yFor, padT, plotH) {
+    const hoverDots = [];
+    for (const s of cfg.series) {
+      const coords = [];
+      for (let i = 0; i < validPoints.length; i += 1) {
+        const v = validPoints[i][s.key];
+        if (typeof v === "number" && Number.isFinite(v)) {
+          coords.push({ i, x: xFor(i), y: yFor(v) });
         }
-        return;
       }
-      const pt = validPoints[idx];
-      inspector.classList.add("is-active");
-      clearNode(inspector);
-      inspector.appendChild(el("span", "metrics-inspector-ts", formatChartFullTime(pt.ts)));
-      const parts = [
-        `Load ${fmtVal(pt.load_1m, 2)}${pt.load_1m_max != null ? ` (pk ${fmtVal(pt.load_1m_max, 2)})` : ""}`,
-        `CPU ${fmtVal(pt.cpu_temp_c, 1, "°C")}`,
-        `NVMe ${fmtVal(pt.nvme_temp_c, 1, "°C")}`,
-        `RAM ${fmtVal(pt.host_mem_pct, 1, "%")}`,
-        `Budget ${fmtVal(pt.cgroup_mem_pct, 1, "%")}`,
-        `CPU Q ${fmtVal(pt.psi_cpu, 1, "%")}`,
-        `LAN ↓${fmtVal(pt.net_rx_kbps, 1)} / ↑${fmtVal(pt.net_tx_kbps, 1)} KB/s`,
-      ];
-      for (const txt of parts) {
-        inspector.appendChild(el("span", "metrics-inspector-chip", txt));
+      if (coords.length >= 2) {
+        if (s.area) {
+          const areaD = [
+            `M ${coords[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)}`,
+            ...coords.map((c) => `L ${c.x.toFixed(1)} ${c.y.toFixed(1)}`),
+            `L ${coords[coords.length - 1].x.toFixed(1)} ${(padT + plotH).toFixed(1)}`,
+            "Z",
+          ].join(" ");
+          const areaPath = document.createElementNS(SVG_NS, "path");
+          areaPath.setAttribute("d", areaD);
+          areaPath.setAttribute("class", `metrics-chart-area ${s.colorClass}`);
+          svg.appendChild(areaPath);
+        }
+        const lineD = coords
+          .map((c, idx) => `${idx === 0 ? "M" : "L"} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
+          .join(" ");
+        const linePath = document.createElementNS(SVG_NS, "path");
+        linePath.setAttribute("d", lineD);
+        linePath.setAttribute(
+          "class",
+          `metrics-chart-line ${s.colorClass}${s.dashed ? " is-dashed" : ""}`
+        );
+        svg.appendChild(linePath);
       }
-      for (const ctrl of chartControllers) {
-        ctrl.setCrosshair(idx);
-      }
+      const dot = document.createElementNS(SVG_NS, "circle");
+      dot.setAttribute("r", "3.8");
+      dot.setAttribute("class", `metrics-chart-hover-dot ${s.colorClass} hidden`);
+      svg.appendChild(dot);
+      hoverDots.push({ series: s, dot });
+    }
+    return hoverDots;
+  }
+
+  function buildMetricsReportChartCard(cfg, validPoints, windowKey, setHoverIndex, chartControllers) {
+    const card = el("div", `metrics-chart-card${cfg.wide ? " metrics-chart-card-wide" : ""}`);
+    const header = el("div", "metrics-chart-header");
+    header.appendChild(el("span", "metrics-chart-title", cfg.title));
+    const legend = el("div", "metrics-chart-legend");
+    for (const s of cfg.series) {
+      const item = el("span", "metrics-chart-legend-item");
+      const dot = el("span", `metrics-chart-dot ${s.colorClass}`);
+      if (s.dashed) dot.classList.add("is-dashed");
+      item.appendChild(dot);
+      item.appendChild(el("span", "", s.label));
+      legend.appendChild(item);
+    }
+    header.appendChild(legend);
+    card.appendChild(header);
+
+    const W = cfg.wide ? 880 : 440;
+    const H = cfg.wide ? 128 : 148;
+    const padL = 42;
+    const padR = 12;
+    const padT = 10;
+    const padB = 22;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const { yMin, yMax } = _computeMetricsChartYBounds(cfg, validPoints);
+
+    const xFor = (i) =>
+      validPoints.length <= 1
+        ? padL + plotW / 2
+        : padL + (i / (validPoints.length - 1)) * plotW;
+    const yFor = (val) => {
+      const clamped = Math.min(Math.max(val, yMin), yMax);
+      return padT + plotH - ((clamped - yMin) / (yMax - yMin)) * plotH;
     };
 
-    const buildChartCard = (cfg) => {
-      const card = el(
-        "div",
-        `metrics-chart-card${cfg.wide ? " metrics-chart-card-wide" : ""}`
-      );
-      const header = el("div", "metrics-chart-header");
-      header.appendChild(el("span", "metrics-chart-title", cfg.title));
-      const legend = el("div", "metrics-chart-legend");
-      for (const s of cfg.series) {
-        const item = el("span", "metrics-chart-legend-item");
-        const dot = el("span", `metrics-chart-dot ${s.colorClass}`);
-        if (s.dashed) dot.classList.add("is-dashed");
-        item.appendChild(dot);
-        item.appendChild(el("span", "", s.label));
-        legend.appendChild(item);
-      }
-      header.appendChild(legend);
-      card.appendChild(header);
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("class", "metrics-chart-svg");
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", `${cfg.title} over ${windowKey}`);
 
-      const W = cfg.wide ? 880 : 440;
-      const H = cfg.wide ? 128 : 148;
-      const padL = 42;
-      const padR = 12;
-      const padT = 10;
-      const padB = 22;
-      const plotW = W - padL - padR;
-      const plotH = H - padT - padB;
+    _appendMetricsChartAxesAndRef(svg, cfg, { W, padL, padR }, yMin, yMax, yFor);
+    const hoverDots = _appendMetricsChartSeries(svg, cfg, validPoints, xFor, yFor, padT, plotH);
 
-      // Determine Y bounds across all series
-      let rawMin = cfg.minY !== undefined ? cfg.minY : Infinity;
-      let rawMax = cfg.maxY !== undefined ? cfg.maxY : -Infinity;
-      for (const s of cfg.series) {
-        for (const p of validPoints) {
-          const val = p[s.key];
-          if (typeof val === "number" && Number.isFinite(val)) {
-            if (cfg.minY === undefined && val < rawMin) rawMin = val;
-            if (cfg.maxY === undefined && val > rawMax) rawMax = val;
-          }
+    const midIdx = Math.floor((validPoints.length - 1) / 2);
+    for (const xl of [
+      { idx: 0, anchor: "start" },
+      { idx: midIdx, anchor: "middle" },
+      { idx: validPoints.length - 1, anchor: "end" },
+    ]) {
+      const t = document.createElementNS(SVG_NS, "text");
+      t.setAttribute("x", xFor(xl.idx).toFixed(1));
+      t.setAttribute("y", String(H - 5));
+      t.setAttribute("text-anchor", xl.anchor);
+      t.setAttribute("class", "metrics-chart-axis-text");
+      t.textContent = formatChartAxisTime(validPoints[xl.idx].ts, windowKey);
+      svg.appendChild(t);
+    }
+
+    const crosshair = document.createElementNS(SVG_NS, "line");
+    crosshair.setAttribute("y1", String(padT));
+    crosshair.setAttribute("y2", String(padT + plotH));
+    crosshair.setAttribute("class", "metrics-chart-crosshair hidden");
+    svg.appendChild(crosshair);
+
+    const overlay = document.createElementNS(SVG_NS, "rect");
+    overlay.setAttribute("x", String(padL));
+    overlay.setAttribute("y", String(padT));
+    overlay.setAttribute("width", String(plotW));
+    overlay.setAttribute("height", String(plotH));
+    overlay.setAttribute("class", "metrics-chart-overlay");
+    svg.appendChild(overlay);
+
+    const resolveIndexFromEvent = (evt) => {
+      if (!evt || typeof svg.getBoundingClientRect !== "function") return null;
+      const rect = svg.getBoundingClientRect();
+      if (!rect || rect.width <= 0) return null;
+      const relX = ((evt.clientX - rect.left) / rect.width) * W;
+      const ratio = Math.min(Math.max((relX - padL) / plotW, 0), 1);
+      return Math.round(ratio * (validPoints.length - 1));
+    };
+
+    if (typeof overlay.addEventListener === "function") {
+      overlay.addEventListener("pointermove", (evt) => setHoverIndex(resolveIndexFromEvent(evt)));
+      overlay.addEventListener("pointerdown", (evt) => setHoverIndex(resolveIndexFromEvent(evt)));
+      overlay.addEventListener("pointerleave", () => setHoverIndex(null));
+    }
+
+    chartControllers.push({
+      setCrosshair(idx) {
+        if (idx === null) {
+          crosshair.classList.add("hidden");
+          for (const hd of hoverDots) hd.dot.classList.add("hidden");
+          return;
         }
-      }
-      if (cfg.refLine && typeof cfg.refLine.value === "number") {
-        if (cfg.maxY === undefined && cfg.refLine.value > rawMax) rawMax = cfg.refLine.value;
-        if (cfg.minY === undefined && cfg.refLine.value < rawMin) rawMin = cfg.refLine.value;
-      }
-      if (!Number.isFinite(rawMin)) rawMin = 0;
-      if (!Number.isFinite(rawMax)) rawMax = 1;
-      if (cfg.minCeiling !== undefined && rawMax < cfg.minCeiling) rawMax = cfg.minCeiling;
-      if (rawMax <= rawMin) rawMax = rawMin + 1;
-      const yRange = rawMax - rawMin;
-      const yMin = cfg.minY !== undefined ? cfg.minY : Math.max(0, rawMin - yRange * 0.08);
-      const yMax = cfg.maxY !== undefined ? cfg.maxY : rawMax + yRange * 0.12;
-
-      const xFor = (i) =>
-        validPoints.length <= 1
-          ? padL + plotW / 2
-          : padL + (i / (validPoints.length - 1)) * plotW;
-      const yFor = (val) => {
-        const clamped = Math.min(Math.max(val, yMin), yMax);
-        return padT + plotH - ((clamped - yMin) / (yMax - yMin)) * plotH;
-      };
-
-      const svg = document.createElementNS(SVG_NS, "svg");
-      svg.setAttribute("class", "metrics-chart-svg");
-      svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-      svg.setAttribute("role", "img");
-      svg.setAttribute("aria-label", `${cfg.title} over ${windowKey}`);
-
-      // Horizontal gridlines & Y labels (top, mid, bottom)
-      const yTicks = [yMax, (yMax + yMin) / 2, yMin];
-      for (const tick of yTicks) {
-        const y = yFor(tick);
-        const line = document.createElementNS(SVG_NS, "line");
-        line.setAttribute("x1", String(padL));
-        line.setAttribute("x2", String(W - padR));
-        line.setAttribute("y1", y.toFixed(1));
-        line.setAttribute("y2", y.toFixed(1));
-        line.setAttribute("class", "metrics-chart-gridline");
-        svg.appendChild(line);
-
-        const label = document.createElementNS(SVG_NS, "text");
-        label.setAttribute("x", String(padL - 6));
-        label.setAttribute("y", (y + 3.5).toFixed(1));
-        label.setAttribute("text-anchor", "end");
-        label.setAttribute("class", "metrics-chart-axis-text");
-        label.textContent = cfg.formatY ? cfg.formatY(tick) : `${tick.toFixed(0)}`;
-        svg.appendChild(label);
-      }
-
-      // Optional threshold / reference line (e.g. 75°C thermal guard)
-      if (cfg.refLine && cfg.refLine.value >= yMin && cfg.refLine.value <= yMax) {
-        const ry = yFor(cfg.refLine.value);
-        const rLine = document.createElementNS(SVG_NS, "line");
-        rLine.setAttribute("x1", String(padL));
-        rLine.setAttribute("x2", String(W - padR));
-        rLine.setAttribute("y1", ry.toFixed(1));
-        rLine.setAttribute("y2", ry.toFixed(1));
-        rLine.setAttribute("class", `metrics-chart-refline ${cfg.refLine.colorClass || ""}`);
-        svg.appendChild(rLine);
-
-        if (cfg.refLine.label) {
-          const rLbl = document.createElementNS(SVG_NS, "text");
-          rLbl.setAttribute("x", String(W - padR - 2));
-          rLbl.setAttribute("y", (ry - 3).toFixed(1));
-          rLbl.setAttribute("text-anchor", "end");
-          rLbl.setAttribute("class", `metrics-chart-ref-label ${cfg.refLine.colorClass || ""}`);
-          rLbl.textContent = cfg.refLine.label;
-          svg.appendChild(rLbl);
-        }
-      }
-
-      // Plot each series (area optional + stroke polyline)
-      const hoverDots = [];
-      for (const s of cfg.series) {
-        const coords = [];
-        for (let i = 0; i < validPoints.length; i += 1) {
-          const v = validPoints[i][s.key];
+        const cx = xFor(idx);
+        crosshair.setAttribute("x1", cx.toFixed(1));
+        crosshair.setAttribute("x2", cx.toFixed(1));
+        crosshair.classList.remove("hidden");
+        const pt = validPoints[idx];
+        for (const hd of hoverDots) {
+          const v = pt[hd.series.key];
           if (typeof v === "number" && Number.isFinite(v)) {
-            coords.push({ i, x: xFor(i), y: yFor(v) });
+            hd.dot.setAttribute("cx", cx.toFixed(1));
+            hd.dot.setAttribute("cy", yFor(v).toFixed(1));
+            hd.dot.classList.remove("hidden");
+          } else {
+            hd.dot.classList.add("hidden");
           }
         }
-        if (coords.length >= 2) {
-          if (s.area) {
-            const areaD = [
-              `M ${coords[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)}`,
-              ...coords.map((c) => `L ${c.x.toFixed(1)} ${c.y.toFixed(1)}`),
-              `L ${coords[coords.length - 1].x.toFixed(1)} ${(padT + plotH).toFixed(1)}`,
-              "Z",
-            ].join(" ");
-            const areaPath = document.createElementNS(SVG_NS, "path");
-            areaPath.setAttribute("d", areaD);
-            areaPath.setAttribute("class", `metrics-chart-area ${s.colorClass}`);
-            svg.appendChild(areaPath);
-          }
-          const lineD = coords
-            .map((c, idx) => `${idx === 0 ? "M" : "L"} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
-            .join(" ");
-          const linePath = document.createElementNS(SVG_NS, "path");
-          linePath.setAttribute("d", lineD);
-          linePath.setAttribute(
-            "class",
-            `metrics-chart-line ${s.colorClass}${s.dashed ? " is-dashed" : ""}`
-          );
-          svg.appendChild(linePath);
-        }
-        const dot = document.createElementNS(SVG_NS, "circle");
-        dot.setAttribute("r", "3.8");
-        dot.setAttribute("class", `metrics-chart-hover-dot ${s.colorClass} hidden`);
-        svg.appendChild(dot);
-        hoverDots.push({ series: s, dot });
-      }
+      },
+    });
 
-      // X-axis start, middle, end labels
-      const midIdx = Math.floor((validPoints.length - 1) / 2);
-      const xLabels = [
-        { idx: 0, anchor: "start" },
-        { idx: midIdx, anchor: "middle" },
-        { idx: validPoints.length - 1, anchor: "end" },
-      ];
-      for (const xl of xLabels) {
-        const t = document.createElementNS(SVG_NS, "text");
-        t.setAttribute("x", xFor(xl.idx).toFixed(1));
-        t.setAttribute("y", String(H - 5));
-        t.setAttribute("text-anchor", xl.anchor);
-        t.setAttribute("class", "metrics-chart-axis-text");
-        t.textContent = formatChartAxisTime(validPoints[xl.idx].ts, windowKey);
-        svg.appendChild(t);
-      }
+    card.appendChild(svg);
+    return card;
+  }
 
-      // Synchronized crosshair line
-      const crosshair = document.createElementNS(SVG_NS, "line");
-      crosshair.setAttribute("y1", String(padT));
-      crosshair.setAttribute("y2", String(padT + plotH));
-      crosshair.setAttribute("class", "metrics-chart-crosshair hidden");
-      svg.appendChild(crosshair);
-
-      // Transparent pointer overlay for hover & drag inspection
-      const overlay = document.createElementNS(SVG_NS, "rect");
-      overlay.setAttribute("x", String(padL));
-      overlay.setAttribute("y", String(padT));
-      overlay.setAttribute("width", String(plotW));
-      overlay.setAttribute("height", String(plotH));
-      overlay.setAttribute("class", "metrics-chart-overlay");
-      svg.appendChild(overlay);
-
-      const resolveIndexFromEvent = (evt) => {
-        if (!evt || typeof svg.getBoundingClientRect !== "function") return null;
-        const rect = svg.getBoundingClientRect();
-        if (!rect || rect.width <= 0) return null;
-        const relX = ((evt.clientX - rect.left) / rect.width) * W;
-        const ratio = Math.min(Math.max((relX - padL) / plotW, 0), 1);
-        return Math.round(ratio * (validPoints.length - 1));
-      };
-
-      if (typeof overlay.addEventListener === "function") {
-        overlay.addEventListener("pointermove", (evt) => {
-          setHoverIndex(resolveIndexFromEvent(evt));
-        });
-        overlay.addEventListener("pointerdown", (evt) => {
-          setHoverIndex(resolveIndexFromEvent(evt));
-        });
-        overlay.addEventListener("pointerleave", () => {
-          setHoverIndex(null);
-        });
-      }
-
-      chartControllers.push({
-        setCrosshair(idx) {
-          if (idx === null) {
-            crosshair.classList.add("hidden");
-            for (const hd of hoverDots) hd.dot.classList.add("hidden");
-            return;
-          }
-          const cx = xFor(idx);
-          crosshair.setAttribute("x1", cx.toFixed(1));
-          crosshair.setAttribute("x2", cx.toFixed(1));
-          crosshair.classList.remove("hidden");
-          const pt = validPoints[idx];
-          for (const hd of hoverDots) {
-            const v = pt[hd.series.key];
-            if (typeof v === "number" && Number.isFinite(v)) {
-              hd.dot.setAttribute("cx", cx.toFixed(1));
-              hd.dot.setAttribute("cy", yFor(v).toFixed(1));
-              hd.dot.classList.remove("hidden");
-            } else {
-              hd.dot.classList.add("hidden");
-            }
-          }
-        },
-      });
-
-      card.appendChild(svg);
-      grid.appendChild(card);
-    };
-
-    buildChartCard({
+  const METRICS_REPORT_CHART_CONFIGS = [
+    {
       title: "CPU Load (1m)",
       minY: 0,
       minCeiling: 4.5,
@@ -573,9 +520,8 @@
         { key: "load_1m", label: "Avg Load", colorClass: "is-blue", area: true },
         { key: "load_1m_max", label: "Peak", colorClass: "is-amber", dashed: true },
       ],
-    });
-
-    buildChartCard({
+    },
+    {
       title: "Thermals (°C)",
       minY: 30,
       minCeiling: 85,
@@ -586,9 +532,8 @@
         { key: "cpu_temp_max_c", label: "CPU Peak", colorClass: "is-danger", dashed: true },
         { key: "nvme_temp_c", label: "NVMe SSD", colorClass: "is-green" },
       ],
-    });
-
-    buildChartCard({
+    },
+    {
       title: "Memory Usage (%)",
       minY: 0,
       maxY: 100,
@@ -597,9 +542,8 @@
         { key: "host_mem_pct", label: "Host RAM", colorClass: "is-blue", area: true },
         { key: "cgroup_mem_pct", label: "Agent Budget", colorClass: "is-purple" },
       ],
-    });
-
-    buildChartCard({
+    },
+    {
       title: "Bottleneck Queues (%)",
       minY: 0,
       minCeiling: 25,
@@ -609,9 +553,8 @@
         { key: "psi_io", label: "Disk Queue", colorClass: "is-purple" },
         { key: "psi_mem", label: "RAM Queue", colorClass: "is-danger" },
       ],
-    });
-
-    buildChartCard({
+    },
+    {
       title: "LAN Throughput (KB/s)",
       wide: true,
       minY: 0,
@@ -621,7 +564,57 @@
         { key: "net_tx_kbps", label: "↑ Upload", colorClass: "is-green", area: true },
         { key: "net_rx_kbps", label: "↓ Download", colorClass: "is-blue" },
       ],
-    });
+    },
+  ];
+
+  function buildMetricsReportChartsSection(points, windowKey) {
+    const validPoints = Array.isArray(points)
+      ? points.filter((p) => p && typeof p.ts === "number" && Number.isFinite(p.ts))
+      : [];
+    if (validPoints.length < 2 || typeof document.createElementNS !== "function") {
+      return null;
+    }
+
+    const section = el("div", "metrics-charts-section");
+    const inspector = el("div", "metrics-chart-inspector mono");
+    inspector.setAttribute("aria-live", "polite");
+    const defaultInspectorHint =
+      "Hover or drag across any graph to inspect exact readings at any timestamp";
+    inspector.textContent = defaultInspectorHint;
+    section.appendChild(inspector);
+
+    const grid = el("div", "metrics-charts-grid");
+    const chartControllers = [];
+
+    const setHoverIndex = (idx) => {
+      if (idx === null || idx < 0 || idx >= validPoints.length) {
+        inspector.textContent = defaultInspectorHint;
+        inspector.classList.remove("is-active");
+        for (const ctrl of chartControllers) ctrl.setCrosshair(null);
+        return;
+      }
+      const pt = validPoints[idx];
+      inspector.classList.add("is-active");
+      clearNode(inspector);
+      inspector.appendChild(el("span", "metrics-inspector-ts", formatChartFullTime(pt.ts)));
+      const parts = [
+        `Load ${_fmtMetricsInspectorVal(pt.load_1m, 2)}${pt.load_1m_max != null ? ` (pk ${_fmtMetricsInspectorVal(pt.load_1m_max, 2)})` : ""}`,
+        `CPU ${_fmtMetricsInspectorVal(pt.cpu_temp_c, 1, "°C")}`,
+        `NVMe ${_fmtMetricsInspectorVal(pt.nvme_temp_c, 1, "°C")}`,
+        `RAM ${_fmtMetricsInspectorVal(pt.host_mem_pct, 1, "%")}`,
+        `Budget ${_fmtMetricsInspectorVal(pt.cgroup_mem_pct, 1, "%")}`,
+        `CPU Q ${_fmtMetricsInspectorVal(pt.psi_cpu, 1, "%")}`,
+        `LAN ↓${_fmtMetricsInspectorVal(pt.net_rx_kbps, 1)} / ↑${_fmtMetricsInspectorVal(pt.net_tx_kbps, 1)} KB/s`,
+      ];
+      for (const txt of parts) inspector.appendChild(el("span", "metrics-inspector-chip", txt));
+      for (const ctrl of chartControllers) ctrl.setCrosshair(idx);
+    };
+
+    for (const cfg of METRICS_REPORT_CHART_CONFIGS) {
+      grid.appendChild(
+        buildMetricsReportChartCard(cfg, validPoints, windowKey, setHoverIndex, chartControllers)
+      );
+    }
 
     section.appendChild(grid);
     return section;

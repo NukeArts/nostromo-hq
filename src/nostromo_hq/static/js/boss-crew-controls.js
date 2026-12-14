@@ -135,92 +135,69 @@
     }
   }
 
-  function renderBossCrewControls(detail) {
-    if (!els.bossStartCrewBtn || !els.bossCrewStatusBadge) {
-      return;
+  function _resetBossCrewControlsEmpty() {
+    state.bossRerunDoneConfirmTicketId = null;
+    setBossCrewSkipToggleVisibility(true);
+    setBossStartCrewButtonVariant(false);
+    els.bossStartCrewBtn.disabled = true;
+    els.bossStartCrewBtn.textContent = "Start Crew";
+    setCustomTooltip(els.bossStartCrewBtn, "");
+    renderBossBumpButton(null);
+    if (typeof renderBossOvernightButton === "function") renderBossOvernightButton(null);
+    renderBossReopenButton(null);
+    renderBossRerunDoneControls(null);
+    setBadge(els.bossCrewStatusBadge, "Ready", "neutral");
+    setCustomTooltip(els.bossCrewStatusBadge, "");
+    renderBossCrewMeta(null);
+    syncBossCrewNotice(null);
+    state.bossWorkflowActiveDetail = null;
+    renderBossCrewStepper(null);
+    renderBossCrewFriction(null, null);
+    if (els.bossCrewLogBox) els.bossCrewLogBox.classList.add("hidden");
+    if (els.bossCrewLogTail && typeof els.bossCrewLogTail.removeAttribute === "function") {
+      els.bossCrewLogTail.removeAttribute("data-log-ticket-id");
     }
-    if (!detail) {
-      state.bossRerunDoneConfirmTicketId = null;
-      setBossCrewSkipToggleVisibility(true);
-      setBossStartCrewButtonVariant(false);
-      els.bossStartCrewBtn.disabled = true;
-      els.bossStartCrewBtn.textContent = "Start Crew";
-      setCustomTooltip(els.bossStartCrewBtn, "");
-      renderBossBumpButton(null);
-      if (typeof renderBossOvernightButton === "function") {
-        renderBossOvernightButton(null);
-      }
-      renderBossReopenButton(null);
-      renderBossRerunDoneControls(null);
-      setBadge(els.bossCrewStatusBadge, "Ready", "neutral");
-      setCustomTooltip(els.bossCrewStatusBadge, "");
-      renderBossCrewMeta(null);
-      syncBossCrewNotice(null);
-      state.bossWorkflowActiveDetail = null;
-      renderBossCrewStepper(null);
-      renderBossCrewFriction(null, null);
-      if (els.bossCrewLogBox) {
-        els.bossCrewLogBox.classList.add("hidden");
-      }
-      if (els.bossCrewLogTail && typeof els.bossCrewLogTail.removeAttribute === "function") {
-        els.bossCrewLogTail.removeAttribute("data-log-ticket-id");
-      }
-      return;
+  }
+
+  function _renderBossCrewLaunchingState(detail, isResearch, isDone, isReopening) {
+    setBossStartCrewButtonVariant(false);
+    els.bossStartCrewBtn.disabled = true;
+    els.bossStartCrewBtn.textContent = isResearch ? "Starting Research…" : "Starting…";
+    setCustomTooltip(els.bossStartCrewBtn, "");
+    setBadge(
+      els.bossCrewStatusBadge,
+      isResearch ? "Starting Research…" : "Starting…",
+      "info"
+    );
+    setCustomTooltip(els.bossCrewStatusBadge, "");
+    renderBossCrewMeta(null);
+    renderBossBumpButton(detail, { isThisRunning: false, isDone, isLaunching: true });
+    if (typeof renderBossOvernightButton === "function") {
+      renderBossOvernightButton(detail, { isThisRunning: false, isDone, isLaunching: true });
     }
-
-    syncBossCrewNotice(detail);
-
-    const isResearch = isResearchProject(detail.project);
-    setBossCrewSkipToggleVisibility(!isResearch);
-
-    const ticketIdKey = String(detail.id);
-    const isReopening = state.bossReopeningTicketIds.has(ticketIdKey);
-    const isLaunching = state.bossLaunchingTicketIds.has(ticketIdKey);
-    const ticketRun = getEffectiveTicketRun(detail);
-    const liveRuns = getLiveCrewRuns();
-    const maxSlots = getMaxConcurrentCrews();
-    const isThisRunning = Boolean(ticketRun && ticketRun.status === "running");
-    const isDone = String(detail.status || "").trim().toLowerCase() === "done";
-    const isAllSlotsBusy = !isThisRunning && !isLaunching && liveRuns.length >= maxSlots;
-    const allBusyTip = isAllSlotsBusy ? formatAllCrewSlotsBusyTooltip(liveRuns, maxSlots) : "";
-
-    if (isLaunching) {
-      setBossStartCrewButtonVariant(false);
-      els.bossStartCrewBtn.disabled = true;
-      els.bossStartCrewBtn.textContent = isResearch ? "Starting Research…" : "Starting…";
-      setCustomTooltip(els.bossStartCrewBtn, "");
-      setBadge(
-        els.bossCrewStatusBadge,
-        isResearch ? "Starting Research…" : "Starting…",
-        "info"
-      );
-      setCustomTooltip(els.bossCrewStatusBadge, "");
-      renderBossCrewMeta(null);
-      renderBossBumpButton(detail, { isThisRunning: false, isDone, isLaunching: true });
-      if (typeof renderBossOvernightButton === "function") {
-        renderBossOvernightButton(detail, { isThisRunning: false, isDone, isLaunching: true });
-      }
-      renderBossReopenButton(detail, { isThisRunning: false, isReopening, isLaunching: true });
-      renderBossRerunDoneControls(detail, {
-        isDone,
-        isThisRunning: false,
-        isLaunching: true,
-        isReopening,
-        isAllSlotsBusy: false,
-        allBusyTip: "",
-      });
-      state.bossWorkflowActiveDetail = null;
-      renderBossCrewStepper(null);
-      renderBossCrewFriction(null, detail);
-      if (els.bossCrewLogBox) {
-        els.bossCrewLogBox.classList.add("hidden");
-      }
-      if (els.bossCrewLogTail && typeof els.bossCrewLogTail.removeAttribute === "function") {
-        els.bossCrewLogTail.removeAttribute("data-log-ticket-id");
-      }
-      return;
+    renderBossReopenButton(detail, { isThisRunning: false, isReopening, isLaunching: true });
+    renderBossRerunDoneControls(detail, {
+      isDone,
+      isThisRunning: false,
+      isLaunching: true,
+      isReopening,
+      isAllSlotsBusy: false,
+      allBusyTip: "",
+    });
+    state.bossWorkflowActiveDetail = null;
+    renderBossCrewStepper(null);
+    renderBossCrewFriction(null, detail);
+    if (els.bossCrewLogBox) els.bossCrewLogBox.classList.add("hidden");
+    if (els.bossCrewLogTail && typeof els.bossCrewLogTail.removeAttribute === "function") {
+      els.bossCrewLogTail.removeAttribute("data-log-ticket-id");
     }
+  }
 
+  function _renderBossCrewPrimaryState(opts) {
+    const {
+      isResearch, isThisRunning, isDone, isAllSlotsBusy, isReopening,
+      ticketRun, liveRuns, maxSlots, allBusyTip,
+    } = opts;
     if (isThisRunning) {
       setBossStartCrewButtonVariant(false);
       els.bossStartCrewBtn.disabled = true;
@@ -231,7 +208,9 @@
       els.bossCrewStatusBadge.className = "badge badge-info is-live-running";
       setCustomTooltip(els.bossCrewStatusBadge, formatCrewRunLiveTooltip(ticketRun), badgeLabel);
       renderBossCrewMeta(ticketRun);
-    } else if (isDone) {
+      return;
+    }
+    if (isDone) {
       setBossStartCrewButtonVariant(true);
       els.bossStartCrewBtn.disabled = true;
       els.bossStartCrewBtn.textContent = "Completed";
@@ -247,7 +226,9 @@
       }
       setCustomTooltip(els.bossCrewStatusBadge, "");
       renderBossCrewMeta(ticketRun);
-    } else if (isAllSlotsBusy) {
+      return;
+    }
+    if (isAllSlotsBusy) {
       setBossStartCrewButtonVariant(false);
       els.bossStartCrewBtn.disabled = true;
       els.bossStartCrewBtn.textContent = "All Crews Busy";
@@ -259,139 +240,140 @@
         .join("\n");
       setCustomTooltip(els.bossCrewStatusBadge, busyTip, busyBadgeLabel);
       renderBossCrewMeta(null);
+      return;
+    }
+    setBossStartCrewButtonVariant(false);
+    els.bossStartCrewBtn.disabled = isReopening;
+    setCustomTooltip(els.bossStartCrewBtn, "");
+    const isFailedRun = Boolean(ticketRun && ticketRun.status === "failed");
+    els.bossStartCrewBtn.textContent = isResearch
+      ? isFailedRun ? "Rerun Research" : "Start Research"
+      : isFailedRun ? "Rerun Crew" : "Start Crew";
+    if (isFailedRun) {
+      setBadge(
+        els.bossCrewStatusBadge,
+        `Last run failed (exit ${ticketRun.exit_code ?? "?"})`,
+        "danger"
+      );
+    } else if (ticketRun && ticketRun.status === "succeeded") {
+      setBadge(els.bossCrewStatusBadge, "Last run succeeded", "ok");
     } else {
-      setBossStartCrewButtonVariant(false);
-      els.bossStartCrewBtn.disabled = isReopening;
-      setCustomTooltip(els.bossStartCrewBtn, "");
-      const isFailedRun = Boolean(ticketRun && ticketRun.status === "failed");
-      if (isResearch) {
-        els.bossStartCrewBtn.textContent = isFailedRun ? "Rerun Research" : "Start Research";
-      } else {
-        els.bossStartCrewBtn.textContent = isFailedRun ? "Rerun Crew" : "Start Crew";
-      }
-      if (isFailedRun) {
-        setBadge(
-          els.bossCrewStatusBadge,
-          `Last run failed (exit ${ticketRun.exit_code ?? "?"})`,
-          "danger"
-        );
-      } else if (ticketRun && ticketRun.status === "succeeded") {
-        setBadge(els.bossCrewStatusBadge, "Last run succeeded", "ok");
-      } else {
-        setBadge(els.bossCrewStatusBadge, "Ready", "neutral");
-      }
-      setCustomTooltip(els.bossCrewStatusBadge, "");
-      renderBossCrewMeta(ticketRun);
+      setBadge(els.bossCrewStatusBadge, "Ready", "neutral");
+    }
+    setCustomTooltip(els.bossCrewStatusBadge, "");
+    renderBossCrewMeta(ticketRun);
+  }
+
+  function _renderBossCrewLogPanel(detail, ticketRun) {
+    if (!els.bossCrewLogBox || !els.bossCrewLogTail || !els.bossCrewLogMeta) return;
+    const hasLocalLog = Boolean(
+      ticketRun &&
+      ((typeof ticketRun.log_file === "string" && ticketRun.log_file.trim()) ||
+        (typeof ticketRun.log_tail === "string" && ticketRun.log_tail.trim()))
+    );
+    if (!hasLocalLog) {
+      els.bossCrewLogBox.classList.add("hidden");
+      return;
+    }
+    els.bossCrewLogBox.classList.remove("hidden");
+    const nextMetaText = [
+      ticketRun.crew_id || null,
+      ticketRun.ticket_key,
+      ticketRun.status.toUpperCase(),
+      ticketRun.pid ? `PID ${ticketRun.pid}` : null,
+      `Started ${formatTimestamp(ticketRun.started_at)}`,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    if (els.bossCrewLogMeta.textContent !== nextMetaText) {
+      els.bossCrewLogMeta.textContent = nextMetaText;
     }
 
-    if (isReopening) {
-      els.bossStartCrewBtn.disabled = true;
+    const logEl = els.bossCrewLogTail;
+    const ticketIdKey = String(detail.id);
+    const prevLogTicketId =
+      typeof logEl.getAttribute === "function" ? logEl.getAttribute("data-log-ticket-id") || "" : "";
+    const isTicketSwitchForLog = prevLogTicketId !== ticketIdKey;
+    const nextLogText =
+      ticketRun.log_tail && ticketRun.log_tail.trim()
+        ? ticketRun.log_tail
+        : "Crew launched — waiting for log output…";
+
+    const readMetric = (prop) =>
+      typeof logEl[prop] === "number" && Number.isFinite(logEl[prop]) ? logEl[prop] : 0;
+    const prevScrollTop = readMetric("scrollTop");
+    const wasPinnedToBottom = readMetric("scrollHeight") - prevScrollTop - readMetric("clientHeight") <= 24;
+
+    let detailsJustOpened = false;
+    if (els.bossCrewLogDetails) {
+      const savedOpen = state.bossCrewLogExpanded[ticketIdKey];
+      const shouldOpen = savedOpen !== undefined ? Boolean(savedOpen) : false;
+      els.bossCrewLogDetails.dataset.ticketId = ticketIdKey;
+      if (els.bossCrewLogDetails.open !== shouldOpen) {
+        els.bossCrewLogDetails.dataset.programmaticOpen = String(shouldOpen);
+        els.bossCrewLogDetails.open = shouldOpen;
+        if (shouldOpen) detailsJustOpened = true;
+      }
     }
+
+    const textChanged = logEl.textContent !== nextLogText;
+    if (textChanged) logEl.textContent = nextLogText;
+    if (typeof logEl.setAttribute === "function") logEl.setAttribute("data-log-ticket-id", ticketIdKey);
+
+    if (isTicketSwitchForLog || detailsJustOpened || (textChanged && wasPinnedToBottom)) {
+      logEl.scrollTop = logEl.scrollHeight;
+      if (logEl.dataset) logEl.dataset.scrollAutoFollowed = "1";
+    } else if (textChanged) {
+      logEl.scrollTop = prevScrollTop;
+    }
+  }
+
+  function renderBossCrewControls(detail) {
+    if (!els.bossStartCrewBtn || !els.bossCrewStatusBadge) return;
+    if (!detail) {
+      _resetBossCrewControlsEmpty();
+      return;
+    }
+
+    syncBossCrewNotice(detail);
+    const isResearch = isResearchProject(detail.project);
+    setBossCrewSkipToggleVisibility(!isResearch);
+
+    const ticketIdKey = String(detail.id);
+    const isReopening = state.bossReopeningTicketIds.has(ticketIdKey);
+    const isLaunching = state.bossLaunchingTicketIds.has(ticketIdKey);
+    const ticketRun = getEffectiveTicketRun(detail);
+    const liveRuns = getLiveCrewRuns();
+    const maxSlots = getMaxConcurrentCrews();
+    const isThisRunning = Boolean(ticketRun && ticketRun.status === "running");
+    const isDone = String(detail.status || "").trim().toLowerCase() === "done";
+    const isAllSlotsBusy = !isThisRunning && !isLaunching && liveRuns.length >= maxSlots;
+    const allBusyTip = isAllSlotsBusy ? formatAllCrewSlotsBusyTooltip(liveRuns, maxSlots) : "";
+
+    if (isLaunching) {
+      _renderBossCrewLaunchingState(detail, isResearch, isDone, isReopening);
+      return;
+    }
+
+    _renderBossCrewPrimaryState({
+      isResearch, isThisRunning, isDone, isAllSlotsBusy, isReopening,
+      ticketRun, liveRuns, maxSlots, allBusyTip,
+    });
+    if (isReopening) els.bossStartCrewBtn.disabled = true;
+
     renderBossBumpButton(detail, { isThisRunning, isDone, isLaunching: false });
     if (typeof renderBossOvernightButton === "function") {
       renderBossOvernightButton(detail, { isThisRunning, isDone, isLaunching: false });
     }
     renderBossReopenButton(detail, { isThisRunning, isReopening, isLaunching: false });
     renderBossRerunDoneControls(detail, {
-      isDone,
-      isThisRunning,
-      isLaunching: false,
-      isReopening,
-      isAllSlotsBusy,
-      allBusyTip,
+      isDone, isThisRunning, isLaunching: false, isReopening, isAllSlotsBusy, allBusyTip,
     });
 
     state.bossWorkflowActiveDetail = detail;
     renderBossCrewStepper(ticketRun);
     renderBossCrewFriction(ticketRun, detail);
-
-    if (els.bossCrewLogBox && els.bossCrewLogTail && els.bossCrewLogMeta) {
-      const hasLocalLog = Boolean(
-        ticketRun &&
-        ((typeof ticketRun.log_file === "string" && ticketRun.log_file.trim()) ||
-          (typeof ticketRun.log_tail === "string" && ticketRun.log_tail.trim()))
-      );
-      if (hasLocalLog) {
-        els.bossCrewLogBox.classList.remove("hidden");
-        const metaParts = [
-          ticketRun.crew_id || null,
-          ticketRun.ticket_key,
-          ticketRun.status.toUpperCase(),
-          ticketRun.pid ? `PID ${ticketRun.pid}` : null,
-          `Started ${formatTimestamp(ticketRun.started_at)}`,
-        ].filter(Boolean);
-        const nextMetaText = metaParts.join(" · ");
-        if (els.bossCrewLogMeta.textContent !== nextMetaText) {
-          els.bossCrewLogMeta.textContent = nextMetaText;
-        }
-
-        const logEl = els.bossCrewLogTail;
-        const ticketIdKey = String(detail.id);
-        const prevLogTicketId =
-          typeof logEl.getAttribute === "function"
-            ? logEl.getAttribute("data-log-ticket-id") || ""
-            : "";
-        const isTicketSwitchForLog = prevLogTicketId !== ticketIdKey;
-        const nextLogText =
-          ticketRun.log_tail && ticketRun.log_tail.trim()
-            ? ticketRun.log_tail
-            : "Crew launched — waiting for log output…";
-
-        const prevScrollTop =
-          typeof logEl.scrollTop === "number" && Number.isFinite(logEl.scrollTop)
-            ? logEl.scrollTop
-            : 0;
-        const prevScrollHeight =
-          typeof logEl.scrollHeight === "number" && Number.isFinite(logEl.scrollHeight)
-            ? logEl.scrollHeight
-            : 0;
-        const prevClientHeight =
-          typeof logEl.clientHeight === "number" && Number.isFinite(logEl.clientHeight)
-            ? logEl.clientHeight
-            : 0;
-        const wasPinnedToBottom = prevScrollHeight - prevScrollTop - prevClientHeight <= 24;
-
-        let detailsJustOpened = false;
-        if (els.bossCrewLogDetails) {
-          const savedOpen = state.bossCrewLogExpanded[ticketIdKey];
-          const shouldOpen = savedOpen !== undefined ? Boolean(savedOpen) : false;
-          els.bossCrewLogDetails.dataset.ticketId = ticketIdKey;
-          if (els.bossCrewLogDetails.open !== shouldOpen) {
-            els.bossCrewLogDetails.dataset.programmaticOpen = String(shouldOpen);
-            els.bossCrewLogDetails.open = shouldOpen;
-            if (shouldOpen) {
-              detailsJustOpened = true;
-            }
-          }
-        }
-
-        const textChanged = logEl.textContent !== nextLogText;
-        if (textChanged) {
-          logEl.textContent = nextLogText;
-        }
-        if (typeof logEl.setAttribute === "function") {
-          logEl.setAttribute("data-log-ticket-id", ticketIdKey);
-        }
-
-        if (isTicketSwitchForLog || detailsJustOpened) {
-          logEl.scrollTop = logEl.scrollHeight;
-          if (logEl.dataset) {
-            logEl.dataset.scrollAutoFollowed = "1";
-          }
-        } else if (textChanged) {
-          if (wasPinnedToBottom) {
-            logEl.scrollTop = logEl.scrollHeight;
-            if (logEl.dataset) {
-              logEl.dataset.scrollAutoFollowed = "1";
-            }
-          } else {
-            logEl.scrollTop = prevScrollTop;
-          }
-        }
-      } else {
-        els.bossCrewLogBox.classList.add("hidden");
-      }
-    }
+    _renderBossCrewLogPanel(detail, ticketRun);
   }
 
   function isCrewRunSelected(run) {

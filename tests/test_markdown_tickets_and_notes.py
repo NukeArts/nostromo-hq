@@ -304,7 +304,10 @@ def test_ticket_scoped_boss_crew_notice_and_async_selection_race_guard(tmp_path:
     assert "state.bossCrewNotices[String(detail.id)]" in sync_fn
     assert "setNotice(els.bossCrewNotice, null);" in sync_fn
 
-    crew_fn = _extract_js_function(js, "renderBossCrewControls")
+    crew_fn = "\n".join(
+        _extract_js_function(js, name)
+        for name in ("renderBossCrewControls", "_resetBossCrewControlsEmpty")
+    )
     assert "syncBossCrewNotice(null);" in crew_fn
     assert "syncBossCrewNotice(detail);" in crew_fn
 
@@ -456,7 +459,10 @@ def test_human_readable_enum_labels_zero_raw_snake_case_and_filter_key_preservat
     assert "author (user)" not in js
 
     # Boss ticket list preserves exact API enum filter keys while rendering formatted labels.
-    list_fn = _extract_js_function(js, "renderBossTicketList")
+    list_fn = "\n".join(
+        _extract_js_function(js, name)
+        for name in ("renderBossTicketList", "_renderBossTicketsStatusBar", "buildBossTicketCard")
+    )
     assert 'key: "in_progress"' in list_fn
     assert 'key: "in_review"' in list_fn
     assert 'formatTicketStatusLabel("in_progress")' in list_fn

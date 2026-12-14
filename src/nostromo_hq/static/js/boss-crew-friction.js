@@ -1,18 +1,194 @@
-  function renderBossCrewFriction(ticketRun, detail = null) {
-    if (!els.bossCrewFriction || !els.bossCrewFrictionLabel || !els.bossCrewFrictionText) {
+  function _attachBossFrictionClampToggle(displayText, ticketRun, detail, appendActionControl) {
+    if (!shouldClampText(displayText, BOSS_FRICTION_CLAMP_CHARS, BOSS_FRICTION_CLAMP_LINES)) {
+      els.bossCrewFrictionText.className = "crew-friction-text";
       return;
     }
+    const ticketKey =
+      (ticketRun && ticketRun.ticket_key) ||
+      (detail && detail.ticket_key) ||
+      (detail && detail.id !== undefined && detail.id !== null ? String(detail.id) : "unknown");
+    const expandKey = `boss-friction:${ticketKey}:${shortHash(displayText)}`;
+    let isExpanded = state.expandedNotes.has(expandKey);
+
+    const toggleBtn = el("button", "btn-text-toggle");
+    toggleBtn.type = "button";
+    toggleBtn.setAttribute("aria-controls", "boss-crew-friction-text");
+
+    const applyClampState = () => {
+      els.bossCrewFrictionText.className = isExpanded
+        ? "crew-friction-text"
+        : "crew-friction-text is-clamped-2";
+      toggleBtn.textContent = isExpanded ? "Show less" : "Show more";
+      toggleBtn.setAttribute("aria-expanded", String(isExpanded));
+    };
+
+    toggleBtn.addEventListener("click", () => {
+      isExpanded = !isExpanded;
+      setNoteExpanded(expandKey, isExpanded);
+      applyClampState();
+    });
+    applyClampState();
+    appendActionControl(toggleBtn);
+  }
+
+  function _resolveBossFrictionDisplay(ticketRun, detail, isFailed) {
+    const isMergeConflictStage =
+      isFailed && String(ticketRun.current_stage || "").trim().toUpperCase() === "MERGE-CONFLICT";
+    const failureReason =
+      isFailed && typeof ticketRun.failure_reason === "string"
+        ? ticketRun.failure_reason.trim()
+        : "";
+    const frictionSummary =
+      typeof ticketRun.friction_summary === "string" ? ticketRun.friction_summary.trim() : "";
+
+    let displayText = "";
+    if (isFailed && failureReason) {
+      displayText = failureReason;
+    } else if (isMergeConflictStage) {
+      const commentFallback = extractMergeConflictFallbackFromContext(detail);
+      if (commentFallback) displayText = commentFallback;
+      else if (frictionSummary && !OPAQUE_MERGE_CONFLICT_SUMMARY_RE.test(frictionSummary)) {
+        displayText = frictionSummary;
+      } else {
+        displayText = MERGE_CONFLICT_DEFAULT_FALLBACK;
+      }
+    } else {
+      displayText = frictionSummary;
+    }
+
+    const isMergeConflict =
+      isMergeConflictStage ||
+      (isFailed && Boolean(failureReason) && /\bmerge\s+conflict\b/i.test(failureReason));
+    const labelText = isMergeConflict
+      ? "✕ Merge Conflict"
+      : isFailed
+        ? frictionSummary.startsWith("Escalated")
+          ? "✕ Escalated"
+          : "✕ Aborted"
+        : "⚠ Fix Loop";
+    return { displayText, labelText };
+  }
+
+  function _renderBossFrictionFailureCta(opts) {
+    const {
+      ctaSlot, ticketRun, detail, isFailed, detailStatus,
+      detailTicketIdKey, runFingerprint, dismissedRuns, hideBanner,
+    } = opts;
+    if (!ctaSlot) return;
+    clearNode(ctaSlot);
+    if (!isFailed || detailStatus === "done") {
+      ctaSlot.classList.add("hidden");
+      return;
+    }
+    const isResearch =
+      typeof isResearchProject === "function" &&
+      isResearchProject((detail && detail.project) || (ticketRun && ticketRun.project) || "");
+    const rerunLabel = isResearch ? "Rerun Research" : "Rerun Crew";
+    const isLaunching = Boolean(
+      detailTicketIdKey && state && state.bossLaunchingTicketIds &&
+      state.bossLaunchingTicketIds.has(detailTicketIdKey)
+    );
+    const isReopening = Boolean(
+      detailTicketIdKey && state && state.bossReopeningTicketIds &&
+      state.bossReopeningTicketIds.has(detailTicketIdKey)
+    );
+    const liveRuns = typeof getLiveCrewRuns === "function" ? getLiveCrewRuns() : [];
+    const maxSlots = typeof getMaxConcurrentCrews === "function" ? getMaxConcurrentCrews() : 2;
+    const isAllSlotsBusy = !isLaunching && liveRuns.length >= maxSlots;
+    const allBusyTip =
+      isAllSlotsBusy && typeof formatAllCrewSlotsBusyTooltip === "function"
+        ? formatAllCrewSlotsBusyTooltip(liveRuns, maxSlots)
+        : "";
+
+    const rerunBtn = el("button", "crew-friction-rerun-btn", rerunLabel);
+    rerunBtn.type = "button";
+    rerunBtn.id = "boss-crew-friction-rerun-btn";
+    rerunBtn.disabled = Boolean(isLaunching || isAllSlotsBusy || isReopening);
+    if (isLaunching) rerunBtn.setAttribute("aria-busy", "true");
+    if (typeof setCustomTooltip === "function") {
+      if (isAllSlotsBusy && allBusyTip) {
+        setCustomTooltip(
+          rerunBtn,
+          allBusyTip,
+          `${rerunLabel} — disabled because all crew slots are busy`
+        );
+      } else {
+        setCustomTooltip(rerunBtn, "");
+      }
+    }
+    rerunBtn.addEventListener("click", () => {
+      if (typeof handleStartCrewClick === "function") void handleStartCrewClick();
+    });
+
+    const dismissBtn = el("button", "crew-friction-dismiss-btn", "Dismiss");
+    dismissBtn.type = "button";
+    dismissBtn.id = "boss-crew-friction-dismiss-btn";
+    dismissBtn.setAttribute("aria-label", "Dismiss failure banner for this run");
+    dismissBtn.addEventListener("click", () => {
+      if (detailTicketIdKey && runFingerprint && dismissedRuns) {
+        dismissedRuns[detailTicketIdKey] = runFingerprint;
+      }
+      if (typeof hideDarkTooltip === "function") hideDarkTooltip();
+      hideBanner();
+      if (
+        els.bossStartCrewBtn &&
+        !els.bossStartCrewBtn.disabled &&
+        typeof els.bossStartCrewBtn.focus === "function"
+      ) {
+        els.bossStartCrewBtn.focus();
+      }
+    });
+
+    ctaSlot.appendChild(rerunBtn);
+    ctaSlot.appendChild(dismissBtn);
+    ctaSlot.classList.remove("hidden");
+  }
+
+  function _renderBossFixLoopSpotlightBanner(
+    ticketRun,
+    detail,
+    actionsSlot,
+    ctaSlot,
+    appendActionControl,
+    hideBanner
+  ) {
+    if (ticketRun.current_cycle < 2) {
+      hideBanner();
+      return;
+    }
+    const spotlight = buildBossFixLoopSpotlight(ticketRun, detail);
+    if (!spotlight) {
+      hideBanner();
+      return;
+    }
+    els.bossCrewFriction.className = "crew-friction is-warn is-fix-loop-spotlight";
+    els.bossCrewFriction.setAttribute("role", "status");
+    els.bossCrewFrictionLabel.textContent = spotlight.label;
+    clearNode(els.bossCrewFrictionText);
+    els.bossCrewFrictionText.appendChild(renderBossFrictionTokens(spotlight.summary));
+    if (actionsSlot) clearNode(actionsSlot);
+    else clearFallbackFrictionToggles();
+    if (ctaSlot) {
+      clearNode(ctaSlot);
+      ctaSlot.classList.add("hidden");
+    }
+    _attachBossFrictionClampToggle(spotlight.summary, ticketRun, detail, appendActionControl);
+    for (const target of spotlight.jumpTargets) {
+      const jumpBtn = el("button", "crew-friction-jump-btn", target.label);
+      jumpBtn.type = "button";
+      jumpBtn.setAttribute("aria-label", target.ariaLabel);
+      jumpBtn.setAttribute("data-jump-gate", target.gate);
+      jumpBtn.addEventListener("click", () => jumpToBossTimelineEntry(detail, target.entryMeta));
+      appendActionControl(jumpBtn);
+    }
+  }
+
+  function renderBossCrewFriction(ticketRun, detail = null) {
+    if (!els.bossCrewFriction || !els.bossCrewFrictionLabel || !els.bossCrewFrictionText) return;
     const actionsSlot =
       els.bossCrewFrictionActions || document.getElementById("boss-crew-friction-actions");
     const ctaSlot =
       els.bossCrewFrictionCta || document.getElementById("boss-crew-friction-cta");
-
-    const clearCtaSlot = () => {
-      if (ctaSlot) {
-        clearNode(ctaSlot);
-        ctaSlot.classList.add("hidden");
-      }
-    };
 
     const hideBanner = () => {
       els.bossCrewFriction.className = "crew-friction hidden";
@@ -20,58 +196,16 @@
       els.bossCrewFrictionLabel.textContent = "";
       clearNode(els.bossCrewFrictionText);
       els.bossCrewFrictionText.className = "crew-friction-text";
-      if (actionsSlot) {
-        clearNode(actionsSlot);
-      } else {
-        clearFallbackFrictionToggles();
+      if (actionsSlot) clearNode(actionsSlot);
+      else clearFallbackFrictionToggles();
+      if (ctaSlot) {
+        clearNode(ctaSlot);
+        ctaSlot.classList.add("hidden");
       }
-      clearCtaSlot();
     };
-
     const appendActionControl = (node) => {
-      if (actionsSlot) {
-        actionsSlot.appendChild(node);
-      } else {
-        els.bossCrewFriction.appendChild(node);
-      }
-    };
-
-    const attachClampToggleIfNeeded = (displayText) => {
-      const needsClamp = shouldClampText(
-        displayText,
-        BOSS_FRICTION_CLAMP_CHARS,
-        BOSS_FRICTION_CLAMP_LINES
-      );
-      if (!needsClamp) {
-        els.bossCrewFrictionText.className = "crew-friction-text";
-        return;
-      }
-      const ticketKey =
-        (ticketRun && ticketRun.ticket_key) ||
-        (detail && detail.ticket_key) ||
-        (detail && detail.id !== undefined && detail.id !== null ? String(detail.id) : "unknown");
-      const expandKey = `boss-friction:${ticketKey}:${shortHash(displayText)}`;
-      let isExpanded = state.expandedNotes.has(expandKey);
-
-      const toggleBtn = el("button", "btn-text-toggle");
-      toggleBtn.type = "button";
-      toggleBtn.setAttribute("aria-controls", "boss-crew-friction-text");
-
-      const applyClampState = () => {
-        els.bossCrewFrictionText.className = isExpanded
-          ? "crew-friction-text"
-          : "crew-friction-text is-clamped-2";
-        toggleBtn.textContent = isExpanded ? "Show less" : "Show more";
-        toggleBtn.setAttribute("aria-expanded", String(isExpanded));
-      };
-
-      toggleBtn.addEventListener("click", () => {
-        isExpanded = !isExpanded;
-        setNoteExpanded(expandKey, isExpanded);
-        applyClampState();
-      });
-      applyClampState();
-      appendActionControl(toggleBtn);
+      if (actionsSlot) actionsSlot.appendChild(node);
+      else els.bossCrewFriction.appendChild(node);
     };
 
     if (!ticketRun) {
@@ -81,50 +215,15 @@
 
     const isFailed = ticketRun.status === "failed";
     const detailStatus = String((detail && detail.status) || "").trim().toLowerCase();
-
     if (!isFailed) {
       if (detailStatus === "done" || ticketRun.status === "succeeded") {
         hideBanner();
         return;
       }
-
       if (ticketRun.status === "running" && Number.isInteger(ticketRun.current_cycle)) {
-        if (ticketRun.current_cycle < 2) {
-          hideBanner();
-          return;
-        }
-        const spotlight = buildBossFixLoopSpotlight(ticketRun, detail);
-        if (!spotlight) {
-          hideBanner();
-          return;
-        }
-
-        els.bossCrewFriction.className = "crew-friction is-warn is-fix-loop-spotlight";
-        els.bossCrewFriction.setAttribute("role", "status");
-        els.bossCrewFrictionLabel.textContent = spotlight.label;
-
-        clearNode(els.bossCrewFrictionText);
-        els.bossCrewFrictionText.appendChild(renderBossFrictionTokens(spotlight.summary));
-
-        if (actionsSlot) {
-          clearNode(actionsSlot);
-        } else {
-          clearFallbackFrictionToggles();
-        }
-        clearCtaSlot();
-
-        attachClampToggleIfNeeded(spotlight.summary);
-
-        for (const target of spotlight.jumpTargets) {
-          const jumpBtn = el("button", "crew-friction-jump-btn", target.label);
-          jumpBtn.type = "button";
-          jumpBtn.setAttribute("aria-label", target.ariaLabel);
-          jumpBtn.setAttribute("data-jump-gate", target.gate);
-          jumpBtn.addEventListener("click", () => {
-            jumpToBossTimelineEntry(detail, target.entryMeta);
-          });
-          appendActionControl(jumpBtn);
-        }
+        _renderBossFixLoopSpotlightBanner(
+          ticketRun, detail, actionsSlot, ctaSlot, appendActionControl, hideBanner
+        );
         return;
       }
     }
@@ -148,146 +247,25 @@
       return;
     }
 
-    const isMergeConflictStage =
-      isFailed &&
-      String(ticketRun.current_stage || "").trim().toUpperCase() === "MERGE-CONFLICT";
-    const failureReason =
-      isFailed && typeof ticketRun.failure_reason === "string"
-        ? ticketRun.failure_reason.trim()
-        : "";
-    const frictionSummary =
-      typeof ticketRun.friction_summary === "string" ? ticketRun.friction_summary.trim() : "";
-
-    let displayText = "";
-    if (isFailed && failureReason) {
-      displayText = failureReason;
-    } else if (isMergeConflictStage) {
-      const commentFallback = extractMergeConflictFallbackFromContext(detail);
-      if (commentFallback) {
-        displayText = commentFallback;
-      } else if (frictionSummary && !OPAQUE_MERGE_CONFLICT_SUMMARY_RE.test(frictionSummary)) {
-        displayText = frictionSummary;
-      } else {
-        displayText = MERGE_CONFLICT_DEFAULT_FALLBACK;
-      }
-    } else {
-      displayText = frictionSummary;
-    }
-
+    const { displayText, labelText } = _resolveBossFrictionDisplay(ticketRun, detail, isFailed);
     if (!displayText) {
       hideBanner();
       return;
     }
 
-    const isMergeConflict =
-      isMergeConflictStage ||
-      (isFailed && Boolean(failureReason) && /\bmerge\s+conflict\b/i.test(failureReason));
-    const labelText = isMergeConflict
-      ? "✕ Merge Conflict"
-      : isFailed
-        ? frictionSummary.startsWith("Escalated")
-          ? "✕ Escalated"
-          : "✕ Aborted"
-        : "⚠ Fix Loop";
-
     els.bossCrewFriction.className = `crew-friction ${isFailed ? "is-danger" : "is-warn"}`;
     els.bossCrewFriction.setAttribute("role", isFailed ? "alert" : "status");
     els.bossCrewFrictionLabel.textContent = labelText;
-
     clearNode(els.bossCrewFrictionText);
     els.bossCrewFrictionText.appendChild(renderBossFrictionTokens(displayText));
+    if (actionsSlot) clearNode(actionsSlot);
+    else clearFallbackFrictionToggles();
 
-    if (actionsSlot) {
-      clearNode(actionsSlot);
-    } else {
-      clearFallbackFrictionToggles();
-    }
-
-    attachClampToggleIfNeeded(displayText);
-
-    if (ctaSlot) {
-      clearNode(ctaSlot);
-      if (isFailed && detailStatus !== "done") {
-        const isResearch =
-          typeof isResearchProject === "function" &&
-          isResearchProject((detail && detail.project) || (ticketRun && ticketRun.project) || "");
-        const rerunLabel = isResearch ? "Rerun Research" : "Rerun Crew";
-        const isLaunching = Boolean(
-          detailTicketIdKey &&
-          state &&
-          state.bossLaunchingTicketIds &&
-          state.bossLaunchingTicketIds.has(detailTicketIdKey)
-        );
-        const isReopening = Boolean(
-          detailTicketIdKey &&
-          state &&
-          state.bossReopeningTicketIds &&
-          state.bossReopeningTicketIds.has(detailTicketIdKey)
-        );
-        const isThisRunning = false;
-        const liveRuns = typeof getLiveCrewRuns === "function" ? getLiveCrewRuns() : [];
-        const maxSlots = typeof getMaxConcurrentCrews === "function" ? getMaxConcurrentCrews() : 2;
-        const isAllSlotsBusy = !isThisRunning && !isLaunching && liveRuns.length >= maxSlots;
-        const allBusyTip =
-          isAllSlotsBusy && typeof formatAllCrewSlotsBusyTooltip === "function"
-            ? formatAllCrewSlotsBusyTooltip(liveRuns, maxSlots)
-            : "";
-
-        const rerunBtn = el("button", "crew-friction-rerun-btn", rerunLabel);
-        rerunBtn.type = "button";
-        rerunBtn.id = "boss-crew-friction-rerun-btn";
-        const rerunDisabled = Boolean(
-          isLaunching || isThisRunning || isAllSlotsBusy || isReopening
-        );
-        rerunBtn.disabled = rerunDisabled;
-        if (isLaunching) {
-          rerunBtn.setAttribute("aria-busy", "true");
-        }
-        if (typeof setCustomTooltip === "function") {
-          if (isAllSlotsBusy && allBusyTip) {
-            setCustomTooltip(
-              rerunBtn,
-              allBusyTip,
-              `${rerunLabel} — disabled because all crew slots are busy`
-            );
-          } else {
-            setCustomTooltip(rerunBtn, "");
-          }
-        }
-        rerunBtn.addEventListener("click", () => {
-          if (typeof handleStartCrewClick === "function") {
-            void handleStartCrewClick();
-          }
-        });
-
-        const dismissBtn = el("button", "crew-friction-dismiss-btn", "Dismiss");
-        dismissBtn.type = "button";
-        dismissBtn.id = "boss-crew-friction-dismiss-btn";
-        dismissBtn.setAttribute("aria-label", "Dismiss failure banner for this run");
-        dismissBtn.addEventListener("click", () => {
-          if (detailTicketIdKey && runFingerprint && dismissedRuns) {
-            dismissedRuns[detailTicketIdKey] = runFingerprint;
-          }
-          if (typeof hideDarkTooltip === "function") {
-            hideDarkTooltip();
-          }
-          hideBanner();
-          if (
-            els.bossStartCrewBtn &&
-            !els.bossStartCrewBtn.disabled &&
-            typeof els.bossStartCrewBtn.focus === "function"
-          ) {
-            els.bossStartCrewBtn.focus();
-          }
-        });
-
-        ctaSlot.appendChild(rerunBtn);
-        ctaSlot.appendChild(dismissBtn);
-        ctaSlot.classList.remove("hidden");
-      } else {
-        ctaSlot.classList.add("hidden");
-      }
-    }
+    _attachBossFrictionClampToggle(displayText, ticketRun, detail, appendActionControl);
+    _renderBossFrictionFailureCta({
+      ctaSlot, ticketRun, detail, isFailed, detailStatus,
+      detailTicketIdKey, runFingerprint, dismissedRuns, hideBanner,
+    });
   }
 
   function syncBossCrewNotice(detail) {

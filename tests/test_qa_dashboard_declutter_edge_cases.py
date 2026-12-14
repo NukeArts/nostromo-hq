@@ -354,7 +354,10 @@ def test_boss_crew_log_details_programmatic_sync_does_not_poison_toggle_state(
     client = _make_client(tmp_path)
     js = client.get("/static/app.js").text
 
-    crew_controls_fn = _extract_js_function(js, "renderBossCrewControls")
+    crew_controls_fn = "\n".join(
+        _extract_js_function(js, name)
+        for name in ("renderBossCrewControls", "_renderBossCrewLogPanel")
+    )
     bind_events_fn = "\n".join(
         _extract_js_function(js, name) for name in ("bindEvents", "bindBossDialogueEvents")
     )
@@ -427,7 +430,10 @@ def test_cycle2_boss_crew_log_state_machine_and_null_prototype_soundness(
     client = _make_client(tmp_path)
     js = client.get("/static/app.js").text
 
-    crew_fn = _extract_js_function(js, "renderBossCrewControls")
+    crew_fn = "\n".join(
+        _extract_js_function(js, name)
+        for name in ("renderBossCrewControls", "_renderBossCrewLogPanel")
+    )
     start_fn = _extract_js_function(js, "handleStartCrewClick")
     bind_fn = "\n".join(
         _extract_js_function(js, name) for name in ("bindEvents", "bindBossDialogueEvents")
@@ -550,7 +556,9 @@ def test_cycle2_adversarial_long_branch_prototype_name_and_workload_containment(
     assert "text-overflow: ellipsis;" in badge_pill_block
 
     # Hover tooltips expose branch and clamped container names via dark-mode data-tooltip.
-    ws_fn = _extract_js_function(js, "renderWorkspaces")
+    ws_fn = "\n".join(
+        _extract_js_function(js, name) for name in ("renderWorkspaces", "buildWorkspaceCard")
+    )
     assert "setCustomTooltip(branchBadge, project.branch);" in ws_fn
     container_fn = _extract_js_function(js, "createWorkloadContainerItem")
     assert (

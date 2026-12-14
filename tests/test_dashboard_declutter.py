@@ -386,7 +386,10 @@ def test_app_js_agent_deduplication_badge_discipline_and_idle_workloads(tmp_path
     assert "fetch(" not in tel_fn
 
     # Workspaces condense >= 3 .agent-board files into <details> disclosure.
-    ws_fn = _extract_js_function(js, "renderWorkspaces")
+    ws_fn = "\n".join(
+        _extract_js_function(js, name)
+        for name in ("renderWorkspaces", "buildWorkspaceCard", "_buildWorkspaceBoardRow")
+    )
     assert "boardFiles.length >= 3" in ws_fn
     assert "board-files-disclosure" in ws_fn
     assert "summarizeBoardFiles(boardFiles)" in ws_fn
@@ -423,7 +426,10 @@ def test_cycle2_mobile_badge_containment_workload_clamp_and_state_soundness(
     assert '"Click to expand full command"' in cmd_fn
 
     # DEF-1: Shared bossCrewLogDetails tracks ticketId & programmaticOpen without state poisoning.
-    crew_fn = _extract_js_function(js, "renderBossCrewControls")
+    crew_fn = "\n".join(
+        _extract_js_function(js, name)
+        for name in ("renderBossCrewControls", "_renderBossCrewLogPanel")
+    )
     assert "els.bossCrewLogDetails.dataset.ticketId = ticketIdKey;" in crew_fn
     assert "if (els.bossCrewLogDetails.open !== shouldOpen)" in crew_fn
     assert "els.bossCrewLogDetails.dataset.programmaticOpen = String(shouldOpen);" in crew_fn

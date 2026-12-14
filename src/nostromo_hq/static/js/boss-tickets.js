@@ -102,62 +102,22 @@
     }
   }
 
-  function renderBossTicketList(ticketsPayload) {
-    if (!els.bossTicketList || !els.bossTicketsStatusBar) {
-      return;
-    }
-
-    const allTickets = Array.isArray(ticketsPayload.tickets) ? ticketsPayload.tickets : [];
-    const projectFilter = String(state.bossTicketProjectFilter || "").trim();
-    const baseTickets = projectFilter
-      ? allTickets.filter((t) => t && t.project === projectFilter)
-      : allTickets;
-
-    let totalCount = ticketsPayload.total || 0;
-    let byStatus = ticketsPayload.by_status || {};
-    if (projectFilter) {
-      totalCount = baseTickets.length;
-      const scopedCounts = {
-        open: 0,
-        in_progress: 0,
-        in_review: 0,
-        blocked: 0,
-        done: 0,
-      };
-      for (const ticket of baseTickets) {
-        if (ticket && Object.prototype.hasOwnProperty.call(scopedCounts, ticket.status)) {
-          scopedCounts[ticket.status] += 1;
-        }
-      }
-      byStatus = scopedCounts;
-    }
-
-    const swapChildren =
-      typeof replaceNodeChildren === "function"
-        ? replaceNodeChildren
-        : (target, ...nodes) => {
-          if (!target) return;
-          if (typeof target.replaceChildren === "function") {
-            target.replaceChildren(...nodes);
-          } else {
-            clearNode(target);
-            for (const child of nodes) {
-              if (child !== null && child !== undefined) target.appendChild(child);
-            }
-          }
-        };
-
+  function _renderBossTicketsStatusBar(
+    ticketsPayload,
+    projectFilter,
+    baseTickets,
+    totalCount,
+    byStatus,
+    swapChildren
+  ) {
     const statusBarFrag =
       typeof document.createDocumentFragment === "function"
         ? document.createDocumentFragment()
         : null;
     const statusBarNodes = [];
     const appendStatusNode = (node) => {
-      if (statusBarFrag) {
-        statusBarFrag.appendChild(node);
-      } else {
-        statusBarNodes.push(node);
-      }
+      if (statusBarFrag) statusBarFrag.appendChild(node);
+      else statusBarNodes.push(node);
     };
     if (projectFilter) {
       const projectChip = el("button", "boss-project-filter-chip");
@@ -193,17 +153,11 @@
         key: "in_review",
         label: `${formatTicketStatusLabel("in_review")} (${byStatus.in_review || 0})`,
       },
-      {
-        key: "blocked",
-        label: `${formatTicketStatusLabel("blocked")} (${byStatus.blocked || 0})`,
-      },
+      { key: "blocked", label: `${formatTicketStatusLabel("blocked")} (${byStatus.blocked || 0})` },
       { key: "done", label: `${formatTicketStatusLabel("done")} (${byStatus.done || 0})` },
     ];
     if (overnightCount > 0 || state.bossTicketStatusFilter === "overnight") {
-      statusChoices.push({
-        key: "overnight",
-        label: `🌙 Overnight (${overnightCount})`,
-      });
+      statusChoices.push({ key: "overnight", label: `🌙 Overnight (${overnightCount})` });
     }
     for (const item of statusChoices) {
       const isSelected = state.bossTicketStatusFilter === item.key;
@@ -221,11 +175,155 @@
       });
       appendStatusNode(btn);
     }
-    if (statusBarFrag) {
-      swapChildren(els.bossTicketsStatusBar, statusBarFrag);
-    } else {
-      swapChildren(els.bossTicketsStatusBar, ...statusBarNodes);
+    if (statusBarFrag) swapChildren(els.bossTicketsStatusBar, statusBarFrag);
+    else swapChildren(els.bossTicketsStatusBar, ...statusBarNodes);
+  }
+
+  function buildBossTicketCard(ticket) {
+    const isSelected = state.selectedBossTicketId === ticket.id;
+    const card = el("button", `boss-ticket-card${isSelected ? " is-selected" : ""}`);
+    card.type = "button";
+    card.setAttribute("role", "listitem");
+
+    const top = el("div", "boss-ticket-card-top");
+    const leftMeta = el("div", "boss-dialogue-meta-group");
+    leftMeta.appendChild(el("span", "badge badge-info mono", ticket.ticket_key));
+    leftMeta.appendChild(
+      el(
+        "span",
+        "boss-ticket-card-meta mono",
+        `${ticket.project} · ${formatTicketTypeLabel(ticket.type)}`
+      )
+    );
+    top.appendChild(leftMeta);
+
+    const rightBadges = el("div", "workspace-badges");
+    const isNotDone = String(ticket.status || "").toLowerCase() !== "done";
+    if (Number(ticket.priority || 0) > 0 && isNotDone) {
+      const prioBadge = el("span", "boss-ticket-priority-tag mono", "Bumped ↑");
+      setCustomTooltip(prioBadge, "Prioritized #1 in Autopilot queue");
+      rightBadges.appendChild(prioBadge);
     }
+    if (Boolean(ticket.overnight) && isNotDone) {
+      const nightBadge = el("span", "boss-ticket-overnight-tag mono", "🌙 Overnight");
+      setCustomTooltip(nightBadge, "Queued in Autopilot Overnight Pool");
+      rightBadges.appendChild(nightBadge);
+    }
+    const activeRun = findLatestCrewRunForTicket(ticket);
+    if (activeRun && activeRun.status === "running") {
+      const badgeText = formatTicketCardCrewBadgeLabel(activeRun);
+      const livePill = el("span", "badge badge-info is-live-running", badgeText);
+      setCustomTooltip(livePill, formatCrewRunLiveTooltip(activeRun), badgeText);
+      rightBadges.appendChild(livePill);
+    }
+    if (typeof buildBossTicketEstimatePill === "function") {
+      const estimatePill = buildBossTicketEstimatePill(ticket);
+      if (estimatePill) rightBadges.appendChild(estimatePill);
+    }
+    rightBadges.appendChild(
+      el(
+        "span",
+        `badge badge-${ticketStatusVariant(ticket.status)}`,
+        formatTicketStatusLabel(ticket.status)
+      )
+    );
+    top.appendChild(rightBadges);
+
+    card.appendChild(top);
+    card.appendChild(el("p", "boss-ticket-card-title", ticket.title));
+    if (ticket.branch) {
+      const branchEl = el("span", "boss-ticket-card-branch mono", ticket.branch);
+      setCustomTooltip(branchEl, `Branch: ${ticket.branch}`);
+      card.appendChild(branchEl);
+    }
+    card.addEventListener("click", () => {
+      void selectBossTicket(ticket.id, {
+        openMobileDetail: true,
+        scrollToDetail: true,
+        ticketKey: ticket.ticket_key || "",
+      });
+    });
+    return card;
+  }
+
+  function _renderBossTicketListDisclosure(filtered, visibleTickets, ticketsExpanded, swapChildren) {
+    if (!els.bossTicketListDisclosure) return;
+    if (filtered.length <= DEFAULT_BOSS_TICKETS_LIMIT) {
+      swapChildren(els.bossTicketListDisclosure);
+      els.bossTicketListDisclosure.classList.add("hidden");
+      return;
+    }
+    const metaEl = el(
+      "span",
+      "panel-meta mono",
+      `Showing ${visibleTickets.length} of ${filtered.length} tickets`
+    );
+    const toggleBtn = el(
+      "button",
+      "btn-secondary btn-disclosure",
+      ticketsExpanded ? "Show fewer" : `Show all ${filtered.length} tickets`
+    );
+    toggleBtn.type = "button";
+    toggleBtn.setAttribute("aria-expanded", String(ticketsExpanded));
+    toggleBtn.addEventListener("click", () => {
+      state.bossTicketsExpanded = !state.bossTicketsExpanded;
+      if (state.latestTickets) renderBossTicketList(state.latestTickets);
+    });
+    if (typeof document.createDocumentFragment === "function") {
+      const discFrag = document.createDocumentFragment();
+      discFrag.appendChild(metaEl);
+      discFrag.appendChild(toggleBtn);
+      swapChildren(els.bossTicketListDisclosure, discFrag);
+    } else {
+      swapChildren(els.bossTicketListDisclosure, metaEl, toggleBtn);
+    }
+    els.bossTicketListDisclosure.classList.remove("hidden");
+  }
+
+  function renderBossTicketList(ticketsPayload) {
+    if (!els.bossTicketList || !els.bossTicketsStatusBar) return;
+
+    const allTickets = Array.isArray(ticketsPayload.tickets) ? ticketsPayload.tickets : [];
+    const projectFilter = String(state.bossTicketProjectFilter || "").trim();
+    const baseTickets = projectFilter
+      ? allTickets.filter((t) => t && t.project === projectFilter)
+      : allTickets;
+
+    let totalCount = ticketsPayload.total || 0;
+    let byStatus = ticketsPayload.by_status || {};
+    if (projectFilter) {
+      totalCount = baseTickets.length;
+      const scopedCounts = { open: 0, in_progress: 0, in_review: 0, blocked: 0, done: 0 };
+      for (const ticket of baseTickets) {
+        if (ticket && Object.prototype.hasOwnProperty.call(scopedCounts, ticket.status)) {
+          scopedCounts[ticket.status] += 1;
+        }
+      }
+      byStatus = scopedCounts;
+    }
+
+    const swapChildren =
+      typeof replaceNodeChildren === "function"
+        ? replaceNodeChildren
+        : (target, ...nodes) => {
+            if (!target) return;
+            if (typeof target.replaceChildren === "function") target.replaceChildren(...nodes);
+            else {
+              clearNode(target);
+              for (const child of nodes) {
+                if (child !== null && child !== undefined) target.appendChild(child);
+              }
+            }
+          };
+
+    _renderBossTicketsStatusBar(
+      ticketsPayload,
+      projectFilter,
+      baseTickets,
+      totalCount,
+      byStatus,
+      swapChildren
+    );
 
     const statusFiltered =
       state.bossTicketStatusFilter === "overnight"
@@ -241,12 +339,12 @@
 
     const prevListScrollTop =
       typeof els.bossTicketList.scrollTop === "number" &&
-        Number.isFinite(els.bossTicketList.scrollTop)
+      Number.isFinite(els.bossTicketList.scrollTop)
         ? els.bossTicketList.scrollTop
         : 0;
     const prevListScrollLeft =
       typeof els.bossTicketList.scrollLeft === "number" &&
-        Number.isFinite(els.bossTicketList.scrollLeft)
+      Number.isFinite(els.bossTicketList.scrollLeft)
         ? els.bossTicketList.scrollLeft
         : 0;
 
@@ -281,124 +379,17 @@
         : null;
     const listCards = [];
     for (const ticket of visibleTickets) {
-      const isSelected = state.selectedBossTicketId === ticket.id;
-      const card = el("button", `boss-ticket-card${isSelected ? " is-selected" : ""}`);
-      card.type = "button";
-      card.setAttribute("role", "listitem");
+      const card = buildBossTicketCard(ticket);
+      if (listFrag) listFrag.appendChild(card);
+      else listCards.push(card);
+    }
+    if (listFrag) swapChildren(els.bossTicketList, listFrag);
+    else swapChildren(els.bossTicketList, ...listCards);
 
-      const top = el("div", "boss-ticket-card-top");
-      const leftMeta = el("div", "boss-dialogue-meta-group");
-      leftMeta.appendChild(el("span", "badge badge-info mono", ticket.ticket_key));
-      leftMeta.appendChild(
-        el(
-          "span",
-          "boss-ticket-card-meta mono",
-          `${ticket.project} · ${formatTicketTypeLabel(ticket.type)}`
-        )
-      );
-      top.appendChild(leftMeta);
+    if (prevListScrollTop > 0) els.bossTicketList.scrollTop = prevListScrollTop;
+    if (prevListScrollLeft > 0) els.bossTicketList.scrollLeft = prevListScrollLeft;
 
-      const rightBadges = el("div", "workspace-badges");
-      if (Number(ticket.priority || 0) > 0 && String(ticket.status || "").toLowerCase() !== "done") {
-        const prioBadge = el("span", "boss-ticket-priority-tag mono", "Bumped ↑");
-        setCustomTooltip(prioBadge, "Prioritized #1 in Autopilot queue");
-        rightBadges.appendChild(prioBadge);
-      }
-      if (Boolean(ticket.overnight) && String(ticket.status || "").toLowerCase() !== "done") {
-        const nightBadge = el("span", "boss-ticket-overnight-tag mono", "🌙 Overnight");
-        setCustomTooltip(nightBadge, "Queued in Autopilot Overnight Pool");
-        rightBadges.appendChild(nightBadge);
-      }
-      const activeRun = findLatestCrewRunForTicket(ticket);
-      if (activeRun && activeRun.status === "running") {
-        const badgeText = formatTicketCardCrewBadgeLabel(activeRun);
-        const livePill = el(
-          "span",
-          "badge badge-info is-live-running",
-          badgeText
-        );
-        setCustomTooltip(livePill, formatCrewRunLiveTooltip(activeRun), badgeText);
-        rightBadges.appendChild(livePill);
-      }
-      if (typeof buildBossTicketEstimatePill === "function") {
-        const estimatePill = buildBossTicketEstimatePill(ticket);
-        if (estimatePill) rightBadges.appendChild(estimatePill);
-      }
-      rightBadges.appendChild(
-        el(
-          "span",
-          `badge badge-${ticketStatusVariant(ticket.status)}`,
-          formatTicketStatusLabel(ticket.status)
-        )
-      );
-      top.appendChild(rightBadges);
-
-      card.appendChild(top);
-      card.appendChild(el("p", "boss-ticket-card-title", ticket.title));
-      if (ticket.branch) {
-        const branchEl = el("span", "boss-ticket-card-branch mono", ticket.branch);
-        setCustomTooltip(branchEl, `Branch: ${ticket.branch}`);
-        card.appendChild(branchEl);
-      }
-      card.addEventListener("click", () => {
-        void selectBossTicket(ticket.id, {
-          openMobileDetail: true,
-          scrollToDetail: true,
-          ticketKey: ticket.ticket_key || "",
-        });
-      });
-      if (listFrag) {
-        listFrag.appendChild(card);
-      } else {
-        listCards.push(card);
-      }
-    }
-    if (listFrag) {
-      swapChildren(els.bossTicketList, listFrag);
-    } else {
-      swapChildren(els.bossTicketList, ...listCards);
-    }
-    if (prevListScrollTop > 0) {
-      els.bossTicketList.scrollTop = prevListScrollTop;
-    }
-    if (prevListScrollLeft > 0) {
-      els.bossTicketList.scrollLeft = prevListScrollLeft;
-    }
-
-    if (els.bossTicketListDisclosure) {
-      if (filtered.length > DEFAULT_BOSS_TICKETS_LIMIT) {
-        const metaEl = el(
-          "span",
-          "panel-meta mono",
-          `Showing ${visibleTickets.length} of ${filtered.length} tickets`
-        );
-        const toggleBtn = el(
-          "button",
-          "btn-secondary btn-disclosure",
-          ticketsExpanded ? "Show fewer" : `Show all ${filtered.length} tickets`
-        );
-        toggleBtn.type = "button";
-        toggleBtn.setAttribute("aria-expanded", String(ticketsExpanded));
-        toggleBtn.addEventListener("click", () => {
-          state.bossTicketsExpanded = !state.bossTicketsExpanded;
-          if (state.latestTickets) {
-            renderBossTicketList(state.latestTickets);
-          }
-        });
-        if (typeof document.createDocumentFragment === "function") {
-          const discFrag = document.createDocumentFragment();
-          discFrag.appendChild(metaEl);
-          discFrag.appendChild(toggleBtn);
-          swapChildren(els.bossTicketListDisclosure, discFrag);
-        } else {
-          swapChildren(els.bossTicketListDisclosure, metaEl, toggleBtn);
-        }
-        els.bossTicketListDisclosure.classList.remove("hidden");
-      } else {
-        swapChildren(els.bossTicketListDisclosure);
-        els.bossTicketListDisclosure.classList.add("hidden");
-      }
-    }
+    _renderBossTicketListDisclosure(filtered, visibleTickets, ticketsExpanded, swapChildren);
   }
 
   function renderBossTicketsOverview(ticketsPayload) {
