@@ -1,3 +1,191 @@
+  function renderProjectModalTicketCounts(overview) {
+    const tickets = overview.tickets || {};
+    if (els.projectModalTicketsBody) {
+      clearNode(els.projectModalTicketsBody);
+      const done = Number(tickets.done) || 0;
+      const open = Number(tickets.open) || 0;
+      const inProgress = Number(tickets.in_progress) || 0;
+      const inReview = Number(tickets.in_review) || 0;
+      const blocked = Number(tickets.blocked) || 0;
+      const active = inProgress + inReview;
+      const total = Number(tickets.total) || done + open + active + blocked;
+
+      const summaryParts = [`${done} Done`, `${open} Open`, `${active} Active`];
+      if (blocked > 0) {
+        summaryParts.push(`${blocked} Blocked`);
+      }
+      els.projectModalTicketsBody.appendChild(
+        el("div", "project-modal-tickets-summary mono", summaryParts.join(" · "))
+      );
+      els.projectModalTicketsBody.appendChild(
+        el(
+          "div",
+          "project-modal-meta-sub mono",
+          total > 0 ? `${total} total ticket${total === 1 ? "" : "s"}` : "No tickets tracked yet"
+        )
+      );
+    }
+  }
+
+  function renderProjectModalCrewStrip(overview) {
+    const tickets = overview.tickets || {};
+    if (els.projectModalCrewStrip) {
+      clearNode(els.projectModalCrewStrip);
+      const activeCrew = tickets.active_crew || null;
+      if (activeCrew && activeCrew.ticket_key) {
+        els.projectModalCrewStrip.classList.remove("hidden");
+        const crewBtn = el("button", "project-modal-crew-btn");
+        crewBtn.type = "button";
+        crewBtn.setAttribute("data-ticket-key", activeCrew.ticket_key);
+        const crewLeft = el("span", "project-modal-crew-left");
+        const liveDot = el("span", "live-dot", "");
+        liveDot.setAttribute("aria-hidden", "true");
+        crewLeft.appendChild(liveDot);
+        const actorLabel = activeCrew.crew_id ? `${activeCrew.crew_id} · ` : "Active Crew · ";
+        crewLeft.appendChild(
+          el("span", "project-modal-crew-ident mono", `${actorLabel}${activeCrew.ticket_key}`)
+        );
+        crewLeft.appendChild(
+          el("span", "project-modal-crew-stage", formatProjectCrewStage(activeCrew.stage))
+        );
+        crewBtn.appendChild(crewLeft);
+        crewBtn.appendChild(el("span", "project-modal-crew-cta", "Open in Boss →"));
+        const crewTip = `Jump to ${activeCrew.ticket_key} in Boss tab`;
+        setCustomTooltip(crewBtn, crewTip, crewTip);
+        crewBtn.addEventListener("click", () => {
+          closeProjectOverviewModal({ restoreFocus: false });
+          void navigateToTicketKey(activeCrew.ticket_key);
+        });
+        els.projectModalCrewStrip.appendChild(crewBtn);
+      } else {
+        els.projectModalCrewStrip.classList.add("hidden");
+      }
+    }
+  }
+
+  function renderProjectModalDownloads(overview) {
+    if (els.projectModalDownloadsBody) {
+      clearNode(els.projectModalDownloadsBody);
+      const downloads = Array.isArray(overview.downloads) ? overview.downloads : [];
+      if (downloads.length === 0) {
+        els.projectModalDownloadsBody.appendChild(
+          el("p", "project-modal-downloads-empty", "No downloadable packages")
+        );
+      } else {
+        const ul = el("ul", "project-downloads-list");
+        for (const item of downloads) {
+          if (!item || !isSafeProjectDownloadUrl(item.download_url)) {
+            continue;
+          }
+          const li = el("li", "project-download-row");
+          const info = el("div", "project-download-info");
+          info.appendChild(el("span", "project-download-name mono", item.filename || item.id));
+          info.appendChild(
+            el(
+              "span",
+              "project-download-meta mono",
+              `${item.label || "Package"} · ${formatBytes(item.size_bytes)}`
+            )
+          );
+          li.appendChild(info);
+
+          const link = el("a", "btn-secondary project-download-link", "Download");
+          link.href = item.download_url;
+          if (item.filename) {
+            link.setAttribute("download", item.filename);
+          }
+          setCustomTooltip(
+            link,
+            `Download ${item.filename || "package"}`,
+            `Download ${item.filename || "package"}`
+          );
+          li.appendChild(link);
+          ul.appendChild(li);
+        }
+        if (ul.childNodes.length === 0) {
+          els.projectModalDownloadsBody.appendChild(
+            el("p", "project-modal-downloads-empty", "No downloadable packages")
+          );
+        } else {
+          els.projectModalDownloadsBody.appendChild(ul);
+        }
+      }
+    }
+  }
+
+  async function submitProjectArchive(projectName) {
+    const resp = await fetch(`/api/projects/${encodeURIComponent(projectName)}/archive`, {
+      method: "POST",
+      headers: { Accept: "application/json" },
+    });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => null);
+      throw new Error((err && err.detail) || `Archive failed (HTTP ${resp.status})`);
+    }
+    closeProjectOverviewModal({ restoreFocus: false });
+    void fetchArchivedProjectsCount();
+    if (typeof refreshAll === "function") {
+      void refreshAll({ quiet: true });
+    }
+  }
+
+  function renderProjectArchiveConfirm(overview, renderArchiveIdle) {
+    clearNode(els.projectModalArchiveActions);
+    const confirmBtn = el("button", "btn-danger-outline", "Confirm Archive");
+    confirmBtn.type = "button";
+    const cancelBtn = el("button", "btn-ghost", "Cancel");
+    cancelBtn.type = "button";
+    cancelBtn.addEventListener("click", renderArchiveIdle);
+    confirmBtn.addEventListener("click", async () => {
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = "Archiving…";
+      try {
+        await submitProjectArchive(overview.name);
+      } catch (err) {
+        setNotice(
+          els.projectModalError,
+          err && err.message ? err.message : "Failed to archive project.",
+          true
+        );
+        renderArchiveIdle();
+      }
+    });
+    els.projectModalArchiveActions.appendChild(confirmBtn);
+    els.projectModalArchiveActions.appendChild(cancelBtn);
+  }
+
+  function renderProjectArchiveIdle(overview, hasActiveCrew) {
+    const renderArchiveIdle = () => renderProjectArchiveIdle(overview, hasActiveCrew);
+    clearNode(els.projectModalArchiveActions);
+    const archBtn = el("button", "btn-secondary", "Archive Project");
+    archBtn.type = "button";
+    archBtn.disabled = hasActiveCrew;
+    if (hasActiveCrew) {
+      setCustomTooltip(archBtn, "Cannot archive while an active crew is running on this project");
+    }
+    archBtn.addEventListener("click", () =>
+      renderProjectArchiveConfirm(overview, renderArchiveIdle)
+    );
+    els.projectModalArchiveActions.appendChild(archBtn);
+  }
+
+  function renderProjectModalArchiveControls(overview) {
+    if (!els.projectModalArchiveSection || !els.projectModalArchiveActions) {
+      return;
+    }
+    const tickets = overview.tickets || {};
+    clearNode(els.projectModalArchiveActions);
+    els.projectModalArchiveSection.classList.remove("hidden");
+    if (overview.protected) {
+      const badge = el("span", "badge badge-neutral", "Protected");
+      setCustomTooltip(badge, "Core Nostromo infrastructure cannot be archived");
+      els.projectModalArchiveActions.appendChild(badge);
+      return;
+    }
+    const hasActiveCrew = Boolean(tickets.active_crew && tickets.active_crew.ticket_key);
+    renderProjectArchiveIdle(overview, hasActiveCrew);
+  }
+
   function renderProjectModalData(overview) {
     if (!overview) {
       return;
@@ -118,65 +306,9 @@
       }
     }
 
-    const tickets = overview.tickets || {};
-    if (els.projectModalTicketsBody) {
-      clearNode(els.projectModalTicketsBody);
-      const done = Number(tickets.done) || 0;
-      const open = Number(tickets.open) || 0;
-      const inProgress = Number(tickets.in_progress) || 0;
-      const inReview = Number(tickets.in_review) || 0;
-      const blocked = Number(tickets.blocked) || 0;
-      const active = inProgress + inReview;
-      const total = Number(tickets.total) || done + open + active + blocked;
+    renderProjectModalTicketCounts(overview);
 
-      const summaryParts = [`${done} Done`, `${open} Open`, `${active} Active`];
-      if (blocked > 0) {
-        summaryParts.push(`${blocked} Blocked`);
-      }
-      els.projectModalTicketsBody.appendChild(
-        el("div", "project-modal-tickets-summary mono", summaryParts.join(" · "))
-      );
-      els.projectModalTicketsBody.appendChild(
-        el(
-          "div",
-          "project-modal-meta-sub mono",
-          total > 0 ? `${total} total ticket${total === 1 ? "" : "s"}` : "No tickets tracked yet"
-        )
-      );
-    }
-
-    if (els.projectModalCrewStrip) {
-      clearNode(els.projectModalCrewStrip);
-      const activeCrew = tickets.active_crew || null;
-      if (activeCrew && activeCrew.ticket_key) {
-        els.projectModalCrewStrip.classList.remove("hidden");
-        const crewBtn = el("button", "project-modal-crew-btn");
-        crewBtn.type = "button";
-        crewBtn.setAttribute("data-ticket-key", activeCrew.ticket_key);
-        const crewLeft = el("span", "project-modal-crew-left");
-        const liveDot = el("span", "live-dot", "");
-        liveDot.setAttribute("aria-hidden", "true");
-        crewLeft.appendChild(liveDot);
-        const actorLabel = activeCrew.crew_id ? `${activeCrew.crew_id} · ` : "Active Crew · ";
-        crewLeft.appendChild(
-          el("span", "project-modal-crew-ident mono", `${actorLabel}${activeCrew.ticket_key}`)
-        );
-        crewLeft.appendChild(
-          el("span", "project-modal-crew-stage", formatProjectCrewStage(activeCrew.stage))
-        );
-        crewBtn.appendChild(crewLeft);
-        crewBtn.appendChild(el("span", "project-modal-crew-cta", "Open in Boss →"));
-        const crewTip = `Jump to ${activeCrew.ticket_key} in Boss tab`;
-        setCustomTooltip(crewBtn, crewTip, crewTip);
-        crewBtn.addEventListener("click", () => {
-          closeProjectOverviewModal({ restoreFocus: false });
-          void navigateToTicketKey(activeCrew.ticket_key);
-        });
-        els.projectModalCrewStrip.appendChild(crewBtn);
-      } else {
-        els.projectModalCrewStrip.classList.add("hidden");
-      }
-    }
+    renderProjectModalCrewStrip(overview);
 
     if (els.projectModalDesignChip) {
       applyDesignModeChip(
@@ -186,113 +318,9 @@
       );
     }
 
-    if (els.projectModalDownloadsBody) {
-      clearNode(els.projectModalDownloadsBody);
-      const downloads = Array.isArray(overview.downloads) ? overview.downloads : [];
-      if (downloads.length === 0) {
-        els.projectModalDownloadsBody.appendChild(
-          el("p", "project-modal-downloads-empty", "No downloadable packages")
-        );
-      } else {
-        const ul = el("ul", "project-downloads-list");
-        for (const item of downloads) {
-          if (!item || !isSafeProjectDownloadUrl(item.download_url)) {
-            continue;
-          }
-          const li = el("li", "project-download-row");
-          const info = el("div", "project-download-info");
-          info.appendChild(el("span", "project-download-name mono", item.filename || item.id));
-          info.appendChild(
-            el(
-              "span",
-              "project-download-meta mono",
-              `${item.label || "Package"} · ${formatBytes(item.size_bytes)}`
-            )
-          );
-          li.appendChild(info);
+    renderProjectModalDownloads(overview);
 
-          const link = el("a", "btn-secondary project-download-link", "Download");
-          link.href = item.download_url;
-          if (item.filename) {
-            link.setAttribute("download", item.filename);
-          }
-          setCustomTooltip(
-            link,
-            `Download ${item.filename || "package"}`,
-            `Download ${item.filename || "package"}`
-          );
-          li.appendChild(link);
-          ul.appendChild(li);
-        }
-        if (ul.childNodes.length === 0) {
-          els.projectModalDownloadsBody.appendChild(
-            el("p", "project-modal-downloads-empty", "No downloadable packages")
-          );
-        } else {
-          els.projectModalDownloadsBody.appendChild(ul);
-        }
-      }
-    }
-
-    if (els.projectModalArchiveSection && els.projectModalArchiveActions) {
-      clearNode(els.projectModalArchiveActions);
-      els.projectModalArchiveSection.classList.remove("hidden");
-      const isProtected = Boolean(overview.protected);
-      const hasActiveCrew = Boolean(tickets.active_crew && tickets.active_crew.ticket_key);
-      if (isProtected) {
-        const badge = el("span", "badge badge-neutral", "Protected");
-        setCustomTooltip(badge, "Core Nostromo infrastructure cannot be archived");
-        els.projectModalArchiveActions.appendChild(badge);
-      } else {
-        const renderArchiveIdle = () => {
-          clearNode(els.projectModalArchiveActions);
-          const archBtn = el("button", "btn-secondary", "Archive Project");
-          archBtn.type = "button";
-          archBtn.disabled = hasActiveCrew;
-          if (hasActiveCrew) {
-            setCustomTooltip(archBtn, "Cannot archive while an active crew is running on this project");
-          }
-          archBtn.addEventListener("click", () => {
-            clearNode(els.projectModalArchiveActions);
-            const confirmBtn = el("button", "btn-danger-outline", "Confirm Archive");
-            confirmBtn.type = "button";
-            const cancelBtn = el("button", "btn-ghost", "Cancel");
-            cancelBtn.type = "button";
-            cancelBtn.addEventListener("click", renderArchiveIdle);
-            confirmBtn.addEventListener("click", async () => {
-              confirmBtn.disabled = true;
-              confirmBtn.textContent = "Archiving…";
-              try {
-                const resp = await fetch(
-                  `/api/projects/${encodeURIComponent(overview.name)}/archive`,
-                  { method: "POST", headers: { Accept: "application/json" } }
-                );
-                if (!resp.ok) {
-                  const err = await resp.json().catch(() => null);
-                  throw new Error((err && err.detail) || `Archive failed (HTTP ${resp.status})`);
-                }
-                closeProjectOverviewModal({ restoreFocus: false });
-                void fetchArchivedProjectsCount();
-                if (typeof refreshAll === "function") {
-                  void refreshAll({ quiet: true });
-                }
-              } catch (err) {
-                setNotice(
-                  els.projectModalError,
-                  err && err.message ? err.message : "Failed to archive project.",
-                  true
-                );
-                renderArchiveIdle();
-              }
-            });
-            els.projectModalArchiveActions.appendChild(confirmBtn);
-            els.projectModalArchiveActions.appendChild(cancelBtn);
-          });
-          els.projectModalArchiveActions.appendChild(archBtn);
-        };
-        renderArchiveIdle();
-      }
-    }
+    renderProjectModalArchiveControls(overview);
   }
 
   async function fetchArchivedProjectsCount() {
