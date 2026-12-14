@@ -686,7 +686,7 @@ def test_audit_css_parity_tokens_contrast_zero_hover_cls_and_file_size_budgets()
     shared_css = (STATIC_DIR / "css" / "audit-loop-shared.css").read_text(encoding="utf-8")
     sec_css = (STATIC_DIR / "css" / "security-audit-loop.css").read_text(encoding="utf-8")
     ref_css = (STATIC_DIR / "css" / "refactor-audit.css").read_text(encoding="utf-8")
-    tokens_css = (STATIC_DIR / "css" / "tokens-and-header.css").read_text(encoding="utf-8")
+    tokens_css = (STATIC_DIR / "css" / "tokens.css").read_text(encoding="utf-8")
 
     # Zero hard-coded colors, zero 999px pills, balanced braces across all audit CSS files
     for name, css in (

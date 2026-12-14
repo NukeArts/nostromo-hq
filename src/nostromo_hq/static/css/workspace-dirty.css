@@ -1,0 +1,115 @@
+/* Workspace Dirty Files Action Bar (Diff / Stash / Discard) */
+.workspace-dirty-top-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.workspace-dirty-top-row .workspace-dirty-header {
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-bottom: 0;
+}
+
+.workspace-dirty-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.workspace-dirty-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.workspace-dirty-confirm.hidden,
+.workspace-dirty-action-note.hidden,
+.workspace-dirty-diff.hidden {
+  display: none;
+}
+
+.workspace-dirty-action-btn {
+  min-height: 26px;
+  padding: 2px 9px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+}
+
+.workspace-dirty-action-btn.is-active {
+  background-color: var(--info-bg);
+  border-color: var(--info-border);
+  color: var(--info-text);
+}
+
+.workspace-dirty-action-btn.is-danger {
+  color: var(--danger-text);
+  border-color: var(--danger-border);
+}
+
+.workspace-dirty-action-btn.is-danger:hover:not(:disabled) {
+  background-color: var(--danger-bg);
+}
+
+.workspace-dirty-action-note {
+  margin-top: 6px;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.workspace-dirty-action-note.is-error {
+  color: var(--danger-text);
+}
+
+.workspace-dirty-diff {
+  margin: 8px 0 0;
+  padding: 6px 0;
+  max-height: 260px;
+  overflow: auto;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 0.74rem;
+  line-height: 1.48;
+  white-space: pre;
+  max-width: 100%;
+}
+
+.workspace-dirty-diff-line {
+  display: block;
+  min-width: max-content;
+  padding: 0 12px;
+}
+
+.workspace-dirty-diff-line.is-add {
+  background-color: var(--diff-add-bg);
+  color: var(--diff-add-text);
+}
+
+.workspace-dirty-diff-line.is-del {
+  background-color: var(--diff-del-bg);
+  color: var(--diff-del-text);
+}
+
+.workspace-dirty-diff-line.is-hunk {
+  background-color: var(--diff-hunk-bg);
+  color: var(--diff-hunk-text);
+  font-weight: 600;
+}
+
+.workspace-dirty-diff-line.is-meta {
+  color: var(--diff-meta-text);
+  font-weight: 600;
+}
+
+.workspace-dirty-diff-line.is-ctx {
+  color: var(--text-primary);
+}
+

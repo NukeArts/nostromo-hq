@@ -1,0 +1,62 @@
+/* Batch 1: Agent KPI tooltips, Boss Bump button, TKT-0058 timers & TKT-0063 Workloads Resources */
+.kpi-card[data-tooltip] {
+  cursor: help;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.kpi-card[data-tooltip]:hover,
+.kpi-card[data-tooltip]:focus-visible {
+  border-color: var(--border-strong);
+  background-color: var(--bg-hover);
+}
+
+.boss-ticket-duration {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.boss-ticket-duration.is-live {
+  color: var(--info-text);
+  border-color: var(--info-border);
+  background-color: var(--info-bg);
+}
+
+.boss-bump-ticket-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.boss-bump-ticket-btn.is-bumped {
+  border-color: var(--accent);
+  color: var(--info-text);
+  background-color: var(--info-bg);
+}
+
+.boss-ticket-priority-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background-color: var(--info-bg);
+  border: 1px solid var(--info-border);
+  color: var(--info-text);
+  font-size: 0.68rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.crew-slot-elapsed {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+

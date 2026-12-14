@@ -1,3 +1,7 @@
+  let modalWindowsInitialized = false;
+  let lastModalWindowInteractAt = 0;
+
+
   function initDraggableResizableModals() {
     if (
       modalWindowsInitialized ||

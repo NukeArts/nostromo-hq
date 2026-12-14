@@ -1,0 +1,313 @@
+.boss-crew-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+#boss-reopen-ticket-btn {
+  white-space: nowrap;
+}
+
+#boss-reopen-ticket-btn[aria-busy="true"] {
+  cursor: wait;
+}
+
+.boss-rerun-done-wrap {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.boss-rerun-done-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px 3px 10px;
+  border-radius: var(--radius-sm);
+  background-color: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  max-width: 100%;
+}
+
+.boss-rerun-done-prompt {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--warn-text);
+  white-space: nowrap;
+}
+
+.boss-rerun-done-confirm-btn,
+.boss-rerun-done-cancel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.25;
+  min-height: 28px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.boss-rerun-done-confirm-btn {
+  padding: 4px 10px;
+  color: #fef08a;
+  background-color: #241b08;
+  border: 1px solid rgba(234, 179, 8, 0.65);
+}
+
+.boss-rerun-done-confirm-btn:hover:not(:disabled) {
+  color: #fef9c3;
+  background-color: #4a3811;
+  border-color: #fde047;
+}
+
+.boss-rerun-done-confirm-btn:disabled {
+  color: #d6c99a;
+  background-color: #2a200a;
+  border-color: rgba(234, 179, 8, 0.3);
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.boss-rerun-done-cancel-btn {
+  padding: 4px 9px;
+  color: #eef3f9;
+  background-color: transparent;
+  border: 1px solid rgba(234, 179, 8, 0.35);
+}
+
+.boss-rerun-done-cancel-btn:hover:not(:disabled) {
+  color: #ffffff;
+  background-color: #4a3811;
+  border-color: #fde047;
+}
+
+.boss-rerun-done-confirm-btn:focus-visible,
+.boss-rerun-done-cancel-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.boss-crew-status-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.boss-crew-meta {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+@keyframes nostromoTooltipIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.nostromo-tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1200;
+  pointer-events: none;
+  max-width: min(360px, calc(100vw - 24px));
+  padding: 6px 10px;
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  max-height: min(60vh, 320px);
+  overflow-y: auto;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  animation: nostromoTooltipIn 90ms ease-out;
+}
+
+.nostromo-tooltip.hidden {
+  display: none;
+}
+
+.nostromo-tooltip.is-compact-hint {
+  max-width: min(320px, calc(100vw - 24px));
+}
+
+.crew-step:focus-visible,
+[data-tooltip]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.boss-crew-skip-toggle {
+  font-size: 0.8rem;
+  padding: 4px 10px 4px 8px;
+}
+
+/* 5-Step Pipeline Stepper & 1-Line Friction Spotlight */
+.crew-stepper {
+  padding: 8px;
+  min-width: 0;
+  max-width: 100%;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.crew-stepper.is-workflow-graph {
+  padding: 6px 8px;
+}
+
+.crew-stepper-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.crew-stepper-list.is-research {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.crew-step {
+  position: relative;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-input);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.crew-step:not(:last-child)::after {
+  content: "›";
+  position: absolute;
+  right: -10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.crew-step-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-weight: 650;
+  line-height: 1.3;
+  min-width: 0;
+}
+
+.crew-step-glyph {
+  flex: 0 0 auto;
+  font-size: 0.74rem;
+  line-height: 1;
+}
+
+.crew-step-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crew-step-sub {
+  font-size: 0.71rem;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crew-step.is-pending {
+  background-color: var(--bg-input);
+  border-color: var(--border-subtle);
+}
+
+.crew-step.is-pending .crew-step-head {
+  color: var(--text-secondary);
+}
+
+.crew-step.is-pending .crew-step-sub {
+  color: var(--text-muted);
+}
+
+.crew-step.is-active {
+  background-color: var(--info-bg);
+  border-color: var(--accent);
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.crew-step.is-active .crew-step-head {
+  color: var(--text-primary);
+}
+
+.crew-step.is-active .crew-step-glyph {
+  color: var(--info-text);
+  animation: nostromo-live-pulse 1.8s ease-in-out infinite;
+}
+
+.crew-step.is-active .crew-step-sub {
+  color: var(--info-text);
+}
+
+.crew-step.is-passed {
+  background-color: var(--ok-bg);
+  border-color: var(--ok-border);
+}
+
+.crew-step.is-passed .crew-step-head {
+  color: var(--ok-text);
+}
+
+.crew-step.is-passed .crew-step-sub {
+  color: var(--text-primary);
+}
+
+.crew-step.is-failed {
+  background-color: var(--danger-bg);
+  border-color: var(--danger-border);
+}
+
+.crew-step.is-failed .crew-step-head,
+.crew-step.is-failed .crew-step-sub {
+  color: var(--danger-text);
+}
+
+.crew-step.is-skipped {
+  background-color: var(--bg-input);
+  border: 1px dashed var(--border-strong);
+}
+
+.crew-step.is-skipped .crew-step-head,
+.crew-step.is-skipped .crew-step-sub {
+  color: var(--text-muted);
+}
+

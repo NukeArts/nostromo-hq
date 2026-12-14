@@ -4,6 +4,9 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- **Single-Domain Frontend JS & CSS Module Boundaries (`TKT-0203`):** Re-homed all stranded cross-domain JS feature slices into cohesive domain modules (`tooltips.js`, `dom-utils.js`, `text-formatters.js`, `telemetry-kpis.js`, `boss-friction-helpers.js`, `autopilot-controls.js`, `events.js`, `theme-and-lightbox.js`, `project-docs.js`, `uber-agent-helpers.js`, `design-studio-presets.js`, plus dirty-panel helpers moved into `workspace-dirty-panel.js` and modal window state into `draggable-modals.js`, expanding `JS_BUNDLE_ORDER` from 58 to 66 entries), split all 14 compound `-and-` grab-bag CSS files into 37 single-surface stylesheets (expanding `CSS_BUNDLE_ORDER` from 30 to 53 entries with zero `-and-` stylesheets remaining) while preserving exact bundle concatenation/cascade order, and added domain-ownership regression guardrails in `tests/test_tkt0203_domain_boundaries.py`.
+
 ## [v0.7.4] — 2026-12-14
 
 ### Changed

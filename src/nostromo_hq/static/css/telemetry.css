@@ -1,0 +1,267 @@
+/* Panel 3: Telemetry */
+.telemetry-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.kpi-card {
+  min-width: 0;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.kpi-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+
+.kpi-value {
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text-primary);
+}
+
+.kpi-sub {
+  font-size: 0.73rem;
+  color: var(--text-muted);
+}
+
+/* Overview Actionable Boss Telemetry KPIs (scoped to #telemetry-kpis) */
+#telemetry-kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  align-items: stretch;
+}
+
+#telemetry-kpis .kpi-card {
+  padding: 8px 11px;
+  gap: 2px;
+  justify-content: space-between;
+}
+
+#telemetry-kpis .kpi-label {
+  align-self: flex-start;
+  border-radius: 3px;
+}
+
+#telemetry-kpis .kpi-label[data-tooltip]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+#telemetry-kpis .kpi-value {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+#telemetry-kpis .kpi-sub {
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word;
+}
+
+#telemetry-kpis .kpi-sub-chunk {
+  display: inline-block;
+  max-width: 100%;
+}
+
+#telemetry-kpis .kpi-card.is-friction-clean {
+  border-left: 3px solid var(--ok-border);
+}
+
+#telemetry-kpis .kpi-card.is-friction-clean .kpi-value {
+  color: var(--ok-text);
+}
+
+#telemetry-kpis .kpi-card.is-friction-warn {
+  border-left: 3px solid var(--warn-border);
+}
+
+#telemetry-kpis .kpi-card.is-friction-warn .kpi-value {
+  color: var(--warn-text);
+}
+
+#telemetry-kpis .kpi-card.is-friction-danger {
+  border-left: 3px solid var(--danger-border);
+}
+
+#telemetry-kpis .kpi-card.is-friction-danger .kpi-value {
+  color: var(--danger-text);
+}
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  flex: 1 1 130px;
+  min-width: 0;
+}
+
+.filter-field select {
+  width: 100%;
+}
+
+.filter-bar .btn-secondary {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-input);
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+  text-align: left;
+}
+
+.data-table th {
+  padding: 8px 12px;
+  background-color: var(--bg-card);
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+
+.data-table th:not(:last-child) {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.data-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  vertical-align: top;
+}
+
+.data-table td:not(.cell-notes):not(.table-empty) {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.data-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.data-table tbody tr:hover {
+  background-color: var(--bg-hover);
+}
+
+.data-table tbody tr.run-row-latest {
+  background-color: rgba(92, 184, 255, 0.07);
+}
+
+.data-table tbody tr.run-row-latest:hover {
+  background-color: var(--bg-hover);
+}
+
+.data-table tbody tr.run-row-latest td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.run-latest-tag {
+  display: block;
+  width: fit-content;
+  margin-top: 3px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--info-text);
+}
+
+.data-table td.cell-role {
+  white-space: nowrap;
+}
+
+.run-crew-tag {
+  display: block;
+  width: fit-content;
+  max-width: 20ch;
+  margin-top: 3px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.cell-ts {
+  white-space: nowrap;
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.data-table td.cell-ts {
+  color: var(--text-muted);
+}
+
+.cell-project {
+  white-space: nowrap;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.data-table td.cell-project {
+  color: var(--text-secondary);
+}
+
+.cell-notes {
+  min-width: 180px;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+}
+
+.data-table td.cell-notes {
+  width: 100%;
+  max-width: none;
+  color: var(--text-primary);
+}
+

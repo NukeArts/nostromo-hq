@@ -41,7 +41,7 @@ def test_godel_probe1_direct_git_main_tree_byte_parity_and_alphabetical_divergen
     expected_concat = b"".join((CSS_DIR / name).read_bytes() for name in CSS_BUNDLE_ORDER)
     assert head_bytes == expected_concat
     assert head_sha64.startswith(head_sha8)
-    assert len(CSS_BUNDLE_ORDER) == 30
+    assert len(CSS_BUNDLE_ORDER) == 53
 
     # Alphabetical sorting of semantic filenames MUST diverge from CSS_BUNDLE_ORDER
     # (proves manifest_order actively preserves cascade order rather than matching alpha order).
@@ -62,11 +62,11 @@ def test_godel_probe2_manifest_traversal_duplicates_dirs_and_dangling_symlinks(
     static_dir = tmp_path / "static"
     css_dir = static_dir / "css"
     css_dir.mkdir(parents=True)
-    (css_dir / "tokens-and-header.css").write_bytes(b"/*TOKENS*/\n")
+    (css_dir / "tokens.css").write_bytes(b"/*TOKENS*/\n")
     (css_dir / "quality-chain.css").write_bytes(b"/*QC*/\n")
 
     # Directory whose name ends with .css (matches a manifest entry!) must be ignored safely
-    (css_dir / "layout-and-metrics.css").mkdir()
+    (css_dir / "layout.css").mkdir()
     # Nested CSS file inside a subdirectory must not be swept into the top-level bundle
     nested = css_dir / "nested"
     nested.mkdir()
@@ -78,11 +78,11 @@ def test_godel_probe2_manifest_traversal_duplicates_dirs_and_dangling_symlinks(
         "../outside.css",
         "/etc/passwd",
         "nested/hidden.css",
-        "layout-and-metrics.css",
+        "layout.css",
         "refactor-audit.css",
         "quality-chain.css",
         "quality-chain.css",  # duplicate entry must concatenate only once
-        "tokens-and-header.css",
+        "tokens.css",
     )
     res = _assemble_bundle(
         static_dir,
@@ -105,7 +105,7 @@ def test_godel_probe2_manifest_traversal_duplicates_dirs_and_dangling_symlinks(
     sym_only_static = tmp_path / "sym_only_static"
     sym_only_css = sym_only_static / "css"
     sym_only_css.mkdir(parents=True)
-    os.symlink(outside, sym_only_css / "tokens-and-header.css")
+    os.symlink(outside, sym_only_css / "tokens.css")
     (sym_only_static / "styles.css").write_bytes(b"/*CLEAN_FALLBACK*/\n")
 
     fb = get_bundled_css(sym_only_static)
@@ -123,8 +123,8 @@ def test_godel_probe3_cache_eviction_inode_swap_order_swap_and_concurrency(
     css_dir = static_dir / "css"
     css_dir.mkdir(parents=True)
 
-    f_tokens = css_dir / "tokens-and-header.css"
-    f_layout = css_dir / "layout-and-metrics.css"
+    f_tokens = css_dir / "tokens.css"
+    f_layout = css_dir / "layout.css"
     f_tokens.write_bytes(b"/*AAAA*/\n")
     f_layout.write_bytes(b"/*BBBB*/\n")
 
@@ -156,7 +156,7 @@ def test_godel_probe3_cache_eviction_inode_swap_order_swap_and_concurrency(
         subdir_name="css",
         suffix=".css",
         fallback_name="styles.css",
-        manifest_order=("tokens-and-header.css", "layout-and-metrics.css"),
+        manifest_order=("tokens.css", "layout.css"),
     )
     r_ba = _assemble_bundle(
         static_dir,
@@ -164,7 +164,7 @@ def test_godel_probe3_cache_eviction_inode_swap_order_swap_and_concurrency(
         subdir_name="css",
         suffix=".css",
         fallback_name="styles.css",
-        manifest_order=("layout-and-metrics.css", "tokens-and-header.css"),
+        manifest_order=("layout.css", "tokens.css"),
     )
     assert r_ab is not None and r_ba is not None
     assert r_ab[0] == b"/*ZZZZ*/\n/*BBBB*/\n"
@@ -226,7 +226,7 @@ def test_godel_probe5_http_manifest_delivery_and_empty_degradation(
     )
     # Create manifest files out of alphabetical order plus an unlisted file
     (css_dir / "quality-chain.css").write_bytes(b".qc{order:2}\n")
-    (css_dir / "tokens-and-header.css").write_bytes(b":root{--x:1}\n")
+    (css_dir / "tokens.css").write_bytes(b":root{--x:1}\n")
     (css_dir / "zzz-extra.css").write_bytes(b".extra{order:3}\n")
 
     monkeypatch.setattr(app_module, "STATIC_DIR", static_dir)

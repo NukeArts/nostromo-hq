@@ -645,6 +645,3 @@
     els.refreshBtn.click();
   }
 
-  let modalWindowsInitialized = false;
-  let lastModalWindowInteractAt = 0;
-

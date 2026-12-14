@@ -1,0 +1,166 @@
+/* Batch 3: TKT-0057 7-Day Metrics History Window Switcher */
+.metrics-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.metrics-window-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+}
+
+.metrics-window-btn {
+  min-height: 24px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.metrics-window-btn:hover {
+  color: var(--text-primary);
+  background-color: var(--bg-hover);
+}
+
+.metrics-window-btn.is-active {
+  background-color: var(--bg-card);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.metrics-history-peak-note {
+  margin-top: 4px;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Mini-PC Power / Fan Profile selector inside Agent Resource Budget */
+.power-profile-block {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.power-profile-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.power-profile-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.power-profile-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+}
+
+.power-profile-btn {
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.power-profile-btn:hover {
+  color: var(--text-primary);
+  background-color: var(--bg-hover);
+}
+
+.power-profile-btn.is-active {
+  background-color: var(--bg-card);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.power-profile-desc {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+/* Top header Fan / Power quick switcher */
+.header-power-profile-switch {
+  min-height: 32px;
+  padding: 2px 3px 2px 8px;
+  gap: 3px;
+}
+
+.header-power-profile-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-right: 3px;
+  user-select: none;
+}
+
+.header-power-profile-switch .power-profile-btn {
+  min-height: 26px;
+  padding: 2px 7px;
+  font-size: 0.72rem;
+}
+
+.header-power-profile-switch .power-profile-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+/* Visual balanced pairing in metrics-grid while preserving DOM card indices */
+.metric-card-cpu {
+  order: 1;
+}
+
+.metric-card-budget {
+  order: 2;
+}
+
+.metric-card-memory {
+  order: 3;
+}
+
+.metric-card-disk {
+  order: 4;
+}
+
+.metric-card-thermals {
+  order: 5;
+}
+
+.metric-card-pressure {
+  order: 6;
+}
+

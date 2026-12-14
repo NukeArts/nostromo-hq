@@ -403,7 +403,7 @@ def test_audit_loops_css_tokens_radii_hover_cls_and_file_budgets(tmp_path: Path)
 
 def test_audit_loops_dual_theme_wcag_aa_contrast_and_bounce_derivation() -> None:
     """DES-7: Prove WCAG AA (>= 4.5:1) for every token pair in Dark & Light themes + bounce math."""
-    base_css = (STATIC_DIR / "css" / "tokens-and-header.css").read_text(encoding="utf-8")
+    base_css = (STATIC_DIR / "css" / "tokens.css").read_text(encoding="utf-8")
     light_match = re.search(r'html\[data-theme="light"\]\s*\{([^}]+)\}', base_css, re.DOTALL)
     dark_match = re.search(r":root\s*\{([^}]+)\}", base_css, re.DOTALL)
     assert light_match and dark_match

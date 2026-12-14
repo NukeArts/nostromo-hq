@@ -1,0 +1,380 @@
+.crew-friction {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 6px 10px;
+  padding: 8px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.84rem;
+  line-height: 1.58;
+  overflow: visible;
+}
+
+.crew-friction.is-warn {
+  background-color: var(--warn-bg);
+  border-color: var(--warn-border);
+  border-left: 3px solid var(--warn-text);
+}
+
+.crew-friction.is-warn .crew-friction-label {
+  color: var(--warn-text);
+}
+
+.crew-friction.is-danger {
+  background-color: var(--danger-bg);
+  border-color: var(--danger-border);
+  border-left: 3px solid var(--danger-text);
+}
+
+.crew-friction.is-danger .crew-friction-label {
+  color: var(--danger-text);
+}
+
+.crew-friction-label {
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.58;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.crew-friction-body {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.crew-friction-text {
+  display: block;
+  color: var(--text-primary);
+  font-size: 0.86rem;
+  line-height: 1.58;
+  max-width: 82ch;
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.crew-friction-text.is-clamped-2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.crew-friction .md-inline-code,
+.crew-friction .note-token {
+  display: inline;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  font-weight: 500;
+  padding: 1px 5px;
+  border-radius: 4px;
+  vertical-align: baseline;
+}
+
+.crew-friction .md-inline-code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.crew-friction .note-token-ticket,
+.crew-friction .note-token-sha {
+  white-space: nowrap;
+}
+
+.crew-friction.is-danger .md-inline-code {
+  color: var(--info-text);
+  background-color: #210c12;
+  border: 1px solid rgba(252, 165, 165, 0.26);
+}
+
+.crew-friction.is-danger .note-token-ticket {
+  color: var(--info-text);
+  background-color: #161d2b;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+}
+
+.crew-friction.is-danger .note-token-artifact {
+  color: #e9d5ff;
+  background-color: #24162c;
+  border: 1px solid rgba(192, 132, 252, 0.44);
+}
+
+.crew-friction.is-danger .note-token-sha {
+  color: var(--text-primary);
+  background-color: #261219;
+  border: 1px solid rgba(214, 226, 240, 0.28);
+}
+
+.crew-friction.is-warn .md-inline-code {
+  color: var(--info-text);
+  background-color: #221907;
+  border: 1px solid rgba(253, 224, 71, 0.28);
+}
+
+.crew-friction.is-warn .note-token-ticket {
+  color: var(--info-text);
+  background-color: #18232d;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+}
+
+.crew-friction.is-warn .note-token-artifact {
+  color: #e9d5ff;
+  background-color: #241a2b;
+  border: 1px solid rgba(192, 132, 252, 0.44);
+}
+
+.crew-friction.is-warn .note-token-sha {
+  color: var(--text-primary);
+  background-color: #241b08;
+  border: 1px solid rgba(214, 226, 240, 0.28);
+}
+
+.crew-friction .btn-text-toggle {
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-top: 3px;
+  padding: 2px 7px;
+  margin-left: -7px;
+  border-radius: 4px;
+  color: #93d5ff;
+}
+
+.crew-friction.is-danger .btn-text-toggle:hover {
+  color: #bae6fd;
+  background-color: #521a25;
+  text-decoration: underline;
+}
+
+.crew-friction.is-warn .btn-text-toggle:hover {
+  color: #bae6fd;
+  background-color: #4a3811;
+  text-decoration: underline;
+}
+
+html[data-theme="light"] .crew-friction.is-danger {
+  background-color: #fef2f2;
+  border-color: #fca5a5;
+}
+
+html[data-theme="light"] .crew-friction.is-warn {
+  background-color: #fffbeb;
+  border-color: #fcd34d;
+}
+
+html[data-theme="light"] .crew-friction.is-danger .md-inline-code,
+html[data-theme="light"] .crew-friction.is-danger .note-token-ticket,
+html[data-theme="light"] .crew-friction.is-danger .note-token-sha {
+  color: var(--text-primary);
+  background-color: #ffffff;
+  border-color: #fecaca;
+}
+
+html[data-theme="light"] .crew-friction.is-warn .md-inline-code,
+html[data-theme="light"] .crew-friction.is-warn .note-token-ticket,
+html[data-theme="light"] .crew-friction.is-warn .note-token-sha {
+  color: var(--text-primary);
+  background-color: #ffffff;
+  border-color: #fde68a;
+}
+
+html[data-theme="light"] .crew-friction .btn-text-toggle {
+  color: var(--info-text);
+}
+
+html[data-theme="light"] .crew-friction.is-danger .btn-text-toggle:hover {
+  color: #0c4a6e;
+  background-color: #fee2e2;
+}
+
+html[data-theme="light"] .crew-friction.is-warn .btn-text-toggle:hover {
+  color: #0c4a6e;
+  background-color: #fef3c7;
+}
+
+.crew-friction .btn-text-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.crew-friction.is-fix-loop-spotlight .crew-friction-body {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.crew-friction.is-fix-loop-spotlight .crew-friction-text {
+  flex: 1 1 320px;
+  width: auto;
+  max-width: 82ch;
+}
+
+.crew-friction.is-fix-loop-spotlight #boss-crew-friction-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.crew-friction.is-fix-loop-spotlight .btn-text-toggle {
+  margin-top: 0;
+  margin-left: 0;
+}
+
+.crew-friction-jump-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.25;
+  padding: 4px 10px;
+  min-height: 26px;
+  border-radius: var(--radius-sm);
+  color: #fef08a;
+  background-color: #241b08;
+  border: 1px solid rgba(234, 179, 8, 0.55);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.crew-friction-jump-btn:hover {
+  color: #fef9c3;
+  background-color: #4a3811;
+  border-color: #fde047;
+}
+
+.crew-friction-jump-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.crew-friction-cta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex: 0 0 auto;
+  margin-left: auto;
+  align-self: center;
+}
+
+.crew-friction-rerun-btn,
+.crew-friction-dismiss-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.25;
+  min-height: 28px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.crew-friction-rerun-btn {
+  padding: 4px 10px;
+  color: #fee2e2;
+  background-color: #240c12;
+  border: 1px solid rgba(239, 68, 68, 0.58);
+}
+
+.crew-friction-rerun-btn:hover:not(:disabled) {
+  color: #ffffff;
+  background-color: #591a27;
+  border-color: #fca5a5;
+}
+
+.crew-friction-rerun-btn:disabled {
+  color: #d6b4bb;
+  background-color: #2b1016;
+  border-color: rgba(239, 68, 68, 0.28);
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.crew-friction-dismiss-btn {
+  padding: 4px 9px;
+  color: #fecaca;
+  background-color: transparent;
+  border: 1px solid rgba(252, 165, 165, 0.32);
+}
+
+.crew-friction-dismiss-btn:hover:not(:disabled) {
+  color: #ffffff;
+  background-color: #521a25;
+  border-color: #fca5a5;
+}
+
+.crew-friction-rerun-btn:focus-visible,
+.crew-friction-dismiss-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badge-info.is-live-running::before,
+  .agent-running-live-dot,
+  .autopilot-dot.is-sweeping,
+  .crew-step.is-active .crew-step-glyph,
+  .wf-node.is-active .wf-node-glyph,
+  .nostromo-tooltip {
+    animation: none;
+    opacity: 1;
+  }
+
+  #refresh-btn.is-refreshing .refresh-icon,
+  .refresh-icon-btn.is-refreshing .refresh-icon {
+    animation: none;
+    opacity: 0.7;
+  }
+
+  .live-refresh-pill,
+  .live-status-btn,
+  .live-dot,
+  .live-interval-select,
+  .btn-icon-ghost,
+  .btn-ghost,
+  .crew-slot-card,
+  .agent-running-row,
+  .agent-running-jump,
+  .crew-friction .btn-text-toggle,
+  .crew-friction-jump-btn,
+  .crew-friction-rerun-btn,
+  .crew-friction-dismiss-btn,
+  .boss-rerun-done-confirm-btn,
+  .boss-rerun-done-cancel-btn,
+  .boss-dialogue-msg,
+  .boss-dialogue-msg.is-spotlight-target,
+  .boss-dialogue-expand-btn,
+  .boss-dialogue-disclosure-btn,
+  .boss-dialogue-jump-latest,
+  .boss-mobile-back-btn,
+  .wf-node,
+  .note-token-link,
+  .toggle-control,
+  .toggle-control input[type="checkbox"],
+  .toggle-control input[type="checkbox"]::after {
+    transition: none;
+  }
+}
+

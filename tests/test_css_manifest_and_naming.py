@@ -33,7 +33,7 @@ def test_css_bundle_order_manifest_bidirectional_parity() -> None:
     assert len(CSS_BUNDLE_ORDER) == len(set(CSS_BUNDLE_ORDER)), (
         "Duplicate entries in CSS_BUNDLE_ORDER"
     )
-    assert len(CSS_BUNDLE_ORDER) == 30
+    assert len(CSS_BUNDLE_ORDER) == 53
     assert CSS_BUNDLE_ORDER.index("audit-loop-shared.css") < CSS_BUNDLE_ORDER.index(
         "security-audit-loop.css"
     )
@@ -54,6 +54,7 @@ def test_css_module_naming_hygiene_and_line_budget() -> None:
     for name in CSS_BUNDLE_ORDER:
         assert _LEADING_DIGIT_RE.search(name) is None, f"Leading-digit prefix forbidden: {name}"
         assert _GENERIC_CHUNK_RE.search(name) is None, f"Generic chunk name forbidden: {name}"
+        assert "-and-" not in name, f"Compound -and- CSS filename forbidden: {name}"
         assert _SEMANTIC_FILENAME_RE.match(name) is not None, (
             f"CSS filename must be lowercase semantic kebab-case: {name}"
         )
@@ -111,11 +112,11 @@ def test_tmp_path_manifest_ordering_missing_subset_and_unlisted_tail(tmp_path: P
     css_dir.mkdir()
 
     # Pick names where alphabetical order differs from CSS_BUNDLE_ORDER:
-    # Alphabetical: agent-artifacts... < layout-and-metrics... < tokens-and-header...
-    # Manifest:     tokens-and-header... -> layout-and-metrics... -> agent-artifacts...
-    (css_dir / "agent-artifacts-and-markdown.css").write_bytes(b"/*3:artifacts*/\n")
-    (css_dir / "layout-and-metrics.css").write_bytes(b"/*2:layout*/\n")
-    (css_dir / "tokens-and-header.css").write_bytes(b"/*1:tokens*/\n")
+    # Alphabetical: agent-artifacts.css < layout.css < tokens.css
+    # Manifest:     tokens.css -> layout.css -> agent-artifacts.css
+    (css_dir / "agent-artifacts.css").write_bytes(b"/*3:artifacts*/\n")
+    (css_dir / "layout.css").write_bytes(b"/*2:layout*/\n")
+    (css_dir / "tokens.css").write_bytes(b"/*1:tokens*/\n")
     # Extra unlisted files must appear after manifest entries in deterministic sorted order
     (css_dir / "z-custom.css").write_bytes(b"/*5:z*/\n")
     (css_dir / "a-custom.css").write_bytes(b"/*4:a*/\n")
@@ -139,11 +140,11 @@ def test_tmp_path_symlink_escape_rejection_and_fallback(tmp_path: Path) -> None:
     static_dir = tmp_path / "static"
     css_dir = static_dir / "css"
     css_dir.mkdir(parents=True)
-    (css_dir / "layout-and-metrics.css").write_bytes(b"/*SAFE*/\n")
+    (css_dir / "layout.css").write_bytes(b"/*SAFE*/\n")
     # Manifest-named symlink pointing outside static_dir must be excluded
-    os.symlink(outside_secret, css_dir / "tokens-and-header.css")
+    os.symlink(outside_secret, css_dir / "tokens.css")
     # Unlisted symlink pointing inside static_dir must also be excluded
-    os.symlink(css_dir / "layout-and-metrics.css", css_dir / "alias.css")
+    os.symlink(css_dir / "layout.css", css_dir / "alias.css")
 
     result = get_bundled_css(static_dir)
     assert result is not None
@@ -172,7 +173,7 @@ def test_tmp_path_stat_cache_invalidation_on_change(tmp_path: Path) -> None:
     clear_static_asset_cache()
     css_dir = tmp_path / "css"
     css_dir.mkdir()
-    tokens_file = css_dir / "tokens-and-header.css"
+    tokens_file = css_dir / "tokens.css"
     tokens_file.write_bytes(b"/*v1*/\n")
 
     res1 = get_bundled_css(tmp_path)
