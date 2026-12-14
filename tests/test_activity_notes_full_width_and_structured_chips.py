@@ -714,8 +714,8 @@ def test_activity_row_clamp_expand_collapse_refresh_persistence_and_table_wiring
 
     # Verify renderTelemetry and renderAgentView Run History enable activityRow: true,
     # while .agent-latest-box leaves activityRow disabled.
-    tel_fn = _extract_js_function(js, "renderTelemetry")
-    assert "activityRow: true" in tel_fn
+    telemetry_row_fn = _extract_js_function(js, "buildTelemetryRunRow")
+    assert "activityRow: true" in telemetry_row_fn
     agent_fn = extract_agent_view_bundle(js, _extract_js_function)
     assert agent_fn.count("activityRow: true") == 1
 

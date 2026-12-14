@@ -4,6 +4,9 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- Refactored crew stages, active crew and telemetry rendering, Libraries controls, mobile back navigation, and ticket reopening into focused frontend helpers (TKT-0263).
+
 ## [v0.8.1] — 2026-12-14
 
 ### Fixed

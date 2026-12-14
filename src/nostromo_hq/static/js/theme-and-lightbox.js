@@ -335,82 +335,88 @@
       });
     }
 
-    // Unified SPA popstate handler for Android Back swipe across overlays, mobile detail, and tabs
     if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-      window.addEventListener("popstate", (event) => {
-        if (state.ignoringOverlayPopstate) {
-          state.ignoringOverlayPopstate = false;
-          return;
-        }
-        const evState = event && event.state && typeof event.state === "object" ? event.state : {};
-        if (state.boardLightbox && state.boardLightbox.open && !evState.__hqScreenshotLightbox) {
-          closeBoardScreenshotLightbox({ restoreFocus: true, fromPopstate: true });
-          return;
-        }
-        if (state.designStudio && state.designStudio.open && !evState.__hqDesignStudioModal) {
-          closeDesignStudioModal({ restoreFocus: true, fromPopstate: true });
-          return;
-        }
-        if (
-          state.usageQuotasModalOpen &&
-          !evState.__hqUsageQuotasModal &&
-          typeof closeUsageQuotasModal === "function"
-        ) {
-          closeUsageQuotasModal({ restoreFocus: true, fromPopstate: true });
-          return;
-        }
-        if (
-          state.dependenciesModalOpen &&
-          !evState.__hqDependenciesModal &&
-          typeof closeDependenciesModal === "function"
-        ) {
-          closeDependenciesModal({ restoreFocus: true, fromPopstate: true });
-          return;
-        }
-        if (state.metricsReportModalOpen && !evState.__hqMetricsReportModal) {
-          closeMetricsReportModal({ restoreFocus: true, fromPopstate: true });
-          return;
-        }
-        if (state.archivedProjectsModalOpen && !evState.__hqArchivedProjectsModal) {
-          closeArchivedProjectsModal({ restoreFocus: true, fromPopstate: true });
-          return;
-        }
-        if (state.projectModalOpen && !evState.__hqProjectModal) {
-          closeProjectOverviewModal({ restoreFocus: true, fromPopstate: true });
-          return;
-        }
-        if (!(state.uberAgent && state.uberAgent.open)) {
-          const route = parseHashRoute();
-          if (
-            state.bossMobileView === "detail" &&
-            isMobileBossViewport() &&
-            !evState.__hqBossMobileDetail
-          ) {
-            if (route.tab === "boss" && !route.ticketKey) {
-              setBossMobileView("list", {
-                restoreScroll: true,
-                focusReturn: true,
-                fromPopstate: true,
-              });
-              return;
-            }
-            if (route.tab !== "boss") {
-              setBossMobileView("list", {
-                restoreScroll: false,
-                focusReturn: false,
-                fromPopstate: true,
-              });
-            }
-          }
-          if (route.ticketKey) {
-            void navigateToTicketKey(route.ticketKey, { updateHash: false, pushHistory: false });
-          } else if (route.tab !== state.activeTab) {
-            setActiveTab(route.tab, { updateHash: false });
-          }
-        }
-      });
+      window.addEventListener("popstate", handleSpaPopstate);
+    }
+    bindBossMobileDetailSwipeBack();
+  }
+
+  function handleSpaPopstate(event) {
+    if (state.ignoringOverlayPopstate) {
+      state.ignoringOverlayPopstate = false;
+      return;
+    }
+    const evState = event && event.state && typeof event.state === "object" ? event.state : {};
+    // Close the first open overlay whose history entry was left.
+    const overlays = [
+      [state.boardLightbox?.open, "__hqScreenshotLightbox", closeBoardScreenshotLightbox],
+      [
+        state.designStudio?.open,
+        "__hqDesignStudioModal",
+        (options) => closeDesignStudioModal(options),
+      ],
+      [
+        state.usageQuotasModalOpen,
+        "__hqUsageQuotasModal",
+        typeof closeUsageQuotasModal === "function" ? closeUsageQuotasModal : null,
+      ],
+      [
+        state.dependenciesModalOpen,
+        "__hqDependenciesModal",
+        typeof closeDependenciesModal === "function" ? closeDependenciesModal : null,
+      ],
+      [
+        state.metricsReportModalOpen,
+        "__hqMetricsReportModal",
+        (options) => closeMetricsReportModal(options),
+      ],
+      [
+        state.archivedProjectsModalOpen,
+        "__hqArchivedProjectsModal",
+        (options) => closeArchivedProjectsModal(options),
+      ],
+      [state.projectModalOpen, "__hqProjectModal", (options) => closeProjectOverviewModal(options)],
+    ];
+    for (const [isOpen, historyKey, close] of overlays) {
+      if (isOpen && !evState[historyKey] && close) {
+        close({ restoreFocus: true, fromPopstate: true });
+        return;
+      }
     }
 
+    if (state.uberAgent?.open) {
+      return;
+    }
+    const route = parseHashRoute();
+    if (
+      state.bossMobileView === "detail" &&
+      isMobileBossViewport() &&
+      !evState.__hqBossMobileDetail
+    ) {
+      if (route.tab === "boss" && !route.ticketKey) {
+        setBossMobileView("list", {
+          restoreScroll: true,
+          focusReturn: true,
+          fromPopstate: true,
+        });
+        return;
+      }
+      if (route.tab !== "boss") {
+        setBossMobileView("list", {
+          restoreScroll: false,
+          focusReturn: false,
+          fromPopstate: true,
+        });
+      }
+    }
+    if (route.ticketKey) {
+      void navigateToTicketKey(route.ticketKey, { updateHash: false, pushHistory: false });
+    } else if (route.tab !== state.activeTab) {
+      setActiveTab(route.tab, { updateHash: false });
+    }
+  }
+
+  function bindBossMobileDetailSwipeBack() {
     // Mobile in-content swipe-right on Boss ticket detail to return to ticket list
     if (els.bossDialogueDetail && typeof els.bossDialogueDetail.addEventListener === "function") {
       let sx = 0;

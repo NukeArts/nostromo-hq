@@ -254,60 +254,7 @@
         els.overviewStandaloneAgents.classList.add("hidden");
         clearNode(els.overviewStandaloneAgents);
       } else {
-        const sNodes = visibleStandaloneRuns.map((sRun) => {
-          const card = el("div", "overview-standalone-card");
-          const left = el("div", "overview-standalone-left");
-          left.appendChild(el("span", "badge badge-info is-live-running", "Standalone"));
-          left.appendChild(
-            el("span", "overview-standalone-title", sRun.agent_label || "Standalone Agent")
-          );
-          if (sRun.project) {
-            left.appendChild(el("span", "overview-standalone-project mono", sRun.project));
-          }
-          const metaBits = [];
-          if (sRun.summary) metaBits.push(sRun.summary);
-          if (sRun.pid) metaBits.push(`PID ${sRun.pid}`);
-          if (metaBits.length > 0) {
-            left.appendChild(el("span", "overview-standalone-meta mono", metaBits.join(" · ")));
-          }
-          if (sRun.started_at) {
-            const elapsedSec = Math.max(
-              0,
-              Math.floor((Date.now() - Date.parse(sRun.started_at)) / 1000)
-            );
-            if (Number.isFinite(elapsedSec)) {
-              const mins = Math.floor(elapsedSec / 60);
-              const secs = elapsedSec % 60;
-              const elapsedSpan = el(
-                "span",
-                "overview-standalone-meta overview-standalone-elapsed mono",
-                mins > 0 ? `${mins}m ${secs}s` : `${secs}s`
-              );
-              elapsedSpan.setAttribute("data-crew-elapsed-run", sRun.started_at);
-              elapsedSpan.setAttribute("data-crew-elapsed-prefix", "standalone");
-              left.appendChild(elapsedSpan);
-            }
-          }
-          card.appendChild(left);
-
-          const right = el("div", "overview-standalone-right");
-          if (sRun.project && sRun.project !== "workspace") {
-            const jumpBtn = el("button", "btn-ghost sec-finding-btn", "View in Boss →");
-            jumpBtn.type = "button";
-            jumpBtn.addEventListener("click", () => {
-              if (typeof openBossAuditLoopsMetaView === "function") {
-                const lType =
-                  String(sRun.agent_type || "").includes("refactor") ? "refactor" : "security";
-                openBossAuditLoopsMetaView(`${sRun.project}::${lType}`);
-              } else if (typeof setActiveTab === "function") {
-                setActiveTab("boss", { pushHistory: true });
-              }
-            });
-            right.appendChild(jumpBtn);
-          }
-          card.appendChild(right);
-          return card;
-        });
+        const sNodes = visibleStandaloneRuns.map(buildOverviewStandaloneAgentCard);
         els.overviewStandaloneAgents.classList.remove("hidden");
         replaceNodeChildren(els.overviewStandaloneAgents, ...sNodes);
       }
@@ -315,46 +262,75 @@
 
     renderActiveCrewsNotices(payload);
 
-    const swapChildren =
-      typeof replaceNodeChildren === "function"
-        ? replaceNodeChildren
-        : (target, ...nodes) => {
-          if (!target) return;
-          if (typeof target.replaceChildren === "function") {
-            target.replaceChildren(...nodes);
-          } else {
-            clearNode(target);
-            for (const child of nodes) {
-              if (child !== null && child !== undefined) target.appendChild(child);
-            }
-          }
-        };
-    const gridFrag =
-      typeof document.createDocumentFragment === "function"
-        ? document.createDocumentFragment()
-        : null;
-    const gridCards = [];
-    const appendCard = (card) => {
-      if (gridFrag) {
-        gridFrag.appendChild(card);
-      } else {
-        gridCards.push(card);
-      }
-    };
-
     const slotCount = Math.max(1, maxSlots);
-    if (liveRuns.length > slotCount) {
-      liveRuns.forEach((run, idx) => {
-        appendCard(buildActiveCrewSlotCard(run, `Crew ${idx + 1}`, { context: "overview" }));
-      });
-      if (gridFrag) {
-        swapChildren(els.overviewActiveCrewsGrid, gridFrag);
-      } else {
-        swapChildren(els.overviewActiveCrewsGrid, ...gridCards);
-      }
-      return;
-    }
+    const cards = assignRunsToCrewSlots(liveRuns, slotCount).map((run, idx) => {
+      const slotLabel = `Crew ${idx + 1}`;
+      return run
+        ? buildActiveCrewSlotCard(run, slotLabel, { context: "overview" })
+        : buildOverviewIdleCrewSlotCard(slotLabel);
+    });
+    replaceNodeChildren(els.overviewActiveCrewsGrid, ...cards);
+  }
 
+  function buildOverviewStandaloneAgentCard(sRun) {
+    const card = el("div", "overview-standalone-card");
+    const left = el("div", "overview-standalone-left");
+    left.appendChild(el("span", "badge badge-info is-live-running", "Standalone"));
+    left.appendChild(
+      el("span", "overview-standalone-title", sRun.agent_label || "Standalone Agent")
+    );
+    if (sRun.project) {
+      left.appendChild(el("span", "overview-standalone-project mono", sRun.project));
+    }
+    const metaBits = [];
+    if (sRun.summary) metaBits.push(sRun.summary);
+    if (sRun.pid) metaBits.push(`PID ${sRun.pid}`);
+    if (metaBits.length > 0) {
+      left.appendChild(el("span", "overview-standalone-meta mono", metaBits.join(" · ")));
+    }
+    if (sRun.started_at) {
+      const elapsedSec = Math.max(
+        0,
+        Math.floor((Date.now() - Date.parse(sRun.started_at)) / 1000)
+      );
+      if (Number.isFinite(elapsedSec)) {
+        const mins = Math.floor(elapsedSec / 60);
+        const secs = elapsedSec % 60;
+        const elapsedSpan = el(
+          "span",
+          "overview-standalone-meta overview-standalone-elapsed mono",
+          mins > 0 ? `${mins}m ${secs}s` : `${secs}s`
+        );
+        elapsedSpan.setAttribute("data-crew-elapsed-run", sRun.started_at);
+        elapsedSpan.setAttribute("data-crew-elapsed-prefix", "standalone");
+        left.appendChild(elapsedSpan);
+      }
+    }
+    card.appendChild(left);
+
+    const right = el("div", "overview-standalone-right");
+    if (sRun.project && sRun.project !== "workspace") {
+      const jumpBtn = el("button", "btn-ghost sec-finding-btn", "View in Boss →");
+      jumpBtn.type = "button";
+      jumpBtn.addEventListener("click", () => {
+        if (typeof openBossAuditLoopsMetaView === "function") {
+          const lType =
+            String(sRun.agent_type || "").includes("refactor") ? "refactor" : "security";
+          openBossAuditLoopsMetaView(`${sRun.project}::${lType}`);
+        } else if (typeof setActiveTab === "function") {
+          setActiveTab("boss", { pushHistory: true });
+        }
+      });
+      right.appendChild(jumpBtn);
+    }
+    card.appendChild(right);
+    return card;
+  }
+
+  function assignRunsToCrewSlots(liveRuns, slotCount) {
+    if (liveRuns.length > slotCount) {
+      return liveRuns;
+    }
     const pinnedSlots = new Array(slotCount).fill(null);
     const unpinnedRuns = [];
     for (const run of liveRuns) {
@@ -371,19 +347,6 @@
         pinnedSlots[openIdx] = run;
       }
     }
-
-    pinnedSlots.forEach((run, idx) => {
-      const slotLabel = `Crew ${idx + 1}`;
-      if (run) {
-        appendCard(buildActiveCrewSlotCard(run, slotLabel, { context: "overview" }));
-      } else {
-        appendCard(buildOverviewIdleCrewSlotCard(slotLabel));
-      }
-    });
-    if (gridFrag) {
-      swapChildren(els.overviewActiveCrewsGrid, gridFrag);
-    } else {
-      swapChildren(els.overviewActiveCrewsGrid, ...gridCards);
-    }
+    return pinnedSlots;
   }
 

@@ -565,77 +565,12 @@
           ? body
           : { ...detail, status: "open" };
 
-      state.bossReopeningTicketIds.delete(ticketIdKey);
-
-      const latestRawRun = findLatestCrewRunForTicket(updatedDetail);
-      const latestTerminalFingerprint =
-        latestRawRun && latestRawRun.status !== "running"
-          ? buildCrewRunFingerprint(latestRawRun)
-          : priorTerminalFingerprint;
-      if (latestTerminalFingerprint) {
-        state.bossReopenedSuppressedRuns[ticketIdKey] = {
-          fingerprint: latestTerminalFingerprint,
-          reopenedUpdatedAtMs: parseIsoTimestampMs(updatedDetail.updated_at),
-        };
-      }
-
-      clearBossCrewNotice(ticketIdKey);
-      applyUpdatedTicketToOverview(updatedDetail);
-      pruneAllStaleLaunchNotices();
-
-      const stillSelected = String(state.selectedBossTicketId) === ticketIdKey;
-      if (stillSelected) {
-        const activeEl = document.activeElement;
-        const focusUnclaimedOrOnReopen =
-          !activeEl || activeEl === document.body || activeEl === els.bossReopenTicketBtn;
-        const shouldMoveFocus =
-          activeEl === els.bossReopenTicketBtn ||
-          (startedWithReopenFocus && focusUnclaimedOrOnReopen);
-        state.bossTicketRequestSeq += 1;
-        state.selectedBossTicketDetail = updatedDetail;
-        const resolvedKey = updatedDetail.ticket_key || ticketKey;
-        const isResearch = isResearchProject(updatedDetail.project || detail.project);
-        setBossCrewNotice(
-          ticketIdKey,
-          {
-            message: isResearch
-              ? `Reopened ${resolvedKey} to Open — ready for autopilot or Start Research.`
-              : `Reopened ${resolvedKey} to Open — ready for autopilot or Start Crew.`,
-            isDanger: false,
-            variant: "ok",
-            isLaunchNotice: false,
-            isTransientReopenNotice: true,
-            ticketKey: resolvedKey,
-          },
-          { autoDismissMs: BOSS_REOPEN_NOTICE_TTL_MS }
-        );
-        renderBossTicketDetail(updatedDetail);
-        if (shouldMoveFocus) {
-          let focusTarget = null;
-          if (els.bossStartCrewBtn && !els.bossStartCrewBtn.disabled) {
-            focusTarget = els.bossStartCrewBtn;
-          } else if (!isResearch && els.bossCrewSkipUi) {
-            focusTarget = els.bossCrewSkipUi;
-          } else if (els.bossTicketTitle) {
-            if (
-              typeof els.bossTicketTitle.setAttribute === "function" &&
-              (typeof els.bossTicketTitle.hasAttribute !== "function" ||
-                !els.bossTicketTitle.hasAttribute("tabindex"))
-            ) {
-              els.bossTicketTitle.setAttribute("tabindex", "-1");
-            }
-            focusTarget = els.bossTicketTitle;
-          }
-          if (focusTarget && typeof focusTarget.focus === "function") {
-            focusTarget.focus();
-          }
-        }
-      }
-
-      if (state.latestCrew) {
-        renderBossActiveCrews(state.latestCrew);
-      }
-      void refreshTicketsOverviewOnly();
+      applyReopenedTicketState(
+        detail,
+        updatedDetail,
+        priorTerminalFingerprint,
+        startedWithReopenFocus
+      );
     } catch (err) {
       state.bossReopeningTicketIds.delete(ticketIdKey);
       const message = err instanceof Error ? err.message : "Failed to reopen ticket";
@@ -654,6 +589,90 @@
       ) {
         renderBossCrewControls(state.selectedBossTicketDetail);
       }
+    }
+  }
+
+  function applyReopenedTicketState(
+    detail,
+    updatedDetail,
+    priorTerminalFingerprint,
+    startedWithReopenFocus
+  ) {
+    const ticketIdKey = String(detail.id);
+    const ticketKey = detail.ticket_key || `#${ticketIdKey}`;
+    state.bossReopeningTicketIds.delete(ticketIdKey);
+
+    const latestRawRun = findLatestCrewRunForTicket(updatedDetail);
+    const latestTerminalFingerprint =
+      latestRawRun && latestRawRun.status !== "running"
+        ? buildCrewRunFingerprint(latestRawRun)
+        : priorTerminalFingerprint;
+    if (latestTerminalFingerprint) {
+      state.bossReopenedSuppressedRuns[ticketIdKey] = {
+        fingerprint: latestTerminalFingerprint,
+        reopenedUpdatedAtMs: parseIsoTimestampMs(updatedDetail.updated_at),
+      };
+    }
+
+    clearBossCrewNotice(ticketIdKey);
+    applyUpdatedTicketToOverview(updatedDetail);
+    pruneAllStaleLaunchNotices();
+
+    if (String(state.selectedBossTicketId) === ticketIdKey) {
+      const activeEl = document.activeElement;
+      const focusUnclaimedOrOnReopen =
+        !activeEl || activeEl === document.body || activeEl === els.bossReopenTicketBtn;
+      const shouldMoveFocus =
+        activeEl === els.bossReopenTicketBtn ||
+        (startedWithReopenFocus && focusUnclaimedOrOnReopen);
+      state.bossTicketRequestSeq += 1;
+      state.selectedBossTicketDetail = updatedDetail;
+      const resolvedKey = updatedDetail.ticket_key || ticketKey;
+      const isResearch = isResearchProject(updatedDetail.project || detail.project);
+      setBossCrewNotice(
+        ticketIdKey,
+        {
+          message: isResearch
+            ? `Reopened ${resolvedKey} to Open — ready for autopilot or Start Research.`
+            : `Reopened ${resolvedKey} to Open — ready for autopilot or Start Crew.`,
+          isDanger: false,
+          variant: "ok",
+          isLaunchNotice: false,
+          isTransientReopenNotice: true,
+          ticketKey: resolvedKey,
+        },
+        { autoDismissMs: BOSS_REOPEN_NOTICE_TTL_MS }
+      );
+      renderBossTicketDetail(updatedDetail);
+      if (shouldMoveFocus) {
+        restoreFocusAfterTicketReopen(isResearch);
+      }
+    }
+
+    if (state.latestCrew) {
+      renderBossActiveCrews(state.latestCrew);
+    }
+    void refreshTicketsOverviewOnly();
+  }
+
+  function restoreFocusAfterTicketReopen(isResearch) {
+    let focusTarget = null;
+    if (els.bossStartCrewBtn && !els.bossStartCrewBtn.disabled) {
+      focusTarget = els.bossStartCrewBtn;
+    } else if (!isResearch && els.bossCrewSkipUi) {
+      focusTarget = els.bossCrewSkipUi;
+    } else if (els.bossTicketTitle) {
+      if (
+        typeof els.bossTicketTitle.setAttribute === "function" &&
+        (typeof els.bossTicketTitle.hasAttribute !== "function" ||
+          !els.bossTicketTitle.hasAttribute("tabindex"))
+      ) {
+        els.bossTicketTitle.setAttribute("tabindex", "-1");
+      }
+      focusTarget = els.bossTicketTitle;
+    }
+    if (focusTarget && typeof focusTarget.focus === "function") {
+      focusTarget.focus();
     }
   }
 
