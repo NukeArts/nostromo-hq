@@ -68,7 +68,14 @@
 
   function getMaxConcurrentCrews() {
     const raw = state.latestCrew ? Number(state.latestCrew.max_concurrent_crews) : NaN;
-    return Number.isFinite(raw) && raw >= 1 ? raw : 2;
+    if (Number.isFinite(raw) && raw >= 1) {
+      return raw;
+    }
+    const domRaw =
+      els.overviewActiveCrewsGrid && typeof els.overviewActiveCrewsGrid.getAttribute === "function"
+        ? Number(els.overviewActiveCrewsGrid.getAttribute("data-max-slots"))
+        : NaN;
+    return Number.isFinite(domRaw) && domRaw >= 1 ? domRaw : 2;
   }
 
   function crewRunMatchesTicket(run, ticketOrId, ticketKey = null) {

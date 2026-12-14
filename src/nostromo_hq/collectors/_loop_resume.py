@@ -18,7 +18,7 @@ DEFAULT_TARGET_SEVERITY = "medium"
 DEFAULT_MAX_ROUNDS = 3
 MIN_MAX_ROUNDS = 1
 MAX_MAX_ROUNDS = 5
-DEFAULT_POLL_INTERVAL_SEC = 3.0
+DEFAULT_POLL_INTERVAL_SEC = 6.0
 
 SEVERITY_MATCH_SETS: dict[str, frozenset[str]] = {
     "high": frozenset({"critical", "high"}),

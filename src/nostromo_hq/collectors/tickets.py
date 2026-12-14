@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 import logging
+import threading
+import time
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
@@ -30,6 +33,28 @@ logger = logging.getLogger(__name__)
 _CANONICAL_STATUSES = ("open", "in_progress", "in_review", "blocked", "done")
 MAX_TICKETS_RESPONSE_BYTES = 10 * 1024 * 1024  # 10 MiB upstream JSON safety cap
 MAX_TICKETS_ERROR_BYTES = 64 * 1024  # 64 KiB error body cap
+_OVERVIEW_CACHE_TTL_SEC = 2.5
+
+_OVERVIEW_CACHE_LOCK = threading.Lock()
+_OVERVIEW_CACHE: dict[tuple[str, str, int], tuple[float, TicketsOverviewPayload]] = {}
+_OVERVIEW_INFLIGHT: dict[tuple[str, str, int], threading.Event] = {}
+
+
+def clear_tickets_overview_cache() -> None:
+    """Clear all cached ticket overview snapshots (used for test isolation)."""
+    with _OVERVIEW_CACHE_LOCK:
+        _OVERVIEW_CACHE.clear()
+
+
+def invalidate_tickets_overview_cache(base_url: str | None = None) -> None:
+    """Invalidate cached ticket overview entries after a local ticket mutation."""
+    normalized = base_url.rstrip("/") if base_url else None
+    with _OVERVIEW_CACHE_LOCK:
+        if normalized is None:
+            _OVERVIEW_CACHE.clear()
+            return
+        for key in [k for k in _OVERVIEW_CACHE if k[0] == normalized]:
+            _OVERVIEW_CACHE.pop(key, None)
 
 
 class TicketsServiceError(RuntimeError):
@@ -74,7 +99,7 @@ def _request_json(
     timeout: float = 4.5,
 ) -> Any:
     """Execute a local JSON HTTP request using Python stdlib urllib."""
-    headers = {"Accept": "application/json"}
+    headers = {"Accept": "application/json", "Accept-Encoding": "gzip"}
     data_bytes: bytes | None = None
     if body is not None:
         data_bytes = json.dumps(body).encode("utf-8")
@@ -93,6 +118,26 @@ def _request_json(
                     502,
                     f"Tickets service response exceeded {limit_mib} MiB limit.",
                 )
+            resp_headers = getattr(resp, "headers", None)
+            content_encoding = (
+                str(resp_headers.get("Content-Encoding", "")).strip().lower()
+                if resp_headers is not None and hasattr(resp_headers, "get")
+                else ""
+            )
+            if content_encoding == "gzip":
+                try:
+                    raw = gzip.decompress(raw)
+                except OSError as exc:
+                    raise TicketsServiceError(
+                        502,
+                        f"Invalid gzip response from tickets service at {url}: {exc}",
+                    ) from exc
+                if len(raw) > MAX_TICKETS_RESPONSE_BYTES:
+                    limit_mib = MAX_TICKETS_RESPONSE_BYTES // (1024 * 1024)
+                    raise TicketsServiceError(
+                        502,
+                        f"Tickets service response exceeded {limit_mib} MiB limit.",
+                    )
             return json.loads(raw.decode("utf-8"))
     except HTTPError as exc:
         try:
@@ -113,44 +158,93 @@ def _request_json(
         ) from exc
 
 
-def collect_tickets_overview(settings: DashboardSettings) -> TicketsOverviewPayload:
-    """Collect the live ticket overview from nostromo-tickets, degrading cleanly."""
+def _clone_overview(payload: TicketsOverviewPayload) -> TicketsOverviewPayload:
+    return payload.model_copy(
+        update={
+            "by_status": dict(payload.by_status),
+            "projects": list(payload.projects),
+            "tickets": list(payload.tickets),
+        }
+    )
+
+
+def collect_tickets_overview(
+    settings: DashboardSettings,
+    *,
+    bypass_cache: bool = False,
+) -> TicketsOverviewPayload:
+    """Collect the live ticket overview from nostromo-tickets with short-TTL coalescing."""
     base_url = settings.tickets_api_url.rstrip("/")
+    cache_key = (base_url, str(settings.telemetry_file), id(_request_json))
+
+    inflight_event: threading.Event | None = None
+    is_leader = False
+    if not bypass_cache:
+        while True:
+            now = time.monotonic()
+            with _OVERVIEW_CACHE_LOCK:
+                cached = _OVERVIEW_CACHE.get(cache_key)
+                if cached is not None and (now - cached[0]) < _OVERVIEW_CACHE_TTL_SEC:
+                    return _clone_overview(cached[1])
+                existing_ev = _OVERVIEW_INFLIGHT.get(cache_key)
+                if existing_ev is None:
+                    inflight_event = threading.Event()
+                    _OVERVIEW_INFLIGHT[cache_key] = inflight_event
+                    is_leader = True
+                    break
+            existing_ev.wait(timeout=max(0.5, float(settings.subprocess_timeout)))
+            now_after = time.monotonic()
+            with _OVERVIEW_CACHE_LOCK:
+                cached = _OVERVIEW_CACHE.get(cache_key)
+                if cached is not None and (now_after - cached[0]) < _OVERVIEW_CACHE_TTL_SEC:
+                    return _clone_overview(cached[1])
+            break
+
     url = f"{base_url}/api/tickets"
     try:
-        data = _request_json(url, timeout=settings.subprocess_timeout)
-        if not isinstance(data, dict):
-            raise ValueError("Expected JSON object from /api/tickets")
-        raw_tickets = data.get("tickets")
-        if not isinstance(raw_tickets, list):
-            raise ValueError("Expected 'tickets' list in /api/tickets payload")
-        tickets = [TicketSummary.model_validate(item) for item in raw_tickets]
-        projects = [str(p) for p in data.get("projects") or [] if p]
-    except (TicketsServiceError, ValidationError, ValueError) as exc:
-        message = exc.detail if isinstance(exc, TicketsServiceError) else str(exc)
-        logger.warning("Tickets overview unavailable: %s", message)
-        return TicketsOverviewPayload(
-            status="unavailable",
-            error=message,
+        try:
+            data = _request_json(url, timeout=settings.subprocess_timeout)
+            if not isinstance(data, dict):
+                raise ValueError("Expected JSON object from /api/tickets")
+            raw_tickets = data.get("tickets")
+            if not isinstance(raw_tickets, list):
+                raise ValueError("Expected 'tickets' list in /api/tickets payload")
+            tickets = [TicketSummary.model_validate(item) for item in raw_tickets]
+            projects = [str(p) for p in data.get("projects") or [] if p]
+        except (TicketsServiceError, ValidationError, ValueError) as exc:
+            message = exc.detail if isinstance(exc, TicketsServiceError) else str(exc)
+            logger.warning("Tickets overview unavailable: %s", message)
+            return TicketsOverviewPayload(
+                status="unavailable",
+                error=message,
+                source=base_url,
+                by_status={status: 0 for status in _CANONICAL_STATUSES},
+            )
+
+        by_status: dict[str, int] = {status: 0 for status in _CANONICAL_STATUSES}
+        for ticket in tickets:
+            by_status[ticket.status] = by_status.get(ticket.status, 0) + 1
+
+        attach_estimates_to_tickets(tickets, settings)
+
+        payload = TicketsOverviewPayload(
+            status="ok",
+            error=None,
             source=base_url,
-            by_status={status: 0 for status in _CANONICAL_STATUSES},
+            total=len(tickets),
+            by_status=by_status,
+            projects=sorted(set(projects)),
+            tickets=tickets,
         )
-
-    by_status: dict[str, int] = {status: 0 for status in _CANONICAL_STATUSES}
-    for ticket in tickets:
-        by_status[ticket.status] = by_status.get(ticket.status, 0) + 1
-
-    attach_estimates_to_tickets(tickets, settings)
-
-    return TicketsOverviewPayload(
-        status="ok",
-        error=None,
-        source=base_url,
-        total=len(tickets),
-        by_status=by_status,
-        projects=sorted(set(projects)),
-        tickets=tickets,
-    )
+        with _OVERVIEW_CACHE_LOCK:
+            _OVERVIEW_CACHE[cache_key] = (time.monotonic(), payload)
+        return _clone_overview(payload)
+    finally:
+        if is_leader and inflight_event is not None:
+            with _OVERVIEW_CACHE_LOCK:
+                if _OVERVIEW_INFLIGHT.get(cache_key) is inflight_event:
+                    _OVERVIEW_INFLIGHT.pop(cache_key, None)
+            inflight_event.set()
 
 
 def fetch_ticket_detail(settings: DashboardSettings, ticket_id: str) -> TicketDetailProxy:
@@ -186,9 +280,11 @@ def post_ticket_dialogue(
         timeout=settings.subprocess_timeout,
     )
     try:
-        return TicketContextEntry.model_validate(data)
+        entry = TicketContextEntry.model_validate(data)
     except ValidationError as exc:
         raise TicketsServiceError(502, f"Invalid context entry payload: {exc}") from exc
+    invalidate_tickets_overview_cache(base_url)
+    return entry
 
 
 def _validate_ticket_id(ticket_id: str) -> str:
@@ -235,6 +331,7 @@ def update_ticket_status(
     except ValidationError as exc:
         logger.warning("Invalid ticket detail payload returned for %s: %s", safe_id, exc)
         raise TicketsServiceError(502, f"Invalid ticket detail payload: {exc}") from exc
+    invalidate_tickets_overview_cache(base_url)
     return attach_estimate_to_ticket(detail, settings)
 
 
@@ -270,6 +367,7 @@ def _mutate_ticket_priority(
     except ValidationError as exc:
         logger.warning("Invalid ticket detail payload returned for %s: %s", safe_id, exc)
         raise TicketsServiceError(502, f"Invalid ticket detail payload: {exc}") from exc
+    invalidate_tickets_overview_cache(base_url)
     return attach_estimate_to_ticket(detail, settings)
 
 
@@ -324,4 +422,5 @@ def create_ticket(
     except ValidationError as exc:
         logger.warning("Invalid ticket creation payload returned for %s: %s", clean_project, exc)
         raise TicketsServiceError(502, f"Invalid ticket creation payload: {exc}") from exc
+    invalidate_tickets_overview_cache(base_url)
     return attach_estimate_to_ticket(summary, settings)

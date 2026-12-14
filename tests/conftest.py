@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
 
+from nostromo_hq.collectors.tickets import clear_tickets_overview_cache
 from nostromo_hq.config import DashboardSettings
 from tests._test_helpers import (
     FAKE_DOM_JS_PATH,
@@ -31,6 +32,14 @@ def _isolate_host_codex_sessions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
         "nostromo_hq.config.DEFAULT_CODEX_SESSIONS_DIR",
         tmp_path / "_isolated_codex_sessions",
     )
+
+
+@pytest.fixture(autouse=True)
+def _isolate_tickets_overview_cache() -> Iterator[None]:
+    """Keep cached /api/tickets snapshots isolated across tests."""
+    clear_tickets_overview_cache()
+    yield
+    clear_tickets_overview_cache()
 
 
 @pytest.fixture

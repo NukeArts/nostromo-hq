@@ -17,6 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response, status
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -123,6 +124,57 @@ _STATIC_ASSET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("app.js", re.compile(r"/static/app\.js(?:\?v=[^\"'\s>]+)?")),
 )
 _INLINE_SCRIPT_RE = re.compile(r"<script>(.*?)</script>", re.DOTALL)
+_OVERVIEW_CREW_SLOTS_RE = re.compile(
+    r"<!--\s*@overview-crew-slots\s*-->.*?<!--\s*/@overview-crew-slots\s*-->",
+    re.DOTALL,
+)
+_OVERVIEW_MAX_SLOTS_ATTR_RE = re.compile(
+    r'(<div id="overview-active-crews-grid" class="overview-active-crews-grid" '
+    r'data-max-slots=")\d+(")'
+)
+
+
+def _render_overview_crew_slot_skeletons(max_slots: int) -> str:
+    """Render initial idle crew slot placeholders matching the active power profile."""
+    clamped = max(1, min(int(max_slots), 8))
+    cards = [
+        (
+            f'          <div class="overview-crew-slot-idle" data-crew-slot="Crew {idx}" '
+            f'aria-label="Crew {idx}: Checking active crews">\n'
+            '            <span class="overview-crew-slot-idle-dot" aria-hidden="true"></span>\n'
+            '            <span class="overview-crew-slot-idle-text">'
+            f"Crew {idx} · Checking…</span>\n"
+            "          </div>"
+        )
+        for idx in range(1, clamped + 1)
+    ]
+    return "\n".join(cards)
+
+
+def _etag_matches(if_none_match: str | None, etag: str) -> bool:
+    if not if_none_match:
+        return False
+    for token in if_none_match.split(","):
+        cleaned = token.strip()
+        if cleaned == "*" or cleaned == etag or cleaned == f"W/{etag}":
+            return True
+    return False
+
+
+def _bundled_static_response(
+    request: Request,
+    bundled: tuple[bytes, str] | None,
+    *,
+    media_type: str,
+    not_found_detail: str,
+) -> Response:
+    if bundled is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=not_found_detail)
+    content, digest = bundled
+    etag = f'"{digest}"'
+    if _etag_matches(request.headers.get("if-none-match"), etag):
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers={"ETag": etag})
+    return Response(content=content, media_type=media_type, headers={"ETag": etag})
 
 
 def _build_content_security_policy(static_dir: Path) -> str:
@@ -181,15 +233,21 @@ def _get_static_asset_hash(asset_path: Path) -> str | None:
         return digest
 
 
-def _render_index_html(static_dir: Path) -> str:
+def _render_index_html(static_dir: Path, *, max_crew_slots: int | None = None) -> str:
     """Load index.html (expanding partials) and inject content-hash ?v=<sha256[:8]>."""
     try:
-        return render_index_html(static_dir)
+        html = render_index_html(static_dir)
     except OSError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Dashboard index.html not found.",
         ) from exc
+    if max_crew_slots is not None and max_crew_slots >= 1:
+        clamped = max(1, min(int(max_crew_slots), 8))
+        html = _OVERVIEW_MAX_SLOTS_ATTR_RE.sub(rf"\g<1>{clamped}\g<2>", html, count=1)
+        slots_markup = _render_overview_crew_slot_skeletons(clamped)
+        html = _OVERVIEW_CREW_SLOTS_RE.sub(slots_markup, html, count=1)
+    return html
 
 
 def _now_iso() -> str:
@@ -315,6 +373,8 @@ def create_app(
             response.headers.setdefault("Content-Security-Policy", csp_header)
         return response
 
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
+
     @app.middleware("http")
     async def _no_stale_static_cache(
         request: Request,
@@ -340,21 +400,22 @@ def create_app(
         return _apply_response_headers(response, path)
 
     @app.get("/static/app.js", include_in_schema=False)
-    def serve_bundled_app_js() -> Response:
-        bundled = get_bundled_js(STATIC_DIR)
-        if bundled is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="app.js not found.")
-        return Response(content=bundled[0], media_type="application/javascript; charset=utf-8")
+    def serve_bundled_app_js(request: Request) -> Response:
+        return _bundled_static_response(
+            request,
+            get_bundled_js(STATIC_DIR),
+            media_type="application/javascript; charset=utf-8",
+            not_found_detail="app.js not found.",
+        )
 
     @app.get("/static/styles.css", include_in_schema=False)
-    def serve_bundled_styles_css() -> Response:
-        bundled = get_bundled_css(STATIC_DIR)
-        if bundled is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="styles.css not found.",
-            )
-        return Response(content=bundled[0], media_type="text/css; charset=utf-8")
+    def serve_bundled_styles_css(request: Request) -> Response:
+        return _bundled_static_response(
+            request,
+            get_bundled_css(STATIC_DIR),
+            media_type="text/css; charset=utf-8",
+            not_found_detail="styles.css not found.",
+        )
 
     if STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -363,7 +424,8 @@ def create_app(
 
     @app.get("/", include_in_schema=False)
     def serve_index() -> HTMLResponse:
-        return HTMLResponse(content=_render_index_html(STATIC_DIR))
+        max_slots = load_power_profile(resolved_settings).max_crews
+        return HTMLResponse(content=_render_index_html(STATIC_DIR, max_crew_slots=max_slots))
 
     @app.get("/favicon.ico", include_in_schema=False)
     def serve_favicon() -> Response:

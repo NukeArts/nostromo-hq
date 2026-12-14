@@ -154,3 +154,98 @@ def test_fetch_detail_and_post_dialogue_roundtrip(
 
     bad_resp = client.post("/api/tickets/2/dialogue", json={"role": "boss", "content": "   "})
     assert bad_resp.status_code == 422
+
+
+def test_collect_tickets_overview_caches_and_invalidates_on_mutation(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Overview reads coalesce within TTL and invalidate immediately after a ticket mutation."""
+    calls = {"list": 0}
+
+    def fake_request_json(
+        url: str,
+        *,
+        method: str = "GET",
+        body: dict[str, Any] | None = None,
+        timeout: float = 4.5,
+    ) -> dict[str, Any]:
+        del timeout
+        if method == "GET" and url.endswith("/api/tickets"):
+            calls["list"] += 1
+            return {
+                "tickets": [_sample_ticket_summary(1, "open" if calls["list"] == 1 else "done")],
+                "total": 1,
+                "projects": ["nostromo-hq"],
+            }
+        if method == "POST" and url.endswith("/api/tickets/1/context"):
+            assert body is not None
+            return {
+                "id": 99,
+                "ticket_id": 1,
+                "role": body["role"],
+                "kind": body["kind"],
+                "content": body["content"],
+                "artifact_path": None,
+                "created_at": "2026-12-14T12:00:00Z",
+            }
+        raise AssertionError(f"Unexpected call: {method} {url}")
+
+    monkeypatch.setattr("nostromo_hq.collectors.tickets._request_json", fake_request_json)
+    settings = DashboardSettings(
+        workspace_dir=tmp_path,
+        telemetry_file=tmp_path / "runs.jsonl",
+        tickets_api_url="http://127.0.0.1:8081",
+    )
+
+    first = collect_tickets_overview(settings)
+    second = collect_tickets_overview(settings)
+    assert calls["list"] == 1
+    assert first.tickets[0].status == "open"
+    assert second.tickets[0].status == "open"
+
+    post_ticket_dialogue(
+        settings,
+        "1",
+        TicketDialogueMessageCreate(role="boss", content="Trigger cache invalidation."),
+    )
+    after_mutation = collect_tickets_overview(settings)
+    assert calls["list"] == 2
+    assert after_mutation.tickets[0].status == "done"
+
+
+def test_index_renders_dynamic_crew_slots_and_static_etag_gzip(tmp_path: Path) -> None:
+    """GET / renders initial crew skeletons matching power profile; bundles serve ETag & gzip."""
+    from nostromo_hq.collectors.power_profile import save_power_profile
+
+    settings = DashboardSettings(
+        workspace_dir=tmp_path,
+        telemetry_file=tmp_path / "runs.jsonl",
+        power_profile_file=tmp_path / "power-profile.json",
+    )
+    save_power_profile(settings, "full")
+
+    client = TestClient(create_app(settings))
+    index_full = client.get("/")
+    assert index_full.status_code == 200
+    assert 'data-max-slots="4"' in index_full.text
+    for idx in range(1, 5):
+        assert f'data-crew-slot="Crew {idx}"' in index_full.text
+
+    save_power_profile(settings, "quiet")
+    index_quiet = client.get("/")
+    assert index_quiet.status_code == 200
+    assert 'data-max-slots="1"' in index_quiet.text
+    assert 'data-crew-slot="Crew 1"' in index_quiet.text
+    assert 'data-crew-slot="Crew 2"' not in index_quiet.text
+
+    js_resp = client.get("/static/app.js", headers={"Accept-Encoding": "gzip"})
+    assert js_resp.status_code == 200
+    assert js_resp.headers.get("cache-control") == "no-cache"
+    assert js_resp.headers.get("content-encoding") == "gzip"
+    etag = js_resp.headers.get("etag")
+    assert etag and etag.startswith('"') and etag.endswith('"')
+
+    not_modified = client.get("/static/app.js", headers={"If-None-Match": etag})
+    assert not_modified.status_code == 304
+    assert not_modified.headers.get("etag") == etag
