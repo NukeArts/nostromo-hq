@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
@@ -30,20 +29,7 @@ from nostromo_hq.models import (
 from tests._static_bundle import (
     materialized_index_html_path,
 )
-
-
-def _find_node_binary() -> str | None:
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in cache_root.glob(
-            "archive-v0/*/lib/python*/site-packages/playwright/driver/node"
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    return None
+from tests._test_helpers import find_node_binary as _find_node_binary
 
 
 def _make_client(

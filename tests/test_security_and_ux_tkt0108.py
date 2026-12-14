@@ -19,6 +19,7 @@ from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import TicketDialogueMessageCreate
 from nostromo_hq.routes.http_utils import MAX_JSON_BODY_BYTES, sanitize_download_filename
 from nostromo_hq.static_assets import get_bundled_js, read_assembled_index_html, read_bundled_js
+from tests._test_helpers import make_settings
 
 
 def _make_settings(tmp_path: Path) -> DashboardSettings:
@@ -26,13 +27,13 @@ def _make_settings(tmp_path: Path) -> DashboardSettings:
     ws.mkdir()
     proj = ws / "demo-app"
     proj.mkdir()
-    return DashboardSettings(
+    return make_settings(
+        tmp_path,
         workspace_dir=ws,
         telemetry_file=tmp_path / "runs.jsonl",
         crew_state_file=tmp_path / "crew-state.json",
         crew_timeline_file=tmp_path / "crew-timeline.jsonl",
         metrics_history_db=tmp_path / "metrics.sqlite",
-        metrics_sample_interval_sec=0.0,
     )
 
 

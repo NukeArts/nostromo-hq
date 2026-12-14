@@ -23,7 +23,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
@@ -41,6 +40,8 @@ from nostromo_hq.models import (
     ProcessWorkload,
     WorkloadsPayload,
 )
+from tests._test_helpers import contrast_ratio as _contrast_ratio
+from tests._test_helpers import find_node_binary as _find_node_binary
 
 
 def _make_client(tmp_path: Path) -> TestClient:
@@ -53,40 +54,6 @@ def _make_client(tmp_path: Path) -> TestClient:
         )
     )
     return TestClient(app)
-
-
-def _find_node_binary() -> str | None:
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in cache_root.glob(
-            "archive-v0/*/lib/python*/site-packages/playwright/driver/node"
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    return None
-
-
-def _hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
-    cleaned = hex_color.lstrip("#")
-    return int(cleaned[0:2], 16), int(cleaned[2:4], 16), int(cleaned[4:6], 16)
-
-
-def _relative_luminance(rgb: tuple[int, int, int]) -> float:
-    channels = []
-    for raw in rgb:
-        srgb = raw / 255.0
-        channels.append(srgb / 12.92 if srgb <= 0.03928 else ((srgb + 0.055) / 1.055) ** 2.4)
-    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
-
-
-def _contrast_ratio(fg_hex: str, bg_hex: str) -> float:
-    l1 = _relative_luminance(_hex_to_rgb(fg_hex))
-    l2 = _relative_luminance(_hex_to_rgb(bg_hex))
-    lighter, darker = (l1, l2) if l1 >= l2 else (l2, l1)
-    return (lighter + 0.05) / (darker + 0.05)
 
 
 def _extract_js_function(js_source: str, func_name: str) -> str:

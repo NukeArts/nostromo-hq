@@ -14,6 +14,7 @@ from nostromo_hq.collectors._loop_resume import scan_resumable_loop_states
 from nostromo_hq.collectors.refactor_audit_loop import RefactorAuditLoopManager
 from nostromo_hq.collectors.security_audit_loop import SecurityAuditLoopManager
 from nostromo_hq.config import DashboardSettings
+from tests._test_helpers import make_settings
 
 _CLEAN_REPORT = "# Audit Report\n\nNo findings.\n"
 _ONE_HIGH_REPORT = """# Audit Report
@@ -34,7 +35,8 @@ def _make_settings(tmp_path: Path) -> DashboardSettings:
     ws.mkdir(exist_ok=True)
     proj = ws / "demo-app"
     proj.mkdir(exist_ok=True)
-    return DashboardSettings(
+    return make_settings(
+        tmp_path,
         workspace_dir=ws,
         telemetry_file=tmp_path / "runs.jsonl",
         crew_log_dir=tmp_path / "crew-runs",
@@ -45,7 +47,6 @@ def _make_settings(tmp_path: Path) -> DashboardSettings:
         uber_agent_uploads_dir=tmp_path / "uber-uploads",
         archive_dir=tmp_path / "archive",
         metrics_history_db=tmp_path / "metrics.db",
-        metrics_sample_interval_sec=0.0,
         power_profile_file=tmp_path / "power-profile.json",
         security_loops_dir=tmp_path / "security-loops",
         refactor_loops_dir=tmp_path / "refactor-loops",

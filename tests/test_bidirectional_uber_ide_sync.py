@@ -15,6 +15,7 @@ from nostromo_hq.collectors.uber_agent_io import TURN_1_PREAMBLE
 from nostromo_hq.collectors.uber_handoff import build_uber_to_ide_handoff
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import UberAgentAttachment, UberAgentMessage, UberAgentState
+from tests._test_helpers import make_settings
 
 
 def _make_settings(
@@ -22,12 +23,13 @@ def _make_settings(
     brain_dir: Path | None = None,
     transcripts_dir: Path | None = None,
 ) -> DashboardSettings:
-    return DashboardSettings(
+    return make_settings(
+        tmp_path,
         workspace_dir=tmp_path / "workspace",
         uber_agent_chat_file=tmp_path / "uber-agent-chat.json",
         uber_agent_uploads_dir=tmp_path / "uber-uploads",
-        ide_brain_dir=brain_dir or (tmp_path / "ide-brain"),
-        transcripts_dir=transcripts_dir or (tmp_path / "cli-brain"),
+        ide_brain_dir=brain_dir or tmp_path / "ide-brain",
+        transcripts_dir=transcripts_dir or tmp_path / "cli-brain",
     )
 
 

@@ -6,7 +6,6 @@ import asyncio
 import json
 import os
 import re
-import shutil
 import subprocess
 import time
 from collections.abc import AsyncIterator
@@ -27,6 +26,9 @@ from nostromo_hq.models import UberAgentMessageRequest
 from tests._static_bundle import (
     materialized_app_js_path,
 )
+from tests._test_helpers import contrast_ratio as _contrast_ratio
+from tests._test_helpers import find_node_binary as _find_node_binary
+from tests._test_helpers import make_settings
 
 PNG_BYTES = (
     b"\x89PNG\r\n\x1a\n"
@@ -49,42 +51,10 @@ def _make_settings(tmp_path: Path, **overrides: object) -> DashboardSettings:
         "uber_agent_uploads_dir": tmp_path / "uber-uploads",
     }
     defaults.update(overrides)
-    return DashboardSettings(**defaults)  # type: ignore[arg-type]
-
-
-def _find_node_binary() -> str | None:
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in cache_root.glob(
-            "archive-v0/*/lib/python*/site-packages/playwright/driver/node"
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    return None
-
-
-def _hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
-    cleaned = hex_color.strip().lstrip("#")
-    return (int(cleaned[0:2], 16), int(cleaned[2:4], 16), int(cleaned[4:6], 16))
-
-
-def _relative_luminance(rgb: tuple[int, int, int]) -> float:
-    def _channel(c: int) -> float:
-        s = c / 255.0
-        return s / 12.92 if s <= 0.03928 else ((s + 0.055) / 1.055) ** 2.4
-
-    r, g, b = rgb
-    return 0.2126 * _channel(r) + 0.7152 * _channel(g) + 0.0722 * _channel(b)
-
-
-def _contrast_ratio(fg: str, bg: str) -> float:
-    l1 = _relative_luminance(_hex_to_rgb(fg))
-    l2 = _relative_luminance(_hex_to_rgb(bg))
-    lighter, darker = (l1, l2) if l1 >= l2 else (l2, l1)
-    return (lighter + 0.05) / (darker + 0.05)
+    return make_settings(
+        tmp_path,
+        **defaults,
+    )
 
 
 def _wait_until_idle(client: TestClient, timeout: float = 3.0) -> dict[str, object]:

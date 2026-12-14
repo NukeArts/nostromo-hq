@@ -17,7 +17,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -30,6 +29,9 @@ from tests._static_bundle import (
     materialized_index_html_path,
     materialized_styles_css_path,
 )
+from tests._test_helpers import contrast_ratio as _contrast_ratio
+from tests._test_helpers import find_node_binary as _find_node_binary
+from tests._test_helpers import hex_to_rgb as _hex_to_rgb
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "src" / "nostromo_hq" / "static"
 
@@ -45,20 +47,6 @@ def _make_client(tmp_path: Path) -> TestClient:
         tickets_api_url="http://127.0.0.1:1",
     )
     return TestClient(create_app(settings))
-
-
-def _find_node_binary() -> str:
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in sorted(
-            cache_root.glob("archive-v0/*/lib/python*/site-packages/playwright/driver/node")
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    raise AssertionError("Node.js runtime not found for V8 runtime verification")
 
 
 def _extract_js_block(js: str, start_marker: str, end_marker: str) -> str:
@@ -99,11 +87,6 @@ def _run_node_json(script: str) -> dict[str, object]:
     return json.loads(result.stdout)
 
 
-def _hex_to_rgb(hex_color: str) -> tuple[float, float, float]:
-    h = hex_color.lstrip("#")
-    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
-
-
 def _blend_rgba(
     fg_rgb: tuple[float, float, float], alpha: float, bg_rgb: tuple[float, float, float]
 ) -> tuple[float, float, float]:
@@ -120,15 +103,6 @@ def _rel_luminance(rgb: tuple[float, float, float]) -> float:
         return s / 12.92 if s <= 0.04045 else ((s + 0.055) / 1.055) ** 2.4
 
     return 0.2126 * _ch(rgb[0]) + 0.7152 * _ch(rgb[1]) + 0.0722 * _ch(rgb[2])
-
-
-def _contrast_ratio(
-    fg_rgb: tuple[float, float, float], bg_rgb: tuple[float, float, float]
-) -> float:
-    l1 = _rel_luminance(fg_rgb)
-    l2 = _rel_luminance(bg_rgb)
-    hi, lo = (l1, l2) if l1 >= l2 else (l2, l1)
-    return (hi + 0.05) / (lo + 0.05)
 
 
 def test_godel_probe1_corpus_replay_nonpass_safety_and_branch_slug_protection() -> None:

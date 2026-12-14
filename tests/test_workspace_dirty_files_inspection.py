@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import shutil
 import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
@@ -25,6 +24,8 @@ from nostromo_hq.models import (
     TicketsOverviewPayload,
     WorkloadsPayload,
 )
+from tests._test_helpers import contrast_ratio as _contrast_ratio
+from tests._test_helpers import find_node_binary as _find_node_binary
 
 
 def _make_client(tmp_path: Path, workspace_dir: Path | None = None) -> TestClient:
@@ -40,48 +41,11 @@ def _make_client(tmp_path: Path, workspace_dir: Path | None = None) -> TestClien
     )
 
 
-def _find_node_binary() -> str:
-    """Locate a local Node.js runtime (system PATH or Playwright's bundled driver)."""
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in cache_root.glob(
-            "archive-v0/*/lib/python*/site-packages/playwright/driver/node"
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    raise AssertionError("Node.js runtime not found for deterministic JS verification")
-
-
 def _extract_css_rule_block(css: str, selector: str) -> str:
     pattern = re.compile(rf"(?:^|\n)\s*{re.escape(selector)}\s*\{{([^}}]*)\}}", re.MULTILINE)
     match = pattern.search(css)
     assert match is not None, f"CSS rule {selector!r} not found"
     return match.group(1)
-
-
-def _hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
-    cleaned = hex_color.strip().lstrip("#")
-    assert len(cleaned) == 6
-    return (int(cleaned[0:2], 16), int(cleaned[2:4], 16), int(cleaned[4:6], 16))
-
-
-def _relative_luminance(rgb: tuple[int, int, int]) -> float:
-    def _channel(c: int) -> float:
-        s = c / 255.0
-        return s / 12.92 if s <= 0.03928 else ((s + 0.055) / 1.055) ** 2.4
-
-    r, g, b = rgb
-    return 0.2126 * _channel(r) + 0.7152 * _channel(g) + 0.0722 * _channel(b)
-
-
-def _contrast_ratio(hex_fg: str, hex_bg: str) -> float:
-    l1 = _relative_luminance(_hex_to_rgb(hex_fg))
-    l2 = _relative_luminance(_hex_to_rgb(hex_bg))
-    lighter, darker = (l1, l2) if l1 >= l2 else (l2, l1)
-    return (lighter + 0.05) / (darker + 0.05)
 
 
 class _AssetHtmlParser(HTMLParser):

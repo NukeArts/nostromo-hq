@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import json
-import os
 import re
-import shutil
 import subprocess
 import threading
 import time
@@ -20,6 +18,8 @@ from nostromo_hq.collectors.security_audit import SecurityAuditError
 from nostromo_hq.collectors.security_audit_loop import SecurityAuditLoopManager
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.static_assets import get_bundled_css, get_bundled_js
+from tests._test_helpers import contrast_ratio as _contrast_ratio
+from tests._test_helpers import find_node_binary as _find_node_binary
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 STATIC_DIR = REPO_ROOT / "src" / "nostromo_hq" / "static"
@@ -39,18 +39,6 @@ AUDIT_CLEAN_INFO = """# Security Audit Report — `demo-app`
 """
 
 
-def _find_node_binary() -> str | None:
-    direct = shutil.which("node")
-    if direct:
-        return direct
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for match in sorted(cache_root.rglob("playwright/driver/node")):
-            if match.is_file() and os.access(match, os.X_OK):
-                return str(match)
-    return None
-
-
 def _wait_until_stopped(
     mgr: SecurityAuditLoopManager,
     project_name: str,
@@ -66,18 +54,6 @@ def _wait_until_stopped(
     raise AssertionError(
         f"Loop for {project_name} did not finish within {timeout}s: {mgr.get_status(project_name)}"
     )
-
-
-def _relative_luminance(hex_color: str) -> float:
-    h = hex_color.lstrip("#")
-    rgb = [int(h[i : i + 2], 16) / 255.0 for i in (0, 2, 4)]
-    lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
-    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
-
-
-def _contrast_ratio(fg_hex: str, bg_hex: str) -> float:
-    l1, l2 = sorted((_relative_luminance(fg_hex), _relative_luminance(bg_hex)), reverse=True)
-    return (l1 + 0.05) / (l2 + 0.05)
 
 
 def test_godel_symlink_and_traversal_resistance(tmp_path: Path) -> None:

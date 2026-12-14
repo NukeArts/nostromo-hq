@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import shutil
 import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
@@ -17,6 +16,8 @@ from nostromo_hq.config import DashboardSettings
 from tests._static_bundle import (
     materialized_app_js_path,
 )
+from tests._test_helpers import find_node_binary as _find_node_binary
+from tests._test_helpers import hex_to_rgb as _hex_to_rgb
 
 
 class _HtmlAuditParser(HTMLParser):
@@ -48,20 +49,6 @@ def _make_client(tmp_path: Path) -> TestClient:
     return TestClient(app)
 
 
-def _find_node_binary() -> str:
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in cache_root.glob(
-            "archive-v0/*/lib/python*/site-packages/playwright/driver/node"
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    raise AssertionError("Node.js runtime not found for DOM harness verification")
-
-
 def _extract_css_rule_block(css: str, selector: str) -> str:
     pattern = re.compile(rf"(?:^|\n)\s*{re.escape(selector)}\s*\{{([^}}]*)\}}", re.MULTILINE)
     matches = pattern.findall(css)
@@ -83,11 +70,6 @@ def _extract_media_block(css: str, media_query: str) -> str:
             if depth == 0:
                 return css[brace_start + 1 : idx]
     raise AssertionError(f"Unbalanced braces for {marker}")
-
-
-def _hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
-    cleaned = hex_color.lstrip("#")
-    return int(cleaned[0:2], 16), int(cleaned[2:4], 16), int(cleaned[4:6], 16)
 
 
 def _blend_rgba_over_hex(

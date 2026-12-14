@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import shutil
 import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
@@ -14,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
+from tests._test_helpers import find_node_binary as _find_node_binary
 
 
 def _make_client(tmp_path: Path) -> TestClient:
@@ -27,21 +27,6 @@ def _make_client(tmp_path: Path) -> TestClient:
         )
     )
     return TestClient(app)
-
-
-def _find_node_binary() -> str | None:
-    """Locate a local Node.js runtime (including Playwright's bundled node)."""
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in cache_root.glob(
-            "archive-v0/*/lib/python*/site-packages/playwright/driver/node"
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    return None
 
 
 def _run_node(js_source: str, harness_script: str) -> dict[str, object]:

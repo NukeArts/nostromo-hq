@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import json
-import os
 import re
-import shutil
 import subprocess
 import threading
 import time
@@ -24,6 +22,7 @@ from tests._static_bundle import (
     materialized_index_html_path,
     materialized_styles_css_path,
 )
+from tests._test_helpers import find_node_binary as _find_node_binary
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "src" / "nostromo_hq" / "static"
 
@@ -61,23 +60,6 @@ def _wait_loop_done(
             return st
         time.sleep(0.015)
     return manager.get_status(project)
-
-
-def _find_node_binary() -> str | None:
-    direct = shutil.which("node")
-    if direct:
-        return direct
-    for root in (
-        Path.home() / ".cache" / "uv",
-        Path("/usr/local/bin"),
-        Path("/usr/bin"),
-    ):
-        if root.exists():
-            matches = sorted(root.rglob("playwright/driver/node"))
-            for match in matches:
-                if match.is_file() and os.access(match, os.X_OK):
-                    return str(match)
-    return None
 
 
 def test_refactor_loop_converges_audit_fix_reaudit_clean(tmp_path: Path) -> None:

@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
 from tests._static_bundle import extract_agent_view_bundle
+from tests._test_helpers import contrast_ratio as _contrast_ratio
 
 
 class _IdAndAssetAuditParser(HTMLParser):
@@ -129,17 +130,6 @@ def _extract_css_rule_block(css_source: str, selector: str) -> str:
     match = pattern.search(css_source)
     assert match is not None, f"CSS rule {selector!r} not found in styles.css"
     return match.group(1)
-
-
-def _contrast_ratio(fg_hex: str, bg_hex: str) -> float:
-    def _lum(hex_color: str) -> float:
-        cleaned = hex_color.strip().lstrip("#")
-        rgb = [int(cleaned[i : i + 2], 16) / 255.0 for i in (0, 2, 4)]
-        lin = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in rgb]
-        return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
-
-    l1, l2 = _lum(fg_hex), _lum(bg_hex)
-    return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
 
 
 def test_note_clamping_boundaries_unbroken_tokens_newlines_empty_and_xss_safety(

@@ -16,6 +16,7 @@ from nostromo_hq.config import DashboardSettings
 TESTS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = TESTS_DIR.parent
 FAKE_DOM_JS_PATH = TESTS_DIR / "_fake_dom.js"
+BOSS_MOCK_DOM_JS_PATH = TESTS_DIR / "_boss_mock_dom.js"
 
 RGBTuple = tuple[int | float, int | float, int | float]
 

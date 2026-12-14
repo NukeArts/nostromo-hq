@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.security import is_allowed_host, parse_allowed_hosts
+from tests._test_helpers import make_settings
 
 
 def _make_settings(
@@ -21,7 +22,8 @@ def _make_settings(
     ws.mkdir(exist_ok=True)
     demo = ws / "demo-app"
     demo.mkdir(exist_ok=True)
-    return DashboardSettings(
+    return make_settings(
+        tmp_path,
         workspace_dir=ws,
         telemetry_file=tmp_path / "runs.jsonl",
         crew_log_dir=tmp_path / "crew-runs",
@@ -32,7 +34,6 @@ def _make_settings(
         uber_agent_uploads_dir=tmp_path / "uber-uploads",
         archive_dir=tmp_path / "archive",
         metrics_history_db=tmp_path / "metrics.db",
-        metrics_sample_interval_sec=0.0,
         power_profile_file=tmp_path / "power-profile.json",
         security_loops_dir=tmp_path / "security-loops",
         refactor_loops_dir=tmp_path / "refactor-loops",

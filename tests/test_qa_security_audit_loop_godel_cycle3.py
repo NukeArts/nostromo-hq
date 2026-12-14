@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import os
-import shutil
 import subprocess
 import threading
 import time
@@ -16,6 +14,8 @@ from fastapi.testclient import TestClient
 from nostromo_hq.app import create_app
 from nostromo_hq.collectors.security_audit_loop import SecurityAuditLoopManager
 from nostromo_hq.config import DashboardSettings
+from tests._test_helpers import find_node_binary as _find_node_binary
+from tests._test_helpers import make_settings
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 STATIC_DIR = REPO_ROOT / "src" / "nostromo_hq" / "static"
@@ -50,18 +50,6 @@ AUDIT_CLEAN = """# Security Audit Report — `demo-app`
 """
 
 
-def _find_node_binary() -> str | None:
-    direct = shutil.which("node")
-    if direct:
-        return direct
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for match in sorted(cache_root.rglob("playwright/driver/node")):
-            if match.is_file() and os.access(match, os.X_OK):
-                return str(match)
-    return None
-
-
 def _wait_done(
     mgr: SecurityAuditLoopManager, project_name: str, *, timeout: float = 4.0
 ) -> dict[str, Any]:
@@ -78,7 +66,8 @@ def _make_settings(tmp_path: Path, *projects: str) -> DashboardSettings:
     workspace = tmp_path / "workspace"
     for name in projects:
         (workspace / name).mkdir(parents=True, exist_ok=True)
-    return DashboardSettings(
+    return make_settings(
+        tmp_path,
         workspace_dir=workspace,
         security_loops_dir=tmp_path / "security-loops",
         crew_state_dir=tmp_path / "crew-state",

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -15,6 +14,7 @@ from fastapi.testclient import TestClient
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import TicketDetailProxy
+from tests._test_helpers import find_node_binary as _find_node_binary
 
 
 class _FakeProcess:
@@ -56,20 +56,6 @@ def _setup_env(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
     state_dir = tmp_path / "crew-state"
     state_dir.mkdir(parents=True)
     return workspace, fake_bin, log_dir, state_dir
-
-
-def _find_node_binary() -> str | None:
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in cache_root.glob(
-            "archive-v0/*/lib/python*/site-packages/playwright/driver/node"
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    return None
 
 
 # ---------------------------------------------------------------------------

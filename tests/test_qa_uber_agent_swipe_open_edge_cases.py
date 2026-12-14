@@ -3,30 +3,15 @@
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
 from tests._static_bundle import read_app_js_bytes
+from tests._test_helpers import find_node_binary as _find_node_binary
 
 _HARNESS_PATH = Path(__file__).resolve().parent / "_qa_uber_swipe_open_godel_harness.js"
-
-
-def _find_node_binary() -> str | None:
-    """Locate a local Node.js runtime (system or playwright bundled driver)."""
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in sorted(
-            cache_root.glob("archive-v0/*/lib/python*/site-packages/playwright/driver/node")
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    return None
 
 
 def _run_godel_probe(tmp_path: Path, scenario: str) -> dict[str, object]:

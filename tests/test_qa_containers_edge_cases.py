@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -26,6 +25,7 @@ from nostromo_hq.models import (
 from tests._static_bundle import (
     materialized_index_html_path,
 )
+from tests._test_helpers import find_node_binary as _find_node_binary
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -41,18 +41,6 @@ def _completed(
         stdout=stdout,
         stderr=stderr,
     )
-
-
-def _find_node_binary() -> str | None:
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.is_dir():
-        for candidate in cache_root.glob("**/playwright/driver/node"):
-            if candidate.is_file():
-                return str(candidate)
-    return None
 
 
 def _run_app_js_harness(tmp_path: Path, test_body_js: str) -> dict[str, Any]:

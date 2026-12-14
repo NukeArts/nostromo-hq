@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import shutil
 import subprocess
 import time
 from collections.abc import AsyncIterator
@@ -25,6 +24,8 @@ from nostromo_hq.models import UberAgentMessageRequest
 from tests._static_bundle import (
     materialized_app_js_path,
 )
+from tests._test_helpers import find_node_binary as _find_node_binary
+from tests._test_helpers import make_settings
 
 PNG_BYTES = (
     b"\x89PNG\r\n\x1a\n"
@@ -45,21 +46,10 @@ def _make_settings(tmp_path: Path, **overrides: object) -> DashboardSettings:
         "uber_agent_uploads_dir": tmp_path / "uber-uploads",
     }
     defaults.update(overrides)
-    return DashboardSettings(**defaults)  # type: ignore[arg-type]
-
-
-def _find_node_binary() -> str | None:
-    found = shutil.which("node")
-    if found:
-        return found
-    cache_root = Path.home() / ".cache" / "uv"
-    if cache_root.exists():
-        for candidate in sorted(
-            cache_root.glob("archive-v0/*/lib/python*/site-packages/playwright/driver/node")
-        ):
-            if candidate.is_file():
-                return str(candidate)
-    return None
+    return make_settings(
+        tmp_path,
+        **defaults,
+    )
 
 
 def test_godel_concurrent_single_flight_race_and_reset_atomicity(tmp_path: Path) -> None:

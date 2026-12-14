@@ -23,6 +23,7 @@ from nostromo_hq.models.cve_researcher import (
     CveResearcherStatusPayload,
     CveSeverityCounts,
 )
+from tests._test_helpers import make_settings
 
 
 def _make_settings(tmp_path: Path, projects: tuple[str, ...] = ("alpha-app",)) -> DashboardSettings:
@@ -30,7 +31,8 @@ def _make_settings(tmp_path: Path, projects: tuple[str, ...] = ("alpha-app",)) -
     ws.mkdir(parents=True, exist_ok=True)
     for proj in projects:
         (ws / proj).mkdir(parents=True, exist_ok=True)
-    return DashboardSettings(
+    return make_settings(
+        tmp_path,
         workspace_dir=ws,
         telemetry_file=tmp_path / "runs.jsonl",
         crew_log_dir=tmp_path / "crew-logs",
@@ -40,7 +42,6 @@ def _make_settings(tmp_path: Path, projects: tuple[str, ...] = ("alpha-app",)) -
         uber_agent_chat_file=tmp_path / "uber-chat.json",
         uber_agent_uploads_dir=tmp_path / "uber-uploads",
         metrics_history_db=tmp_path / "metrics.db",
-        metrics_sample_interval_sec=0.0,
         power_profile_file=tmp_path / "power-profile.json",
         security_loops_dir=tmp_path / "security-loops",
         refactor_loops_dir=tmp_path / "refactor-loops",

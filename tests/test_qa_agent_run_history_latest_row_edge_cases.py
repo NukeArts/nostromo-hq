@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -21,6 +20,9 @@ from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import WorkloadsPayload
 from tests._static_bundle import extract_agent_view_bundle
+from tests._test_helpers import contrast_ratio as _contrast_ratio
+from tests._test_helpers import find_node_binary as _find_node_binary
+from tests._test_helpers import hex_to_rgb as _hex_to_rgb
 
 
 def _extract_css_rule_block(css: str, selector: str) -> str:
@@ -30,35 +32,15 @@ def _extract_css_rule_block(css: str, selector: str) -> str:
     return m.group(1)
 
 
-def _hex_to_rgb(hex_color: str) -> tuple[float, float, float]:
-    h = hex_color.lstrip("#")
-    return tuple(int(h[i : i + 2], 16) / 255.0 for i in (0, 2, 4))  # type: ignore[return-value]
-
-
 def _blend_rgba(
     fg_rgb: tuple[int, int, int], alpha: float, bg_hex: str
 ) -> tuple[float, float, float]:
     bg_r, bg_g, bg_b = _hex_to_rgb(bg_hex)
     return (
-        alpha * (fg_rgb[0] / 255.0) + (1.0 - alpha) * bg_r,
-        alpha * (fg_rgb[1] / 255.0) + (1.0 - alpha) * bg_g,
-        alpha * (fg_rgb[2] / 255.0) + (1.0 - alpha) * bg_b,
+        alpha * fg_rgb[0] + (1.0 - alpha) * bg_r,
+        alpha * fg_rgb[1] + (1.0 - alpha) * bg_g,
+        alpha * fg_rgb[2] + (1.0 - alpha) * bg_b,
     )
-
-
-def _relative_luminance(rgb: tuple[float, float, float]) -> float:
-    def _lin(c: float) -> float:
-        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
-
-    r, g, b = (_lin(c) for c in rgb)
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
-
-
-def _contrast_ratio(rgb1: tuple[float, float, float], rgb2: tuple[float, float, float]) -> float:
-    l1 = _relative_luminance(rgb1)
-    l2 = _relative_luminance(rgb2)
-    lighter, darker = (l1, l2) if l1 >= l2 else (l2, l1)
-    return (lighter + 0.05) / (darker + 0.05)
 
 
 def _extract_js_function(js: str, fn_name: str) -> str:
@@ -306,24 +288,6 @@ function createHarnessContext(roles) {
   return { ctx, containers, tabStatusBadges, state };
 }
 """
-
-
-def _find_node_binary() -> str | None:
-    """Locate a local Node.js runtime (PATH or Playwright bundled driver)."""
-    direct = shutil.which("node")
-    if direct:
-        return direct
-    for root in (
-        Path.home() / ".cache" / "uv",
-        Path("/usr/local/bin"),
-        Path("/usr/bin"),
-    ):
-        if root.exists():
-            matches = sorted(root.rglob("playwright/driver/node"))
-            for match in matches:
-                if match.is_file() and os.access(match, os.X_OK):
-                    return str(match)
-    return None
 
 
 def _make_client_with_telemetry(
@@ -960,7 +924,7 @@ def test_godel_probe4_exact_clamp_boundaries_tokens_fallback_and_full_wcag_contr
     tokens = dict(re.findall(r"(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;", root_block))
 
     row1_bg_rgb = _blend_rgba((92, 184, 255), 0.07, tokens["--bg-input"])
-    row1_bg_hex = "#{:02x}{:02x}{:02x}".format(*(round(c * 255) for c in row1_bg_rgb))
+    row1_bg_hex = "#{:02x}{:02x}{:02x}".format(*(round(c) for c in row1_bg_rgb))
     hover_hex = tokens["--bg-hover"]
 
     # Inline note tokens composited over BOTH row-1 tint and hover background

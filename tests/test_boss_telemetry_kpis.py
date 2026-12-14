@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
-import shutil
 import subprocess
 from datetime import UTC, datetime, timedelta
 from html.parser import HTMLParser
@@ -22,6 +20,9 @@ from nostromo_hq.config import DashboardSettings
 from tests._static_bundle import (
     materialized_app_js_path,
 )
+from tests._test_helpers import contrast_ratio as _contrast_ratio
+from tests._test_helpers import find_node_binary as _find_node_binary
+from tests._test_helpers import make_settings
 
 
 def _make_settings(
@@ -38,50 +39,13 @@ def _make_settings(
         )
     workspace_dir = tmp_path / "workspace"
     workspace_dir.mkdir(exist_ok=True)
-    return DashboardSettings(
+    return make_settings(
+        tmp_path,
         workspace_dir=workspace_dir,
         telemetry_file=telemetry_file,
         repo_dir=tmp_path / "repo",
         proc_uptime_path=tmp_path / "proc_uptime",
     )
-
-
-def _find_node_binary() -> str | None:
-    """Locate a local Node.js runtime (PATH or Playwright bundled driver)."""
-    direct = shutil.which("node")
-    if direct:
-        return direct
-    for root in (
-        Path.home() / ".cache" / "uv",
-        Path("/usr/local/bin"),
-        Path("/usr/bin"),
-    ):
-        if root.exists():
-            matches = sorted(root.rglob("playwright/driver/node"))
-            for match in matches:
-                if match.is_file() and os.access(match, os.X_OK):
-                    return str(match)
-    return None
-
-
-def _hex_to_rgb(hex_color: str) -> tuple[float, float, float]:
-    h = hex_color.lstrip("#")
-    return tuple(int(h[i : i + 2], 16) / 255.0 for i in (0, 2, 4))  # type: ignore[return-value]
-
-
-def _relative_luminance(rgb: tuple[float, float, float]) -> float:
-    def _lin(c: float) -> float:
-        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
-
-    r, g, b = (_lin(c) for c in rgb)
-    return 0.2126 * r + 0.7152 * g + 0.722 * b
-
-
-def _contrast_ratio(hex1: str, hex2: str) -> float:
-    l1 = _relative_luminance(_hex_to_rgb(hex1))
-    l2 = _relative_luminance(_hex_to_rgb(hex2))
-    lighter, darker = (l1, l2) if l1 >= l2 else (l2, l1)
-    return (lighter + 0.05) / (darker + 0.05)
 
 
 # ---------------------------------------------------------------------------
