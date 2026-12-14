@@ -295,7 +295,9 @@ def test_raw_toggle_chrome_update_and_crew_log_autofollow_across_full_poll() -> 
         "scrollTop": 145,
         "mode": "raw",
     }
-    assert res["crewLogAutoFollowedScrollTop"] == 1350
+    assert (
+        res["crewLogAutoFollowedScrollTop"] == 790
+    )  # no inner scroller: never auto-moved (TKT-0266)
 
 
 def test_design_system_hygiene_and_automatic_cache_busting(tmp_path: Path) -> None:

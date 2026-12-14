@@ -291,20 +291,14 @@
 
     const logEl = els.bossCrewLogTail;
     const ticketIdKey = String(detail.id);
-    const prevLogTicketId =
-      typeof logEl.getAttribute === "function" ? logEl.getAttribute("data-log-ticket-id") || "" : "";
-    const isTicketSwitchForLog = prevLogTicketId !== ticketIdKey;
     const nextLogText =
       ticketRun.log_tail && ticketRun.log_tail.trim()
         ? ticketRun.log_tail
         : "Crew launched — waiting for log output…";
 
-    const readMetric = (prop) =>
-      typeof logEl[prop] === "number" && Number.isFinite(logEl[prop]) ? logEl[prop] : 0;
-    const prevScrollTop = readMetric("scrollTop");
-    const wasPinnedToBottom = readMetric("scrollHeight") - prevScrollTop - readMetric("clientHeight") <= 24;
+    const excerpt = buildTextExcerpt(nextLogText, CREW_LOG_EXCERPT_MAX_LINES, true, CREW_LOG_EXCERPT_MAX_CHARS);
+    registerReportFullText(`crew-log:${ticketIdKey}`, nextLogText);
 
-    let detailsJustOpened = false;
     if (els.bossCrewLogDetails) {
       const savedOpen = state.bossCrewLogExpanded[ticketIdKey];
       const shouldOpen = savedOpen !== undefined ? Boolean(savedOpen) : false;
@@ -312,19 +306,18 @@
       if (els.bossCrewLogDetails.open !== shouldOpen) {
         els.bossCrewLogDetails.dataset.programmaticOpen = String(shouldOpen);
         els.bossCrewLogDetails.open = shouldOpen;
-        if (shouldOpen) detailsJustOpened = true;
       }
     }
 
-    const textChanged = logEl.textContent !== nextLogText;
-    if (textChanged) logEl.textContent = nextLogText;
-    if (typeof logEl.setAttribute === "function") logEl.setAttribute("data-log-ticket-id", ticketIdKey);
-
-    if (isTicketSwitchForLog || detailsJustOpened || (textChanged && wasPinnedToBottom)) {
-      logEl.scrollTop = logEl.scrollHeight;
-      if (logEl.dataset) logEl.dataset.scrollAutoFollowed = "1";
-    } else if (textChanged) {
-      logEl.scrollTop = prevScrollTop;
+    if (logEl.textContent !== excerpt.text) logEl.textContent = excerpt.text;
+    if (logEl.classList) logEl.classList.toggle("is-excerpt-truncated", excerpt.truncated);
+    if (typeof logEl.setAttribute === "function") {
+      logEl.setAttribute("data-log-ticket-id", ticketIdKey);
+      if (excerpt.truncated) logEl.setAttribute("data-excerpt-note", excerptNote(excerpt));
+      else if (logEl.removeAttribute) logEl.removeAttribute("data-excerpt-note");
+    }
+    if (els.bossCrewLogFullBtn && els.bossCrewLogFullBtn.dataset) {
+      els.bossCrewLogFullBtn.dataset.ticketId = ticketIdKey;
     }
   }
 

@@ -1,6 +1,6 @@
 # nostromo-hq
 
-<!-- AUTO:VERSION --> **Current Version:** `v0.8.3` <!-- /AUTO:VERSION -->
+<!-- AUTO:VERSION --> **Current Version:** `v0.8.4` <!-- /AUTO:VERSION -->
 
 Lightweight, read-only local operational dashboard for the `nostromo` host and agent ecosystem.
 
@@ -12,6 +12,7 @@ Lightweight, read-only local operational dashboard for the `nostromo` host and a
 - **Project Design Studio Wizard** — viewport-bounded modal accessible from `#ui-designer`, every Workspace Project card, and the Project Overview modal to switch between Pragmatic Dark/Light defaults or author a custom `.design/BRAND.md` with reference screenshots (`.design/refs/`), read-only UI Designer chat consultation, live Brand Brief preview, and optional restyle ticket creation (`/api/projects/{project}/design`, `/refs`, `/chat`, `/brand`).
 - **Agent Telemetry & Run History** — parses `~/.agent-telemetry/runs.jsonl` with summary stats and interactive filtering.
 - **Active Agent Workloads** — monitors live `pytest` and `chromium` processes plus rootless `podman ps` containers.
+- **Concise Agent Reports & Boss Crew Logs** — inline excerpts avoid nested scroll traps; `Open Full Report` and `Full Log` open scroll-contained modals.
 - **Per-Agent Progress Tabs (`Boss`, `UI-Designer`, `Dev`, `QA`, `UI-Grader`)** — top-level dashboard tabs showing each agent's status, telemetry run history, matching live workloads, `.agent-board/` document previews (`SPEC.md`, `DESIGN.md`, `DEV_HANDOFF.md`, `QA_REPORT.md`, `UI_GRADE.md`) with contextual `A+` / `A−` reading controls synced with `nostromo-tickets`, Pragmatic Dark/Light WCAG AA dual-theme parity, mobile-friendly (`>= 34px`) ergonomics, and the Boss ticket workspace with a compact bounded chat viewport, docked reply composer, history/jump-to-latest controls, expandable deep-reading modal, and a zero-network **Telemetry-Calibrated Effort & Scheduling Advisor** (`GET /api/tickets/estimates`, card effort pills with unclipped dark tooltips, and 1-click `Move to Overnight` Pool recommendations calibrated from local `crew-state` & `runs.jsonl`).
 - **Uber Agent Drawer & Antigravity IDE Live Mirror** — collapsible right-hand chat drawer (with symmetrical mobile/touch **swipe-left** open with live drag-in preview and **swipe-right** / Android Back dismiss) and a segmented **`Uber Chat` | `IDE Live`** mode switcher (`GET /api/uber-agent/ide-live`, `POST /api/uber-agent/handoff-from-ide`) that tails the active Antigravity IDE `transcript.jsonl` (`<= 512 KiB` seek), shows live running status/tool traces every 3s while open, and provides a 1-click **`Continue in Uber Chat →`** handoff that snapshots recent visible IDE turns (`<= 12 KiB` UTF-8) into Uber Agent history and auto-prepends them once to the next `agy` turn.
 

@@ -236,10 +236,12 @@ def test_css_full_width_report_layout_prose_measure_mobile_targets_and_wcag_aa(
     # Comfortable desktop reading height and padding on report previews.
     preview_block = _extract_css_rule_block(css, ".artifact-preview")
     assert "padding: 16px 20px;" in preview_block
-    assert "max-height: clamp(480px, 64vh, 680px);" in preview_block
+    assert "max-height" not in preview_block and "overflow" not in preview_block.replace(
+        "overflow-wrap", ""
+    )
 
     rendered_block = _extract_css_rule_block(css, ".artifact-preview-rendered,\n.md-preview")
-    assert "max-height: clamp(480px, 64vh, 680px);" in rendered_block
+    assert "max-height" not in rendered_block and "overflow-y" not in rendered_block
 
     # Prose measure preserved at 78ch while tables and code blocks expand full width.
     for prose_sel in (".md-preview p", ".md-preview li", ".md-preview .md-blockquote"):
@@ -266,7 +268,7 @@ def test_css_full_width_report_layout_prose_measure_mobile_targets_and_wcag_aa(
     )
     assert mobile_btn_match is not None and int(mobile_btn_match.group(1)) >= 34
     assert "padding: 12px 14px;" in mobile_css
-    assert "clamp(360px, 62vh, 520px)" in mobile_css
+    assert "clamp(360px, 62vh, 520px)" not in mobile_css  # scroll trap removed (TKT-0266)
 
     # WCAG AA contrast checks (>= 4.5:1) for switcher, live header metadata, and report elements.
     palette: dict[str, str] = dict(re.findall(r"(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;", css))

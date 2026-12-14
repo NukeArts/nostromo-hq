@@ -1,0 +1,158 @@
+/* Full Report / Full Log modal + inline excerpt fade (TKT-0266).
+   The modal body is the only vertical scroller; inline excerpts never scroll. */
+html.is-modal-open,
+body.is-modal-open {
+  overflow: hidden;
+}
+
+.report-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px;
+  background-color: rgba(5, 9, 15, 0.72);
+  overscroll-behavior: contain;
+}
+
+.report-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(960px, 92vw);
+  height: 86vh;
+  max-height: calc(100dvh - 40px);
+  min-width: 0;
+  overflow: hidden;
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+}
+
+.report-modal:focus {
+  outline: none;
+}
+
+.report-modal-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 12px 18px;
+  background-color: var(--bg-panel);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.report-modal-title {
+  flex: 1 1 200px;
+  min-width: 0;
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.report-modal-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.report-modal-btn {
+  flex: 0 0 auto;
+  min-height: 34px;
+}
+
+.report-modal-close-btn {
+  min-width: 34px;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.report-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 16px 20px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  background-color: var(--bg-input);
+  color: var(--text-primary);
+}
+
+.report-modal-prose {
+  font-size: 15px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.report-modal-pre {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Inline excerpt: bounded by slicing (lines + characters) in JS, never by a scrollbox.
+   The fade sits over the last lines of text; the note below says how much is shown. */
+.artifact-preview.is-excerpt-truncated,
+.boss-crew-log.is-excerpt-truncated {
+  position: relative;
+  padding-bottom: 2.4rem;
+}
+
+.artifact-preview.is-excerpt-truncated::before,
+.boss-crew-log.is-excerpt-truncated::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 1.8rem;
+  height: 4.5em;
+  background: linear-gradient(to bottom, transparent, var(--bg-input));
+  pointer-events: none;
+}
+
+.artifact-preview.is-excerpt-truncated::after,
+.boss-crew-log.is-excerpt-truncated::after {
+  content: attr(data-excerpt-note);
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--text-muted, var(--text-secondary));
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.artifact-open-full-btn,
+.crew-log-full-btn {
+  flex: 0 0 auto;
+  min-height: 34px;
+  background-color: transparent;
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+}
+
+.artifact-open-full-btn:hover,
+.crew-log-full-btn:hover {
+  background-color: var(--bg-hover);
+}
+
+.crew-log-body-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin: 8px 0;
+}

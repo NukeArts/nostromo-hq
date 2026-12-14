@@ -154,6 +154,24 @@
     }
   }
 
+  function bindBossCrewLogFullEvents() {
+    const btn = els.bossCrewLogFullBtn;
+    if (!btn) return;
+    btn.addEventListener("click", (event) => {
+      // The button lives inside <summary>: keep it from toggling the disclosure.
+      event.preventDefault();
+      event.stopPropagation();
+      const ticketIdKey = (btn.dataset && btn.dataset.ticketId) || "";
+      openReportModal({
+        title: "Crew Output — Full Log",
+        text: getReportFullText(`crew-log:${ticketIdKey}`),
+        markdown: false,
+        trigger: btn,
+        emptyText: "Crew launched — waiting for log output…",
+      });
+    });
+  }
+
   function bindBossFilterEvents() {
     for (const cluster of getAutopilotClusters()) {
       if (cluster.switchEl) {
@@ -359,6 +377,7 @@
     bindTabAndHeaderEvents();
     bindBossDialogueEvents();
     bindBossFilterEvents();
+    bindBossCrewLogFullEvents();
     bindMetricsWindowEvents();
     bindModalCloseEvents();
     document.addEventListener("keydown", handleGlobalKeydown);

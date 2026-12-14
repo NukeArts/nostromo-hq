@@ -124,8 +124,6 @@
   color: var(--text-primary);
   font-size: 0.8rem;
   line-height: 1.55;
-  max-height: clamp(480px, 64vh, 680px);
-  overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -133,7 +131,6 @@
 
 .artifact-preview-raw {
   white-space: pre-wrap;
-  overflow: auto;
 }
 
 .artifact-preview-rendered,
@@ -143,9 +140,6 @@
   font-size: 15px;
   line-height: 1.65;
   color: var(--text-primary);
-  max-height: clamp(480px, 64vh, 680px);
-  overflow-y: auto;
-  overflow-x: hidden;
   overflow-wrap: anywhere;
   word-break: break-word;
 }

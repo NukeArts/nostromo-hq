@@ -47,8 +47,6 @@
   color: var(--text-primary);
   font-size: 0.76rem;
   line-height: 1.48;
-  max-height: 220px;
-  overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   word-break: break-word;

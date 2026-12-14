@@ -178,6 +178,7 @@
     bossCrewLogBox: document.getElementById("boss-crew-log-box"),
     bossCrewLogDetails: document.getElementById("boss-crew-log-details"),
     bossCrewLogMeta: document.getElementById("boss-crew-log-meta"),
+    bossCrewLogFullBtn: document.getElementById("boss-crew-log-full-btn"),
     bossCrewLogTail: document.getElementById("boss-crew-log-tail"),
     bossTicketDescription: document.getElementById("boss-ticket-description"),
     bossTicketDescriptionActions: document.getElementById("boss-ticket-description-actions"),

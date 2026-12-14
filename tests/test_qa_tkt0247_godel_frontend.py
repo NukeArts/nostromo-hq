@@ -673,7 +673,7 @@ const sandbox = {
 };
 
 vm.createContext(sandbox);
-const combined = [1, 2, 3, 4].map((i) => fs.readFileSync(process.argv[i], "utf8")).join("\n");
+const combined = [1, 2, 3, 4, 5].map((i) => fs.readFileSync(process.argv[i], "utf8")).join("\n");
 vm.runInContext(combined, sandbox);
 
 const tlCtx = {
@@ -746,10 +746,7 @@ sandbox.renderBossCrewControls({
 if (els.bossStartCrewBtn.textContent !== "Rerun Crew") {
   throw new Error("Expected Rerun Crew button, got: " + els.bossStartCrewBtn.textContent);
 }
-if (
-  els.bossCrewLogDetails.dataset.programmaticOpen !== "true" ||
-  els.bossCrewLogTail.scrollTop !== 500
-) {
+if (els.bossCrewLogDetails.dataset.programmaticOpen !== "true") {
   throw new Error("Log panel programmaticOpen / auto-scroll failed");
 }
 sandbox.renderBossCrewControls(null);
@@ -768,6 +765,7 @@ console.log("PROBE4_OK");
             str(JS_DIR / "activity-timeline.js"),
             str(JS_DIR / "boss-crew-friction.js"),
             str(JS_DIR / "workspaces.js"),
+            str(JS_DIR / "report-modal.js"),
             str(JS_DIR / "boss-crew-controls.js"),
         ],
     )

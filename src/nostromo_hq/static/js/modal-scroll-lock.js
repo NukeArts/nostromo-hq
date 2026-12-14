@@ -3,7 +3,7 @@
       return;
     }
     const selector =
-      ".project-modal-backdrop, .boss-dialogue-modal-backdrop, .ds-backdrop, .board-lightbox, .uber-lightbox";
+      ".project-modal-backdrop, .boss-dialogue-modal-backdrop, .ds-backdrop, .board-lightbox, .uber-lightbox, .report-modal-backdrop";
     let anyOpen = false;
     if (typeof document.querySelectorAll === "function") {
       const backdrops = document.querySelectorAll(selector);

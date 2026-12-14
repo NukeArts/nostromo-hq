@@ -95,6 +95,21 @@
       artifactHeaderActions.appendChild(reportTextSizeBtn);
       artifactHeaderActions.appendChild(modeToggle);
 
+      const openFullBtn = el("button", "btn-ghost artifact-open-full-btn", "Open Full Report");
+      openFullBtn.type = "button";
+      openFullBtn.setAttribute("data-open-full-report", "1");
+      openFullBtn.setAttribute("aria-haspopup", "dialog");
+      openFullBtn.addEventListener("click", () => {
+        openReportModal({
+          title: `${agent.artifact_filename}${activeArtifact.project ? ` — ${activeArtifact.project}` : ""}`,
+          text: getReportFullText(artifactFullTextKey(activeArtifact)) || activeArtifact.preview || "",
+          markdown: true,
+          trigger: openFullBtn,
+          emptyText: "(Empty file)",
+        });
+      });
+      artifactHeaderActions.appendChild(openFullBtn);
+
       const modeCtx = { ...opts, renderedModeBtn, rawModeBtn };
       renderedModeBtn.addEventListener("click", () => _applyArtifactPreviewMode(modeCtx, "rendered"));
       rawModeBtn.addEventListener("click", () => _applyArtifactPreviewMode(modeCtx, "raw"));

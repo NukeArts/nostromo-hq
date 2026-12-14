@@ -563,23 +563,35 @@
     return parseMarkdownBlocks(lines, 0);
   }
 
+  function artifactFullTextKey(artifact) {
+    if (!artifact) return "";
+    return `${artifact.relative_path || ""}|${artifact.project || ""}`;
+  }
+
   function createArtifactPreviewElement(artifact, mode) {
     const normalizedMode = mode === "raw" ? "raw" : "rendered";
     const normalizedText = normalizeMarkdownInput(artifact ? artifact.preview : "");
     const projectName = artifact && artifact.project ? String(artifact.project) : "";
+    const excerpt = buildTextExcerpt(normalizedText, REPORT_EXCERPT_MAX_LINES, false, REPORT_EXCERPT_MAX_CHARS);
+    registerReportFullText(artifactFullTextKey(artifact), normalizedText);
     if (normalizedMode === "raw") {
       const pre = el(
         "pre",
-        "artifact-preview artifact-preview-raw mono",
-        normalizedText.trim() ? normalizedText : "(Empty file)"
+        `artifact-preview artifact-preview-raw mono${excerpt.truncated ? " is-excerpt-truncated" : ""}`,
+        excerpt.text.trim() ? excerpt.text : "(Empty file)"
       );
+      if (excerpt.truncated) pre.setAttribute("data-excerpt-note", excerptNote(excerpt));
       pre.setAttribute("data-preview-mode", "raw");
       pre.setAttribute("data-artifact-project", projectName);
       return pre;
     }
-    const rendered = el("div", "artifact-preview artifact-preview-rendered md-preview");
+    const rendered = el(
+      "div",
+      `artifact-preview artifact-preview-rendered md-preview${excerpt.truncated ? " is-excerpt-truncated" : ""}`
+    );
+    if (excerpt.truncated) rendered.setAttribute("data-excerpt-note", excerptNote(excerpt));
     rendered.setAttribute("data-preview-mode", "rendered");
     rendered.setAttribute("data-artifact-project", projectName);
-    rendered.appendChild(renderMarkdownToFragment(normalizedText));
+    rendered.appendChild(renderMarkdownToFragment(excerpt.text));
     return rendered;
   }

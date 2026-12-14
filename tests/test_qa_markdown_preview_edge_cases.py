@@ -150,9 +150,10 @@ def test_markdown_renderer_zero_extended_xss_sinks_and_scoped_to_agent_board_onl
 
     # Scope boundary: Markdown rendering is invoked only at the 8 authorized call sites.
     root_calls = re.findall(r"\brenderMarkdownToFragment\s*\(", js)
-    assert len(root_calls) == 10  # 1 definition + 9 authorized call sites
+    assert len(root_calls) == 11  # 1 definition + 10 authorized call sites
     for authorized_caller in (
         "createArtifactPreviewElement",
+        "openReportModal",
         "applyClampToMarkdownElement",
         "createClampableMarkdown",
         "renderBossComposerPreview",

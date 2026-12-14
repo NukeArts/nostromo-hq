@@ -2,10 +2,13 @@
 
 All notable changes to `nostromo-hq` are documented in this file.
 
-## [Unreleased]
+## [v0.8.4] — 2026-12-14
 
 ### Fixed
 - `ide_live_status` no longer drops to idle between a completed tool step and the next reply (`TKT-0274`).
+
+### Changed
+- **Removed inner vertical scroll traps on Agent artifact previews and the Boss crew log (`TKT-0266`):** previews now show a ~18-line / 1,600-character excerpt with a fade over the last lines and a "Showing N of M lines" note and an `Open Full Report` button; the crew log shows the latest 12 lines with a `Full Log` button (now in the log body, not the disclosure header); both open a scroll-contained modal (Esc/backdrop/Close, focus trap, Back-button aware). New `report-modal.js` / `report-modal.css`.
 
 ## [v0.8.3] — 2026-12-14
 

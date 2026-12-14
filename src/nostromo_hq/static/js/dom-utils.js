@@ -68,7 +68,7 @@
   }
 
   const SCROLL_CONTAINER_SELECTORS =
-    ".artifact-preview, #boss-ticket-list, #boss-dialogue-viewport, #boss-dialogue-thread, #boss-dialogue-modal-body, #boss-crew-log-tail, #boss-workflow-graph, .workflow-graph-rail, .containers-viewport, .table-scroll, .table-wrap, .workloads-list";
+    "#boss-ticket-list, #boss-dialogue-viewport, #boss-dialogue-thread, #boss-dialogue-modal-body, #boss-workflow-graph, .workflow-graph-rail, .containers-viewport, .table-scroll, .table-wrap, .workloads-list";
 
   function getWindowScrollX() {
     if (typeof window.scrollX === "number" && Number.isFinite(window.scrollX)) {
