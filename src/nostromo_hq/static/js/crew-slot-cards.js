@@ -695,7 +695,8 @@
       }
     };
 
-    if (liveRuns.length > 2) {
+    const slotCount = Math.max(1, maxSlots);
+    if (liveRuns.length > slotCount) {
       liveRuns.forEach((run, idx) => {
         appendCard(buildActiveCrewSlotCard(run, `Crew ${idx + 1}`, { context: "overview" }));
       });
@@ -707,14 +708,12 @@
       return;
     }
 
-    const pinnedSlots = [null, null];
+    const pinnedSlots = new Array(slotCount).fill(null);
     const unpinnedRuns = [];
     for (const run of liveRuns) {
       const slotNum = crewSlotSortKey(run.crew_id);
-      if (slotNum === 1 && !pinnedSlots[0]) {
-        pinnedSlots[0] = run;
-      } else if (slotNum === 2 && !pinnedSlots[1]) {
-        pinnedSlots[1] = run;
+      if (slotNum >= 1 && slotNum <= slotCount && !pinnedSlots[slotNum - 1]) {
+        pinnedSlots[slotNum - 1] = run;
       } else {
         unpinnedRuns.push(run);
       }

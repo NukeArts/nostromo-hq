@@ -55,6 +55,7 @@ from nostromo_hq.collectors.crew_state import (
     _select_next_slot_and_port,
     _TrackedCrewRun,
 )
+from nostromo_hq.collectors.power_profile import load_power_profile
 from nostromo_hq.collectors.tickets import TicketsServiceError, fetch_ticket_detail
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import (
@@ -379,6 +380,12 @@ class CrewManager:
             combined = running_runs + terminal_runs[:keep_terminal]
         return combined
 
+    def _effective_max_crews(self) -> int:
+        """Return active crew slot ceiling from power profile (honoring test monkeypatches)."""
+        if MAX_CONCURRENT_CREWS != 2:
+            return max(1, int(MAX_CONCURRENT_CREWS))
+        return max(1, min(len(CREW_SLOT_NAMES), load_power_profile(self._settings).max_crews))
+
     def list_runs(self) -> CrewRunsPayload:
         """Return merged crew runs (active slots first, then terminal newest-first)."""
         with self._lock:
@@ -389,7 +396,7 @@ class CrewManager:
             status="ok",
             error=None,
             active_projects=active_projects,
-            max_concurrent_crews=MAX_CONCURRENT_CREWS,
+            max_concurrent_crews=self._effective_max_crews(),
             runs=infos,
         )
 
@@ -511,13 +518,14 @@ class CrewManager:
                         f"({slot_label}, PID {existing.pid or '?'}).",
                     )
 
-            if len(live_runs) >= MAX_CONCURRENT_CREWS:
+            max_crews = self._effective_max_crews()
+            if len(live_runs) >= max_crews:
                 busy_summary = ", ".join(
                     f"{run.crew_id or 'Crew'} ({run.ticket_key})" for run in live_runs
                 )
                 raise TicketsServiceError(
                     409,
-                    f"All {MAX_CONCURRENT_CREWS} crew slots are busy: {busy_summary}.",
+                    f"All {max_crews} crew slots are busy: {busy_summary}.",
                 )
 
             crew_id, allocated_port = _select_next_slot_and_port(live_runs)

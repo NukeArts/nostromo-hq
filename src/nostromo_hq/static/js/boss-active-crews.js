@@ -134,17 +134,32 @@
             bossGridCards.push(card);
           }
         };
-        if (liveRuns.length === 1 && maxSlots >= 2) {
-          const onlyRun = liveRuns[0];
-          const isSlot2 =
-            typeof onlyRun.crew_id === "string" && onlyRun.crew_id.trim().toLowerCase() === "crew 2";
-          if (isSlot2) {
-            addBossCard(buildOpenCrewSlotCard("Crew 1"));
-            addBossCard(buildActiveCrewSlotCard(onlyRun, "Crew 2"));
-          } else {
-            addBossCard(buildActiveCrewSlotCard(onlyRun, "Crew 1"));
-            addBossCard(buildOpenCrewSlotCard("Crew 2"));
+        const slotCount = Math.max(1, maxSlots);
+        if (liveRuns.length < slotCount) {
+          const pinnedSlots = new Array(slotCount).fill(null);
+          const unpinned = [];
+          for (const run of liveRuns) {
+            const slotNum = crewSlotSortKey(run.crew_id);
+            if (slotNum >= 1 && slotNum <= slotCount && !pinnedSlots[slotNum - 1]) {
+              pinnedSlots[slotNum - 1] = run;
+            } else {
+              unpinned.push(run);
+            }
           }
+          for (const run of unpinned) {
+            const openIdx = pinnedSlots.findIndex((item) => item === null);
+            if (openIdx !== -1) {
+              pinnedSlots[openIdx] = run;
+            }
+          }
+          pinnedSlots.forEach((run, idx) => {
+            const slotLabel = `Crew ${idx + 1}`;
+            if (run) {
+              addBossCard(buildActiveCrewSlotCard(run, slotLabel));
+            } else {
+              addBossCard(buildOpenCrewSlotCard(slotLabel));
+            }
+          });
         } else {
           liveRuns.forEach((run, idx) => {
             addBossCard(buildActiveCrewSlotCard(run, `Crew ${idx + 1}`));

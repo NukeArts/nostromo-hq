@@ -31,10 +31,10 @@ POWER_PROFILES: dict[PowerProfileName, dict[str, Any]] = {
         "description": "Balanced (2 crews · 4 cores · thermal guard)",
     },
     "full": {
-        "max_crews": 2,
+        "max_crews": 4,
         "cpu_quota": None,
         "nice": 0,
-        "description": "Full speed (2 crews · all 6 cores uncapped)",
+        "description": "Full speed (4 crews · all 6 cores uncapped)",
     },
 }
 
