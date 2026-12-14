@@ -41,10 +41,10 @@ def test_tkt0143_modularity_css_tokens_and_xss_hygiene() -> None:
         Path("src/nostromo_hq/routes/dependencies.py"),
         Path("src/nostromo_hq/static/partials/05c-modal-dependencies.html"),
         Path("src/nostromo_hq/static/css/dependencies-cve.css"),
-        Path("src/nostromo_hq/static/js/38g-dependencies.js"),
-        Path("src/nostromo_hq/static/js/38h-dependencies-render.js"),
-        Path("src/nostromo_hq/static/js/38j-dependencies-cve.js"),
-        Path("src/nostromo_hq/static/js/38k-dependencies-cve-render.js"),
+        Path("src/nostromo_hq/static/js/dependencies.js"),
+        Path("src/nostromo_hq/static/js/dependencies-render.js"),
+        Path("src/nostromo_hq/static/js/dependencies-cve.js"),
+        Path("src/nostromo_hq/static/js/dependencies-cve-render.js"),
     ]
     for rel in files:
         lines = (REPO_ROOT / rel).read_text(encoding="utf-8").splitlines()
@@ -60,7 +60,7 @@ def test_tkt0143_modularity_css_tokens_and_xss_hygiene() -> None:
     assert ".deps-drift-remediate-btn" in bundled_css
 
     # JS: zero innerHTML / eval / wheel hijacking / stray keydown
-    for js_name in ("38j-dependencies-cve.js", "38k-dependencies-cve-render.js"):
+    for js_name in ("dependencies-cve.js", "dependencies-cve-render.js"):
         cve_js = (STATIC_DIR / "js" / js_name).read_text(encoding="utf-8")
         for forbidden in ("innerHTML", "outerHTML", "insertAdjacentHTML", "eval(", "keydown"):
             assert forbidden not in cve_js, f"Forbidden {forbidden} in {js_name}"

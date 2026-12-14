@@ -356,7 +356,7 @@ def test_godel_c3_frontend_inflight_error_close_reopen_and_ticket_jump() -> None
     if node is None:
         pytest.skip("Node.js runtime not available")
 
-    loop_js_path = STATIC_DIR / "js" / "38c-security-audit-loop.js"
+    loop_js_path = STATIC_DIR / "js" / "security-audit-loop.js"
     script = r"""
 const fs = require("fs");
 const vm = require("vm");

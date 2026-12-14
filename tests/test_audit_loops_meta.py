@@ -359,8 +359,8 @@ def test_godel_symlink_oversized_corrupt_and_stale_disk_loops_safe(tmp_path: Pat
 
 def test_audit_loops_css_tokens_radii_hover_cls_and_file_budgets(tmp_path: Path) -> None:
     css_path = STATIC_DIR / "css" / "audit-loops-meta.css"
-    js_path = STATIC_DIR / "js" / "38g-audit-loops-meta.js"
-    svg_js_path = STATIC_DIR / "js" / "38h-audit-loops-meta-svg.js"
+    js_path = STATIC_DIR / "js" / "audit-loops-meta.js"
+    svg_js_path = STATIC_DIR / "js" / "audit-loops-meta-svg.js"
     collector_path = REPO_ROOT / "src" / "nostromo_hq" / "collectors" / "audit_loops.py"
     models_path = REPO_ROOT / "src" / "nostromo_hq" / "models" / "audit_loops.py"
     routes_path = REPO_ROOT / "src" / "nostromo_hq" / "routes" / "audit_loops.py"
@@ -503,7 +503,7 @@ def test_audit_loops_meta_frontend_des1_to_des8_and_godel_in_node() -> None:
 
 
 def test_audit_loop_graph_nodes_wire_real_report_modal_handlers() -> None:
-    svg_js = (STATIC_DIR / "js" / "38h-audit-loops-meta-svg.js").read_text(encoding="utf-8")
+    svg_js = (STATIC_DIR / "js" / "audit-loops-meta-svg.js").read_text(encoding="utf-8")
     assert "openProjectRefactorAuditReport" in svg_js
     assert "openProjectSecurityAuditReport" in svg_js
     assert "openRefactorAuditModal" not in svg_js

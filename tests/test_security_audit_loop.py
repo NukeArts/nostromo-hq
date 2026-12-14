@@ -534,11 +534,11 @@ def test_api_endpoints_validation_conflict_and_standalone_deduplication(tmp_path
 
 def test_frontend_static_guardrails_and_file_size_budgets() -> None:
     loop_py = REPO_ROOT / "src" / "nostromo_hq" / "collectors" / "security_audit_loop.py"
-    loop_js = STATIC_DIR / "js" / "38c-security-audit-loop.js"
+    loop_js = STATIC_DIR / "js" / "security-audit-loop.js"
     loop_css = STATIC_DIR / "css" / "security-audit-loop.css"
     proj_html = STATIC_DIR / "partials" / "04-modals-projects.html"
     audit_html = STATIC_DIR / "partials" / "05-modals-audit-dialogue.html"
-    design_js = STATIC_DIR / "js" / "37-fetch-project-design-config.js"
+    design_js = STATIC_DIR / "js" / "design-studio-modal.js"
 
     # Line count budgets
     assert len(loop_py.read_text(encoding="utf-8").splitlines()) <= 600
@@ -546,10 +546,10 @@ def test_frontend_static_guardrails_and_file_size_budgets() -> None:
     assert len(loop_css.read_text(encoding="utf-8").splitlines()) <= 300
     assert len(design_js.read_text(encoding="utf-8").splitlines()) <= 750
     for touched in (
-        STATIC_DIR / "js" / "01-config-state.js",
-        STATIC_DIR / "js" / "09-render-project-modal-data.js",
-        STATIC_DIR / "js" / "38-dispatch-security-audit-fix.js",
-        STATIC_DIR / "js" / "39-bind-design-studio-events.js",
+        STATIC_DIR / "js" / "config-state.js",
+        STATIC_DIR / "js" / "project-modal.js",
+        STATIC_DIR / "js" / "security-audit-modal.js",
+        STATIC_DIR / "js" / "design-studio-events.js",
         proj_html,
         audit_html,
     ):
@@ -617,7 +617,7 @@ def test_frontend_loop_vm_rendering_phase_labels_and_poll_teardown() -> None:
     if node is None:
         pytest.skip("Node.js runtime not available")
 
-    loop_js_path = STATIC_DIR / "js" / "38c-security-audit-loop.js"
+    loop_js_path = STATIC_DIR / "js" / "security-audit-loop.js"
     script = r"""
 const fs = require("fs");
 const vm = require("vm");

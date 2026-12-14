@@ -477,8 +477,8 @@ def test_godel_concurrent_security_and_refactor_loops_and_proc_isolation(tmp_pat
 
 def test_godel_frontend_xss_escape_stack_maximize_scroll_lock_and_poll_teardown() -> None:
     # Static hygiene checks: zero innerHTML/eval/keydown/title=/hardcoded colors, <= 800 lines
-    ref_js = (STATIC_DIR / "js" / "38e-refactor-audit.js").read_text(encoding="utf-8")
-    loop_js = (STATIC_DIR / "js" / "38f-refactor-audit-loop.js").read_text(encoding="utf-8")
+    ref_js = (STATIC_DIR / "js" / "refactor-audit.js").read_text(encoding="utf-8")
+    loop_js = (STATIC_DIR / "js" / "refactor-audit-loop.js").read_text(encoding="utf-8")
     ref_css = (STATIC_DIR / "css" / "refactor-audit.css").read_text(encoding="utf-8")
     proj_html = (STATIC_DIR / "partials" / "04-modals-projects.html").read_text(encoding="utf-8")
     ref_html = (STATIC_DIR / "partials" / "05b-modal-refactor-audit.html").read_text(
@@ -936,8 +936,8 @@ console.log("GODEL_FRONTEND_PROBES_OK");
             "-e",
             script,
             str(app_js),
-            str(STATIC_DIR / "js" / "38e-refactor-audit.js"),
-            str(STATIC_DIR / "js" / "38f-refactor-audit-loop.js"),
+            str(STATIC_DIR / "js" / "refactor-audit.js"),
+            str(STATIC_DIR / "js" / "refactor-audit-loop.js"),
         ],
         capture_output=True,
         text=True,

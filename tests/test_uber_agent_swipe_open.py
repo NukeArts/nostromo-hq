@@ -69,13 +69,13 @@ def _run_swipe_scenario(tmp_path: Path, scenario: str) -> dict[str, object]:
 def test_swipe_open_module_bundled_and_within_line_budget(tmp_path: Path) -> None:
     """Verify modular file structure, cache-busting serving, and zero extra mobile chrome."""
     repo_root = Path(__file__).resolve().parent.parent
-    swipe_mod = repo_root / "src/nostromo_hq/static/js/34b-uber-agent-swipe-open.js"
+    swipe_mod = repo_root / "src/nostromo_hq/static/js/uber-agent-swipe-open.js"
     assert swipe_mod.is_file()
     assert len(swipe_mod.read_text(encoding="utf-8").splitlines()) <= 500
 
     for rel in (
-        "src/nostromo_hq/static/js/33-build-uber-message-node.js",
-        "src/nostromo_hq/static/js/34-close-uber-agent-drawer.js",
+        "src/nostromo_hq/static/js/uber-agent-messages.js",
+        "src/nostromo_hq/static/js/uber-agent-drawer.js",
     ):
         assert len((repo_root / rel).read_text(encoding="utf-8").splitlines()) <= 800
 

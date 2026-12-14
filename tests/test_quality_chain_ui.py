@@ -38,12 +38,12 @@ def test_tkt0144_modularity_css_tokens_hover_cls_and_xss_hygiene() -> None:
         Path("src/nostromo_hq/collectors/quality_chain.py"),
         Path("src/nostromo_hq/routes/quality_chain.py"),
         Path("src/nostromo_hq/static/css/quality-chain.css"),
-        Path("src/nostromo_hq/static/js/38l-quality-chain.js"),
+        Path("src/nostromo_hq/static/js/quality-chain.js"),
         Path("src/nostromo_hq/static/partials/03-boss-and-agents.html"),
         Path("src/nostromo_hq/static/partials/04-modals-projects.html"),
-        Path("src/nostromo_hq/static/js/09-render-project-modal-data.js"),
-        Path("src/nostromo_hq/static/js/29-set-active-tab.js"),
-        Path("src/nostromo_hq/static/js/31-bind-events.js"),
+        Path("src/nostromo_hq/static/js/project-modal.js"),
+        Path("src/nostromo_hq/static/js/navigation-and-refresh.js"),
+        Path("src/nostromo_hq/static/js/events-and-theme.js"),
     ]
     for rel in files:
         lines = (REPO_ROOT / rel).read_text(encoding="utf-8").splitlines()
@@ -64,7 +64,7 @@ def test_tkt0144_modularity_css_tokens_hover_cls_and_xss_hygiene() -> None:
     assert ".qc-meta-panel" in bundled_css
     assert ".qc-workflow-graph" in bundled_css
 
-    js_text = (STATIC_DIR / "js" / "38l-quality-chain.js").read_text(encoding="utf-8")
+    js_text = (STATIC_DIR / "js" / "quality-chain.js").read_text(encoding="utf-8")
     for forbidden in (
         "innerHTML",
         "outerHTML",
@@ -76,7 +76,7 @@ def test_tkt0144_modularity_css_tokens_hover_cls_and_xss_hygiene() -> None:
         '"wheel"',
         "'wheel'",
     ):
-        assert forbidden not in js_text, f"Forbidden token {forbidden} in 38l-quality-chain.js"
+        assert forbidden not in js_text, f"Forbidden token {forbidden} in quality-chain.js"
 
     assembled = read_assembled_index_html(STATIC_DIR)
     for token in (
@@ -335,7 +335,7 @@ vm.runInContext(qcJs, sandbox);
   process.exit(1);
 });
 """
-    qc_js_path = STATIC_DIR / "js" / "38l-quality-chain.js"
+    qc_js_path = STATIC_DIR / "js" / "quality-chain.js"
     proc = subprocess.run(
         [node, "-e", script, str(qc_js_path)],
         capture_output=True,

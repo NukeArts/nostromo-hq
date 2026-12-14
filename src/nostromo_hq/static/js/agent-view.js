@@ -521,6 +521,6 @@
       swapChildren(summaryPanel, summaryHeader, summaryBody);
     }
 
-    // @include js/agent-view/01-scaffold.js
-    // @include js/agent-view/02-artifacts.js
-    // @include js/agent-view/03-history.js
+    // @include js/agent-view/scaffold.js
+    // @include js/agent-view/artifacts.js
+    // @include js/agent-view/history.js

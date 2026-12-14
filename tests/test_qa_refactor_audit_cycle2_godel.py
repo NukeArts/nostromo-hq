@@ -172,7 +172,7 @@ def test_godel_c2_trigger_refactor_audit_project_switch_races() -> None:
     if node is None:
         pytest.skip("Node.js runtime not available")
 
-    ref_js = STATIC_DIR / "js" / "38e-refactor-audit.js"
+    ref_js = STATIC_DIR / "js" / "refactor-audit.js"
     script = r"""
 const fs = require("fs");
 const vm = require("vm");
@@ -351,7 +351,7 @@ def test_godel_c2_ticket_status_formatting_boundaries_and_precedence() -> None:
         pytest.skip("Node.js runtime not available")
 
     app_js = materialized_app_js_path()
-    ref_js = STATIC_DIR / "js" / "38e-refactor-audit.js"
+    ref_js = STATIC_DIR / "js" / "refactor-audit.js"
     script = r"""
 const fs = require("fs");
 const vm = require("vm");

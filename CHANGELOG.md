@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.7.2] — 2026-12-14
+
+### Changed
+- **Semantic Domain JS Modules & Explicit Bundle Manifest (`TKT-0176`):** Renamed all 53 numbered top-level JS modules under `src/nostromo_hq/static/js/` and 3 nested `agent-view/` includes to human-readable semantic domain filenames via `git mv`, added an explicit `JS_BUNDLE_ORDER` manifest in `src/nostromo_hq/static_assets.py` preserving exact pre-refactor load order and byte-for-byte bundle parity (`1229284` bytes, `sha256[:8] == 114b079b`), updated all 14 affected tests, and added `tests/test_js_manifest_and_naming.py` guardrails.
+
 ## [v0.7.1] — 2026-12-14
 
 ### Changed

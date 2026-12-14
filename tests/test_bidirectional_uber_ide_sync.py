@@ -310,8 +310,8 @@ def test_frontend_single_chat_drawer_and_preamble_honesty(tmp_path: Path) -> Non
         "src/nostromo_hq/collectors/uber_handoff.py",
         "src/nostromo_hq/collectors/uber_cli_sync.py",
         "src/nostromo_hq/collectors/uber_agent.py",
-        "src/nostromo_hq/static/js/33-build-uber-message-node.js",
-        "src/nostromo_hq/static/js/34-close-uber-agent-drawer.js",
+        "src/nostromo_hq/static/js/uber-agent-messages.js",
+        "src/nostromo_hq/static/js/uber-agent-drawer.js",
     ):
         line_count = len((repo_root / rel).read_text(encoding="utf-8").splitlines())
         assert line_count <= 800, f"{rel} exceeded 800 lines ({line_count})"

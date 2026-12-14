@@ -170,7 +170,7 @@ def test_godel_c3_dispatch_fix_cross_project_and_mid_refresh_races() -> None:
     if node is None:
         pytest.skip("Node.js runtime not available")
 
-    ref_js = STATIC_DIR / "js" / "38e-refactor-audit.js"
+    ref_js = STATIC_DIR / "js" / "refactor-audit.js"
     script = r"""
 const fs = require("fs");
 const vm = require("vm");
@@ -419,7 +419,7 @@ def test_godel_c3_font_cycling_view_persistence_and_prose_dom_matching() -> None
     if node is None:
         pytest.skip("Node.js runtime not available")
 
-    ref_js = STATIC_DIR / "js" / "38e-refactor-audit.js"
+    ref_js = STATIC_DIR / "js" / "refactor-audit.js"
     script = r"""
 const fs = require("fs");
 const vm = require("vm");

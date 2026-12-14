@@ -547,7 +547,7 @@ def test_refactor_audit_ticket_status_labels_human_readable_title_case() -> None
         / "nostromo_hq"
         / "static"
         / "js"
-        / "38e-refactor-audit.js"
+        / "refactor-audit.js"
     )
     script = r"""
 const fs = require("fs");
@@ -727,7 +727,7 @@ def test_refactor_audit_report_fetch_guards_stale_project_switch() -> None:
         / "nostromo_hq"
         / "static"
         / "js"
-        / "38e-refactor-audit.js"
+        / "refactor-audit.js"
     )
     script = r"""
 const fs = require("fs"), vm = require("vm"), assert = require("assert");

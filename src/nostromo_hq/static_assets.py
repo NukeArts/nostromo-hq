@@ -61,6 +61,66 @@ CSS_BUNDLE_ORDER: tuple[str, ...] = (
     "quality-chain.css",
 )
 
+# Explicit JS module load order for ``src/nostromo_hq/static/js/``.
+# Modules listed here are concatenated first inside the bundle IIFE in this exact
+# sequence; any unlisted ``*.js`` files (e.g. in isolated test fixtures) are
+# appended sorted by filename.
+JS_BUNDLE_ORDER: tuple[str, ...] = (
+    "config-state.js",
+    "tooltips-and-dom.js",
+    "verdict-format.js",
+    "activity-notes.js",
+    "dialogue-parser.js",
+    "cpu-sparkline.js",
+    "metrics-report.js",
+    "workspace-dirty-panel.js",
+    "project-modal.js",
+    "workspaces.js",
+    "telemetry.js",
+    "workloads.js",
+    "containers.js",
+    "markdown.js",
+    "agent-running-strip.js",
+    "agent-view.js",
+    "agents.js",
+    "crew-pipeline.js",
+    "boss-workflow-graph.js",
+    "boss-workflow-svg.js",
+    "report-verdict.js",
+    "boss-crew-friction.js",
+    "boss-crew-controls.js",
+    "crew-slot-cards.js",
+    "boss-active-crews.js",
+    "boss-dialogue-triage.js",
+    "boss-ticket-detail.js",
+    "boss-tickets.js",
+    "navigation-and-refresh.js",
+    "draggable-modals.js",
+    "events-and-theme.js",
+    "project-docs-and-uber-helpers.js",
+    "uber-agent-messages.js",
+    "uber-agent-drawer.js",
+    "uber-agent-swipe-open.js",
+    "activity-timeline.js",
+    "design-studio-launcher.js",
+    "design-studio-modal.js",
+    "security-audit-modal.js",
+    "overnight-pool.js",
+    "security-audit-loop.js",
+    "ticket-estimator.js",
+    "refactor-audit.js",
+    "refactor-audit-loop.js",
+    "audit-loops-meta.js",
+    "dependencies.js",
+    "audit-loops-meta-svg.js",
+    "dependencies-render.js",
+    "workspace-quality-posture.js",
+    "dependencies-cve.js",
+    "dependencies-cve-render.js",
+    "quality-chain.js",
+    "design-studio-events.js",
+)
+
 
 def _hash_bytes(data: bytes) -> str:
     """Compute a deterministic 8-char lowercase SHA-256 digest."""
@@ -213,6 +273,7 @@ def get_bundled_js(static_dir: Path) -> tuple[bytes, str] | None:
         suffix=".js",
         fallback_name="app.js",
         wrap_iife=True,
+        manifest_order=JS_BUNDLE_ORDER,
     )
 
 

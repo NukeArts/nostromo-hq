@@ -42,8 +42,8 @@ def test_frontend_static_hygiene_dual_theme_and_modularity() -> None:
         Path("src/nostromo_hq/routes/dependencies.py"),
         Path("src/nostromo_hq/static/partials/05c-modal-dependencies.html"),
         Path("src/nostromo_hq/static/css/dependencies.css"),
-        Path("src/nostromo_hq/static/js/38g-dependencies.js"),
-        Path("src/nostromo_hq/static/js/38h-dependencies-render.js"),
+        Path("src/nostromo_hq/static/js/dependencies.js"),
+        Path("src/nostromo_hq/static/js/dependencies-render.js"),
     ]
     repo_root = Path(__file__).resolve().parents[1]
     for rel_path in files_to_check:
@@ -51,7 +51,7 @@ def test_frontend_static_hygiene_dual_theme_and_modularity() -> None:
         assert len(text.splitlines()) <= 800, f"{rel_path} exceeded 800 lines"
 
     # JS XSS & wheel-hijack guardrails
-    for js_name in ("38g-dependencies.js", "38h-dependencies-render.js"):
+    for js_name in ("dependencies.js", "dependencies-render.js"):
         js_src = (STATIC_DIR / "js" / js_name).read_text(encoding="utf-8")
         for forbidden in ("innerHTML", "outerHTML", "insertAdjacentHTML", "eval(", "keydown"):
             assert forbidden not in js_src, f"Forbidden {forbidden} in {js_name}"

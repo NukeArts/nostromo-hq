@@ -347,7 +347,7 @@ def test_godel_frontend_concurrent_polls_and_modal_teardown() -> None:
     assert syntax_proc.returncode == 0, f"Bundled app.js syntax error: {syntax_proc.stderr}"
 
     # 2. Adversarial Node VM probes for concurrent out-of-order polls and dual-modal teardown
-    loop_js_path = STATIC_DIR / "js" / "38c-security-audit-loop.js"
+    loop_js_path = STATIC_DIR / "js" / "security-audit-loop.js"
     script = r"""
 const fs = require("fs");
 const vm = require("vm");
@@ -815,7 +815,7 @@ def test_godel_same_project_modal_open_during_inflight_start() -> None:
     if node is None:
         pytest.skip("Node.js runtime not available")
 
-    loop_js_path = STATIC_DIR / "js" / "38c-security-audit-loop.js"
+    loop_js_path = STATIC_DIR / "js" / "security-audit-loop.js"
     script = r"""
 const fs = require("fs");
 const vm = require("vm");

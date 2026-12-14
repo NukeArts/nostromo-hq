@@ -464,7 +464,7 @@ def test_frontend_static_guardrails_css_tokens_and_file_sizes(tmp_path: Path) ->
     """Verifies CSS token discipline, zero hardcoded hex, zero bad DOM patterns, and file sizes."""
     repo_root = Path(__file__).resolve().parents[1]
     css_path = repo_root / "src" / "nostromo_hq" / "static" / "css" / "ticket-estimator.css"
-    js_path = repo_root / "src" / "nostromo_hq" / "static" / "js" / "38c-ticket-estimator.js"
+    js_path = repo_root / "src" / "nostromo_hq" / "static" / "js" / "ticket-estimator.js"
     estimator_py = repo_root / "src" / "nostromo_hq" / "collectors" / "ticket_estimator.py"
 
     # Line count budget (<= 800 lines on all new & touched source files)
@@ -475,8 +475,8 @@ def test_frontend_static_guardrails_css_tokens_and_file_sizes(tmp_path: Path) ->
         repo_root / "src" / "nostromo_hq" / "models" / "agents.py",
         repo_root / "src" / "nostromo_hq" / "collectors" / "tickets.py",
         repo_root / "src" / "nostromo_hq" / "routes" / "operations.py",
-        repo_root / "src" / "nostromo_hq" / "static" / "js" / "27-render-boss-ticket-detail.js",
-        repo_root / "src" / "nostromo_hq" / "static" / "js" / "28-navigate-to-board-artifact.js",
+        repo_root / "src" / "nostromo_hq" / "static" / "js" / "boss-ticket-detail.js",
+        repo_root / "src" / "nostromo_hq" / "static" / "js" / "boss-tickets.js",
     ):
         line_count = len(src_file.read_text(encoding="utf-8").splitlines())
         assert line_count <= 800, f"{src_file.name} exceeds 800 lines ({line_count})"
