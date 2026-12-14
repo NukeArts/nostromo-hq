@@ -12,6 +12,7 @@ import subprocess
 import tomllib
 import zipfile
 from pathlib import Path
+from types import ModuleType
 from urllib.parse import quote
 
 from nostromo_hq.models import (
@@ -35,13 +36,13 @@ class ProjectOverviewError(Exception):
         self.detail = detail
 
 
-def _get_ws_mod():
+def _get_ws_mod() -> ModuleType:
     import nostromo_hq.collectors.workspaces as _ws
 
     return _ws
 
 
-def _get_subprocess():
+def _get_subprocess() -> ModuleType:
     return _get_ws_mod().subprocess
 
 

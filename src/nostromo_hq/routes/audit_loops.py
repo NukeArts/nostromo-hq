@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from fastapi import FastAPI
 
 from nostromo_hq.collectors.audit_loops import collect_audit_loops
@@ -15,7 +13,6 @@ def register_audit_loops_routes(
     app: FastAPI,
     *,
     settings: DashboardSettings,
-    facade: Any,  # noqa: ARG001
 ) -> None:
     """Register the aggregated GET /api/audit-loops endpoint."""
     crew_manager = app.state.crew_manager

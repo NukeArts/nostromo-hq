@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException, Request
 
 from nostromo_hq.collectors._audit_base import AuditError
 from nostromo_hq.config import DashboardSettings
+from nostromo_hq.routes.facade import RouteFacade
 from nostromo_hq.routes.http_utils import read_bounded_json_object
 
 
@@ -107,7 +108,7 @@ def register_audit_route_set(
     app: FastAPI,
     *,
     settings: DashboardSettings,
-    facade: Any,
+    facade: RouteFacade,
     spec: AuditRouteSpec,
 ) -> None:
     """Register the standard 7 standalone audit + autonomous loop endpoints for a domain."""

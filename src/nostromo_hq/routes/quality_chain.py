@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import Body, FastAPI, HTTPException
 
 from nostromo_hq.collectors.quality_chain import QualityChainError
-from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models.quality_chain import (
     QualityChainItem,
     QualityChainOvernightRequest,
@@ -19,9 +18,6 @@ from nostromo_hq.models.quality_chain import (
 
 def register_quality_chain_routes(
     app: FastAPI,
-    *,
-    settings: DashboardSettings,  # noqa: ARG001
-    facade: Any,  # noqa: ARG001
 ) -> None:
     """Register GET /api/quality-chains and project chain start/stop/overnight routes."""
     quality_chain_manager = app.state.quality_chain_manager

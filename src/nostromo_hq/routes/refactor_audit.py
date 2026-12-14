@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from fastapi import FastAPI
 
 from nostromo_hq.collectors.refactor_audit import RefactorAuditError
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.routes._audit_routes import AuditRouteSpec, register_audit_route_set
+from nostromo_hq.routes.facade import RouteFacade
 
 _REFACTOR_AUDIT_ROUTE_SPEC = AuditRouteSpec(
     slug="refactor-audit",
@@ -26,7 +25,7 @@ def register_refactor_audit_routes(
     app: FastAPI,
     *,
     settings: DashboardSettings,
-    facade: Any,
+    facade: RouteFacade,
 ) -> None:
     """Register the 7 Refactor Audit and Refactor Until Clean loop endpoints."""
     register_audit_route_set(

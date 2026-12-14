@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import shlex
 from pathlib import Path
+from types import ModuleType
 
 from nostromo_hq.collectors.crew_parsing import (
     _format_mtime_iso,
@@ -19,7 +20,7 @@ from nostromo_hq.models import CrewRunInfo, CrewSource, CrewStageStep
 logger = logging.getLogger(__name__)
 
 
-def _get_crew_os():
+def _get_crew_os() -> ModuleType:
     import nostromo_hq.collectors.crew as _crew
 
     return _crew.os
