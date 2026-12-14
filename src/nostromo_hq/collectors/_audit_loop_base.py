@@ -401,12 +401,17 @@ class _BaseAuditLoopManager:
         cfg = self.LOOP_CONFIG
         if self._audit_runner is not None:
             return self._audit_runner(proj, project_dir, round_num)
+        extra_args: list[str] = []
+        if round_num >= 2:
+            extra_args.extend(["--round", str(round_num)])
+            if cfg.audit_noun == "refactor":
+                extra_args.append("--verify-only")
         if self._audit_manager and self._audit_manager._command_runner:
             return self._audit_manager._command_runner(
-                [cfg.cli_name, str(project_dir)], project_dir
+                [cfg.cli_name, str(project_dir), *extra_args], project_dir
             )
         proc = subprocess.run(
-            [cfg.cli_resolver(), str(project_dir)],
+            [cfg.cli_resolver(), str(project_dir), *extra_args],
             cwd=str(project_dir),
             capture_output=True,
             text=True,

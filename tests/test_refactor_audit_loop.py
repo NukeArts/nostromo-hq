@@ -436,3 +436,33 @@ console.log(JSON.stringify({{ idle, active, clean, stalled, stopped, failed }}))
     assert out["stopped"][-1]["state"] == "skipped"
     assert out["failed"][-1]["label"] == "Failed"
     assert out["failed"][-1]["state"] == "failed"
+
+
+def test_refactor_audit_loop_passes_verify_only_on_round_two_and_above(tmp_path: Path) -> None:
+    """Round 1 runs a full audit; Round 2+ passes --round N --verify-only to stop churn."""
+    ws = tmp_path / "ws"
+    proj = ws / "demo-app"
+    (proj / ".agent-board").mkdir(parents=True)
+    settings = DashboardSettings(
+        workspace_dir=ws,
+        refactor_loops_dir=tmp_path / "ref-loops",
+    )
+    recorded_cmds: list[list[str]] = []
+
+    def fake_runner(cmd: list[str], _cwd: Path) -> tuple[int, str]:
+        recorded_cmds.append(list(cmd))
+        return 0, ""
+
+    audit_mgr = RefactorAuditManager(settings, command_runner=fake_runner)
+    loop_mgr = RefactorAuditLoopManager(settings, refactor_audit_manager=audit_mgr)
+
+    assert loop_mgr._execute_audit("demo-app", proj, 1) == (0, "")
+    assert loop_mgr._execute_audit("demo-app", proj, 2) == (0, "")
+    assert recorded_cmds[0] == ["nostromo-refactor-audit", str(proj)]
+    assert recorded_cmds[1] == [
+        "nostromo-refactor-audit",
+        str(proj),
+        "--round",
+        "2",
+        "--verify-only",
+    ]
