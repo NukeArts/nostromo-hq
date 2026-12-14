@@ -536,8 +536,8 @@ def test_frontend_static_guardrails_and_file_size_budgets() -> None:
     loop_py = REPO_ROOT / "src" / "nostromo_hq" / "collectors" / "security_audit_loop.py"
     loop_js = STATIC_DIR / "js" / "security-audit-loop.js"
     loop_css = STATIC_DIR / "css" / "security-audit-loop.css"
-    proj_html = STATIC_DIR / "partials" / "04-modals-projects.html"
-    audit_html = STATIC_DIR / "partials" / "05-modals-audit-dialogue.html"
+    proj_html = STATIC_DIR / "partials" / "modals-projects.html"
+    audit_html = STATIC_DIR / "partials" / "modals-audit-dialogue.html"
     design_js = STATIC_DIR / "js" / "design-studio-modal.js"
 
     # Line count budgets

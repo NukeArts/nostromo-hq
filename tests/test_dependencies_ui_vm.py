@@ -40,7 +40,7 @@ def test_frontend_static_hygiene_dual_theme_and_modularity() -> None:
         Path("src/nostromo_hq/collectors/dependencies_parsers_extra.py"),
         Path("src/nostromo_hq/collectors/dependencies_sbom.py"),
         Path("src/nostromo_hq/routes/dependencies.py"),
-        Path("src/nostromo_hq/static/partials/05c-modal-dependencies.html"),
+        Path("src/nostromo_hq/static/partials/modal-dependencies.html"),
         Path("src/nostromo_hq/static/css/dependencies.css"),
         Path("src/nostromo_hq/static/js/dependencies.js"),
         Path("src/nostromo_hq/static/js/dependencies-render.js"),
@@ -70,9 +70,7 @@ def test_frontend_static_hygiene_dual_theme_and_modularity() -> None:
     assert ".deps-toggle-btn.is-drift-active:hover" in css_src
 
     # HTML zero native title="..." tooltips
-    modal_html = (STATIC_DIR / "partials" / "05c-modal-dependencies.html").read_text(
-        encoding="utf-8"
-    )
+    modal_html = (STATIC_DIR / "partials" / "modal-dependencies.html").read_text(encoding="utf-8")
     assert " title=" not in modal_html
     assembled_html = read_assembled_index_html(STATIC_DIR)
     assert 'id="workspace-libraries-btn"' in assembled_html

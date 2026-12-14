@@ -480,10 +480,8 @@ def test_godel_frontend_xss_escape_stack_maximize_scroll_lock_and_poll_teardown(
     ref_js = (STATIC_DIR / "js" / "refactor-audit.js").read_text(encoding="utf-8")
     loop_js = (STATIC_DIR / "js" / "refactor-audit-loop.js").read_text(encoding="utf-8")
     ref_css = (STATIC_DIR / "css" / "refactor-audit.css").read_text(encoding="utf-8")
-    proj_html = (STATIC_DIR / "partials" / "04-modals-projects.html").read_text(encoding="utf-8")
-    ref_html = (STATIC_DIR / "partials" / "05b-modal-refactor-audit.html").read_text(
-        encoding="utf-8"
-    )
+    proj_html = (STATIC_DIR / "partials" / "modals-projects.html").read_text(encoding="utf-8")
+    ref_html = (STATIC_DIR / "partials" / "modal-refactor-audit.html").read_text(encoding="utf-8")
 
     for src_text in (ref_js, loop_js):
         assert len(src_text.splitlines()) <= 800
