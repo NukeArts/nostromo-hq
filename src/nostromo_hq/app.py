@@ -230,6 +230,8 @@ def create_app(
         sampler_task: asyncio.Task[None] | None = None
         if resolved_settings.metrics_sample_interval_sec > 0:
             sampler_task = asyncio.create_task(_metrics_sampler_loop())
+        security_audit_loop_manager.resume_interrupted_loops()
+        refactor_audit_loop_manager.resume_interrupted_loops()
         try:
             yield
         finally:
@@ -238,8 +240,8 @@ def create_app(
                 with contextlib.suppress(asyncio.CancelledError):
                     await sampler_task
             await uber_agent_manager.shutdown()
-            security_audit_loop_manager.shutdown()
-            refactor_audit_loop_manager.shutdown()
+            security_audit_loop_manager.shutdown(preserve_for_resume=True)
+            refactor_audit_loop_manager.shutdown(preserve_for_resume=True)
 
     app = FastAPI(
         title="nostromo-hq",

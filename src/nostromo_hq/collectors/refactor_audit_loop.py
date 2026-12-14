@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from nostromo_hq.collectors._loop_resume import scan_resumable_loop_states
 from nostromo_hq.collectors.refactor_audit import (
     RefactorAuditError,
     RefactorAuditManager,
@@ -240,7 +241,12 @@ class RefactorAuditLoopManager:
     def _finish_locked(self, proj: str, state: dict[str, Any], phase: str, **kw: Any) -> None:
         now = _utc_iso()
         state.update(
-            running=False, phase=phase, active_ticket_keys=[], finished_at=now, updated_at=now
+            running=False,
+            phase=phase,
+            active_ticket_keys=[],
+            resume_on_restart=False,
+            finished_at=now,
+            updated_at=now,
         )
         if "stop_requested" in kw:
             state["stop_requested"] = kw["stop_requested"]
@@ -334,14 +340,95 @@ class RefactorAuditLoopManager:
                 self._finish_locked(proj, state, "stopped", stop_requested=True)
             return copy.deepcopy(state)
 
-    def shutdown(self) -> None:
+    def shutdown(self, *, preserve_for_resume: bool = False) -> None:
         with self._lock:
             for proj, ev in list(self._stop_events.items()):
                 ev.set()
                 if (st := self._states.get(proj)) and st.get("running"):
                     with contextlib.suppress(Exception):
-                        self._finish_locked(proj, st, "stopped", stop_requested=True)
+                        if preserve_for_resume and not st.get("stop_requested"):
+                            st["resume_on_restart"] = True
+                            st["updated_at"] = _utc_iso()
+                            self._persist_locked(proj, st)
+                        else:
+                            self._finish_locked(proj, st, "stopped", stop_requested=True)
             self._active_tokens.clear()
+
+    def resume_interrupted_loops(self) -> list[str]:
+        """Auto-resume loops preserved across a graceful nostromo-hq server restart."""
+        resumed: list[str] = []
+        candidates = scan_resumable_loop_states(self._settings.refactor_loops_dir)
+        for project_name, raw in candidates:
+            try:
+                project_dir = _resolve_project_dir(self._settings.workspace_dir, project_name)
+                proj = project_dir.name
+            except RefactorAuditError:
+                continue
+
+            sev = str(raw.get("target_severity") or DEFAULT_TARGET_SEVERITY).strip().lower()
+            if sev not in SEVERITY_MATCH_SETS:
+                sev = DEFAULT_TARGET_SEVERITY
+            max_rounds = min(
+                MAX_MAX_ROUNDS,
+                _safe_int(raw.get("max_rounds"), DEFAULT_MAX_ROUNDS, minimum=1),
+            )
+            round_num = min(max_rounds, _safe_int(raw.get("round"), 1, minimum=1))
+            phase = str(raw.get("phase") or "auditing").strip().lower()
+            state = _default_state(
+                proj, sev, max_rounds, bool(raw.get("stop_on_no_progress", True))
+            )
+            raw_history = raw.get("history")
+            if isinstance(raw_history, list):
+                state["history"] = [
+                    {
+                        "round": _safe_int(item.get("round"), idx + 1, minimum=1),
+                        "counts": dict(item.get("counts") or {}),
+                        "matching_count": _safe_int(item.get("matching_count"), 0),
+                        "finding_ids": _str_list(item.get("finding_ids")),
+                        "ticket_keys": _str_list(item.get("ticket_keys")),
+                    }
+                    for idx, item in enumerate(raw_history)
+                    if isinstance(item, dict)
+                ]
+            active_tickets = _str_list(raw.get("active_ticket_keys"), strip=True)
+            now = _utc_iso()
+            state.update(
+                running=True,
+                round=round_num,
+                phase=phase,
+                active_ticket_keys=active_tickets,
+                started_at=raw.get("started_at") or now,
+                updated_at=now,
+                finished_at=None,
+                stop_requested=False,
+                resume_on_restart=False,
+            )
+
+            token, stop_ev = uuid.uuid4().hex, threading.Event()
+            with self._lock:
+                if proj in self._active_tokens:
+                    continue
+                self._states[proj] = state
+                self._stop_events[proj] = stop_ev
+                self._active_tokens[proj] = token
+                with contextlib.suppress(Exception):
+                    self._persist_locked(proj, state)
+
+            logger.info(
+                "Auto-resuming refactor loop for %s at round %d/%d (%s)",
+                proj,
+                round_num,
+                max_rounds,
+                phase,
+            )
+            threading.Thread(
+                target=self._run_loop_worker,
+                args=(proj, project_dir, token, stop_ev, phase),
+                daemon=True,
+                name=f"refactor-loop-{proj}",
+            ).start()
+            resumed.append(proj)
+        return resumed
 
     def _mutate(self, proj: str, token: str, **updates: Any) -> bool:
         with self._lock:
@@ -436,7 +523,12 @@ class RefactorAuditLoopManager:
         return False
 
     def _run_loop_worker(
-        self, proj: str, project_dir: Path, token: str, stop_ev: threading.Event
+        self,
+        proj: str,
+        project_dir: Path,
+        token: str,
+        stop_ev: threading.Event,
+        resume_phase: str | None = None,
     ) -> None:
         with self._lock:
             st = self._states.get(proj)
@@ -444,10 +536,51 @@ class RefactorAuditLoopManager:
                 return
             sev, max_rounds = str(st["target_severity"]), int(st["max_rounds"])
             stop_no_prog = bool(st.get("stop_on_no_progress", True))
+            start_round = max(1, int(st.get("round") or 1))
+            existing_history = copy.deepcopy(st.get("history") or [])
+            resumed_tickets = list(st.get("active_ticket_keys") or [])
 
-        allowed, prev_ids = SEVERITY_MATCH_SETS[sev], []
+        allowed = SEVERITY_MATCH_SETS[sev]
+        prev_ids: list[str] = []
+        if existing_history:
+            prev_ids = _str_list(existing_history[-1].get("finding_ids"))
+
         try:
-            for r in range(1, max_rounds + 1):
+            if resume_phase == "waiting_crews" and resumed_tickets:
+                if not self._wait_for_tickets(proj, token, resumed_tickets, stop_ev):
+                    return
+                start_round += 1
+            elif resume_phase == "fixing" and existing_history:
+                last_entry = existing_history[-1]
+                if int(last_entry.get("round") or 0) == start_round:
+                    tkeys = _str_list(last_entry.get("ticket_keys"), strip=True)
+                    if not tkeys:
+                        match_ids = _str_list(last_entry.get("finding_ids"))
+                        if match_ids:
+                            tkeys = self._dispatch_fixes(proj, sev, match_ids)
+                            if stop_ev.is_set():
+                                return
+                            if not tkeys:
+                                msg = (
+                                    f"Fix dispatch on Round {start_round} "
+                                    "produced no refactoring tickets."
+                                )
+                                self._finalize(proj, token, "failed", friction=msg, error=msg)
+                                return
+                            if not self._mutate(
+                                proj,
+                                token,
+                                round_tickets=tkeys,
+                                active_ticket_keys=tkeys,
+                                phase="waiting_crews",
+                            ):
+                                return
+                    if tkeys:
+                        if not self._wait_for_tickets(proj, token, tkeys, stop_ev):
+                            return
+                        start_round += 1
+
+            for r in range(start_round, max_rounds + 1):
                 if stop_ev.is_set() or not self._mutate(
                     proj, token, round=r, phase="auditing", active_ticket_keys=[]
                 ):
