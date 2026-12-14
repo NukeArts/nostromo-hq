@@ -312,18 +312,6 @@
       });
     }
     if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-      window.addEventListener("popstate", (event) => {
-        if (state.bossDialogueModalIgnoringPopstate) {
-          state.bossDialogueModalIgnoringPopstate = false;
-          return;
-        }
-        if (
-          state.bossDialogueModalOpen &&
-          !(event && event.state && event.state.__bossDialogueModal)
-        ) {
-          closeBossDialogueModal({ restoreFocus: true, fromPopstate: true });
-        }
-      });
       window.addEventListener("resize", () => updateBossDialogueJumpLatest());
     }
 

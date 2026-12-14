@@ -5,7 +5,13 @@
   const REPORT_EXCERPT_MAX_CHARS = 1600;
   const CREW_LOG_EXCERPT_MAX_LINES = 12;
   const CREW_LOG_EXCERPT_MAX_CHARS = 1200;
-  const reportModalUi = { open: false, backdrop: null, trigger: null, onKeydown: null };
+  const reportModalUi = {
+    open: false,
+    backdrop: null,
+    trigger: null,
+    onKeydown: null,
+    historyPushed: false,
+  };
   const reportFullTextRegistry = new Map();
 
   function buildTextExcerpt(text, maxLines, fromEnd, maxChars) {
@@ -56,24 +62,31 @@
     return reportFullTextRegistry.get(String(key)) || "";
   }
 
-  function _reportModalFocusables(root) {
-    return Array.from(root.querySelectorAll("button, [href], [tabindex]:not([tabindex='-1'])")).filter(
-      (node) => !node.disabled && !node.hidden
-    );
-  }
-
   function closeReportModal(fromPopState) {
     if (!reportModalUi.open) return;
-    const { backdrop, trigger, onKeydown } = reportModalUi;
+    const isPopstate =
+      typeof fromPopState === "object" && fromPopState !== null
+        ? Boolean(fromPopState.fromPopstate)
+        : Boolean(fromPopState);
+    const { backdrop, trigger, onKeydown, historyPushed } = reportModalUi;
     reportModalUi.open = false;
     reportModalUi.backdrop = null;
     reportModalUi.trigger = null;
     reportModalUi.onKeydown = null;
+    reportModalUi.historyPushed = false;
     if (onKeydown) document.removeEventListener("keydown", onKeydown, true);
     if (backdrop && backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
     if (typeof syncModalBodyScrollLock === "function") syncModalBodyScrollLock();
-    if (!fromPopState && window.history && window.history.state && window.history.state.reportModal) {
-      window.history.back();
+    const hadHistory =
+      historyPushed ||
+      Boolean(
+        typeof window !== "undefined" &&
+          window.history &&
+          window.history.state &&
+          window.history.state.reportModal
+      );
+    if (hadHistory) {
+      popModalHistoryEntry("reportModal", { fromPopstate: isPopstate });
     }
     if (trigger && typeof trigger.focus === "function" && trigger.isConnected !== false) trigger.focus();
   }
@@ -140,21 +153,8 @@
         closeReportModal(false);
         return;
       }
-      if (event.key !== "Tab") return;
-      const focusables = _reportModalFocusables(dialog);
-      if (focusables.length === 0) {
-        event.preventDefault();
-        dialog.focus();
-        return;
-      }
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
+      if (event.key === "Tab") {
+        trapModalTabFocus(dialog, event, { fallbackEl: dialog });
       }
     };
     document.addEventListener("keydown", onKeydown, true);
@@ -165,18 +165,6 @@
     reportModalUi.trigger = trigger || null;
     reportModalUi.onKeydown = onKeydown;
     if (typeof syncModalBodyScrollLock === "function") syncModalBodyScrollLock();
-    if (window.history && typeof window.history.pushState === "function") {
-      try {
-        window.history.pushState({ ...(window.history.state || {}), reportModal: true }, "");
-      } catch (_err) {
-        /* history unavailable; Esc/backdrop/Close still work */
-      }
-    }
+    reportModalUi.historyPushed = pushModalHistoryEntry("reportModal");
     closeBtn.focus();
-  }
-
-  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-    window.addEventListener("popstate", () => {
-      if (reportModalUi.open) closeReportModal(true);
-    });
   }

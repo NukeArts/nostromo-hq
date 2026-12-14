@@ -68,4 +68,6 @@ def test_workload_controls_wrap_and_popstate_guard() -> None:
     block = css.split(".workload-controls {", 1)[1].split("}", 1)[0]
     assert "flex-wrap: wrap" in block and "nowrap" not in block
     js = (root / "js/overview-inspect-modal.js").read_text()
-    assert "pendingBack" in js
+    lock_js = (root / "js/modal-scroll-lock.js").read_text()
+    assert 'popModalHistoryEntry("__hqOverviewInspect"' in js
+    assert "ignoringOverlayPopstate" in lock_js
