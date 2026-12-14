@@ -544,6 +544,16 @@
   }
 
   function clearAuditLoopsMetaBody() {
+    if (els.bossAuditLoopsToggle && els.bossAuditLoopsToggle.parentNode) {
+      const hdrRight = els.bossAuditLoopsToggle.parentNode;
+      const existingFilter =
+        typeof hdrRight.querySelector === "function"
+          ? hdrRight.querySelector(".alm-filter-group")
+          : null;
+      if (existingFilter && typeof hdrRight.removeChild === "function") {
+        hdrRight.removeChild(existingFilter);
+      }
+    }
     if (els.bossAuditLoopsBody) {
       els.bossAuditLoopsBody.classList.add("hidden");
     }
