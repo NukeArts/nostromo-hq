@@ -374,6 +374,7 @@ def test_audit_loops_css_tokens_radii_hover_cls_and_file_budgets(tmp_path: Path)
     assert not re.search(r"\brgba?\s*\(", css_text), "Hard-coded rgb()/rgba() in CSS"
     assert "999px" not in css_text, "Disallowed 999px pill radius in CSS"
     for expected in (
+        "grid-column: span 12;",
         "border-radius: 12px;",
         "border-radius: 8px;",
         "border-radius: 6px;",
