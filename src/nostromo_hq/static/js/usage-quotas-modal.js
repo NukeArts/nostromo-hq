@@ -63,6 +63,23 @@
     return Math.round(n).toLocaleString("en-US");
   }
 
+  function formatUsageShortTimestamp(rawIso) {
+    if (!rawIso || typeof rawIso !== "string") {
+      return "—";
+    }
+    const parsed = new Date(rawIso.trim());
+    if (!Number.isNaN(parsed.getTime())) {
+      const hours = String(parsed.getHours()).padStart(2, "0");
+      const mins = String(parsed.getMinutes()).padStart(2, "0");
+      const secs = String(parsed.getSeconds()).padStart(2, "0");
+      return `${hours}:${mins}:${secs}`;
+    }
+    if (typeof formatTimestamp === "function") {
+      return formatTimestamp(rawIso);
+    }
+    return rawIso.trim();
+  }
+
   function formatQuotaResetLabel(rawReset) {
     if (!rawReset || typeof rawReset !== "string") {
       return "Full headroom";
@@ -128,7 +145,7 @@
       if (quota.status === "ok") {
         const tag = quota.cached ? "cached (60s TTL)" : "live";
         dom.quotaStatusMeta.textContent = quota.fetched_at
-          ? `${tag} · ${formatShortTimestamp(quota.fetched_at)}`
+          ? `${tag} · ${formatUsageShortTimestamp(quota.fetched_at)}`
           : tag;
       } else {
         dom.quotaStatusMeta.textContent = quota.status === "error" ? "error" : "unavailable";
@@ -504,7 +521,7 @@
       if (usageQuotasUi.loading && !data) {
         dom.metaEl.textContent = `Loading ${usageQuotasUi.window}…`;
       } else if (data && data.generated_at) {
-        dom.metaEl.textContent = `${data.window || usageQuotasUi.window} window · updated ${formatShortTimestamp(data.generated_at)}`;
+        dom.metaEl.textContent = `${data.window || usageQuotasUi.window} window · updated ${formatUsageShortTimestamp(data.generated_at)}`;
       } else {
         dom.metaEl.textContent = `${usageQuotasUi.window} window`;
       }
