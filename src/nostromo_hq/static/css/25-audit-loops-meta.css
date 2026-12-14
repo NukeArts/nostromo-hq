@@ -193,26 +193,56 @@
   display: none;
 }
 
-/* --- Top Horizontal Single-Target Loop Switcher (No Scrollable List) --- */
+/* --- Clean Aligned Multi-Column Loop Grid (No Ragged Pill Soup) --- */
+
+.alm-filter-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-input);
+}
+
+.alm-filter-btn {
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.alm-filter-btn:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.alm-filter-btn.is-active {
+  background-color: var(--meta-bg);
+  border-color: var(--meta-border);
+  color: var(--meta-text);
+}
 
 .alm-selector-list {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
   gap: 6px;
   min-width: 0;
 }
 
 .alm-selector-card {
-  display: inline-flex;
-  flex-direction: row;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 8px;
-  width: auto;
-  max-width: 100%;
-  padding: 5px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 7px 10px;
   border-radius: 6px;
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-card);
@@ -235,9 +265,11 @@
 }
 
 .alm-card-top {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
+  width: 100%;
   min-width: 0;
 }
 
@@ -377,183 +409,11 @@
   overflow: visible;
 }
 
-.alm-svg {
-  display: block;
-  width: 100%;
-  max-width: 780px;
-  max-height: 152px;
-  height: auto;
-  overflow: visible;
-}
-
-.alm-svg-edge-line {
-  stroke: var(--border-strong);
-  stroke-width: 1.5;
-}
-
-.alm-svg-edge-line.is-done {
-  stroke: var(--ok-border);
-}
-
-.alm-svg-edge-head {
-  fill: var(--border-strong);
-}
-
-.alm-svg-edge-head.is-done {
-  fill: var(--ok-text);
-}
-
-.alm-svg-node {
-  cursor: default;
-}
-
-.alm-svg-node-box {
-  stroke-width: 1.25;
-  transition: fill 0.14s ease, stroke 0.14s ease;
-}
-
-.alm-svg-node-label {
-  font-family: var(--font-sans);
-  font-size: 11.5px;
-  font-weight: 700;
-}
-
-.alm-svg-node-sub {
-  font-family: var(--font-mono);
-  font-size: 9.8px;
-  font-variant-numeric: tabular-nums;
-}
-
-/* SVG Stage State Tokens (WCAG AA across Dark & Light themes) */
-.alm-svg-node.is-idle .alm-svg-node-box {
-  fill: var(--bg-card);
-  stroke: var(--border-subtle);
-}
-
-.alm-svg-node.is-idle .alm-svg-node-label {
-  fill: var(--text-secondary);
-}
-
-.alm-svg-node.is-idle .alm-svg-node-sub {
-  fill: var(--text-muted);
-}
-
-.alm-svg-node.is-done .alm-svg-node-box {
-  fill: var(--ok-bg);
-  stroke: var(--ok-border);
-}
-
-.alm-svg-node.is-done .alm-svg-node-label,
-.alm-svg-node.is-done .alm-svg-node-sub {
-  fill: var(--ok-text);
-}
-
-.alm-svg-node.is-active .alm-svg-node-box {
-  fill: var(--info-bg);
-  stroke: var(--accent);
-  stroke-width: 1.75;
-}
-
-.alm-svg-node.is-active .alm-svg-node-label,
-.alm-svg-node.is-active .alm-svg-node-sub {
-  fill: var(--info-text);
-}
-
-.alm-svg-node.is-warn .alm-svg-node-box {
-  fill: var(--warn-bg);
-  stroke: var(--warn-border);
-  stroke-width: 1.5;
-}
-
-.alm-svg-node.is-warn .alm-svg-node-label,
-.alm-svg-node.is-warn .alm-svg-node-sub {
-  fill: var(--warn-text);
-}
-
-.alm-svg-node.is-danger .alm-svg-node-box {
-  fill: var(--danger-bg);
-  stroke: var(--danger-border);
-  stroke-width: 1.5;
-}
-
-.alm-svg-node.is-danger .alm-svg-node-label,
-.alm-svg-node.is-danger .alm-svg-node-sub {
-  fill: var(--danger-text);
-}
-
-.alm-svg-node.is-neutral .alm-svg-node-box {
-  fill: var(--neutral-bg);
-  stroke: var(--neutral-border);
-}
-
-.alm-svg-node.is-neutral .alm-svg-node-label,
-.alm-svg-node.is-neutral .alm-svg-node-sub {
-  fill: var(--neutral-text);
-}
-
-/* SVG Curved Throw-Back Bounce Arc */
-.alm-svg-bounce-path {
-  stroke: var(--warn-border);
-  stroke-width: 1.75;
-  stroke-dasharray: 5 3;
-}
-
-.alm-svg-bounce-head {
-  fill: var(--warn-text);
-}
-
-.alm-svg-bounce-pill {
-  fill: var(--warn-bg);
-  stroke: var(--warn-border);
-  stroke-width: 1;
-}
-
 .alm-svg-bounce-label {
   fill: var(--warn-text);
   font-family: var(--font-mono);
   font-size: 10.5px;
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.alm-svg-bounce.is-active .alm-svg-bounce-path {
-  stroke: var(--accent);
-}
-
-.alm-svg-bounce.is-active .alm-svg-bounce-head {
-  fill: var(--accent);
-}
-
-.alm-svg-bounce.is-active .alm-svg-bounce-pill {
-  fill: var(--info-bg);
-  stroke: var(--info-border);
-}
-
-.alm-svg-bounce.is-active .alm-svg-bounce-label {
-  fill: var(--info-text);
-}
-
-.alm-svg-bounce.is-done .alm-svg-bounce-path {
-  stroke: var(--ok-border);
-}
-
-.alm-svg-bounce.is-done .alm-svg-bounce-head {
-  fill: var(--ok-text);
-}
-
-.alm-svg-bounce.is-done .alm-svg-bounce-pill {
-  fill: var(--ok-bg);
-  stroke: var(--ok-border);
-}
-
-.alm-svg-bounce.is-done .alm-svg-bounce-label {
-  fill: var(--ok-text);
-}
-
-.alm-svg-caption {
-  fill: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
   font-variant-numeric: tabular-nums;
 }
 

@@ -590,11 +590,24 @@
     }
 
     if (els.overviewStandaloneAgents) {
-      if (standaloneRuns.length === 0) {
+      // Audit loops are consolidated into the compact violet #overview-audit-loops-strip
+      // (with direct "View in Boss →" jump) instead of duplicating giant full-width rows.
+      const hasConsolidatedLoopStrip = Boolean(els.overviewAuditLoopsStrip);
+      const visibleStandaloneRuns = hasConsolidatedLoopStrip
+        ? standaloneRuns.filter((sRun) => {
+            const rid = String((sRun && sRun.run_id) || "");
+            return (
+              !rid.startsWith("security-harden-loop:") &&
+              !rid.startsWith("refactor-audit-loop:")
+            );
+          })
+        : standaloneRuns;
+
+      if (visibleStandaloneRuns.length === 0) {
         els.overviewStandaloneAgents.classList.add("hidden");
         clearNode(els.overviewStandaloneAgents);
       } else {
-        const sNodes = standaloneRuns.map((sRun) => {
+        const sNodes = visibleStandaloneRuns.map((sRun) => {
           const card = el("div", "overview-standalone-card");
           const left = el("div", "overview-standalone-left");
           left.appendChild(el("span", "badge badge-info is-live-running", "Standalone"));
@@ -632,14 +645,18 @@
 
           const right = el("div", "overview-standalone-right");
           if (sRun.project && sRun.project !== "workspace") {
-            const openBtn = el("button", "btn-ghost sec-finding-btn", "Open Project →");
-            openBtn.type = "button";
-            openBtn.addEventListener("click", () => {
-              if (typeof openProjectOverviewModal === "function") {
-                openProjectOverviewModal(sRun.project, openBtn);
+            const jumpBtn = el("button", "btn-ghost sec-finding-btn", "View in Boss →");
+            jumpBtn.type = "button";
+            jumpBtn.addEventListener("click", () => {
+              if (typeof openBossAuditLoopsMetaView === "function") {
+                const lType =
+                  String(sRun.agent_type || "").includes("refactor") ? "refactor" : "security";
+                openBossAuditLoopsMetaView(`${sRun.project}::${lType}`);
+              } else if (typeof setActiveTab === "function") {
+                setActiveTab("boss", { pushHistory: true });
               }
             });
-            right.appendChild(openBtn);
+            right.appendChild(jumpBtn);
           }
           card.appendChild(right);
           return card;

@@ -3,6 +3,32 @@
      ======================================================================== */
 
   const ALM_ALERT_CLAMP_CHARS = 140;
+  const ALM_EXPANDED_STORAGE_KEY = "nostromo_hq_audit_loops_expanded";
+
+  function loadStoredAuditLoopsExpanded() {
+    try {
+      if (typeof localStorage === "undefined") {
+        return null;
+      }
+      const raw = localStorage.getItem(ALM_EXPANDED_STORAGE_KEY);
+      if (raw === "true") return true;
+      if (raw === "false") return false;
+    } catch {
+      // Ignore storage errors in restricted environments
+    }
+    return null;
+  }
+
+  function saveStoredAuditLoopsExpanded(expanded) {
+    try {
+      if (typeof localStorage === "undefined") {
+        return;
+      }
+      localStorage.setItem(ALM_EXPANDED_STORAGE_KEY, expanded ? "true" : "false");
+    } catch {
+      // Ignore storage errors
+    }
+  }
 
   function getAuditLoopKey(loop) {
     if (!loop || typeof loop !== "object") {
@@ -363,9 +389,11 @@
             Number(primary.max_rounds) || 3
           )} · ${phaseInfo.text})`
         : activeLoops
-            .slice(0, 3)
-            .map((l) => `${l.project} (${formatAuditLoopTypeLabel(l.loop_type)})`)
-            .join(", ");
+            .map(
+              (l) =>
+                `${l.project} (${String(l.loop_type || "").toLowerCase() === "refactor" ? "Ref" : "Sec"})`
+            )
+            .join(" · ");
 
     const left = el("div", "alm-overview-left");
     const dot = el("span", "alm-live-dot is-live");
@@ -400,6 +428,7 @@
     const meta = state.auditLoopsMeta;
     if (meta) {
       meta.userExpanded = true;
+      saveStoredAuditLoopsExpanded(true);
       if (targetLoopKey) {
         meta.selectedKey = targetLoopKey;
       }
@@ -501,6 +530,9 @@
     }
     state.latestAuditLoops = payload;
     renderAuditLoopsMeta(payload);
+    if (typeof syncOverviewWorkspaceQualityRows === "function") {
+      syncOverviewWorkspaceQualityRows(payload);
+    }
   }
 
   function clearAuditLoopsMetaBody() {
@@ -541,6 +573,13 @@
     }
 
     const meta = state.auditLoopsMeta;
+    if (meta && meta.userExpanded === null && !meta._storageChecked) {
+      meta._storageChecked = true;
+      const stored = loadStoredAuditLoopsExpanded();
+      if (stored !== null) {
+        meta.userExpanded = stored;
+      }
+    }
 
     if (totalCount === 0) {
       meta.hadActive = false;
@@ -616,9 +655,64 @@
       return;
     }
 
-    let selectedLoop = loops.find((item) => getAuditLoopKey(item) === meta.selectedKey) || null;
+    const activeLoops = loops.filter((i) => Boolean(i.running));
+    const hasFinishedLoops = totalCount > activeCount;
+    const showFilterSwitch = hasActive && hasFinishedLoops && totalCount >= 4;
+    if (!meta.filterMode) {
+      meta.filterMode = showFilterSwitch ? "active" : "all";
+    }
+    if (!showFilterSwitch) {
+      meta.filterMode = "all";
+    }
+    const visibleLoops =
+      meta.filterMode === "active" && activeLoops.length > 0 ? activeLoops : loops;
+
+    // Update or inject compact Active / All filter pills in header right when useful
+    if (els.bossAuditLoopsToggle && els.bossAuditLoopsToggle.parentNode) {
+      const hdrRight = els.bossAuditLoopsToggle.parentNode;
+      const existingFilter =
+        typeof hdrRight.querySelector === "function"
+          ? hdrRight.querySelector(".alm-filter-group")
+          : null;
+      if (showFilterSwitch && isExpanded) {
+        const filterGroup = existingFilter || el("div", "alm-filter-group");
+        filterGroup.setAttribute("role", "group");
+        filterGroup.setAttribute("aria-label", "Filter audit loops");
+        const activeBtn = el(
+          "button",
+          `alm-filter-btn${meta.filterMode === "active" ? " is-active" : ""}`,
+          `Active (${activeCount})`
+        );
+        activeBtn.type = "button";
+        activeBtn.setAttribute("aria-pressed", String(meta.filterMode === "active"));
+        activeBtn.addEventListener("click", () => {
+          meta.filterMode = "active";
+          renderAuditLoopsMeta(state.latestAuditLoops);
+        });
+        const allBtn = el(
+          "button",
+          `alm-filter-btn${meta.filterMode === "all" ? " is-active" : ""}`,
+          `All (${totalCount})`
+        );
+        allBtn.type = "button";
+        allBtn.setAttribute("aria-pressed", String(meta.filterMode === "all"));
+        allBtn.addEventListener("click", () => {
+          meta.filterMode = "all";
+          renderAuditLoopsMeta(state.latestAuditLoops);
+        });
+        replaceNodeChildren(filterGroup, activeBtn, allBtn);
+        if (!existingFilter && typeof hdrRight.insertBefore === "function") {
+          hdrRight.insertBefore(filterGroup, els.bossAuditLoopsToggle);
+        }
+      } else if (existingFilter && typeof hdrRight.removeChild === "function") {
+        hdrRight.removeChild(existingFilter);
+      }
+    }
+
+    let selectedLoop =
+      visibleLoops.find((item) => getAuditLoopKey(item) === meta.selectedKey) || null;
     if (!selectedLoop) {
-      selectedLoop = loops[0];
+      selectedLoop = visibleLoops[0];
       meta.selectedKey = getAuditLoopKey(selectedLoop);
     }
 
@@ -626,7 +720,7 @@
       els.bossAuditLoopsBody.classList.remove("hidden");
     }
     if (els.bossAuditLoopsList) {
-      const cards = loops.map((item) =>
+      const cards = visibleLoops.map((item) =>
         buildAuditLoopSelectorCard(item, getAuditLoopKey(item) === meta.selectedKey)
       );
       replaceNodeChildren(els.bossAuditLoopsList, ...cards);
@@ -664,6 +758,7 @@
             ? Boolean(meta.userExpanded)
             : loops.some((i) => i && i.running);
         meta.userExpanded = !currentlyExpanded;
+        saveStoredAuditLoopsExpanded(meta.userExpanded);
         renderAuditLoopsMeta(state.latestAuditLoops);
       });
     }

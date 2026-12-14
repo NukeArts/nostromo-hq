@@ -178,6 +178,10 @@
         card.appendChild(ticketStatsRow);
       }
 
+      if (typeof buildWorkspaceQualityRow === "function") {
+        card.appendChild(buildWorkspaceQualityRow(projectKey, state.latestAuditLoops));
+      }
+
       const boardFiles = Array.isArray(project.agent_board_files)
         ? project.agent_board_files
         : [];
