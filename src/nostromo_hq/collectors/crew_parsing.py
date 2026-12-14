@@ -377,177 +377,180 @@ class ParsedCrewLog:
     friction_summary: str | None = None
 
 
-def parse_crew_log(
-    log_text: str,
-    *,
-    started_at: str | None = None,
-    run_status: CrewRunStatus = "running",
-    run_exit_code: int | None = None,
-    skip_ui: bool = False,
-    max_cycles: int | None = None,
-    command: str = "",
-) -> ParsedCrewLog:
-    """Parse full nostromo-crew structured logs into stage history, active roles & friction."""
-    resolved_max_cycles = (
-        max_cycles
-        if max_cycles is not None and max_cycles >= 1
-        else (_extract_command_max_cycles(command) or 3)
-    )
+class _TimestampReconstructor:
+    """Rebuild full ISO timestamps from HH:MM:SS log prefixes, tracking midnight wraps."""
 
-    base_dt: datetime | None = None
-    if started_at:
-        try:
-            base_dt = datetime.fromisoformat(started_at)
-        except ValueError:
-            base_dt = None
+    def __init__(self, started_at: str | None) -> None:
+        base_dt: datetime | None = None
+        if started_at:
+            try:
+                base_dt = datetime.fromisoformat(started_at)
+            except ValueError:
+                base_dt = None
+        self.current_date = base_dt.date() if base_dt is not None else None
+        self.tzinfo = base_dt.tzinfo if base_dt is not None else None
+        self.prev_dt: datetime | None = base_dt
+        self.has_parsed_timestamp = False
 
-    current_date = base_dt.date() if base_dt is not None else None
-    tzinfo = base_dt.tzinfo if base_dt is not None else None
-    prev_dt: datetime | None = base_dt
-    has_parsed_timestamp = False
-
-    def _reconstruct_ts(hour: int, minute: int, second: int) -> str | None:
-        nonlocal current_date, prev_dt, has_parsed_timestamp
-        if current_date is None:
+    def reconstruct(self, hour: int, minute: int, second: int) -> str | None:
+        if self.current_date is None:
             return None
         parsed_time = time(hour=hour, minute=minute, second=second)
-        candidate = datetime.combine(current_date, parsed_time, tzinfo=tzinfo)
-        if prev_dt is not None:
-            delta_sec = (candidate - prev_dt).total_seconds()
-            if not has_parsed_timestamp and delta_sec > 43200:
+        candidate = datetime.combine(self.current_date, parsed_time, tzinfo=self.tzinfo)
+        if self.prev_dt is not None:
+            delta_sec = (candidate - self.prev_dt).total_seconds()
+            if not self.has_parsed_timestamp and delta_sec > 43200:
                 # Launch timestamp crossed midnight just after the first log line flushed.
-                current_date = current_date - timedelta(days=1)
-                candidate = datetime.combine(current_date, parsed_time, tzinfo=tzinfo)
+                self.current_date = self.current_date - timedelta(days=1)
+                candidate = datetime.combine(self.current_date, parsed_time, tzinfo=self.tzinfo)
             elif delta_sec < -1800:
                 # Clock wrapped past midnight relative to previous timestamp.
-                current_date = current_date + timedelta(days=1)
-                candidate = datetime.combine(current_date, parsed_time, tzinfo=tzinfo)
-        has_parsed_timestamp = True
-        if prev_dt is None or candidate >= prev_dt:
-            prev_dt = candidate
+                self.current_date = self.current_date + timedelta(days=1)
+                candidate = datetime.combine(self.current_date, parsed_time, tzinfo=self.tzinfo)
+        self.has_parsed_timestamp = True
+        if self.prev_dt is None or candidate >= self.prev_dt:
+            self.prev_dt = candidate
         return candidate.isoformat(timespec="seconds")
 
-    stage_history: list[CrewStageStep] = []
-    open_stages: dict[str, CrewStageStep] = {}
+
+@dataclass
+class _LogParseState:
+    """Mutable accumulator while scanning crew log lines."""
+
+    max_cycles: int
+    stage_history: list[CrewStageStep] = field(default_factory=list)
+    open_stages: dict[str, CrewStageStep] = field(default_factory=dict)
     current_cycle: int | None = None
-    cycle_results: dict[int, tuple[bool, bool]] = {}
-    escalated = False
+    cycle_results: dict[int, tuple[bool, bool]] = field(default_factory=dict)
+    escalated: bool = False
     escalated_max_cycles: int | None = None
     abort_exit_stage: tuple[str, int] | None = None
 
-    for raw_line in log_text.splitlines():
-        line_match = _LOG_LINE_RE.match(raw_line)
-        if not line_match:
-            continue
 
-        hour = int(line_match.group("hour"))
-        minute = int(line_match.group("minute"))
-        second = int(line_match.group("second"))
-        if hour > 23 or minute > 59 or second > 59:
-            continue
+def _apply_stage_start(
+    state: _LogParseState, msg: str, ts: _TimestampReconstructor, hms: tuple[int, int, int]
+) -> bool:
+    start_match = _STAGE_START_RE.match(msg)
+    if not start_match:
+        return False
+    stage_token = start_match.group("stage")
+    classified = _classify_stage(stage_token)
+    if classified is None:
+        return True
+    ts_iso = ts.reconstruct(*hms)
+    role, step_name, cycle_num = classified
+    if cycle_num is not None:
+        state.current_cycle = max(state.current_cycle or 0, cycle_num)
+    step_entry = CrewStageStep(
+        stage=stage_token,
+        role=role,
+        step=step_name,
+        cycle=cycle_num,
+        status="running",
+        started_at=ts_iso,
+    )
+    state.stage_history.append(step_entry)
+    state.open_stages[stage_token] = step_entry
+    return True
 
-        level = line_match.group("level")
-        msg = line_match.group("msg").strip()
 
-        if level == "INFO":
-            cycle_match = _CYCLE_MARKER_RE.match(msg)
-            if cycle_match:
-                _reconstruct_ts(hour, minute, second)
-                current_cycle = int(cycle_match.group("cycle"))
-                resolved_max_cycles = int(cycle_match.group("max_cycles"))
-                continue
+def _apply_stage_finish(
+    state: _LogParseState, msg: str, ts: _TimestampReconstructor, hms: tuple[int, int, int]
+) -> bool:
+    finish_match = _STAGE_FINISH_RE.match(msg)
+    if not finish_match:
+        return False
+    stage_token = finish_match.group("stage")
+    rc = int(finish_match.group("rc"))
+    classified = _classify_stage(stage_token)
+    if classified is None:
+        return True
+    ts_iso = ts.reconstruct(*hms)
+    role, step_name, cycle_num = classified
+    if cycle_num is not None:
+        state.current_cycle = max(state.current_cycle or 0, cycle_num)
+    step_entry = state.open_stages.pop(stage_token, None)
+    if step_entry is None:
+        step_entry = CrewStageStep(
+            stage=stage_token,
+            role=role,
+            step=step_name,
+            cycle=cycle_num,
+            status="running",
+        )
+        state.stage_history.append(step_entry)
+    step_entry.exit_code = rc
+    step_entry.finished_at = ts_iso
+    if rc != 0:
+        step_entry.status = "failed"
+        if step_name != "verify":
+            state.abort_exit_stage = (stage_token, rc)
+    elif step_name == "verify":
+        # Wait for `Cycle X results -> ...` before marking passed/failed.
+        step_entry.status = "completed"
+    else:
+        step_entry.status = "passed"
+    return True
 
-            start_match = _STAGE_START_RE.match(msg)
-            if start_match:
-                stage_token = start_match.group("stage")
-                classified = _classify_stage(stage_token)
-                if classified is None:
-                    continue
-                ts_iso = _reconstruct_ts(hour, minute, second)
-                role, step_name, cycle_num = classified
-                if cycle_num is not None:
-                    current_cycle = max(current_cycle or 0, cycle_num)
-                step_entry = CrewStageStep(
-                    stage=stage_token,
-                    role=role,
-                    step=step_name,
-                    cycle=cycle_num,
-                    status="running",
-                    started_at=ts_iso,
-                )
-                stage_history.append(step_entry)
-                open_stages[stage_token] = step_entry
-                continue
 
-            finish_match = _STAGE_FINISH_RE.match(msg)
-            if finish_match:
-                stage_token = finish_match.group("stage")
-                rc = int(finish_match.group("rc"))
-                classified = _classify_stage(stage_token)
-                if classified is None:
-                    continue
-                ts_iso = _reconstruct_ts(hour, minute, second)
-                role, step_name, cycle_num = classified
-                if cycle_num is not None:
-                    current_cycle = max(current_cycle or 0, cycle_num)
-                step_entry = open_stages.pop(stage_token, None)
-                if step_entry is None:
-                    step_entry = CrewStageStep(
-                        stage=stage_token,
-                        role=role,
-                        step=step_name,
-                        cycle=cycle_num,
-                        status="running",
-                    )
-                    stage_history.append(step_entry)
-                step_entry.exit_code = rc
-                step_entry.finished_at = ts_iso
-                if rc != 0:
-                    step_entry.status = "failed"
-                    if step_name != "verify":
-                        abort_exit_stage = (stage_token, rc)
-                elif step_name == "verify":
-                    # Wait for `Cycle X results -> ...` before marking passed/failed.
-                    step_entry.status = "completed"
-                else:
-                    step_entry.status = "passed"
-                continue
+def _apply_cycle_results(
+    state: _LogParseState, msg: str, ts: _TimestampReconstructor, hms: tuple[int, int, int]
+) -> bool:
+    results_match = _CYCLE_RESULTS_RE.match(msg)
+    if not results_match:
+        return False
+    ts.reconstruct(*hms)
+    res_cycle = int(results_match.group("cycle"))
+    qa_ok = results_match.group("qa") == "True"
+    ui_ok = results_match.group("ui") == "True"
+    state.current_cycle = max(state.current_cycle or 0, res_cycle)
+    state.cycle_results[res_cycle] = (qa_ok, ui_ok)
 
-            results_match = _CYCLE_RESULTS_RE.match(msg)
-            if results_match:
-                _reconstruct_ts(hour, minute, second)
-                res_cycle = int(results_match.group("cycle"))
-                qa_ok = results_match.group("qa") == "True"
-                ui_ok = results_match.group("ui") == "True"
-                current_cycle = max(current_cycle or 0, res_cycle)
-                cycle_results[res_cycle] = (qa_ok, ui_ok)
+    for stage_name, ok in ((f"QA-C{res_cycle}", qa_ok), (f"UI-GRADER-C{res_cycle}", ui_ok)):
+        for entry in reversed(state.stage_history):
+            if entry.stage == stage_name:
+                entry.verdict = "pass" if ok else "fail"
+                entry.status = "passed" if ok else "failed"
+                state.open_stages.pop(stage_name, None)
+                break
+    return True
 
-                qa_stage_name = f"QA-C{res_cycle}"
-                for entry in reversed(stage_history):
-                    if entry.stage == qa_stage_name:
-                        entry.verdict = "pass" if qa_ok else "fail"
-                        entry.status = "passed" if qa_ok else "failed"
-                        open_stages.pop(qa_stage_name, None)
-                        break
 
-                ui_stage_name = f"UI-GRADER-C{res_cycle}"
-                for entry in reversed(stage_history):
-                    if entry.stage == ui_stage_name:
-                        entry.verdict = "pass" if ui_ok else "fail"
-                        entry.status = "passed" if ui_ok else "failed"
-                        open_stages.pop(ui_stage_name, None)
-                        break
-                continue
+def _apply_log_line(
+    state: _LogParseState,
+    level: str,
+    msg: str,
+    ts: _TimestampReconstructor,
+    hms: tuple[int, int, int],
+) -> None:
+    """Apply one parsed log line (level + message) to the accumulator."""
+    if level == "INFO":
+        cycle_match = _CYCLE_MARKER_RE.match(msg)
+        if cycle_match:
+            ts.reconstruct(*hms)
+            state.current_cycle = int(cycle_match.group("cycle"))
+            state.max_cycles = int(cycle_match.group("max_cycles"))
+            return
+        if _apply_stage_start(state, msg, ts, hms):
+            return
+        if _apply_stage_finish(state, msg, ts, hms):
+            return
+        _apply_cycle_results(state, msg, ts, hms)
+    elif level == "ERROR":
+        esc_match = _ESCALATION_RE.match(msg)
+        if esc_match:
+            ts.reconstruct(*hms)
+            state.escalated = True
+            state.escalated_max_cycles = int(esc_match.group("max_cycles"))
+            state.max_cycles = state.escalated_max_cycles
 
-        elif level == "ERROR":
-            esc_match = _ESCALATION_RE.match(msg)
-            if esc_match:
-                _reconstruct_ts(hour, minute, second)
-                escalated = True
-                escalated_max_cycles = int(esc_match.group("max_cycles"))
-                resolved_max_cycles = escalated_max_cycles
-                continue
 
+def _close_orphaned_stages(
+    state: _LogParseState, run_status: CrewRunStatus
+) -> tuple[list[str], list[str], str | None, str | None]:
+    """Resolve open stages; return (crashed_stages, active_roles, current_stage, started_at)."""
+    stage_history = state.stage_history
+    open_stages = state.open_stages
     crashed_stages: list[str] = []
     active_roles: list[str] = []
     current_stage: str | None = None
@@ -587,10 +590,21 @@ def parse_crew_log(
         elif stage_history:
             current_stage = stage_history[-1].stage
             stage_started_at = stage_history[-1].started_at
+    return crashed_stages, active_roles, current_stage, stage_started_at
 
-    crashed_stage = " + ".join(crashed_stages) if crashed_stages else None
 
-    # Compute concise single-line friction_summary
+def _build_friction_summary(
+    state: _LogParseState,
+    *,
+    run_status: CrewRunStatus,
+    run_exit_code: int | None,
+    skip_ui: bool,
+    crashed_stage: str | None,
+    active_roles: list[str],
+) -> str | None:
+    """Compute the concise single-line (unsanitized) friction summary."""
+    cycle_results = state.cycle_results
+    current_cycle = state.current_cycle
     failed_cycles = [
         (c, qa_ok, ui_ok)
         for c, (qa_ok, ui_ok) in sorted(cycle_results.items())
@@ -599,16 +613,16 @@ def parse_crew_log(
     passed_cycles = [c for c, (qa_ok, ui_ok) in sorted(cycle_results.items()) if qa_ok and ui_ok]
 
     raw_friction: str | None = None
-    if escalated:
-        mc = escalated_max_cycles or resolved_max_cycles
+    if state.escalated:
+        mc = state.escalated_max_cycles or state.max_cycles
         if failed_cycles:
             last_c, qa_ok, ui_ok = failed_cycles[-1]
             actors = _format_failed_actors(qa_ok, ui_ok, skip_ui=skip_ui)
             raw_friction = f"Escalated ({last_c}/{mc}): {actors} failed Cycle {last_c}"
         else:
             raw_friction = f"Escalated ({mc}/{mc}): max fix cycles reached without full PASS"
-    elif abort_exit_stage is not None:
-        stage_tok, rc = abort_exit_stage
+    elif state.abort_exit_stage is not None:
+        stage_tok, rc = state.abort_exit_stage
         raw_friction = f"Aborted: {stage_tok} exited with code {rc}"
     elif run_status == "failed" and crashed_stage:
         if run_exit_code is not None:
@@ -618,7 +632,7 @@ def parse_crew_log(
     elif failed_cycles:
         last_c, qa_ok, ui_ok = failed_cycles[-1]
         actors = _format_failed_actors(qa_ok, ui_ok, skip_ui=skip_ui)
-        mc = resolved_max_cycles
+        mc = state.max_cycles
         if run_status != "failed" and passed_cycles and passed_cycles[-1] > last_c:
             resolved_c = passed_cycles[-1]
             raw_friction = (
@@ -662,13 +676,64 @@ def parse_crew_log(
             raw_friction = f"Crew exited with code {run_exit_code}"
         else:
             raw_friction = "Crew run failed"
+    return raw_friction
+
+
+def parse_crew_log(
+    log_text: str,
+    *,
+    started_at: str | None = None,
+    run_status: CrewRunStatus = "running",
+    run_exit_code: int | None = None,
+    skip_ui: bool = False,
+    max_cycles: int | None = None,
+    command: str = "",
+) -> ParsedCrewLog:
+    """Parse full nostromo-crew structured logs into stage history, active roles & friction."""
+    resolved_max_cycles = (
+        max_cycles
+        if max_cycles is not None and max_cycles >= 1
+        else (_extract_command_max_cycles(command) or 3)
+    )
+    ts = _TimestampReconstructor(started_at)
+    state = _LogParseState(max_cycles=resolved_max_cycles)
+
+    for raw_line in log_text.splitlines():
+        line_match = _LOG_LINE_RE.match(raw_line)
+        if not line_match:
+            continue
+        hour = int(line_match.group("hour"))
+        minute = int(line_match.group("minute"))
+        second = int(line_match.group("second"))
+        if hour > 23 or minute > 59 or second > 59:
+            continue
+        _apply_log_line(
+            state,
+            line_match.group("level"),
+            line_match.group("msg").strip(),
+            ts,
+            (hour, minute, second),
+        )
+
+    crashed_stages, active_roles, current_stage, stage_started_at = _close_orphaned_stages(
+        state, run_status
+    )
+    crashed_stage = " + ".join(crashed_stages) if crashed_stages else None
+    raw_friction = _build_friction_summary(
+        state,
+        run_status=run_status,
+        run_exit_code=run_exit_code,
+        skip_ui=skip_ui,
+        crashed_stage=crashed_stage,
+        active_roles=active_roles,
+    )
 
     return ParsedCrewLog(
-        current_cycle=current_cycle,
-        max_cycles=resolved_max_cycles,
+        current_cycle=state.current_cycle,
+        max_cycles=state.max_cycles,
         active_roles=active_roles,
         current_stage=current_stage,
         stage_started_at=stage_started_at,
-        stage_history=stage_history,
+        stage_history=state.stage_history,
         friction_summary=_sanitize_friction_summary(raw_friction),
     )

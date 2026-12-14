@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -109,22 +110,26 @@ def _compute_system_spans(
     ]
 
 
-def collect_timeline(
-    settings: DashboardSettings,
+@dataclass(frozen=True)
+class TimelineSources:
+    """Optional path overrides for timeline inputs; ``None`` falls back to settings."""
+
+    crew_timeline_path: Path | None = None
+    crew_state_dir: Path | None = None
+    runs_jsonl_path: Path | None = None
+    transcripts_dir: Path | None = None
+    proc_net_dev_path: Path | None = None
+    net_counters_path: Path | None = None
+
+
+def _resolve_timeline_window(
     *,
-    hours: int = DEFAULT_TIMELINE_HOURS,
-    start: str | None = None,
-    end: str | None = None,
-    now: datetime | None = None,
-    crew_timeline_path: Path | None = None,
-    crew_state_dir: Path | None = None,
-    runs_jsonl_path: Path | None = None,
-    transcripts_dir: Path | None = None,
-    proc_net_dev_path: Path | None = None,
-    net_counters_path: Path | None = None,
-    standalone_runs: list[Any] | None = None,
-) -> TimelinePayload:
-    """Aggregate ManicTime-style timeline lanes, system busy/idle spans, Cloud/Local, and Net IO."""
+    hours: int,
+    start: str | None,
+    end: str | None,
+    now: datetime | None,
+) -> tuple[datetime, datetime, float, float]:
+    """Validate query args; return (now_local, now_utc, window_start_ts, window_end_ts)."""
     if (
         isinstance(hours, bool)
         or not isinstance(hours, int)
@@ -138,9 +143,7 @@ def collect_timeline(
     now_local = now or datetime.now().astimezone()
     if now_local.tzinfo is None:
         now_local = now_local.replace(tzinfo=UTC)
-    out_tz = now_local.tzinfo
     now_utc = now_local.astimezone(UTC)
-    now_ts = now_utc.timestamp()
 
     if start is not None or end is not None:
         parsed_end = _parse_iso_dt(end) if end is not None else now_utc
@@ -163,20 +166,18 @@ def collect_timeline(
         win_start_ts = parsed_start.timestamp()
         win_end_ts = parsed_end.timestamp()
     else:
-        win_end_ts = now_ts
+        win_end_ts = now_utc.timestamp()
         win_start_ts = (now_utc - timedelta(hours=hours)).timestamp()
+    return now_local, now_utc, win_start_ts, win_end_ts
 
-    resolved_timeline_path = crew_timeline_path or settings.crew_timeline_path
-    resolved_state_dir = crew_state_dir or settings.crew_state_dir
-    resolved_runs_path = runs_jsonl_path or settings.runs_jsonl_path or settings.telemetry_file
-    resolved_transcripts_dir = transcripts_dir or settings.transcripts_dir
-    resolved_proc_net_dev = proc_net_dev_path or settings.proc_net_dev_path
-    resolved_net_counters = net_counters_path or settings.net_counters_path
 
-    # 1. Ingest stage intervals from all sources (including live standalone runs)
-    timeline_spans = _read_crew_timeline_jsonl(resolved_timeline_path)
-    state_spans = _read_crew_state_dir(resolved_state_dir, now_ts)
-    live_standalone_spans: list[_RawSpan] = []
+def _build_standalone_spans(
+    standalone_runs: list[Any] | None,
+    now_ts: float,
+    win_start_ts: float,
+) -> list[_RawSpan]:
+    """Build live raw spans for currently-running standalone (auditor) runs."""
+    spans: list[_RawSpan] = []
     for s_run in standalone_runs or []:
         started_dt = _parse_iso_dt(getattr(s_run, "started_at", None))
         start_ts = (
@@ -191,7 +192,7 @@ def collect_timeline(
             stage_lbl = "REFACTOR-AUDIT"
         else:
             stage_lbl = agent_type.upper()
-        live_standalone_spans.append(
+        spans.append(
             _RawSpan(
                 crew_id="Standalone",
                 ticket_key=None,
@@ -205,37 +206,19 @@ def collect_timeline(
                 source_priority=1,
             )
         )
-    primary_spans = _deduplicate_spans(timeline_spans + state_spans + live_standalone_spans)
-    backfill_spans = _read_runs_jsonl_backfill(
-        resolved_runs_path,
-        primary_spans,
-        win_start_ts,
-        win_end_ts,
-    )
-    all_raw_spans = _deduplicate_spans(primary_spans + backfill_spans)
+    return spans
 
-    # 2. Parse transcripts overlapping window (mtime_ns cached, read-only)
-    transcripts = _collect_transcripts_in_window(
-        resolved_transcripts_dir,
-        win_start_ts,
-        win_end_ts,
-    )
 
-    total_cloud_sec = 0.0
-    total_local_sec = 0.0
-    total_in_tokens = 0
-    total_out_tokens = 0
-    total_cache_tokens = 0
-    for tr in transcripts:
-        total_cloud_sec += _overlap_duration(tr.cloud_intervals, win_start_ts, win_end_ts)
-        total_local_sec += _overlap_duration(tr.local_intervals, win_start_ts, win_end_ts)
-        for ev in tr.token_events:
-            if win_start_ts <= ev.ts <= win_end_ts:
-                total_in_tokens += ev.input_tokens
-                total_out_tokens += ev.output_tokens
-                total_cache_tokens += ev.cache_read_tokens
-
-    # 3. Clamp spans to [window_start, window_end] and correlate per-span Cloud/Local
+def _correlate_spans_with_transcripts(
+    all_raw_spans: list[_RawSpan],
+    transcripts: list[Any],
+    *,
+    win_start_ts: float,
+    win_end_ts: float,
+    now_ts: float,
+    out_tz: Any,
+) -> tuple[dict[str, list[TimelineSpan]], dict[str, list[tuple[float, float]]]]:
+    """Clamp spans to the window and attach per-span Cloud/Local seconds from transcripts."""
     lane_map: dict[str, list[TimelineSpan]] = {slot: [] for slot in _DEFAULT_CREW_SLOTS}
     lane_intervals: dict[str, list[tuple[float, float]]] = {
         slot: [] for slot in _DEFAULT_CREW_SLOTS
@@ -286,6 +269,91 @@ def collect_timeline(
                 local_seconds=round(span_local, 1) if has_compute else None,
             )
         )
+
+    return lane_map, lane_intervals
+
+
+def collect_timeline(
+    settings: DashboardSettings,
+    *,
+    hours: int = DEFAULT_TIMELINE_HOURS,
+    start: str | None = None,
+    end: str | None = None,
+    now: datetime | None = None,
+    crew_timeline_path: Path | None = None,
+    crew_state_dir: Path | None = None,
+    runs_jsonl_path: Path | None = None,
+    transcripts_dir: Path | None = None,
+    proc_net_dev_path: Path | None = None,
+    net_counters_path: Path | None = None,
+    standalone_runs: list[Any] | None = None,
+    sources: TimelineSources | None = None,
+) -> TimelinePayload:
+    """Aggregate ManicTime-style timeline lanes, system busy/idle spans, Cloud/Local, and Net IO."""
+    now_local, now_utc, win_start_ts, win_end_ts = _resolve_timeline_window(
+        hours=hours, start=start, end=end, now=now
+    )
+    out_tz = now_local.tzinfo
+    now_ts = now_utc.timestamp()
+
+    src = sources or TimelineSources(
+        crew_timeline_path=crew_timeline_path,
+        crew_state_dir=crew_state_dir,
+        runs_jsonl_path=runs_jsonl_path,
+        transcripts_dir=transcripts_dir,
+        proc_net_dev_path=proc_net_dev_path,
+        net_counters_path=net_counters_path,
+    )
+    resolved_timeline_path = src.crew_timeline_path or settings.crew_timeline_path
+    resolved_state_dir = src.crew_state_dir or settings.crew_state_dir
+    resolved_runs_path = src.runs_jsonl_path or settings.runs_jsonl_path or settings.telemetry_file
+    resolved_transcripts_dir = src.transcripts_dir or settings.transcripts_dir
+    resolved_proc_net_dev = src.proc_net_dev_path or settings.proc_net_dev_path
+    resolved_net_counters = src.net_counters_path or settings.net_counters_path
+
+    # 1. Ingest stage intervals from all sources (including live standalone runs)
+    timeline_spans = _read_crew_timeline_jsonl(resolved_timeline_path)
+    state_spans = _read_crew_state_dir(resolved_state_dir, now_ts)
+    live_standalone_spans = _build_standalone_spans(standalone_runs, now_ts, win_start_ts)
+    primary_spans = _deduplicate_spans(timeline_spans + state_spans + live_standalone_spans)
+    backfill_spans = _read_runs_jsonl_backfill(
+        resolved_runs_path,
+        primary_spans,
+        win_start_ts,
+        win_end_ts,
+    )
+    all_raw_spans = _deduplicate_spans(primary_spans + backfill_spans)
+
+    # 2. Parse transcripts overlapping window (mtime_ns cached, read-only)
+    transcripts = _collect_transcripts_in_window(
+        resolved_transcripts_dir,
+        win_start_ts,
+        win_end_ts,
+    )
+
+    total_cloud_sec = 0.0
+    total_local_sec = 0.0
+    total_in_tokens = 0
+    total_out_tokens = 0
+    total_cache_tokens = 0
+    for tr in transcripts:
+        total_cloud_sec += _overlap_duration(tr.cloud_intervals, win_start_ts, win_end_ts)
+        total_local_sec += _overlap_duration(tr.local_intervals, win_start_ts, win_end_ts)
+        for ev in tr.token_events:
+            if win_start_ts <= ev.ts <= win_end_ts:
+                total_in_tokens += ev.input_tokens
+                total_out_tokens += ev.output_tokens
+                total_cache_tokens += ev.cache_read_tokens
+
+    # 3. Clamp spans to [window_start, window_end] and correlate per-span Cloud/Local
+    lane_map, lane_intervals = _correlate_spans_with_transcripts(
+        all_raw_spans,
+        transcripts,
+        win_start_ts=win_start_ts,
+        win_end_ts=win_end_ts,
+        now_ts=now_ts,
+        out_tz=out_tz,
+    )
 
     ordered_crew_ids = sorted(lane_map.keys(), key=_crew_sort_key)
     lanes = [TimelineLane(crew_id=crew_id, spans=lane_map[crew_id]) for crew_id in ordered_crew_ids]

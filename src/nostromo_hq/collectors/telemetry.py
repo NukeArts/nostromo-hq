@@ -7,6 +7,7 @@ import logging
 import re
 from collections import Counter
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from pydantic import ValidationError
@@ -71,41 +72,8 @@ def _resolve_reference_now(now: datetime | None) -> datetime:
     return now.astimezone(UTC)
 
 
-def collect_telemetry(
-    settings: DashboardSettings,
-    *,
-    project: str | None = None,
-    role: str | None = None,
-    status: str | None = None,
-    crew: str | None = None,
-    limit: int = DEFAULT_LIMIT,
-    now: datetime | None = None,
-) -> TelemetryPayload:
-    """Read runs.jsonl, compute summary stats, and return filtered runs newest-first."""
-    telemetry_file = settings.telemetry_file
-    safe_limit = max(1, min(limit, MAX_LIMIT))
-    reference_now = _resolve_reference_now(now)
-    window_start = reference_now - _WINDOW_24H
-    window_end = reference_now + _FUTURE_CLOCK_SKEW
-
-    if not telemetry_file.exists():
-        return TelemetryPayload(
-            status="ok",
-            error=None,
-            telemetry_file=str(telemetry_file),
-        )
-
-    try:
-        raw_lines = telemetry_file.read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeDecodeError) as exc:
-        message = f"Failed to read telemetry file {telemetry_file}: {exc}"
-        logger.warning("%s", message)
-        return TelemetryPayload(
-            status="unavailable",
-            error=message,
-            telemetry_file=str(telemetry_file),
-        )
-
+def _parse_runs(raw_lines: list[str], telemetry_file: Path) -> tuple[list[TelemetryRun], int]:
+    """Parse JSONL lines into runs sorted newest-first; return (runs, malformed_count)."""
     parsed_entries: list[tuple[int, TelemetryRun]] = []
     malformed_lines_count = 0
 
@@ -140,7 +108,13 @@ def collect_telemetry(
         reverse=True,
     )
     all_runs = [run for _, run in parsed_entries]
+    return all_runs, malformed_lines_count
 
+
+def _summarize_runs(
+    all_runs: list[TelemetryRun], window_start: datetime, window_end: datetime
+) -> dict[str, Any]:
+    """Compute aggregate TelemetryPayload fields from newest-first runs."""
     total_runs = len(all_runs)
     ok_count = 0
     pass_count = 0
@@ -239,7 +213,48 @@ def collect_telemetry(
     gate_pass_rate_percent = (
         round((gate_pass_count / gate_graded_total) * 100.0, 1) if gate_graded_total > 0 else None
     )
+    return {
+        "total_runs": total_runs,
+        "ok_count": ok_count,
+        "pass_count": pass_count,
+        "fail_count": fail_count,
+        "other_count": other_count,
+        "pass_rate_percent": pass_rate_percent,
+        "success_rate_percent": success_rate_percent,
+        "by_role": dict(sorted(role_counts.items())),
+        "by_project": dict(sorted(project_counts.items())),
+        "by_crew": dict(sorted(crew_counts.items(), key=lambda item: _crew_sort_key(item[0]))),
+        "available_projects": sorted(project_counts.keys()),
+        "available_roles": sorted(role_counts.keys()),
+        "available_statuses": sorted(statuses_seen),
+        "available_crews": sorted(crew_counts.keys(), key=_crew_sort_key),
+        "runs_24h": runs_24h,
+        "avg_cycles": avg_cycles,
+        "qa_pass_count": qa_pass_count,
+        "qa_fail_count": qa_fail_count,
+        "qa_pass_rate_percent": qa_pass_rate_percent,
+        "ui_pass_count": ui_pass_count,
+        "ui_fail_count": ui_fail_count,
+        "ui_pass_rate_percent": ui_pass_rate_percent,
+        "gate_pass_count": gate_pass_count,
+        "gate_fail_count": gate_fail_count,
+        "gate_pass_rate_percent": gate_pass_rate_percent,
+        "fails_24h": fails_24h,
+        "clean_streak": clean_streak,
+        "last_fail_ts": last_fail_ts,
+        "last_fail_role": last_fail_role,
+    }
 
+
+def _filter_runs(
+    all_runs: list[TelemetryRun],
+    *,
+    project: str | None,
+    role: str | None,
+    status: str | None,
+    crew: str | None,
+) -> list[TelemetryRun]:
+    """Apply case-insensitive project/role/status/crew filters."""
     project_filter = project.strip().lower() if project and project.strip() else None
     role_filter = role.strip().lower() if role and role.strip() else None
     status_filter = status.strip().lower() if status and status.strip() else None
@@ -256,6 +271,47 @@ def collect_telemetry(
         if crew_filter and (run.crew is None or run.crew.strip().lower() != crew_filter):
             continue
         filtered.append(run)
+    return filtered
+
+
+def collect_telemetry(
+    settings: DashboardSettings,
+    *,
+    project: str | None = None,
+    role: str | None = None,
+    status: str | None = None,
+    crew: str | None = None,
+    limit: int = DEFAULT_LIMIT,
+    now: datetime | None = None,
+) -> TelemetryPayload:
+    """Read runs.jsonl, compute summary stats, and return filtered runs newest-first."""
+    telemetry_file = settings.telemetry_file
+    safe_limit = max(1, min(limit, MAX_LIMIT))
+    reference_now = _resolve_reference_now(now)
+    window_start = reference_now - _WINDOW_24H
+    window_end = reference_now + _FUTURE_CLOCK_SKEW
+
+    if not telemetry_file.exists():
+        return TelemetryPayload(
+            status="ok",
+            error=None,
+            telemetry_file=str(telemetry_file),
+        )
+
+    try:
+        raw_lines = telemetry_file.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError) as exc:
+        message = f"Failed to read telemetry file {telemetry_file}: {exc}"
+        logger.warning("%s", message)
+        return TelemetryPayload(
+            status="unavailable",
+            error=message,
+            telemetry_file=str(telemetry_file),
+        )
+
+    all_runs, malformed_lines_count = _parse_runs(raw_lines, telemetry_file)
+    summary = _summarize_runs(all_runs, window_start, window_end)
+    filtered = _filter_runs(all_runs, project=project, role=role, status=status, crew=crew)
 
     collector_status = "degraded" if malformed_lines_count > 0 else "ok"
     collector_error = (
@@ -268,36 +324,8 @@ def collect_telemetry(
         status=collector_status,
         error=collector_error,
         telemetry_file=str(telemetry_file),
-        total_runs=total_runs,
         filtered_runs=len(filtered),
-        ok_count=ok_count,
-        pass_count=pass_count,
-        fail_count=fail_count,
-        other_count=other_count,
-        pass_rate_percent=pass_rate_percent,
-        success_rate_percent=success_rate_percent,
         malformed_lines_count=malformed_lines_count,
-        by_role=dict(sorted(role_counts.items())),
-        by_project=dict(sorted(project_counts.items())),
-        by_crew=dict(sorted(crew_counts.items(), key=lambda item: _crew_sort_key(item[0]))),
-        available_projects=sorted(project_counts.keys()),
-        available_roles=sorted(role_counts.keys()),
-        available_statuses=sorted(statuses_seen),
-        available_crews=sorted(crew_counts.keys(), key=_crew_sort_key),
-        runs_24h=runs_24h,
-        avg_cycles=avg_cycles,
-        qa_pass_count=qa_pass_count,
-        qa_fail_count=qa_fail_count,
-        qa_pass_rate_percent=qa_pass_rate_percent,
-        ui_pass_count=ui_pass_count,
-        ui_fail_count=ui_fail_count,
-        ui_pass_rate_percent=ui_pass_rate_percent,
-        gate_pass_count=gate_pass_count,
-        gate_fail_count=gate_fail_count,
-        gate_pass_rate_percent=gate_pass_rate_percent,
-        fails_24h=fails_24h,
-        clean_streak=clean_streak,
-        last_fail_ts=last_fail_ts,
-        last_fail_role=last_fail_role,
         runs=filtered[:safe_limit],
+        **summary,
     )

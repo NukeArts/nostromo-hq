@@ -4,6 +4,10 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- Refactor: split backend collector god functions (crew log parsing, CVE researcher worker, crew history, crew proc scan, timeline, telemetry, CVE watchdog drift remediation, settings env parsing) into private helpers with no behavior change (TKT-0205).
+
 ## [v0.7.4] — 2026-12-14
 
 ### Changed

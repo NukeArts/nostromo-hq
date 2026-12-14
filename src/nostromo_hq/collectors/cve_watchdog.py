@@ -555,11 +555,10 @@ def _version_sort_key(version: str) -> tuple[tuple[int, int | str], ...]:
     return tuple(parts)
 
 
-def remediate_version_drift(
-    settings: DashboardSettings,
+def _validate_drift_request(
     req: DriftRemediateRequest,
-) -> DriftRemediateResponse:
-    """Create deduplicated [Dependencies][Drift] alignment tickets for lagging projects."""
+) -> tuple[str, set[str] | None, str | None]:
+    """Validate request fields; return (package, requested_projects, cleaned_target)."""
     raw_pkg = req.package.strip()
     if not raw_pkg or not _SAFE_PKG_NAME_RE.match(raw_pkg):
         raise DependenciesError(400, "Invalid package name.")
@@ -580,6 +579,138 @@ def remediate_version_drift(
             raise DependenciesError(400, "Invalid target version.")
     else:
         cleaned_target = None
+    return raw_pkg, requested_projects, cleaned_target
+
+
+def _index_existing_drift_tickets(
+    settings: DashboardSettings, norm_pkg: str, target_version: str
+) -> dict[tuple[str, str], str]:
+    """Map (project, lowered title | drift key) to open ticket keys for deduplication."""
+    existing_tickets: dict[tuple[str, str], str] = {}
+    overview = collect_tickets_overview(settings)
+    if overview.status == "ok":
+        for tkt in overview.tickets:
+            if tkt.status == "done":
+                continue
+            low_title = (tkt.title or "").lower()
+            existing_tickets[(tkt.project, low_title)] = tkt.ticket_key
+            if (
+                "[dependencies][drift]" in low_title
+                and norm_pkg in low_title
+                and target_version.lower() in low_title
+            ):
+                existing_tickets[(tkt.project, f"drift:{norm_pkg}:{target_version.lower()}")] = (
+                    tkt.ticket_key
+                )
+    return existing_tickets
+
+
+def _create_or_reuse_drift_ticket(
+    settings: DashboardSettings,
+    *,
+    req: DriftRemediateRequest,
+    matched_pkg: Any,
+    project: str,
+    occ_entries: list[tuple[str, str]],
+    target_version: str,
+    norm_pkg: str,
+    title: str,
+    fleet_summary: str,
+    existing_tickets: dict[tuple[str, str], str],
+) -> DriftRemediateItem:
+    """Reuse an open matching ticket for the project, or create a new drift ticket."""
+    current_vers = sorted({v for v, _m in occ_entries})
+    manifests = sorted({m for _v, m in occ_entries if m})
+    current_display = ", ".join(current_vers)
+    manifest_display = ", ".join(manifests)
+
+    dup_key = (project, f"drift:{norm_pkg}:{target_version.lower()}")
+    title_key = (project, title.lower())
+    existing_key = existing_tickets.get(dup_key) or existing_tickets.get(title_key)
+    if existing_key:
+        return DriftRemediateItem(
+            project=project,
+            current_version=current_display,
+            target_version=target_version,
+            manifest=manifest_display,
+            ticket_id=existing_key,
+            status="reused",
+            title=title,
+            detail=f"Reused existing ticket {existing_key}.",
+        )
+
+    manifest_lines = "\n".join(f"- `{m}` (currently `{v}`)" for v, m in sorted(set(occ_entries)))
+    description = "\n".join(
+        [
+            (
+                f"Align `{matched_pkg.ecosystem}:{matched_pkg.name}` in `{project}` "
+                f"from `{current_display}` to `{target_version}` to eliminate version drift."
+            ),
+            "",
+            "### Drift Details",
+            f"- **Package:** `{matched_pkg.name}` (`{matched_pkg.ecosystem}`)",
+            f"- **Current Version(s):** `{current_display}`",
+            f"- **Target Fleet Version:** `{target_version}`",
+            f"- **Versions Observed Across Fleet:** `{fleet_summary}`",
+            "",
+            "### Manifests to Update",
+            manifest_lines or "- Inspect project lockfile/manifest.",
+            "",
+            "### Verification",
+            f"- Update `{matched_pkg.name}` to `{target_version}` and refresh lockfile.",
+            "- Re-run project test suite and confirm drift clears in HQ External Libraries.",
+        ]
+    )
+
+    try:
+        created = create_ticket(
+            settings,
+            project=project,
+            title=title,
+            description=description,
+            ticket_type="task",
+        )
+        if req.overnight:
+            try:
+                set_ticket_overnight(settings, created.ticket_key)
+            except TicketsServiceError as ov_exc:
+                logger.warning(
+                    "Created %s but could not mark overnight: %s",
+                    created.ticket_key,
+                    ov_exc,
+                )
+        existing_tickets[dup_key] = created.ticket_key
+        existing_tickets[title_key] = created.ticket_key
+        return DriftRemediateItem(
+            project=project,
+            current_version=current_display,
+            target_version=target_version,
+            manifest=manifest_display,
+            ticket_id=created.ticket_key,
+            status="created",
+            title=title,
+            detail=f"Created ticket {created.ticket_key}"
+            + (" (Overnight)" if req.overnight else ""),
+        )
+    except TicketsServiceError as exc:
+        return DriftRemediateItem(
+            project=project,
+            current_version=current_display,
+            target_version=target_version,
+            manifest=manifest_display,
+            ticket_id="",
+            status="error",
+            title=title,
+            detail=exc.detail,
+        )
+
+
+def remediate_version_drift(
+    settings: DashboardSettings,
+    req: DriftRemediateRequest,
+) -> DriftRemediateResponse:
+    """Create deduplicated [Dependencies][Drift] alignment tickets for lagging projects."""
+    raw_pkg, requested_projects, cleaned_target = _validate_drift_request(req)
 
     deps = collect_dependencies(settings)
     if deps.status != "ok":
@@ -633,136 +764,34 @@ def remediate_version_drift(
             target_version=target_version,
         )
 
-    # Load open/in-progress tickets for deduplication
-    existing_tickets: dict[tuple[str, str], str] = {}
-    overview = collect_tickets_overview(settings)
-    if overview.status == "ok":
-        for tkt in overview.tickets:
-            if tkt.status == "done":
-                continue
-            low_title = (tkt.title or "").lower()
-            existing_tickets[(tkt.project, low_title)] = tkt.ticket_key
-            if (
-                "[dependencies][drift]" in low_title
-                and norm_pkg in low_title
-                and target_version.lower() in low_title
-            ):
-                existing_tickets[(tkt.project, f"drift:{norm_pkg}:{target_version.lower()}")] = (
-                    tkt.ticket_key
-                )
+    existing_tickets = _index_existing_drift_tickets(settings, norm_pkg, target_version)
 
     title = f"[Dependencies][Drift] Align {matched_pkg.name} to {target_version}"
     fleet_summary = ", ".join(concrete_versions)
     items: list[DriftRemediateItem] = []
-    created_count = 0
-    reused_count = 0
-    error_count = 0
 
     for project in sorted(lagging_by_project.keys()):
-        occ_entries = lagging_by_project[project]
-        current_vers = sorted({v for v, _m in occ_entries})
-        manifests = sorted({m for _v, m in occ_entries if m})
-        current_display = ", ".join(current_vers)
-        manifest_display = ", ".join(manifests)
-
-        dup_key = (project, f"drift:{norm_pkg}:{target_version.lower()}")
-        title_key = (project, title.lower())
-        existing_key = existing_tickets.get(dup_key) or existing_tickets.get(title_key)
-        if existing_key:
-            reused_count += 1
-            items.append(
-                DriftRemediateItem(
-                    project=project,
-                    current_version=current_display,
-                    target_version=target_version,
-                    manifest=manifest_display,
-                    ticket_id=existing_key,
-                    status="reused",
-                    title=title,
-                    detail=f"Reused existing ticket {existing_key}.",
-                )
-            )
-            continue
-
-        manifest_lines = "\n".join(
-            f"- `{m}` (currently `{v}`)" for v, m in sorted(set(occ_entries))
-        )
-        description = "\n".join(
-            [
-                (
-                    f"Align `{matched_pkg.ecosystem}:{matched_pkg.name}` in `{project}` "
-                    f"from `{current_display}` to `{target_version}` to eliminate version drift."
-                ),
-                "",
-                "### Drift Details",
-                f"- **Package:** `{matched_pkg.name}` (`{matched_pkg.ecosystem}`)",
-                f"- **Current Version(s):** `{current_display}`",
-                f"- **Target Fleet Version:** `{target_version}`",
-                f"- **Versions Observed Across Fleet:** `{fleet_summary}`",
-                "",
-                "### Manifests to Update",
-                manifest_lines or "- Inspect project lockfile/manifest.",
-                "",
-                "### Verification",
-                f"- Update `{matched_pkg.name}` to `{target_version}` and refresh lockfile.",
-                "- Re-run project test suite and confirm drift clears in HQ External Libraries.",
-            ]
-        )
-
-        try:
-            created = create_ticket(
+        items.append(
+            _create_or_reuse_drift_ticket(
                 settings,
+                req=req,
+                matched_pkg=matched_pkg,
                 project=project,
+                occ_entries=lagging_by_project[project],
+                target_version=target_version,
+                norm_pkg=norm_pkg,
                 title=title,
-                description=description,
-                ticket_type="task",
+                fleet_summary=fleet_summary,
+                existing_tickets=existing_tickets,
             )
-            if req.overnight:
-                try:
-                    set_ticket_overnight(settings, created.ticket_key)
-                except TicketsServiceError as ov_exc:
-                    logger.warning(
-                        "Created %s but could not mark overnight: %s",
-                        created.ticket_key,
-                        ov_exc,
-                    )
-            existing_tickets[dup_key] = created.ticket_key
-            existing_tickets[title_key] = created.ticket_key
-            created_count += 1
-            items.append(
-                DriftRemediateItem(
-                    project=project,
-                    current_version=current_display,
-                    target_version=target_version,
-                    manifest=manifest_display,
-                    ticket_id=created.ticket_key,
-                    status="created",
-                    title=title,
-                    detail=f"Created ticket {created.ticket_key}"
-                    + (" (Overnight)" if req.overnight else ""),
-                )
-            )
-        except TicketsServiceError as exc:
-            error_count += 1
-            items.append(
-                DriftRemediateItem(
-                    project=project,
-                    current_version=current_display,
-                    target_version=target_version,
-                    manifest=manifest_display,
-                    ticket_id="",
-                    status="error",
-                    title=title,
-                    detail=exc.detail,
-                )
-            )
+        )
 
     return DriftRemediateResponse(
         package=matched_pkg.name,
         ecosystem=matched_pkg.ecosystem,
         target_version=target_version,
-        created_count=created_count,
-        reused_count=reused_count,
-        error_count=error_count,
+        created_count=sum(1 for i in items if i.status == "created"),
+        reused_count=sum(1 for i in items if i.status == "reused"),
+        error_count=sum(1 for i in items if i.status == "error"),
         items=items,
     )
