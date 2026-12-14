@@ -68,4 +68,5 @@ def register_quality_chain_routes(
         return quality_chain_manager.trigger_overnight_chains(
             max_concurrent=req.max_concurrent,
             force=req.force,
+            target_severity=req.target_severity,
         )

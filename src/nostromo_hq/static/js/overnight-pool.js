@@ -3,6 +3,7 @@
     startTime: "01:00",
     endTime: "10:00",
     lastActivityPingMs: 0,
+    settingsRevision: 0,
   };
 
   function parseHhmmToMinutes(raw, fallbackMinutes) {
@@ -73,7 +74,16 @@
       renderOvernightWindowPopover();
     }
     if (els.overnightWindowPopover) {
-      els.overnightWindowPopover.classList.toggle("hidden", !overnightDraft.open);
+      const popover = els.overnightWindowPopover;
+      popover.classList.toggle("hidden", !overnightDraft.open);
+      popover.classList.remove("opens-up");
+      if (overnightDraft.open) {
+        const bounds = popover.getBoundingClientRect();
+        const triggerTop = els.overnightWindowTrigger.getBoundingClientRect().top;
+        if (bounds.bottom > window.innerHeight - 12 && triggerTop > window.innerHeight - bounds.top) {
+          popover.classList.add("opens-up");
+        }
+      }
     }
     if (els.overnightWindowTrigger) {
       els.overnightWindowTrigger.setAttribute("aria-expanded", String(overnightDraft.open));
@@ -83,6 +93,7 @@
   function closeOvernightPopoverIfOpen() {
     if (!overnightDraft.open) return false;
     setOvernightPopoverOpen(false);
+    els.overnightWindowTrigger?.focus();
     return true;
   }
 
@@ -99,13 +110,15 @@
     if (nowMs - overnightDraft.lastActivityPingMs < 60000) return;
     overnightDraft.lastActivityPingMs = nowMs;
     if (typeof fetch !== "function") return;
+    const revision = overnightDraft.settingsRevision;
+    const updating = state.overnightPoolBusy;
     fetch("/api/autopilot/overnight/activity", {
       method: "POST",
       headers: { Accept: "application/json" },
     })
       .then((resp) => (resp && resp.ok ? resp.json() : null))
       .then((updated) => {
-        if (updated && typeof updated === "object") {
+        if (updated && typeof updated === "object" && !updating && revision === overnightDraft.settingsRevision) {
           state.overnightPool = updated;
           renderOvernightPoolBar(updated);
         }
@@ -126,6 +139,8 @@
     const enabled = Boolean(poolState.enabled);
     const deferredByActivity = Boolean(poolState.deferred_by_activity);
     const deferOnActivity = poolState.defer_on_activity !== false;
+    const queueLow = poolState.queue_low_to_overnight_pool === true;
+    const lowTip = `Include LOW Refactor and Security is ${queueLow ? "on" : "off"}.`;
     const deferMins = Number(poolState.activity_defer_minutes || 15);
     const queuedCount = Number(poolState.queued_count || 0);
     const startTime = String(poolState.start_time || "01:00");
@@ -142,7 +157,7 @@
           : enabled
             ? `Overnight Pool tickets wait until ${startTime}–${endTime} local time${deferOnActivity ? ` (+${deferMins}m after user activity)` : ""}.`
             : "Overnight Pool schedule is off; overnight tickets will wait until started or re-armed.";
-      setCustomTooltip(els.overnightPoolStatusBadge, tip);
+      setCustomTooltip(els.overnightPoolStatusBadge, `${tip}\n${lowTip}`);
     }
 
     if (els.overnightActivityDeferBtn) {
@@ -153,6 +168,14 @@
       els.overnightActivityDeferBtn.textContent = deferOnActivity
         ? `+${deferMins}m · On`
         : `+${deferMins}m · Off`;
+    }
+
+    if (els.overnightQueueLowBtn) {
+      els.overnightQueueLowBtn.disabled = Boolean(state.overnightPoolBusy);
+      els.overnightQueueLowBtn.setAttribute("aria-pressed", String(queueLow));
+      els.overnightQueueLowBtn.classList.toggle("is-active-pool", queueLow);
+      els.overnightQueueLowBtn.classList.toggle("is-schedule-off", !queueLow);
+      els.overnightQueueLowBtn.textContent = queueLow ? "On" : "Off";
     }
 
     if (els.overnightPoolCount) {
@@ -169,6 +192,7 @@
     if (els.overnightWindowLabel) {
       els.overnightWindowLabel.textContent = `${startTime} – ${endTime}`;
     }
+    setCustomTooltip(els.overnightWindowTrigger, `Configure Overnight Pool settings.\n${lowTip}`);
     if (!overnightDraft.open) {
       overnightDraft.startTime = startTime;
       overnightDraft.endTime = endTime;
@@ -206,7 +230,8 @@
   }
 
   async function fetchOvernightPool() {
-    if (!els.overnightPoolBar || typeof fetch !== "function") return;
+    if (!els.overnightPoolBar || state.overnightPoolBusy || typeof fetch !== "function") return;
+    const revision = overnightDraft.settingsRevision;
     try {
       const resp = await fetch("/api/autopilot/overnight", {
         headers: { Accept: "application/json" },
@@ -215,6 +240,7 @@
         throw new Error(`HTTP ${resp.status}`);
       }
       const data = await resp.json();
+      if (revision !== overnightDraft.settingsRevision) return;
       state.overnightPool = data;
       renderOvernightPoolBar(data);
     } catch {
@@ -227,6 +253,7 @@
   async function updateOvernightPool(patch, { triggerSweep = false } = {}) {
     if (state.overnightPoolBusy) return;
     state.overnightPoolBusy = true;
+    overnightDraft.settingsRevision += 1;
     renderOvernightPoolBar(state.overnightPool);
     try {
       const resp = await fetch("/api/autopilot/overnight", {
@@ -411,6 +438,12 @@
       els.overnightActivityDeferBtn.addEventListener("click", () => {
         const cur = state.overnightPool ? state.overnightPool.defer_on_activity !== false : true;
         void updateOvernightPool({ defer_on_activity: !cur });
+      });
+    }
+    if (els.overnightQueueLowBtn) {
+      els.overnightQueueLowBtn.addEventListener("click", () => {
+        const queueLow = state.overnightPool?.queue_low_to_overnight_pool === true;
+        void updateOvernightPool({ queue_low_to_overnight_pool: !queueLow });
       });
     }
     if (typeof document !== "undefined" && typeof document.addEventListener === "function") {

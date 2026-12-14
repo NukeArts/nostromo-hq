@@ -155,6 +155,7 @@
     overnightCancelWindowBtn: document.getElementById("overnight-cancel-window-btn"),
     overnightSaveWindowBtn: document.getElementById("overnight-save-window-btn"),
     overnightActivityDeferBtn: document.getElementById("overnight-activity-defer-btn"),
+    overnightQueueLowBtn: document.getElementById("overnight-queue-low-btn"),
     overnightScheduleBtn: document.getElementById("overnight-schedule-btn"),
     overnightRunToggleBtn: document.getElementById("overnight-run-toggle-btn"),
     bossReopenTicketBtn: document.getElementById("boss-reopen-ticket-btn"),

@@ -7,16 +7,20 @@ import threading
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
+from nostromo_hq.collectors import tickets
+from nostromo_hq.collectors.overnight_pool import update_overnight_pool_state
 from nostromo_hq.collectors.quality_chain import (
     MAX_CHAIN_STATE_BYTES,
     QualityChainError,
     QualityChainManager,
 )
+from nostromo_hq.models.agents import OvernightPoolUpdate
 from nostromo_hq.models.cve_researcher import (
     CveFinding,
     CveResearcherStatusPayload,
@@ -47,6 +51,7 @@ class _FakeLoopManager:
         self.on_start = on_start
         self.error_msg = error_msg
         self.started_projects: list[str] = []
+        self.started_severities: list[str] = []
         self.stopped_projects: list[str] = []
         self._lock = threading.Lock()
         self._states: dict[str, dict[str, Any]] = {}
@@ -68,6 +73,7 @@ class _FakeLoopManager:
 
     def start_loop(self, project: str, **_kwargs: Any) -> dict[str, Any]:
         self.started_projects.append(project)
+        self.started_severities.append(_kwargs["target_severity"])
         if self.on_start:
             self.on_start(project)
         with self._lock:
@@ -518,3 +524,142 @@ def test_quality_chain_api_routes_and_csrf_host_protection(tmp_path: Path) -> No
     r_stop = client.post("/api/projects/demo-app/quality-chain/stop")
     assert r_stop.status_code == 200
     assert r_stop.json()["running"] is False
+
+
+def _overnight_test_app(tmp_path: Path) -> tuple[TestClient, QualityChainManager, Path]:
+    settings = make_settings(tmp_path, projects=("demo-app",))
+    app = create_app(settings)
+    manager = app.state.quality_chain_manager
+    manager._head_resolver = lambda _dir: "b" * 40
+    manager._refactor_mgr = _FakeLoopManager()
+    manager._security_mgr = _FakeLoopManager()
+    manager._cve_mgr = _FakeCveManager()
+    manager._poll_interval_sec = 0.01
+    board = settings.workspace_dir / "demo-app" / ".agent-board"
+    board.mkdir(exist_ok=True)
+    return TestClient(app), manager, board
+
+
+def test_overnight_low_dispatch_and_ticket_deduplication(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, manager, board = _overnight_test_app(tmp_path)
+    (board / "REFACTOR_AUDIT.md").write_text(
+        "#### [LOW] Already tracked cleanup\n"
+        "#### [LOW] Simplify repeated labels\n"
+        "#### [LOW] Combine repeated formatting\n"
+        "#### [INFO] Housekeeping note\n"
+    )
+    (board / "SECURITY_AUDIT.md").write_text(
+        "#### [LOW] Already tracked cleanup\n#### [LOW] Clarify security policy documentation\n"
+    )
+
+    def ticket_row(ticket_id: int, **fields: Any) -> dict[str, Any]:
+        return {
+            "id": ticket_id,
+            "ticket_key": f"TKT-{ticket_id:04d}",
+            "project": "demo-app",
+            "type": "task",
+            "status": "open",
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z",
+            **fields,
+        }
+
+    rows = [
+        ticket_row(1, title="Earlier cleanup", status="done"),
+        ticket_row(2, title="[Refactor][LOW] Already tracked cleanup"),
+        ticket_row(3, title="[Security][LOW] Remaining audit findings", project="other-app"),
+    ]
+    created: list[dict[str, Any]] = []
+    reject_security_batch = True
+
+    def request(url: str, *, method: str = "GET", body: Any = None, **_kwargs: Any) -> Any:
+        if method == "POST":
+            if reject_security_batch and body["title"].startswith("[Security]"):
+                raise tickets.TicketsServiceError(503, "Ticket service temporarily unavailable.")
+            created.append(body)
+            row = ticket_row(len(rows) + 1, **body)
+            rows.append(row)
+            return row
+        query = parse_qs(urlsplit(url).query)
+        if query.get("project") == ["demo-app"]:
+            project_rows = [row for row in rows if row["project"] == "demo-app"]
+            offset = int(query["offset"][0])
+            return {"tickets": project_rows[offset : offset + 1], "total": len(project_rows)}
+        return {"tickets": rows, "total": len(rows)}
+
+    monkeypatch.setattr(tickets, "_request_json", request)
+    endpoint = "/api/quality-chains/run-overnight"
+    assert client.post(endpoint).json()["started"] == ["demo-app"]
+    assert _wait_chain_terminal(manager, "demo-app")["stage"] == "clean"
+    assert created == []
+
+    assert client.post(endpoint, json={"target_severity": "low"}).json()["started"] == ["demo-app"]
+    failed = _wait_chain_terminal(manager, "demo-app")
+    assert failed["stage"] == "failed"
+    assert failed["stages"]["cve"]["status"] == "done"
+    assert failed["last_error"].startswith("LOW queueing failed")
+    assert len(created) == 1
+
+    reject_security_batch = False
+    assert client.post(endpoint, json={"target_severity": "low"}).json()["started"] == ["demo-app"]
+    assert _wait_chain_terminal(manager, "demo-app")["stage"] == "clean"
+    assert manager._refactor_mgr.started_severities == ["medium"] * 3
+    assert manager._security_mgr.started_severities == ["medium"] * 3
+    assert [body["title"] for body in created] == [
+        "[Refactor][LOW] Remaining audit findings",
+        "[Security][LOW] Remaining audit findings",
+    ]
+    assert all(body["overnight"] is True for body in created)
+    assert "Already tracked cleanup" not in created[0]["description"]
+    assert "Simplify repeated labels" in created[0]["description"]
+    assert "Combine repeated formatting" in created[0]["description"]
+    assert "Housekeeping note" not in created[0]["description"]
+    assert "Already tracked cleanup" in created[1]["description"]
+
+    assert client.post(endpoint, json={"target_severity": "low"}).json()["skipped_clean"] == [
+        "demo-app"
+    ]
+    client.post(endpoint, json={"target_severity": "low", "force": True}).raise_for_status()
+    assert _wait_chain_terminal(manager, "demo-app")["stage"] == "clean"
+    assert len(created) == 2
+
+
+@pytest.mark.parametrize("final_check", ["security_failed", "disabled_during_run", "clean"])
+def test_saved_low_policy_controls_scheduled_project_chain(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, final_check: str
+) -> None:
+    client, manager, _board = _overnight_test_app(tmp_path)
+    setting = "/api/autopilot/overnight"
+    policy = "queue_low_to_overnight_pool"
+    monkeypatch.setattr(tickets, "_request_json", lambda *_args, **_kw: {"tickets": []})
+    assert client.get(setting).json()[policy] is False
+    assert client.post(setting, json={policy: True}).json()[policy] is True
+    client.post(f"{setting}/activity").raise_for_status()
+    assert client.get(setting).json()[policy] is True
+
+    considered: list[str] = []
+
+    def queue_low(_settings: Any, project: str, *, can_queue: Any) -> tuple[bool, str | None]:
+        assert can_queue()
+        considered.append(project)
+        return True, None
+
+    monkeypatch.setattr(
+        "nostromo_hq.collectors.quality_chain.queue_overnight_low_findings", queue_low
+    )
+    if final_check == "security_failed":
+        manager._security_mgr.final_phase = "failed"
+    elif final_check == "disabled_during_run":
+        manager._cve_mgr.on_scan = lambda _: update_overnight_pool_state(
+            manager._settings, OvernightPoolUpdate(**{policy: False})
+        )
+
+    client.post(
+        "/api/projects/demo-app/quality-chain/start",
+        json={"trigger": "overnight", "target_severity": "medium"},
+    ).raise_for_status()
+    terminal = _wait_chain_terminal(manager, "demo-app")
+    assert terminal["stage"] == ("failed" if final_check == "security_failed" else "clean")
+    assert considered == (["demo-app"] if final_check == "clean" else [])

@@ -4,6 +4,12 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.9.0] — 2026-12-15
+
+### Added
+
+- Added an Overnight Pool setting to batch LOW Refactor and Security findings after higher-priority checks pass (TKT-0298).
+
 ## [v0.8.7] — 2026-12-15
 
 ### Fixed

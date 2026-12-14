@@ -117,7 +117,7 @@
                 aria-haspopup="dialog"
                 aria-expanded="false"
                 aria-controls="overnight-window-popover"
-                data-tooltip="Configure Autopilot Overnight Pool hours"
+                data-tooltip="Configure Overnight Pool settings. Include LOW Refactor and Security is off."
               >
                 <span id="overnight-window-label">01:00 – 10:00</span>
                 <span class="overnight-caret" aria-hidden="true">▾</span>
@@ -126,10 +126,10 @@
                 id="overnight-window-popover"
                 class="overnight-window-popover hidden"
                 role="dialog"
-                aria-label="Configure overnight window"
+                aria-labelledby="overnight-popover-title"
               >
                 <div class="overnight-popover-head">
-                  <span class="overnight-popover-title">Overnight Hours (Local 24h)</span>
+                  <span id="overnight-popover-title" class="overnight-popover-title">Overnight Pool Settings</span>
                   <span id="overnight-popover-duration" class="overnight-popover-duration mono">9h</span>
                 </div>
                 <div class="overnight-visual-bar" aria-hidden="true">
@@ -163,15 +163,29 @@
                     </div>
                   </div>
                 </div>
-                <div class="overnight-activity-row">
-                  <span class="overnight-stepper-label">Defer on activity</span>
-                  <button
-                    type="button"
-                    id="overnight-activity-defer-btn"
-                    class="btn-secondary overnight-pool-btn is-active-pool"
-                    aria-pressed="true"
-                    data-tooltip="Automatically push overnight start 15 min after your last Superboss or HQ activity"
-                  >+15m · On</button>
+                <div class="overnight-policies">
+                  <div class="overnight-activity-row">
+                    <span class="overnight-stepper-label">Defer on activity</span>
+                    <button
+                      type="button"
+                      id="overnight-activity-defer-btn"
+                      class="btn-secondary overnight-pool-btn is-active-pool"
+                      aria-pressed="true"
+                      data-tooltip="Automatically push overnight start 15 min after your last Superboss or HQ activity"
+                    >+15m · On</button>
+                  </div>
+                  <div class="overnight-activity-row">
+                    <span id="overnight-queue-low-label" class="overnight-stepper-label">Include Low Refactor &amp; Security</span>
+                    <button
+                      type="button"
+                      id="overnight-queue-low-btn"
+                      class="btn-secondary overnight-pool-btn overnight-queue-low-btn is-schedule-off"
+                      aria-labelledby="overnight-queue-low-label"
+                      aria-pressed="false"
+                      data-tooltip="After MEDIUM and higher findings are cleared, queue up to one LOW Refactor and one LOW Security ticket per project."
+                      disabled
+                    >Off</button>
+                  </div>
                 </div>
                 <div class="overnight-popover-footer">
                   <button type="button" id="overnight-cancel-window-btn" class="btn-ghost overnight-pool-btn">Cancel</button>

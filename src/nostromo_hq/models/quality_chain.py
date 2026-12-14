@@ -87,6 +87,7 @@ class QualityChainOvernightRequest(BaseModel):
 
     max_concurrent: int = Field(default=1, ge=1, le=4)
     force: bool = False
+    target_severity: Literal["medium", "low"] = "medium"
 
 
 class QualityChainOvernightResponse(BaseModel):

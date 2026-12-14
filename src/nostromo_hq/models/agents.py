@@ -502,6 +502,7 @@ class OvernightPoolState(BaseModel):
     end_time: str = "10:00"
     force_active: bool = False
     defer_on_activity: bool = True
+    queue_low_to_overnight_pool: bool = False
     activity_defer_minutes: int = Field(default=15, ge=1, le=120)
     in_window: bool = False
     active_now: bool = False
@@ -523,6 +524,7 @@ class OvernightPoolUpdate(BaseModel):
     end_time: str | None = None
     force_active: StrictBool | None = None
     defer_on_activity: StrictBool | None = None
+    queue_low_to_overnight_pool: StrictBool | None = None
     activity_defer_minutes: int | None = Field(default=None, ge=1, le=120)
     action: Literal["start", "stop"] | None = None
 

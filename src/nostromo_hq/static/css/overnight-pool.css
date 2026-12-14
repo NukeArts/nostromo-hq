@@ -87,7 +87,7 @@ body.is-modal-open {
   top: calc(100% + 6px);
   right: 0;
   z-index: 420;
-  width: 280px;
+  width: 304px;
   max-width: calc(100vw - 24px);
   padding: 12px;
   background-color: var(--bg-panel);
@@ -101,6 +101,11 @@ body.is-modal-open {
 
 .overnight-window-popover.hidden {
   display: none;
+}
+
+.overnight-window-popover.opens-up {
+  top: auto;
+  bottom: calc(100% + 6px);
 }
 
 .overnight-popover-head {
@@ -230,6 +235,11 @@ body.is-modal-open {
   gap: 6px;
 }
 
+.overnight-policies {
+  display: grid;
+  gap: 6px;
+}
+
 .overnight-activity-row {
   display: flex;
   align-items: center;
@@ -256,6 +266,18 @@ body.is-modal-open {
 
 .overnight-pool-btn.is-schedule-off {
   color: var(--text-muted);
+}
+
+.overnight-pool-btn.overnight-queue-low-btn {
+  flex: 0 0 48px;
+  min-width: 48px;
+  border-radius: var(--radius-sm);
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.overnight-pool-btn.overnight-queue-low-btn.is-schedule-off {
+  color: var(--text-secondary);
 }
 
 .boss-overnight-ticket-btn {
@@ -345,5 +367,7 @@ body.is-modal-open {
 
   .overnight-window-popover {
     max-width: 100%;
+    padding: 10px;
+    gap: 7px;
   }
 }

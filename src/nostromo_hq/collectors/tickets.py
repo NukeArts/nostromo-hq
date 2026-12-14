@@ -247,6 +247,26 @@ def collect_tickets_overview(
             inflight_event.set()
 
 
+def list_project_tickets(settings: DashboardSettings, project: str) -> list[TicketSummary]:
+    """Fetch every visible ticket for deduplication, including tickets beyond the overview page."""
+    url = f"{settings.tickets_api_url.rstrip('/')}/api/tickets?project={quote(project, safe='')}"
+    tickets: list[TicketSummary] = []
+    while True:
+        page = _request_json(
+            f"{url}&limit=100&offset={len(tickets)}", timeout=settings.subprocess_timeout
+        )
+        try:
+            batch = [TicketSummary.model_validate(ticket) for ticket in page["tickets"]]
+            total = int(page["total"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise TicketsServiceError(502, "Invalid project ticket list.") from exc
+        tickets.extend(batch)
+        if len(tickets) >= total:
+            return tickets
+        if not batch:
+            raise TicketsServiceError(502, "Incomplete project ticket list.")
+
+
 def fetch_ticket_detail(settings: DashboardSettings, ticket_id: str) -> TicketDetailProxy:
     """Fetch a single ticket with its chronological context & Boss-Author dialogue."""
     base_url = settings.tickets_api_url.rstrip("/")
@@ -398,6 +418,7 @@ def create_ticket(
     title: str,
     description: str = "",
     ticket_type: str = "task",
+    overnight: bool = False,
 ) -> TicketSummary:
     """Create a new ticket in nostromo-tickets via POST /api/tickets."""
     base_url = settings.tickets_api_url.rstrip("/")
@@ -414,6 +435,7 @@ def create_ticket(
             "type": ticket_type,
             "title": clean_title,
             "description": description.strip(),
+            **({"overnight": True} if overnight else {}),
         },
         timeout=settings.subprocess_timeout,
     )

@@ -63,6 +63,29 @@ def is_valid_project_name(name: str) -> bool:
     return not any(bad in cleaned for bad in ("/", "\\", "\x00"))
 
 
+def discover_workspace_projects(workspace_dir: Path) -> list[tuple[str, Path]]:
+    """List valid projects directly inside the configured workspace."""
+    ws = workspace_dir
+    if ws.is_symlink() or not ws.is_dir():
+        return []
+    try:
+        resolved_ws = ws.resolve()
+        entries = sorted(ws.iterdir(), key=lambda p: p.name.lower())
+    except OSError:
+        return []
+    found: list[tuple[str, Path]] = []
+    for entry in entries:
+        if not is_valid_project_name(entry.name) or entry.is_symlink() or not entry.is_dir():
+            continue
+        try:
+            resolved = entry.resolve()
+            if resolved.parent == resolved_ws:
+                found.append((entry.name, resolved))
+        except OSError:
+            continue
+    return found
+
+
 def resolve_project_dir(workspace_dir: Path, project_name: str) -> Path:
     cleaned = str(project_name or "").strip()
     if not is_valid_project_name(cleaned):
@@ -111,6 +134,15 @@ def clean_commit(val: Any) -> str | None:
     return cleaned if cleaned and _COMMIT_SHA_RE.fullmatch(cleaned) else None
 
 
+def head_already_checked(state: dict[str, Any], head: str | None, *, queue_low: bool) -> bool:
+    """Check clean HEAD and, if requested, a completed overnight LOW pass."""
+    return bool(
+        head
+        and head == clean_commit(state.get("last_clean_chain_commit"))
+        and (not queue_low or head == clean_commit(state.get("last_overnight_low_commit")))
+    )
+
+
 def parse_iso_epoch(raw: str | None) -> float:
     if not raw or not isinstance(raw, str):
         return 0.0
@@ -146,6 +178,8 @@ def default_chain_state(project: str) -> dict[str, Any]:
         "last_clean_refactor_commit": None,
         "last_clean_security_commit": None,
         "last_clean_chain_commit": None,
+        "last_overnight_low_commit": None,
+        "queue_low_to_overnight_pool": False,
         "target_severity": DEFAULT_TARGET_SEVERITY,
         "max_rounds": DEFAULT_MAX_ROUNDS,
         "stages": {name: default_stage_dict() for name in STAGE_ORDER},
@@ -207,6 +241,8 @@ def sanitize_chain_state(
     base["last_clean_refactor_commit"] = clean_commit(raw.get("last_clean_refactor_commit"))
     base["last_clean_security_commit"] = clean_commit(raw.get("last_clean_security_commit"))
     base["last_clean_chain_commit"] = clean_commit(raw.get("last_clean_chain_commit"))
+    base["last_overnight_low_commit"] = clean_commit(raw.get("last_overnight_low_commit"))
+    base["queue_low_to_overnight_pool"] = raw.get("queue_low_to_overnight_pool") is True
     base["stages"] = sanitize_stages(raw.get("stages"))
     base["stop_requested"] = bool(raw.get("stop_requested", False))
     base["resume_on_restart"] = bool(raw.get("resume_on_restart", False))

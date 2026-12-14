@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,7 @@ DEFAULT_OVERNIGHT_START = "01:00"
 DEFAULT_OVERNIGHT_END = "10:00"
 DEFAULT_ACTIVITY_DEFER_MINUTES = 15
 _HHMM_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+_CONFIG_LOCK = threading.Lock()
 _DEFAULT_BRAIN_DIR = Path.home() / ".gemini" / "antigravity" / "brain"
 
 
@@ -99,6 +101,7 @@ def _read_raw_config(path: Path) -> dict[str, Any]:
     end_time = DEFAULT_OVERNIGHT_END
     force_active = False
     defer_on_activity = True
+    queue_low_to_overnight_pool = False
     activity_defer_minutes = DEFAULT_ACTIVITY_DEFER_MINUTES
     last_activity_at: str | None = None
     if path.is_file():
@@ -111,6 +114,7 @@ def _read_raw_config(path: Path) -> dict[str, Any]:
                     force_active = raw["force_active"]
                 if isinstance(raw.get("defer_on_activity"), bool):
                     defer_on_activity = raw["defer_on_activity"]
+                queue_low_to_overnight_pool = raw.get("queue_low_to_overnight_pool") is True
                 mins = raw.get("activity_defer_minutes")
                 if isinstance(mins, int) and not isinstance(mins, bool) and 1 <= mins <= 120:
                     activity_defer_minutes = mins
@@ -130,6 +134,7 @@ def _read_raw_config(path: Path) -> dict[str, Any]:
         "end_time": end_time,
         "force_active": force_active,
         "defer_on_activity": defer_on_activity,
+        "queue_low_to_overnight_pool": queue_low_to_overnight_pool,
         "activity_defer_minutes": activity_defer_minutes,
         "last_activity_at": last_activity_at,
     }
@@ -189,6 +194,7 @@ def _build_state(
         end_time=end_time,
         force_active=force_active,
         defer_on_activity=defer_on_activity,
+        queue_low_to_overnight_pool=cfg["queue_low_to_overnight_pool"],
         activity_defer_minutes=defer_minutes,
         in_window=in_window,
         active_now=active_now,
@@ -203,6 +209,11 @@ def _build_state(
         status_label=status_label,
         config_path=str(path),
     )
+
+
+def overnight_low_queue_enabled(settings: DashboardSettings) -> bool:
+    """Read the LOW queue policy without scanning for recent user activity."""
+    return _read_raw_config(_config_path(settings))["queue_low_to_overnight_pool"]
 
 
 def load_overnight_pool_state(
@@ -233,10 +244,11 @@ def record_overnight_user_activity(
 ) -> OvernightPoolState:
     """Record interactive Superboss/HQ user activity to slide the overnight start deferral."""
     path = _config_path(settings)
-    cfg = _read_raw_config(path)
     now = now_local or datetime.now().astimezone()
-    cfg["last_activity_at"] = now.isoformat(timespec="seconds")
-    _write_raw_config(path, cfg)
+    with _CONFIG_LOCK:
+        cfg = _read_raw_config(path)
+        cfg["last_activity_at"] = now.isoformat(timespec="seconds")
+        _write_raw_config(path, cfg)
     return _build_state(
         cfg,
         path=path,
@@ -256,30 +268,33 @@ def update_overnight_pool_state(
 ) -> OvernightPoolState:
     """Update, validate, and persist Overnight Pool settings atomically."""
     path = _config_path(settings)
-    cfg = _read_raw_config(path)
     now = now_local or datetime.now().astimezone()
+    with _CONFIG_LOCK:
+        cfg = _read_raw_config(path)
 
-    if payload.start_time is not None:
-        cfg["start_time"] = _parse_hhmm(payload.start_time, strict=True)
-    if payload.end_time is not None:
-        cfg["end_time"] = _parse_hhmm(payload.end_time, strict=True)
-    if payload.enabled is not None:
-        cfg["enabled"] = bool(payload.enabled)
-    if payload.force_active is not None:
-        cfg["force_active"] = bool(payload.force_active)
-    if payload.defer_on_activity is not None:
-        cfg["defer_on_activity"] = bool(payload.defer_on_activity)
-    if payload.activity_defer_minutes is not None:
-        cfg["activity_defer_minutes"] = int(payload.activity_defer_minutes)
+        if payload.start_time is not None:
+            cfg["start_time"] = _parse_hhmm(payload.start_time, strict=True)
+        if payload.end_time is not None:
+            cfg["end_time"] = _parse_hhmm(payload.end_time, strict=True)
+        if payload.enabled is not None:
+            cfg["enabled"] = bool(payload.enabled)
+        if payload.force_active is not None:
+            cfg["force_active"] = bool(payload.force_active)
+        if payload.defer_on_activity is not None:
+            cfg["defer_on_activity"] = bool(payload.defer_on_activity)
+        if payload.queue_low_to_overnight_pool is not None:
+            cfg["queue_low_to_overnight_pool"] = payload.queue_low_to_overnight_pool
+        if payload.activity_defer_minutes is not None:
+            cfg["activity_defer_minutes"] = int(payload.activity_defer_minutes)
 
-    if payload.action == "start":
-        cfg["force_active"] = True
-    elif payload.action == "stop":
-        cfg["force_active"] = False
-        if is_time_in_overnight_window(now, str(cfg["start_time"]), str(cfg["end_time"])):
-            cfg["enabled"] = False
+        if payload.action == "start":
+            cfg["force_active"] = True
+        elif payload.action == "stop":
+            cfg["force_active"] = False
+            if is_time_in_overnight_window(now, str(cfg["start_time"]), str(cfg["end_time"])):
+                cfg["enabled"] = False
 
-    _write_raw_config(path, cfg)
+        _write_raw_config(path, cfg)
     logger.info(
         "Updated overnight pool config: enabled=%s force_active=%s defer=%s(%dm) window=%s-%s",
         cfg["enabled"],

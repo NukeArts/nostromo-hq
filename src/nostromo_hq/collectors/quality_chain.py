@@ -22,6 +22,10 @@ from nostromo_hq.collectors._loop_resume import (
     _safe_int,
     _utc_iso,
 )
+from nostromo_hq.collectors._overnight_quality import (
+    queue_overnight_low_findings,
+    should_queue_overnight_low,
+)
 from nostromo_hq.collectors._quality_chain_state import (
     ACTIVE_STAGES,
     DEFAULT_CHAIN_POLL_INTERVAL_SEC,
@@ -33,7 +37,8 @@ from nostromo_hq.collectors._quality_chain_state import (
     clean_opt_str,
     default_chain_state,
     derive_loop_metrics,
-    is_valid_project_name,
+    discover_workspace_projects,
+    head_already_checked,
     parse_iso_epoch,
     persist_chain_state,
     read_bounded_json_file,
@@ -49,6 +54,7 @@ from nostromo_hq.models.agents import StandaloneAgentRun
 from nostromo_hq.models.quality_chain import (
     QualityChainItem,
     QualityChainOvernightResponse,
+    QualityChainSeverity,
     QualityChainsPayload,
     QualityChainTrigger,
 )
@@ -122,30 +128,9 @@ class QualityChainManager:
         self._states[project] = default_chain_state(project)
         return self._states[project]
 
-    def _discover_workspace_projects(self) -> list[tuple[str, Path]]:
-        ws = self._settings.workspace_dir
-        if ws.is_symlink() or not ws.is_dir():
-            return []
-        try:
-            resolved_ws = ws.resolve()
-            entries = sorted(ws.iterdir(), key=lambda p: p.name.lower())
-        except OSError:
-            return []
-        found: list[tuple[str, Path]] = []
-        for entry in entries:
-            if not is_valid_project_name(entry.name) or entry.is_symlink() or not entry.is_dir():
-                continue
-            try:
-                resolved = entry.resolve()
-                if resolved.parent == resolved_ws:
-                    found.append((entry.name, resolved))
-            except OSError:
-                continue
-        return found
-
     def list_chains(self) -> QualityChainsPayload:
         """Return Quality Chain status for all workspace projects."""
-        workspace_projects = self._discover_workspace_projects()
+        workspace_projects = discover_workspace_projects(self._settings.workspace_dir)
         heads = {name: self._resolve_head(pdir) for name, pdir in workspace_projects}
 
         items: list[QualityChainItem] = []
@@ -220,6 +205,7 @@ class QualityChainManager:
         if trig not in VALID_TRIGGERS:
             raise QualityChainError(400, f"Invalid trigger {trigger!r}.")
 
+        queue_low = trig == "overnight" and should_queue_overnight_low(self._settings, sev)
         head = self._resolve_head(project_dir)
         with self._lock:
             existing = self._get_or_load_locked(proj)
@@ -227,8 +213,7 @@ class QualityChainManager:
                 raise QualityChainError(409, f"A quality chain is already running for '{proj}'.")
 
             now = _utc_iso()
-            last_clean = clean_commit(existing.get("last_clean_chain_commit"))
-            if not force and head and last_clean and head == last_clean:
+            if not force and head_already_checked(existing, head, queue_low=queue_low):
                 existing.update(
                     running=False,
                     stage="skipped_clean",
@@ -264,6 +249,8 @@ class QualityChainManager:
                 last_clean_refactor_commit=existing.get("last_clean_refactor_commit"),
                 last_clean_security_commit=existing.get("last_clean_security_commit"),
                 last_clean_chain_commit=existing.get("last_clean_chain_commit"),
+                last_overnight_low_commit=existing.get("last_overnight_low_commit"),
+                queue_low_to_overnight_pool=queue_low,
                 target_severity=sev,
                 max_rounds=max_rounds,
                 cross_check=cross_check is True,
@@ -397,10 +384,12 @@ class QualityChainManager:
         *,
         max_concurrent: int = 1,
         force: bool = False,
+        target_severity: QualityChainSeverity = DEFAULT_TARGET_SEVERITY,
     ) -> QualityChainOvernightResponse:
         """Start overnight Quality Chains for changed workspace repos up to concurrency cap."""
         cap = max(1, min(4, int(max_concurrent)))
-        workspace_projects = self._discover_workspace_projects()
+        queue_low = should_queue_overnight_low(self._settings, target_severity)
+        workspace_projects = discover_workspace_projects(self._settings.workspace_dir)
         started: list[str] = []
         skipped_clean: list[str] = []
         skipped_busy: list[str] = []
@@ -419,18 +408,20 @@ class QualityChainManager:
             with self._lock:
                 existing = self._get_or_load_locked(proj)
                 is_running = bool(existing.get("running") and proj in self._active_tokens)
-                last_clean = clean_commit(existing.get("last_clean_chain_commit"))
+                already_checked = head_already_checked(existing, head, queue_low=queue_low)
             if is_running:
                 skipped_busy.append(proj)
                 continue
-            if not force and head and last_clean and head == last_clean:
+            if not force and already_checked:
                 skipped_clean.append(proj)
                 continue
             if running_count >= cap:
                 queued.append(proj)
                 continue
             try:
-                res = self.start_chain(proj, force=force, trigger="overnight")
+                res = self.start_chain(
+                    proj, force=force, trigger="overnight", target_severity=target_severity
+                )
                 if res.stage == "skipped_clean":
                     skipped_clean.append(proj)
                 else:
@@ -618,6 +609,7 @@ class QualityChainManager:
         token: str,
         stop_ev: threading.Event,
         trigger: str,
+        can_queue_low: Callable[[], bool],
     ) -> bool:
         if self._cve_mgr is None:
             self._mark_stage_failed_and_finalize(
@@ -687,6 +679,11 @@ class QualityChainManager:
             return False
 
         final_head = self._resolve_head(project_dir)
+        low_checked, queue_error = False, None
+        if can_queue_low():
+            low_checked, queue_error = queue_overnight_low_findings(
+                self._settings, proj, can_queue=can_queue_low
+            )
         done_now = _utc_iso()
         total_proj = len(proj_findings)
         summary = "Clean · 0 advisories" if total_proj == 0 else f"Clean · {total_proj} low/med"
@@ -699,11 +696,13 @@ class QualityChainManager:
             if effective_head:
                 st["head_commit"] = effective_head
                 st["last_clean_chain_commit"] = effective_head
+            if low_checked and final_head:
+                st["last_overnight_low_commit"] = final_head
             st["stages"]["cve"].update(
                 status="done", finished_at=done_now, rounds=1, bounces=0, summary=summary
             )
-            self._finish_locked(proj, st, "clean", error=None)
-        return True
+            self._finish_locked(proj, st, "failed" if queue_error else "clean", error=queue_error)
+        return queue_error is None
 
     def _mark_stage_failed_and_finalize(
         self,
@@ -748,6 +747,16 @@ class QualityChainManager:
             max_rounds = _safe_int(st.get("max_rounds"), DEFAULT_MAX_ROUNDS, minimum=1)
             trigger = str(st.get("trigger") or "manual")
             cross_check = st.get("cross_check") is True
+            queue_low = trigger == "overnight" and (
+                sev == "low" or st.get("queue_low_to_overnight_pool") is True
+            )
+
+        def can_queue_low() -> bool:
+            return (
+                queue_low
+                and not stop_ev.is_set()
+                and should_queue_overnight_low(self._settings, sev)
+            )
 
         try:
             start_idx = STAGE_ORDER.index(start_stage) if start_stage in STAGE_ORDER else 0
@@ -767,7 +776,7 @@ class QualityChainManager:
                                 if stage_name == "refactor"
                                 else self._security_mgr
                             ),
-                            target_severity=sev,
+                            target_severity=DEFAULT_TARGET_SEVERITY if queue_low else sev,
                             max_rounds=max_rounds,
                             cross_check=cross_check and stage_name == "security",
                         )
@@ -779,6 +788,7 @@ class QualityChainManager:
                         token=token,
                         stop_ev=stop_ev,
                         trigger=trigger,
+                        can_queue_low=can_queue_low,
                     )
                 if not ok:
                     return
