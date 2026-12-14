@@ -411,6 +411,8 @@
     uberAgentTriggerDot: document.getElementById("uber-agent-trigger-dot"),
     uberAgentDrawer: document.getElementById("uber-agent-drawer"),
     uberAgentChatTitle: document.getElementById("uber-agent-chat-title"),
+    uberAgentIdeSyncBtn: document.getElementById("uber-agent-ide-sync-btn"),
+    uberAgentIdeSyncLabel: document.getElementById("uber-agent-ide-sync-label"),
     uberAgentNewChatBtn: document.getElementById("uber-agent-new-chat-btn"),
     uberAgentCloseBtn: document.getElementById("uber-agent-close-btn"),
     uberAgentResetConfirm: document.getElementById("uber-agent-reset-confirm"),

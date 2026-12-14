@@ -298,6 +298,13 @@
     if (!els.uberAgentDrawer || !els.uberAgentToggleBtn) return;
 
     els.uberAgentToggleBtn.addEventListener("click", () => toggleUberAgentDrawer());
+    if (els.uberAgentIdeSyncBtn) {
+      els.uberAgentIdeSyncBtn.addEventListener("click", () => {
+        if (typeof handleUberIdeAutoSyncToggle === "function") {
+          void handleUberIdeAutoSyncToggle();
+        }
+      });
+    }
     if (els.uberAgentCloseBtn) {
       els.uberAgentCloseBtn.addEventListener("click", () => {
         closeUberAgentDrawer({ restoreFocus: true });

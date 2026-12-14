@@ -568,7 +568,7 @@ class UberAgentMessage(BaseModel):
     steps: list[UberAgentStep] = Field(default_factory=list)
     interrupted: bool = False
     is_handoff: bool = False
-    origin: Literal["web", "terminal"] = "web"
+    origin: Literal["web", "terminal", "ide"] = "web"
 
 
 class UberAgentMessageRequest(BaseModel):
@@ -604,10 +604,34 @@ class UberAgentState(BaseModel):
     last_synced_to_ide_at: str | None = None
     last_synced_to_ide_conv_id: str | None = None
     last_cli_transcript_msg_id: str | None = None
+    ide_auto_sync: bool = True
+    ide_linked_conversation_id: str | None = None
+    ide_linked_title: str | None = None
+    ide_live_status: Literal["idle", "running", "unavailable"] = "unavailable"
+    ide_activity_ticker: str | None = None
+    last_ide_synced_msg_id: str | None = None
+    last_ide_context_sent_msg_id: str | None = None
     terminal_active: bool = False
     terminal_pid: int | None = None
     error: str | None = None
     updated_at: str | None = None
+
+
+class UberIdeSyncNotifyRequest(BaseModel):
+    """Request payload for POST /api/uber-agent/ide-sync/notify from IDE lifecycle hooks."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    conversation_id: str = Field(min_length=1, max_length=128)
+    event: Literal["session_start", "pre_invocation", "stop"] = "stop"
+
+
+class UberIdeAutoSyncToggleRequest(BaseModel):
+    """Request payload for POST /api/uber-agent/ide-sync/toggle."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool
 
 
 class TimelineSpan(BaseModel):

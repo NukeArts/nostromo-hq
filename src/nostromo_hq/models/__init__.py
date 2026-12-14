@@ -63,6 +63,8 @@ from nostromo_hq.models.agents import (
     UberAgentState,
     UberAgentStep,
     UberAgentViewContext,
+    UberIdeAutoSyncToggleRequest,
+    UberIdeSyncNotifyRequest,
     WorkloadsPayload,
 )
 from nostromo_hq.models.audit_loops import (
@@ -355,6 +357,8 @@ __all__ = [
     "UberAgentStatus",
     "UberAgentStep",
     "UberAgentViewContext",
+    "UberIdeAutoSyncToggleRequest",
+    "UberIdeSyncNotifyRequest",
     "UberToIdeHandoffPayload",
     "UberToIdeSyncAckRequest",
     "UptimeSource",

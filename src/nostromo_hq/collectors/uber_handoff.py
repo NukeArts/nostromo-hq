@@ -192,7 +192,9 @@ def build_uber_to_ide_handoff(
     visible_turns = [
         msg
         for msg in state.messages
-        if not msg.is_handoff and ((msg.content or "").strip() or msg.attachments)
+        if not msg.is_handoff
+        and msg.origin != "ide"
+        and ((msg.content or "").strip() or msg.attachments)
     ]
     total_visible = len(visible_turns)
     if total_visible == 0:

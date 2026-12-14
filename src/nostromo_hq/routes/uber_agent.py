@@ -14,6 +14,8 @@ from nostromo_hq.models import (
     UberAgentAttachment,
     UberAgentMessageRequest,
     UberAgentState,
+    UberIdeAutoSyncToggleRequest,
+    UberIdeSyncNotifyRequest,
     UberToIdeHandoffPayload,
     UberToIdeSyncAckRequest,
 )
@@ -98,4 +100,25 @@ def register_uber_agent_routes(app: FastAPI) -> None:
                 ide_conversation_id=payload.ide_conversation_id,
             )
         except (UberAgentError, IdeMirrorError) as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.post("/api/uber-agent/ide-sync/notify", response_model=UberAgentState)
+    def post_uber_agent_ide_sync_notify(
+        payload: UberIdeSyncNotifyRequest,
+    ) -> UberAgentState:
+        try:
+            return uber_agent_manager.notify_ide_sync(
+                conversation_id=payload.conversation_id,
+                event=payload.event,
+            )
+        except (UberAgentError, IdeMirrorError) as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.post("/api/uber-agent/ide-sync/toggle", response_model=UberAgentState)
+    def post_uber_agent_ide_sync_toggle(
+        payload: UberIdeAutoSyncToggleRequest,
+    ) -> UberAgentState:
+        try:
+            return uber_agent_manager.set_ide_auto_sync(payload.enabled)
+        except UberAgentError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc

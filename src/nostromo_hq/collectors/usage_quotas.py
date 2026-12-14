@@ -368,6 +368,29 @@ class _UsageAccumulators:
     total_output: int = 0
 
 
+def _refresh_expired_codex_bucket(bucket: QuotaBucket, resolved_now: datetime) -> QuotaBucket:
+    """Reset a stale Codex window bucket once its resets_at timestamp has passed."""
+    raw_reset = bucket.resets_at
+    if not raw_reset:
+        return bucket
+    try:
+        reset_dt = datetime.fromisoformat(raw_reset.replace("Z", "+00:00"))
+        if reset_dt.tzinfo is None:
+            reset_dt = reset_dt.replace(tzinfo=UTC)
+    except ValueError:
+        return bucket
+    if resolved_now >= reset_dt:
+        return bucket.model_copy(
+            update={
+                "remaining_pct": 100,
+                "used_pct": 0,
+                "resets_at": None,
+                "severity": "ok",
+            }
+        )
+    return bucket
+
+
 def _merge_codex_quotas(
     quota: QuotaSnapshot,
     codex_rl: Any,
@@ -376,7 +399,8 @@ def _merge_codex_quotas(
     """Append live Codex rate-limit buckets onto the base quota snapshot."""
     if codex_rl is None or not codex_rl.buckets:
         return quota
-    merged_buckets = [*quota.buckets, *codex_rl.buckets]
+    refreshed_codex = [_refresh_expired_codex_bucket(b, resolved_now) for b in codex_rl.buckets]
+    merged_buckets = [*quota.buckets, *refreshed_codex]
     if quota.status != "ok":
         return QuotaSnapshot(
             status="ok",

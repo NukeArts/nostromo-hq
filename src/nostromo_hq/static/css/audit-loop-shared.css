@@ -19,9 +19,10 @@
 
 .project-modal-sec-primary-row .project-modal-design-meta,
 .project-modal-ref-primary-row .project-modal-design-meta {
-  flex: 1 1 200px;
-  flex-wrap: nowrap;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
   min-width: 0;
+  max-width: 100%;
   gap: 6px;
 }
 
@@ -31,6 +32,7 @@
 .project-modal-ref-primary-row .ds-mode-chip {
   flex: 0 0 auto;
   white-space: nowrap;
+  max-width: 100%;
 }
 
 .project-modal-sec-primary-row .project-modal-design-path,
@@ -48,7 +50,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
   max-width: 100%;
 }

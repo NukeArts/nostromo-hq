@@ -31,6 +31,10 @@
       if (typeof msg.content === "string" && msg.content.trim()) {
         turn.appendChild(el("div", "uber-user-bubble", msg.content));
       }
+      if (msg.origin === "ide" || msg.origin === "terminal") {
+        const originLabel = msg.origin === "ide" ? "Via IDE" : "Via CLI";
+        turn.appendChild(el("span", "uber-origin-meta uber-origin-meta-user", originLabel));
+      }
       return turn;
     }
 
@@ -102,6 +106,11 @@
       footer.appendChild(timeEl);
     }
 
+    if (msg.origin === "ide" || msg.origin === "terminal") {
+      const originLabel = msg.origin === "ide" ? "Via IDE" : "Via CLI";
+      footer.appendChild(el("span", "uber-origin-meta", originLabel));
+    }
+
     if (msg.interrupted) {
       footer.appendChild(el("span", "uber-msg-interrupted", "Interrupted"));
     }
@@ -155,7 +164,13 @@
       state.uberAgent.lastLiveSignature = "";
       state.uberAgent.lastLiveStepsSignature = "";
       state.uberAgent.lastLivePartial = null;
+      if (typeof renderUberIdeLiveBar === "function") {
+        renderUberIdeLiveBar(thread, data);
+      }
       return;
+    }
+    if (typeof renderUberIdeLiveBar === "function") {
+      renderUberIdeLiveBar(thread, data);
     }
 
     const elapsedSec = computeUberLiveElapsedSeconds(data.started_at);
@@ -297,6 +312,9 @@
 
     updateUberTriggerDot();
     updateUberComposerControls();
+    if (typeof updateUberIdeSyncBadge === "function") {
+      updateUberIdeSyncBadge(current);
+    }
 
     if (els.uberAgentChatTitle) {
       const titleText = deriveUberChatTitle(messages);
@@ -332,6 +350,7 @@
         dur: m.duration_seconds,
         int: m.interrupted,
         handoff: Boolean(m.is_handoff),
+        origin: m.origin || "web",
         steps: Array.isArray(m.steps) ? m.steps.length : 0,
         atts: Array.isArray(m.attachments) ? m.attachments.map((a) => a.filename) : [],
       })),
