@@ -522,6 +522,8 @@ function createDomHarness(options = {}) {
 
   const windowListeners = Object.create(null);
   const documentListeners = Object.create(null);
+  let nextTimerId = 1;
+  const pendingTimers = new Map();
 
   const documentObj = {
     body,
@@ -568,8 +570,14 @@ function createDomHarness(options = {}) {
     removeEventListener() {},
     setInterval: () => 1,
     clearInterval: () => {},
-    setTimeout: (fn) => { return 1; },
-    clearTimeout: () => {},
+    setTimeout: (fn, delay = 0) => {
+      const id = nextTimerId++;
+      pendingTimers.set(id, { fn, delay: Number(delay) || 0 });
+      return id;
+    },
+    clearTimeout: (id) => {
+      pendingTimers.delete(id);
+    },
     requestAnimationFrame: (fn) => { fn(); return 1; },
     getComputedStyle: () => ({}),
   };
@@ -624,6 +632,13 @@ function createDomHarness(options = {}) {
     getCurrentHash: () => currentHash,
     setViewportWidth: (w) => { viewportWidth = w; windowObj.innerWidth = w; },
     setReducedMotion: (v) => { reducedMotion = Boolean(v); },
+    flushTimers: () => {
+      const entries = Array.from(pendingTimers.entries());
+      pendingTimers.clear();
+      for (const [, entry] of entries) {
+        if (typeof entry.fn === "function") entry.fn();
+      }
+    },
     triggerHashChange: (nextHash) => {
       currentHash = nextHash;
       for (const fn of windowListeners.hashchange || []) fn();

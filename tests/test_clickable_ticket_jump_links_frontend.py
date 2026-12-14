@@ -426,6 +426,7 @@ def test_node_dom_ticket_chip_jump_deep_link_routing_and_edge_cases(tmp_path: Pa
   const tkt15Btn = findTicketBtn(ovRow0, "TKT-0015");
   assert.ok(tkt15Btn, "TKT-0015 button must exist in Overview telemetry");
   tkt15Btn.dispatchEvent({ type: "mouseover", bubbles: true });
+  h.flushTimers();
   assert.strictEqual(
     h.byId["nostromo-tooltip"].classList.contains("hidden"),
     false,

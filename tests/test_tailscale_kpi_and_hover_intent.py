@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
 from nostromo_hq.security import is_allowed_host
+from tests._test_helpers import find_node_binary
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TOOLTIPS_JS = REPO_ROOT / "src" / "nostromo_hq" / "static" / "js" / "tooltips.js"
@@ -17,17 +17,6 @@ DEPENDENCIES_JS = REPO_ROOT / "src" / "nostromo_hq" / "static" / "js" / "depende
 DEPENDENCIES_RENDER_JS = (
     REPO_ROOT / "src" / "nostromo_hq" / "static" / "js" / "dependencies-render.js"
 )
-
-
-def _find_node_binary() -> str:
-    found = shutil.which("node")
-    if found:
-        return found
-    for candidate in sorted(Path.home().glob(".cache/uv/archive-v0/*/playwright/driver/node")):
-        if candidate.is_file():
-            return str(candidate)
-    pytest.skip("Node.js binary not available for JS VM tests")
-    raise AssertionError("unreachable")
 
 
 @pytest.mark.parametrize(
@@ -61,7 +50,9 @@ def test_non_tailscale_hosts_rejected(host: str) -> None:
 
 
 def test_tooltip_hover_intent_prevents_drive_by_flashing() -> None:
-    node = _find_node_binary()
+    node = find_node_binary()
+    if node is None:
+        pytest.skip("Node.js binary not available for JS VM tests")
     js_probe = r"""
 const fs = require("fs");
 const vm = require("vm");
@@ -215,7 +206,9 @@ console.log(JSON.stringify({
 
 
 def test_dependencies_kpi_drift_switches_out_of_advisories_view() -> None:
-    node = _find_node_binary()
+    node = find_node_binary()
+    if node is None:
+        pytest.skip("Node.js binary not available for JS VM tests")
     js_probe = r"""
 const fs = require("fs");
 const vm = require("vm");

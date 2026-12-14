@@ -31,6 +31,7 @@ from nostromo_hq.collectors.timeline import (
     collect_timeline,
 )
 from nostromo_hq.collectors.uber_agent import UberAgentManager
+from nostromo_hq.collectors.uber_agent_stream import apply_ndjson_event
 from nostromo_hq.collectors.usage_quotas import _merge_codex_quotas
 from nostromo_hq.collectors.usage_quotas_codex import (
     CodexRateLimitSnapshot,
@@ -44,6 +45,7 @@ from nostromo_hq.config import (
     _env_path,
     _env_str,
 )
+from nostromo_hq.models import UberAgentState
 from nostromo_hq.models.cve_researcher import DriftRemediateRequest
 from nostromo_hq.models.dependencies import DependencyPackage
 from nostromo_hq.models.usage_quotas import QuotaBucket, QuotaSnapshot
@@ -272,3 +274,32 @@ def test_uber_agent_ndjson_dispatch_helpers(tmp_path: Path) -> None:
             None,
             "boom",
         )
+
+
+def test_uber_agent_stream_reduces_nested_events_into_supplied_state() -> None:
+    state = UberAgentState()
+    other_state = UberAgentState()
+
+    assert apply_ndjson_event(
+        state,
+        {
+            "event": "step_update",
+            "step_update": {"conversationId": " conv-1 ", "step_type": "thinking"},
+        },
+    ) == (None, None)
+    assert state.conversation_id == "conv-1"
+    assert state.activity_ticker == "Thinking…"
+
+    assert apply_ndjson_event(
+        state, {"type": "content_block_delta", "delta": {"text": "Hello"}}
+    ) == (None, None)
+    assert state.partial_reply == "Hello"
+    assert state.activity_ticker == "Writing response…"
+
+    assert apply_ndjson_event(
+        state,
+        {"type": "result", "result": {"status": "error", "error": {"message": "Turn failed"}}},
+    ) == (None, "Turn failed")
+    assert other_state.conversation_id is None
+    assert other_state.partial_reply == ""
+    assert other_state.activity_ticker is None

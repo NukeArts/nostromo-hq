@@ -779,9 +779,11 @@ vm.runInNewContext(appSource, sandbox);
   const roleSelect = byId["boss-dialogue-role"];
   const input = byId["boss-dialogue-input"];
 
-  // 1. Hover/focus visible awaiting pill -> tooltip shows awaiting text
+  // 1. Hover/focus visible awaiting pill -> tooltip shows awaiting text after hover-intent delay
   assert.strictEqual(pill.getAttribute("data-triage-state"), "awaiting");
   documentMock.dispatchEvent({ type: "mouseover", target: pill });
+  assert.strictEqual(tooltip.classList.contains("hidden"), true);
+  await new Promise((r) => setTimeout(r, 360));
   assert.strictEqual(tooltip.classList.contains("hidden"), false);
   assert.ok(tooltip.textContent.includes("Boss Comment Watcher"));
 

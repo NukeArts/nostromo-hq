@@ -681,11 +681,17 @@ def test_refactor_audit_css_mobile_wrap_prose_scaling_and_tap_targets() -> None:
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b", css)
     assert not re.search(r"\b(?:rgba?|hsla?)\(", css)
 
+    ref_meta_match = re.search(
+        r"\.project-modal-ref-primary-row\s+\.project-modal-design-meta\s*\{([^}]+)\}", css
+    )
+    assert ref_meta_match is not None
+    assert "flex: 1 1 auto" in ref_meta_match.group(1)
+    assert "flex-wrap: wrap" in ref_meta_match.group(1)
+
     ref_actions_match = re.search(r"\.project-modal-ref-actions\s*\{([^}]+)\}", css)
     assert ref_actions_match is not None
     block = ref_actions_match.group(1)
-    assert "flex: 0 0 auto" not in block
-    assert "flex: 0 1 auto" in block and "max-width: 100%" in block and "flex-wrap: wrap" in block
+    assert "flex: 0 0 auto" in block and "max-width: 100%" in block and "flex-wrap: wrap" in block
 
     base_prose = re.search(r"\.ref-audit-body\s+\.md-prose\s*\{[^}]*font-size:\s*([\d.]+)px", css)
     lg_prose = re.search(

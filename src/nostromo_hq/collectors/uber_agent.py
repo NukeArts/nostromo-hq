@@ -21,22 +21,15 @@ from nostromo_hq.collectors.ide_mirror import (
 from nostromo_hq.collectors.uber_agent_io import (
     _MEDIA_TYPE_BY_EXT,
     _UPLOAD_FILENAME_RE,
-    DEFAULT_PRINT_TIMEOUT,
     DEFAULT_TURN_TIMEOUT_SECONDS,
     MAX_ERROR_CHARS,
     MAX_STATE_FILE_BYTES,
-    MAX_STEPS_PER_TURN,
     MAX_TICKER_CHARS,
     MAX_UPLOAD_BYTES,
-    TURN_1_PREAMBLE,
     UberAgentError,
     UberAgentRunner,
     _atomic_write_bytes,
     _drain_stream_bounded,
-    _extract_error_text,
-    _extract_nested_text,
-    _extract_step_from_event,
-    _format_view_context_line,
     _now_iso,
     _read_stream_lines,
     _resolve_agy_binary,
@@ -47,6 +40,7 @@ from nostromo_hq.collectors.uber_agent_io import (
     detect_image_format,
     parse_upload_request_bytes,
 )
+from nostromo_hq.collectors.uber_agent_stream import apply_ndjson_event, build_argv, build_prompt
 from nostromo_hq.collectors.uber_cli_sync import (
     ensure_terminal_not_active,
     read_latest_cli_transcript_msg_id,
@@ -67,7 +61,6 @@ from nostromo_hq.models import (
     UberAgentMessage,
     UberAgentMessageRequest,
     UberAgentState,
-    UberAgentViewContext,
     UberToIdeHandoffPayload,
 )
 
@@ -232,59 +225,12 @@ class UberAgentManager:
             raise UberAgentError(400, "Invalid upload filename.")
         return (resolved, media_type)
 
-    def _build_prompt(
-        self,
-        message: str,
-        *,
-        is_first_turn: bool,
-        attachment_paths: list[Path],
-        context: UberAgentViewContext | None,
-        handoff_context: str | None = None,
-    ) -> str:
-        """Assemble the prompt sent to agy for Turn 1 or continuation turns."""
-        sections: list[str] = []
-        if is_first_turn:
-            sections.append(TURN_1_PREAMBLE)
-
-        if handoff_context and handoff_context.strip():
-            sections.append(handoff_context.strip())
-
-        user_body = message.strip()
-        if user_body:
-            sections.append(user_body)
-        elif attachment_paths:
-            sections.append("Please inspect the attached screenshot(s).")
-
-        if attachment_paths:
-            lines = ["Attached screenshots (inspect with read_file):"]
-            for path in attachment_paths:
-                lines.append(f"- {path}")
-            sections.append("\n".join(lines))
-
-        ctx_line = _format_view_context_line(context)
-        if ctx_line:
-            sections.append(ctx_line)
-
-        return "\n\n".join(sections)
-
     def _build_argv(self, prompt: str, conversation_id: str | None) -> list[str]:
         """Construct the agy CLI command line arguments."""
         agy_bin = self._settings.agy_bin if self._runner is not None else None
         if agy_bin is None:
             agy_bin = "agy" if self._runner is not None else _resolve_agy_binary(self._settings)
-        argv = [
-            agy_bin,
-            "-p",
-            prompt,
-            "--output-format",
-            "stream-json",
-            "--dangerously-skip-permissions",
-            "--print-timeout",
-            DEFAULT_PRINT_TIMEOUT,
-        ]
-        if conversation_id:
-            argv.extend(["--conversation", conversation_id])
-        return argv
+        return build_argv(agy_bin, prompt, conversation_id)
 
     async def _default_subprocess_runner(
         self,
@@ -389,7 +335,7 @@ class UberAgentManager:
                 if part and part.strip()
             ]
             combined_handoff = "\n\n".join(handoff_parts) if handoff_parts else None
-            prompt = self._build_prompt(
+            prompt = build_prompt(
                 request.message,
                 is_first_turn=existing_conversation_id is None,
                 attachment_paths=attachment_paths,
@@ -425,136 +371,12 @@ class UberAgentManager:
             )
             return self._state.model_copy(deep=True)
 
-    def _capture_conversation_id_unlocked(
-        self,
-        event: dict[str, Any],
-        nested_step: dict[str, Any],
-        nested_result: dict[str, Any],
-    ) -> None:
-        raw_conv_id = (
-            event.get("conversation_id")
-            or event.get("conversationId")
-            or event.get("session_id")
-            or event.get("sessionId")
-            or nested_step.get("conversation_id")
-            or nested_step.get("conversationId")
-            or nested_result.get("conversation_id")
-            or nested_result.get("conversationId")
-        )
-        if isinstance(raw_conv_id, str) and raw_conv_id.strip():
-            self._state.conversation_id = raw_conv_id.strip()
-
-    def _append_reply_delta_unlocked(self, delta_text: str) -> None:
-        if not delta_text:
-            return
-        self._state.partial_reply += delta_text
-        if not self._state.activity_ticker or self._state.activity_ticker == "Thinking…":
-            self._state.activity_ticker = "Writing response…"
-
-    def _handle_tool_use_event_unlocked(
-        self,
-        event: dict[str, Any],
-        nested_step: dict[str, Any],
-    ) -> None:
-        step_type = str(nested_step.get("step_type") or "").strip().lower()
-        step_delta = ""
-        if isinstance(nested_step.get("text_delta"), str):
-            step_delta = nested_step["text_delta"]
-        elif isinstance(nested_step.get("delta"), str):
-            step_delta = nested_step["delta"]
-        elif step_type == "agent_response" and isinstance(nested_step.get("text"), str):
-            step_delta = nested_step["text"]
-
-        if step_delta:
-            self._append_reply_delta_unlocked(step_delta)
-            return
-        if step_type == "thinking":
-            if not self._state.activity_ticker:
-                self._state.activity_ticker = "Thinking…"
-            return
-
-        step = _extract_step_from_event(event)
-        if step is None:
-            return
-        self._state.activity_ticker = step.label
-        if len(self._state.active_steps) < MAX_STEPS_PER_TURN and (
-            not self._state.active_steps or self._state.active_steps[-1].label != step.label
-        ):
-            self._state.active_steps.append(step)
-
-    def _handle_text_delta_event_unlocked(self, event: dict[str, Any]) -> None:
-        delta_text = ""
-        if isinstance(event.get("text_delta"), str):
-            delta_text = event["text_delta"]
-        elif isinstance(event.get("delta"), str):
-            delta_text = event["delta"]
-        elif isinstance(event.get("delta"), dict):
-            delta_text = _extract_nested_text(event["delta"])
-        elif isinstance(event.get("text"), str):
-            delta_text = event["text"]
-        elif "content" in event:
-            delta_text = _extract_nested_text(event.get("content"))
-        elif isinstance(event.get("message"), dict):
-            delta_text = _extract_nested_text(event["message"].get("content"))
-        self._append_reply_delta_unlocked(delta_text)
-
-    def _handle_result_event(
-        self,
-        event: dict[str, Any],
-        nested_result: dict[str, Any],
-    ) -> tuple[str | None, str | None]:
-        res_status = str(event.get("status") or nested_result.get("status") or "").strip().lower()
-        is_err = (
-            event.get("is_error") is True
-            or nested_result.get("is_error") is True
-            or res_status == "error"
-        )
-        if is_err:
-            raw_err = (
-                event.get("error")
-                or nested_result.get("error")
-                or event.get("message")
-                or nested_result.get("message")
-                or event.get("detail")
-                or event.get("result")
-            )
-            return (None, _extract_error_text(raw_err, "Uber Agent returned an error."))
-        for key in ("result", "response", "text", "content"):
-            extracted = _extract_nested_text(event.get(key))
-            if extracted:
-                return (extracted, None)
-        return (None, None)
-
     def _apply_ndjson_event_unlocked(
         self,
         event: dict[str, Any],
     ) -> tuple[str | None, str | None]:
-        """Apply a parsed stream-json event to live state (caller holds self._lock)."""
-        event_type = str(event.get("type") or event.get("event") or "").strip().lower()
-        nested_step = event.get("step_update") if isinstance(event.get("step_update"), dict) else {}
-        nested_result = event.get("result") if isinstance(event.get("result"), dict) else {}
-        self._capture_conversation_id_unlocked(event, nested_step, nested_result)
-
-        if event_type in {"init", "session_init", "system"}:
-            return (None, None)
-        if event_type in {"step_update", "tool_use", "tool_call", "tool_start"}:
-            self._handle_tool_use_event_unlocked(event, nested_step)
-            return (None, None)
-        if event_type in {
-            "agent_response",
-            "assistant",
-            "message",
-            "content_block_delta",
-            "text_delta",
-        }:
-            self._handle_text_delta_event_unlocked(event)
-            return (None, None)
-        if event_type in {"result", "turn_complete", "done"}:
-            return self._handle_result_event(event, nested_result)
-        if event_type == "error":
-            raw_err = event.get("error") or event.get("message") or event.get("detail")
-            return (None, _extract_error_text(raw_err, "Uber Agent encountered an error."))
-        return (None, None)
+        """Apply a parsed stream event while the caller holds the manager lock."""
+        return apply_ndjson_event(self._state, event)
 
     async def _terminate_active_process(self) -> None:
         with self._lock:

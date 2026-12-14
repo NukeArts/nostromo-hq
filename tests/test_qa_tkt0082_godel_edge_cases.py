@@ -297,6 +297,7 @@ def test_godel_exhaustive_dual_theme_contrast_and_concentric_radii() -> None:
         "progress-fill",
         "uber-trigger-dot",
         "uber-trace-dot",
+        "uber-ide-sync-dot",
         "uber-attachment-remove",
         "workload-resource-ram-",
         "per-core-bar",

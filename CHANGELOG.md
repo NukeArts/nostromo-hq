@@ -6,6 +6,7 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ### Changed
 - Refactored crew stages, active crew and telemetry rendering, Libraries controls, mobile back navigation, and ticket reopening into focused frontend helpers (TKT-0263).
+- Moved Uber Agent prompt and stream handling into a focused module and consolidated composer styles in one stylesheet (`TKT-0261`).
 
 ## [v0.8.1] — 2026-12-14
 

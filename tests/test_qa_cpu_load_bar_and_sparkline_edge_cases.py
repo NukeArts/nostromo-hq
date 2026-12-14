@@ -108,6 +108,8 @@ def _extract_cpu_and_tooltip_runtime(js: str) -> str:
     fns = "\n\n".join(
         _extract_js_function(js, name)
         for name in (
+            "hasTooltipTimers",
+            "clearTooltipTimers",
             "ensureDarkTooltipElement",
             "hideDarkTooltip",
             "positionDarkTooltip",
@@ -282,6 +284,10 @@ function formatBytes(val) {{
 
 let activeTooltipEl = null;
 let activeTooltipTrigger = null;
+let pendingTooltipTrigger = null;
+let tooltipShowTimer = null;
+let tooltipHideTimer = null;
+let tooltipLastClosedAt = 0;
 
 const els = {{
   metricsStatusBadge: el("span"),
@@ -427,6 +433,10 @@ function el(tag, className = "") {{
 }}
 let activeTooltipEl = null;
 let activeTooltipTrigger = null;
+let pendingTooltipTrigger = null;
+let tooltipShowTimer = null;
+let tooltipHideTimer = null;
+let tooltipLastClosedAt = 0;
 
 {runtime}
 
@@ -521,6 +531,10 @@ def test_godel_probe3_ring_buffer_immutability_exact_fifo_and_partial_outages(
     script = f"""
 let activeTooltipEl = null;
 let activeTooltipTrigger = null;
+let pendingTooltipTrigger = null;
+let tooltipShowTimer = null;
+let tooltipHideTimer = null;
+let tooltipLastClosedAt = 0;
 {runtime}
 
 // 1. Immutability: original array must never be mutated
@@ -601,6 +615,10 @@ def test_godel_probe4_strict_svg_path_grammar_and_micro_jitter_damping(tmp_path:
     script = f"""
 let activeTooltipEl = null;
 let activeTooltipTrigger = null;
+let pendingTooltipTrigger = null;
+let tooltipShowTimer = null;
+let tooltipHideTimer = null;
+let tooltipLastClosedAt = 0;
 {runtime}
 
 const sawtooth24 = Array.from({{ length: 24 }}, (_, i) => (i % 2 === 0 ? 0.2 : 3.8));

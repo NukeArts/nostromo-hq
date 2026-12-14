@@ -147,12 +147,20 @@ def test_godel_c3_materialized_css_cascade_specificity_and_mobile_rules() -> Non
         r"\.ref-audit-feedback-links\s+\.workload-resource-ticket[^\{]*\{[^}]*display:\s*inline-flex[^}]*min-height:\s*34px",
         tail_mobile,
     )
-    # Neither desktop action container uses rigid flex: 0 0 auto
-    for cls in ("project-modal-ref-actions", "ref-finding-actions"):
-        m = re.search(rf"\.{cls}\s*\{{([^}}]+)\}}", ref_css)
-        assert m is not None
-        assert "flex: 0 0 auto" not in m.group(1)
-        assert "flex: 0 1 auto" in m.group(1) and "min-width: 0" in m.group(1)
+    # Header action group stays non-shrinking (wraps to next row instead of colliding with badges),
+    # while finding action groups remain shrinkable/wrappable.
+    ref_actions_match = re.search(r"\.project-modal-ref-actions\s*\{([^}]+)\}", ref_css)
+    assert ref_actions_match is not None
+    assert "flex: 0 0 auto" in ref_actions_match.group(1)
+    assert "flex-wrap: wrap" in ref_actions_match.group(1)
+    assert "min-width: 0" in ref_actions_match.group(1)
+    assert "max-width: 100%" in ref_actions_match.group(1)
+
+    finding_actions_match = re.search(r"\.ref-finding-actions\s*\{([^}]+)\}", ref_css)
+    assert finding_actions_match is not None
+    assert "flex: 0 0 auto" not in finding_actions_match.group(1)
+    assert "flex: 0 1 auto" in finding_actions_match.group(1)
+    assert "min-width: 0" in finding_actions_match.group(1)
 
 
 def test_godel_c3_dispatch_fix_cross_project_and_mid_refresh_races() -> None:
