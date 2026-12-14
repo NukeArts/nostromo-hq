@@ -1,6 +1,6 @@
 # nostromo-hq
 
-<!-- AUTO:VERSION --> **Current Version:** `v0.8.2` <!-- /AUTO:VERSION -->
+<!-- AUTO:VERSION --> **Current Version:** `v0.8.3` <!-- /AUTO:VERSION -->
 
 Lightweight, read-only local operational dashboard for the `nostromo` host and agent ecosystem.
 
@@ -41,6 +41,7 @@ By default, the server binds to `http://127.0.0.1:8080`.
 | — | `NOSTROMO_HQ_SECURITY_LOOPS_DIR` | `~/.local/share/nostromo-hq/security-loops` |
 | — | `NOSTROMO_HQ_REFACTOR_LOOPS_DIR` | `~/.local/share/nostromo-hq/refactor-loops` |
 | — | `NOSTROMO_HQ_WORKLOAD_USER` | current OS user |
+| — | `NOSTROMO_HQ_ALLOWED_HOSTS` | empty (comma-separated extra allowed `Host` names, e.g. Tailscale `*.ts.net` MagicDNS; default mDNS is pinned to `<hostname>.local`) |
 
 Set `NOSTROMO_HQ_ENABLE_DOCS` to `1`, `true`, or `yes` before starting the server to
 enable Swagger UI at `/api/docs` and the OpenAPI schema at `/openapi.json`. The setting

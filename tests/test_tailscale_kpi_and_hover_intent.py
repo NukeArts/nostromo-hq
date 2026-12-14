@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from nostromo_hq.security import is_allowed_host
+from nostromo_hq import security
+from nostromo_hq.security import _LOCAL_HOSTNAME, is_allowed_host
 from tests._test_helpers import find_node_binary
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -25,13 +26,32 @@ DEPENDENCIES_RENDER_JS = (
         "100.64.0.1:8080",
         "100.100.50.10:8080",
         "100.127.255.254:8080",
-        "factory.tail0000.ts.net",
-        "factory.tail0000.ts.net:8080",
-        "factory.local:8080",
+        *(
+            [
+                f"{_LOCAL_HOSTNAME}.local:8080"
+                if not _LOCAL_HOSTNAME.endswith(".local")
+                else f"{_LOCAL_HOSTNAME}:8080"
+            ]
+            if _LOCAL_HOSTNAME
+            else []
+        ),
     ],
 )
 def test_tailscale_hosts_allowed(host: str) -> None:
     assert is_allowed_host(host) is True
+
+
+def test_tailscale_magicdns_requires_explicit_allowlist(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        security,
+        "_DEFAULT_ALLOWED_HOSTNAMES",
+        security._build_default_allowed_hostnames("pinned-host"),
+    )
+    assert is_allowed_host("factory.tail0000.ts.net") is False
+    assert is_allowed_host("factory.tail0000.ts.net:8080") is False
+    assert is_allowed_host("factory.local:8080") is False
+    assert is_allowed_host("factory.tail0000.ts.net", ("factory.tail0000.ts.net",)) is True
+    assert is_allowed_host("factory.tail0000.ts.net:8080", ("factory.tail0000.ts.net",)) is True
 
 
 @pytest.mark.parametrize(
@@ -42,10 +62,17 @@ def test_tailscale_hosts_allowed(host: str) -> None:
         ".ts.net",
         "bad..host.ts.net",
         "evil-ts.net:8080",
+        "attacker.tail0000.ts.net:8080",
+        "attacker.local:8080",
         "attacker.example.com:8080",
     ],
 )
-def test_non_tailscale_hosts_rejected(host: str) -> None:
+def test_non_tailscale_hosts_rejected(host: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        security,
+        "_DEFAULT_ALLOWED_HOSTNAMES",
+        security._build_default_allowed_hostnames("pinned-host"),
+    )
     assert is_allowed_host(host) is False
 
 

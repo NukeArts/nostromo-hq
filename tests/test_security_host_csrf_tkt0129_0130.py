@@ -7,10 +7,15 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from nostromo_hq import security
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
-from nostromo_hq.security import is_allowed_host, parse_allowed_hosts
+from nostromo_hq.security import _LOCAL_HOSTNAME, is_allowed_host, parse_allowed_hosts
 from tests._test_helpers import make_settings
+
+_PINNED_LOCAL_MDNS = (
+    _LOCAL_HOSTNAME if _LOCAL_HOSTNAME.endswith(".local") else f"{_LOCAL_HOSTNAME}.local"
+)
 
 
 @pytest.mark.parametrize(
@@ -27,8 +32,11 @@ from tests._test_helpers import make_settings
         "172.16.1.2:8080",
         "192.168.10.25:8080",
         "169.254.10.20:8080",
-        "nostromo.local",
-        "nostromo.local:8080",
+        *(
+            [_LOCAL_HOSTNAME, _PINNED_LOCAL_MDNS, f"{_PINNED_LOCAL_MDNS}:8080"]
+            if _LOCAL_HOSTNAME
+            else []
+        ),
         "[::ffff:127.0.0.1]:8080",
     ],
 )
@@ -54,7 +62,15 @@ def test_is_allowed_host_accepts_local_lan_and_mdns(host: str) -> None:
         "localhost\r\nX-Inject: 1",
     ],
 )
-def test_is_allowed_host_rejects_untrusted_and_malformed(host: str) -> None:
+def test_is_allowed_host_rejects_untrusted_and_malformed(
+    host: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        security,
+        "_DEFAULT_ALLOWED_HOSTNAMES",
+        security._build_default_allowed_hostnames("pinned-host"),
+    )
     assert is_allowed_host(host) is False
 
 
@@ -90,7 +106,15 @@ def test_host_header_middleware_blocks_dns_rebinding_with_421(tmp_path: Path) ->
     assert blocked_post.status_code == 421
 
     assert client.get("/api/health", headers={"Host": "10.0.0.42:8080"}).status_code == 200
-    assert client.get("/api/health", headers={"Host": "nostromo.local:8080"}).status_code == 200
+    if _LOCAL_HOSTNAME:
+        assert (
+            client.get("/api/health", headers={"Host": f"{_PINNED_LOCAL_MDNS}:8080"}).status_code
+            == 200
+        )
+    untrusted_local = (
+        "other-peer.local:8080" if _PINNED_LOCAL_MDNS == "attacker.local" else "attacker.local:8080"
+    )
+    assert client.get("/api/health", headers={"Host": untrusted_local}).status_code == 421
     assert client.get("/api/health", headers={"Host": "hq.home.arpa:8080"}).status_code == 200
 
 

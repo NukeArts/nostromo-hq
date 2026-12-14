@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+import os
 import re
 import socket
 from collections.abc import Iterable
@@ -13,11 +14,27 @@ from fastapi import Request
 UNSAFE_HTTP_METHODS: frozenset[str] = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _SAFE_FETCH_SITES: frozenset[str] = frozenset({"same-origin", "none"})
 _LOCAL_HOSTNAME: str = socket.gethostname().strip().lower().rstrip(".")
-_DEFAULT_ALLOWED_HOSTNAMES: frozenset[str] = frozenset(
-    {"localhost", "testserver", *({_LOCAL_HOSTNAME} if _LOCAL_HOSTNAME else ())}
-)
 _TAILSCALE_CGNAT_NETWORK: ipaddress.IPv4Network = ipaddress.IPv4Network("100.64.0.0/10")
 _FORBIDDEN_HOST_CHARS_RE = re.compile(r"[\x00-\x20\x7f@/?#\\]")
+
+
+def _build_default_allowed_hostnames(local_hostname: str) -> frozenset[str]:
+    """Build default allowed hostnames pinned to localhost and the local machine's mDNS name."""
+    hosts: set[str] = {"localhost"}
+    normalized = local_hostname.strip().lower().rstrip(".")
+    if normalized and not normalized.startswith(".") and ".." not in normalized:
+        hosts.add(normalized)
+        if not normalized.endswith(".local"):
+            hosts.add(f"{normalized}.local")
+    return frozenset(hosts)
+
+
+_DEFAULT_ALLOWED_HOSTNAMES: frozenset[str] = _build_default_allowed_hostnames(_LOCAL_HOSTNAME)
+
+
+def _is_pytest_runtime() -> bool:
+    """Return True only during active pytest test execution."""
+    return bool((os.environ.get("PYTEST_CURRENT_TEST") or "").strip())
 
 
 def parse_allowed_hosts(raw: str | None) -> tuple[str, ...]:
@@ -39,7 +56,7 @@ def is_allowed_host(
     raw_host: str,
     extra_hosts: Iterable[str] = (),
 ) -> bool:
-    """Return True if raw_host targets loopback, RFC1918/link-local LAN, .local, or allowlist."""
+    """Return True if raw_host is localhost, pinned mDNS, LAN/Tailscale IP, or allowlisted."""
     host = (raw_host or "").strip().lower()
     if not host or _FORBIDDEN_HOST_CHARS_RE.search(host):
         return False
@@ -59,21 +76,19 @@ def is_allowed_host(
     ):
         return False
 
-    hostname = (parsed.hostname or "").rstrip(".")
+    raw_hostname = parsed.hostname or ""
+    if ".." in raw_hostname:
+        return False
+
+    hostname = raw_hostname.rstrip(".")
     if not hostname:
         return False
 
     extra_set = {item.strip().lower().rstrip(".") for item in extra_hosts if item and item.strip()}
-    if hostname in _DEFAULT_ALLOWED_HOSTNAMES or hostname in extra_set:
-        return True
-
     if (
-        (
-            (hostname.endswith(".local") and len(hostname) > len(".local"))
-            or (hostname.endswith(".ts.net") and len(hostname) > len(".ts.net"))
-        )
-        and not hostname.startswith(".")
-        and ".." not in hostname
+        hostname in _DEFAULT_ALLOWED_HOSTNAMES
+        or hostname in extra_set
+        or (hostname == "testserver" and _is_pytest_runtime())
     ):
         return True
 

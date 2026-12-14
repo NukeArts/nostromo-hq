@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.8.3] — 2026-12-14
+
+### Fixed
+- **Pinned Host Allowlist to Local mDNS & Gated `testserver` to Pytest (`TKT-0268`):** Removed wildcard `*.local` and `*.ts.net` suffix matching from `src/nostromo_hq/security.py`, pinning default mDNS acceptance strictly to `<_LOCAL_HOSTNAME>.local` (without empty-hostname or `.local.local` edge cases), requiring explicit `NOSTROMO_HQ_ALLOWED_HOSTS` entries for `.ts.net` MagicDNS hostnames, and gating `"testserver"` dynamically at call time on `PYTEST_CURRENT_TEST` so production rejects `Host: testserver` with `421` while preserving `TestClient` tests; updated existing security/Tailscale tests and added regression coverage in `tests/test_security_host_allowlist_tkt0268.py`.
+
 ## [v0.8.2] — 2026-12-14
 
 ### Fixed
