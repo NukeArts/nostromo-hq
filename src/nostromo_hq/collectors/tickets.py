@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import gzip
+import io
 import json
 import logging
 import threading
 import time
+import zlib
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
@@ -126,8 +128,9 @@ def _request_json(
             )
             if content_encoding == "gzip":
                 try:
-                    raw = gzip.decompress(raw)
-                except OSError as exc:
+                    with gzip.GzipFile(fileobj=io.BytesIO(raw)) as gz_stream:
+                        raw = gz_stream.read(MAX_TICKETS_RESPONSE_BYTES + 1)
+                except (OSError, EOFError, zlib.error) as exc:
                     raise TicketsServiceError(
                         502,
                         f"Invalid gzip response from tickets service at {url}: {exc}",

@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.9.1] — 2026-12-15
+
+### Fixed
+- **Bounded Gzip Decompression in Tickets Proxy (`TKT-0311`):** Replaced unbounded `gzip.decompress(raw)` in `src/nostromo_hq/collectors/tickets.py` (`_request_json`) with streaming `gzip.GzipFile(fileobj=io.BytesIO(raw)).read(MAX_TICKETS_RESPONSE_BYTES + 1)` and `(OSError, EOFError, zlib.error)` handling so compressed payloads expanding past the 10 MiB cap are rejected without materializing full decompression bombs; added deterministic regression tests in `tests/test_tickets_gzip_limit.py`.
+
 ## [v0.9.0] — 2026-12-15
 
 ### Added
