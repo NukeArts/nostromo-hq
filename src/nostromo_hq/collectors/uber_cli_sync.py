@@ -6,7 +6,6 @@ import contextlib
 import json
 import logging
 import os
-import re
 from pathlib import Path
 
 from nostromo_hq.collectors.ide_mirror import (
@@ -16,13 +15,28 @@ from nostromo_hq.collectors.ide_mirror import (
     _read_tail_events,
     _safe_transcript_path,
 )
-from nostromo_hq.collectors.uber_agent_io import UberAgentError, _now_iso
-from nostromo_hq.models import UberAgentMessage, UberAgentState
+from nostromo_hq.collectors.uber_agent_io import UberAgentError
+from nostromo_hq.collectors.uber_sync_common import (
+    _VIEW_CTX_SUFFIX_RE,
+    _normalize_for_dedupe,
+    merge_transcript_turns_into_state,
+)
+from nostromo_hq.models import UberAgentState
 
 logger = logging.getLogger(__name__)
 
 TERMINAL_LOCK_FILENAME = "uber-terminal.lock"
-_VIEW_CTX_SUFFIX_RE = re.compile(r"\n*\s*\[Current nostromo-hq view:[^\]]*\]\s*$")
+__all__ = [
+    "TERMINAL_LOCK_FILENAME",
+    "_VIEW_CTX_SUFFIX_RE",
+    "_normalize_for_dedupe",
+    "detect_active_terminal_session",
+    "ensure_terminal_not_active",
+    "get_terminal_lock_path",
+    "read_latest_cli_transcript_msg_id",
+    "refresh_state_with_cli_sync",
+    "sync_cli_transcript_into_state",
+]
 
 
 def get_terminal_lock_path(chat_file: Path) -> Path:
@@ -77,13 +91,6 @@ def detect_active_terminal_session(
         return (False, None)
 
     return (True, pid)
-
-
-def _normalize_for_dedupe(role: str, content: str) -> tuple[str, str]:
-    text = (content or "").strip()
-    if role == "user":
-        text = _VIEW_CTX_SUFFIX_RE.sub("", text).strip()
-    return (role, " ".join(text.split()))
 
 
 def read_latest_cli_transcript_msg_id(
@@ -145,50 +152,18 @@ def sync_cli_transcript_into_state(
         state.last_cli_transcript_msg_id = latest_id
         return (True, stat_sig)
 
-    if state.last_cli_transcript_msg_id:
-        if state.last_cli_transcript_msg_id == latest_id:
-            return (False, stat_sig)
-        found_idx: int | None = None
-        for idx, msg in enumerate(visible):
-            if msg.id == state.last_cli_transcript_msg_id:
-                found_idx = idx
-                break
-        candidates = visible[found_idx + 1 :] if found_idx is not None else visible[-6:]
-    else:
-        candidates = visible
-
-    recent_signatures = {
-        _normalize_for_dedupe(m.role, m.content) for m in existing_non_handoff[-8:]
-    }
-    existing_ids = {m.id for m in state.messages}
-
-    added = False
-    now_iso = _now_iso()
-    for turn in candidates:
-        clean_content = (turn.content or "").strip()
-        if turn.role == "user":
-            clean_content = _VIEW_CTX_SUFFIX_RE.sub("", clean_content).strip()
-        if not clean_content:
-            continue
-
-        cli_msg_id = f"cli-{state.conversation_id[:8]}-{turn.id}"
-        sig = _normalize_for_dedupe(turn.role, clean_content)
-        if cli_msg_id in existing_ids or sig in recent_signatures:
-            continue
-
-        state.messages.append(
-            UberAgentMessage(
-                id=cli_msg_id,
-                role=turn.role,
-                content=clean_content,
-                timestamp=turn.timestamp or now_iso,
-                steps=list(turn.steps),
-                origin="terminal",
-            )
-        )
-        existing_ids.add(cli_msg_id)
-        recent_signatures.add(sig)
-        added = True
+    added, latest_id, now_iso = merge_transcript_turns_into_state(
+        state,
+        visible,
+        conv_id=state.conversation_id,
+        watermark_id=state.last_cli_transcript_msg_id,
+        msg_id_prefix="cli",
+        origin="terminal",
+        fallback_tail=6,
+        initial_tail=None,
+        dedupe_window=8,
+        strip_view_ctx=True,
+    )
 
     watermark_changed = state.last_cli_transcript_msg_id != latest_id
     state.last_cli_transcript_msg_id = latest_id

@@ -21,8 +21,10 @@ from nostromo_hq.collectors.ide_mirror import (
     _truncate_utf8,
     validate_conversation_id,
 )
-from nostromo_hq.collectors.uber_agent_io import _now_iso
-from nostromo_hq.collectors.uber_cli_sync import _normalize_for_dedupe
+from nostromo_hq.collectors.uber_sync_common import (
+    merge_transcript_turns_into_state,
+    pack_turn_blocks_utf8,
+)
 from nostromo_hq.models import UberAgentMessage, UberAgentState
 
 logger = logging.getLogger(__name__)
@@ -73,6 +75,41 @@ def select_active_interactive_ide_session(
     return scanned[0]
 
 
+def _mark_ide_unavailable(state: UberAgentState) -> bool:
+    """Reset IDE live status and activity ticker to unavailable; return True if mutated."""
+    changed = state.ide_live_status != "unavailable" or state.ide_activity_ticker is not None
+    if changed:
+        state.ide_live_status = "unavailable"
+        state.ide_activity_ticker = None
+    return changed
+
+
+def _reconcile_ide_session_metadata(
+    state: UberAgentState,
+    *,
+    cid: str,
+    title: str,
+    live_status: str,
+    activity_ticker: str | None,
+) -> bool:
+    """Update IDE session metadata fields on state; return True if any field changed."""
+    mutated = False
+    if state.ide_linked_conversation_id != cid:
+        state.ide_linked_conversation_id = cid
+        state.last_ide_synced_msg_id = None
+        mutated = True
+    if state.ide_linked_title != title:
+        state.ide_linked_title = title
+        mutated = True
+    if state.ide_live_status != live_status:
+        state.ide_live_status = live_status
+        mutated = True
+    if state.ide_activity_ticker != activity_ticker:
+        state.ide_activity_ticker = activity_ticker
+        mutated = True
+    return mutated
+
+
 def sync_ide_transcript_into_state(
     state: UberAgentState,
     *,
@@ -87,22 +124,14 @@ def sync_ide_transcript_into_state(
     subagent transcripts.
     """
     if not state.ide_auto_sync:
-        changed = state.ide_live_status != "unavailable" or state.ide_activity_ticker is not None
-        if changed:
-            state.ide_live_status = "unavailable"
-            state.ide_activity_ticker = None
-        return (changed, last_stat)
+        return (_mark_ide_unavailable(state), last_stat)
 
     selected = select_active_interactive_ide_session(
         brain_dir,
         preferred_conv_id=preferred_conv_id,
     )
     if selected is None:
-        changed = state.ide_live_status != "unavailable" or state.ide_activity_ticker is not None
-        if changed:
-            state.ide_live_status = "unavailable"
-            state.ide_activity_ticker = None
-        return (changed, last_stat)
+        return (_mark_ide_unavailable(state), last_stat)
 
     cid, transcript_path, st = selected
     stat_sig = (cid, st.st_mtime_ns, st.st_size)
@@ -118,87 +147,37 @@ def sync_ide_transcript_into_state(
 
     events = _read_tail_events(transcript_path, max_bytes=TAIL_READ_BYTES)
     parsed, last_step_label = _parse_transcript_events(events)
-    now_utc = datetime.now(UTC)
-    mtime_utc = datetime.fromtimestamp(st.st_mtime, tz=UTC)
     live_status, activity_ticker, _updated_iso = _determine_live_status(
         events,
-        mtime_utc=mtime_utc,
-        now_utc=now_utc,
+        mtime_utc=datetime.fromtimestamp(st.st_mtime, tz=UTC),
+        now_utc=datetime.now(UTC),
         last_step_label=last_step_label,
     )
     title = _derive_session_snippet(transcript_path, parsed, cid)
+    mutated = _reconcile_ide_session_metadata(
+        state,
+        cid=cid,
+        title=title,
+        live_status=live_status,
+        activity_ticker=activity_ticker,
+    )
 
     visible = [msg for msg in parsed if (msg.content or "").strip()]
-    mutated = False
-
-    if state.ide_linked_conversation_id != cid:
-        state.ide_linked_conversation_id = cid
-        state.last_ide_synced_msg_id = None
-        mutated = True
-
-    if state.ide_linked_title != title:
-        state.ide_linked_title = title
-        mutated = True
-
-    if state.ide_live_status != live_status:
-        state.ide_live_status = live_status
-        mutated = True
-
-    if state.ide_activity_ticker != activity_ticker:
-        state.ide_activity_ticker = activity_ticker
-        mutated = True
-
     if not visible:
         return (mutated, stat_sig)
 
-    latest_id = visible[-1].id
-    if state.last_ide_synced_msg_id == latest_id:
-        return (mutated, stat_sig)
-
-    if state.last_ide_synced_msg_id:
-        found_idx: int | None = None
-        for idx, msg in enumerate(visible):
-            if msg.id == state.last_ide_synced_msg_id:
-                found_idx = idx
-                break
-        candidates = (
-            visible[found_idx + 1 :]
-            if found_idx is not None
-            else visible[-max(1, initial_tail_turns) :]
-        )
-    else:
-        candidates = visible[-max(1, initial_tail_turns) :]
-
-    existing_non_handoff = [m for m in state.messages if not m.is_handoff]
-    recent_signatures = {
-        _normalize_for_dedupe(m.role, m.content) for m in existing_non_handoff[-12:]
-    }
-    existing_ids = {m.id for m in state.messages}
-
-    added = False
-    now_iso = _now_iso()
-    for turn in candidates:
-        clean_content = (turn.content or "").strip()
-        if not clean_content:
-            continue
-        ide_msg_id = f"ide-{cid[:8]}-{turn.id}"
-        sig = _normalize_for_dedupe(turn.role, clean_content)
-        if ide_msg_id in existing_ids or sig in recent_signatures:
-            continue
-        state.messages.append(
-            UberAgentMessage(
-                id=ide_msg_id,
-                role=turn.role,
-                content=clean_content,
-                timestamp=turn.timestamp or now_iso,
-                steps=list(turn.steps),
-                origin="ide",
-            )
-        )
-        existing_ids.add(ide_msg_id)
-        recent_signatures.add(sig)
-        added = True
-
+    added, latest_id, now_iso = merge_transcript_turns_into_state(
+        state,
+        visible,
+        conv_id=cid,
+        watermark_id=state.last_ide_synced_msg_id,
+        msg_id_prefix="ide",
+        origin="ide",
+        fallback_tail=initial_tail_turns,
+        initial_tail=initial_tail_turns,
+        dedupe_window=12,
+        strip_view_ctx=False,
+    )
     if state.last_ide_synced_msg_id != latest_id:
         state.last_ide_synced_msg_id = latest_id
         mutated = True
@@ -279,27 +258,6 @@ def _format_ide_delta_context(
         "Continue seamlessly with full awareness of these recent IDE turns:\n\n"
     )
     remaining = max(0, max_bytes - len(header.encode("utf-8")))
-    packed_rev: list[str] = []
-    sep = "\n\n"
-    sep_bytes = len(sep.encode("utf-8"))
-
-    for msg in reversed(turns):
-        speaker = "User" if msg.role == "user" else "Assistant"
-        block = f"{speaker}:\n{msg.content.strip()}"
-        extra = sep_bytes if packed_rev else 0
-        block_bytes = len(block.encode("utf-8"))
-        if block_bytes + extra <= remaining:
-            packed_rev.append(block)
-            remaining -= block_bytes + extra
-        elif not packed_rev:
-            prefix = f"{speaker}:\n"
-            prefix_bytes = len(prefix.encode("utf-8"))
-            if remaining > prefix_bytes + 16:
-                clipped = _truncate_utf8(msg.content.strip(), remaining - prefix_bytes)
-                packed_rev.append(f"{prefix}{clipped}")
-            break
-        else:
-            break
-
-    body = sep.join(reversed(packed_rev))
+    packed = pack_turn_blocks_utf8(turns, remaining)
+    body = "\n\n".join(packed)
     return _truncate_utf8(f"{header}{body}", max_bytes)

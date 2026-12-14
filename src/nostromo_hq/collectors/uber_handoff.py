@@ -13,6 +13,7 @@ from nostromo_hq.collectors.ide_mirror import (
     validate_conversation_id,
 )
 from nostromo_hq.collectors.uber_agent_io import _UPLOAD_FILENAME_RE, _now_iso
+from nostromo_hq.collectors.uber_sync_common import pack_turn_blocks_utf8
 from nostromo_hq.models import (
     IdeLiveSessionPayload,
     UberAgentMessage,
@@ -155,29 +156,11 @@ def _pack_handoff_turns(
     remaining_budget: int,
 ) -> list[str]:
     """Pack the newest message blocks into ``remaining_budget`` UTF-8 bytes."""
-    packed_reversed: list[str] = []
-    sep_bytes = len(b"\n\n")
-
-    for msg in reversed(bounded_turns):
-        block = _format_uber_message_block(msg)
-        if not block:
-            continue
-        extra_sep = sep_bytes if packed_reversed else 0
-        block_bytes = len(block.encode("utf-8"))
-        if block_bytes + extra_sep <= remaining_budget:
-            packed_reversed.append(block)
-            remaining_budget -= block_bytes + extra_sep
-        elif not packed_reversed:
-            speaker = "User" if msg.role == "user" else "Assistant"
-            prefix = f"{speaker}:\n"
-            prefix_bytes = len(prefix.encode("utf-8"))
-            if remaining_budget > prefix_bytes + 16:
-                clipped = _truncate_utf8(block[len(prefix) :], remaining_budget - prefix_bytes)
-                packed_reversed.append(f"{prefix}{clipped}")
-            break
-        else:
-            break
-    return list(reversed(packed_reversed))
+    return pack_turn_blocks_utf8(
+        bounded_turns,
+        remaining_budget,
+        format_block=_format_uber_message_block,
+    )
 
 
 def build_uber_to_ide_handoff(
