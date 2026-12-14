@@ -752,9 +752,9 @@ def test_audit_css_parity_tokens_contrast_zero_hover_cls_and_file_size_budgets()
 
     # Zero native title= in audit HTML partials & zero innerHTML/eval in shared JS
     for partial in (
-        "04-modals-projects.html",
-        "05-modals-audit-dialogue.html",
-        "05b-modal-refactor-audit.html",
+        "modals-projects.html",
+        "modals-audit-dialogue.html",
+        "modal-refactor-audit.html",
     ):
         html = (STATIC_DIR / "partials" / partial).read_text(encoding="utf-8")
         assert " title=" not in html, f"Native title= found in {partial}"

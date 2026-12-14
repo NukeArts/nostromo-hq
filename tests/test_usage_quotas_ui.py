@@ -43,7 +43,7 @@ def test_usage_quotas_static_hygiene_manifest_tokens_and_line_budgets() -> None:
         Path("src/nostromo_hq/collectors/usage_quotas_codex.py"),
         Path("src/nostromo_hq/collectors/usage_quotas_transcripts.py"),
         Path("src/nostromo_hq/routes/usage_quotas.py"),
-        Path("src/nostromo_hq/static/partials/05d-modal-usage-quotas.html"),
+        Path("src/nostromo_hq/static/partials/modal-usage-quotas.html"),
         Path("src/nostromo_hq/static/css/usage-quotas-modal.css"),
         Path("src/nostromo_hq/static/js/usage-quotas-modal.js"),
     ]
@@ -92,9 +92,7 @@ def test_usage_quotas_static_hygiene_manifest_tokens_and_line_budgets() -> None:
     assert "@media (max-width: 960px)" in css_src
     assert "@media (max-width: 640px)" in css_src
 
-    modal_html = (STATIC_DIR / "partials" / "05d-modal-usage-quotas.html").read_text(
-        encoding="utf-8"
-    )
+    modal_html = (STATIC_DIR / "partials" / "modal-usage-quotas.html").read_text(encoding="utf-8")
     assert " title=" not in modal_html
 
     assembled_html = read_assembled_index_html(STATIC_DIR)

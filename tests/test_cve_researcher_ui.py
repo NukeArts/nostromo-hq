@@ -39,7 +39,7 @@ def test_tkt0143_modularity_css_tokens_and_xss_hygiene() -> None:
         Path("src/nostromo_hq/collectors/cve_researcher.py"),
         Path("src/nostromo_hq/cve_watch.py"),
         Path("src/nostromo_hq/routes/dependencies.py"),
-        Path("src/nostromo_hq/static/partials/05c-modal-dependencies.html"),
+        Path("src/nostromo_hq/static/partials/modal-dependencies.html"),
         Path("src/nostromo_hq/static/css/dependencies-cve.css"),
         Path("src/nostromo_hq/static/js/dependencies.js"),
         Path("src/nostromo_hq/static/js/dependencies-render.js"),
@@ -67,9 +67,7 @@ def test_tkt0143_modularity_css_tokens_and_xss_hygiene() -> None:
         assert '"wheel"' not in cve_js and "'wheel'" not in cve_js
 
     # HTML: zero native title="..." tooltips and required CVE controls present
-    modal_html = (STATIC_DIR / "partials" / "05c-modal-dependencies.html").read_text(
-        encoding="utf-8"
-    )
+    modal_html = (STATIC_DIR / "partials" / "modal-dependencies.html").read_text(encoding="utf-8")
     assert " title=" not in modal_html
     assembled = read_assembled_index_html(STATIC_DIR)
     for token in (

@@ -348,7 +348,7 @@ def test_refactor_audit_frontend_assets_css_no_hex_and_js_workflow_graph() -> No
         assert token in html
 
     # No native title= attributes in our new modal partial
-    partial_html = (STATIC_DIR / "partials" / "05b-modal-refactor-audit.html").read_text(
+    partial_html = (STATIC_DIR / "partials" / "modal-refactor-audit.html").read_text(
         encoding="utf-8"
     )
     assert " title=" not in partial_html
