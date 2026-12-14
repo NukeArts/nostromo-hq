@@ -4,11 +4,20 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 
 from tests._static_bundle import materialized_app_js_path
 from tests._test_helpers import FAKE_DOM_JS_PATH, run_node_js
 
 APP_JS_PATH = materialized_app_js_path()
+TIMELINE_CSS_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "src"
+    / "nostromo_hq"
+    / "static"
+    / "css"
+    / "activity-timeline-and-design-entry.css"
+)
 
 
 def test_timeline_frontend_zoom_pan_poll_scroll_preservation_tooltips_xss_and_boss_jump() -> None:
@@ -409,3 +418,18 @@ vm.runInNewContext(appJs, sandbox);
     assert result["ok"] is True
     assert result["bars"] == 2
     assert result["timelineFetches"] >= 3
+
+
+def test_timeline_scroller_has_no_vertical_scroll_cap() -> None:
+    """Activity Timeline expands cleanly to fit all lanes without a vertical scrollbar."""
+    css_text = TIMELINE_CSS_PATH.read_text(encoding="utf-8")
+    scroller_match = re.search(r"\.timeline-scroller\s*\{([^}]+)\}", css_text)
+    assert scroller_match is not None
+    scroller_rules = scroller_match.group(1)
+    assert "overflow-x: auto;" in scroller_rules
+    assert "overflow-y: hidden;" in scroller_rules
+    assert "max-height" not in scroller_rules
+    assert ".timeline-scroller.has-many-lanes" not in css_text
+
+    app_js = APP_JS_PATH.read_text(encoding="utf-8")
+    assert "has-many-lanes" not in app_js

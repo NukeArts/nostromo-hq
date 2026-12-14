@@ -295,7 +295,6 @@
     });
 
     els.timelineLanesBody.replaceChildren(lanesFrag);
-    scroller.classList.toggle("has-many-lanes", lanes.length > 4);
 
     if (els.timelineEmptyOverlay) {
       els.timelineEmptyOverlay.classList.toggle("hidden", totalCrewSpans > 0);

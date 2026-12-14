@@ -157,11 +157,6 @@
   cursor: grabbing;
 }
 
-.timeline-scroller.has-many-lanes {
-  max-height: 152px;
-  overflow-y: auto;
-}
-
 .timeline-canvas {
   position: relative;
   min-width: 100%;
