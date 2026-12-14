@@ -327,8 +327,8 @@
 
       const frameActive = isCurrent && isRunning;
       const frameFailed =
-        (isCurrent && (phase === "failed" || phase === "stalled" || phase === "max_rounds_reached")) ||
-        (isPast && matchCount !== null && matchCount > 0);
+        isCurrent &&
+        (phase === "failed" || phase === "stalled" || phase === "max_rounds_reached");
       const frameCls = `workflow-cycle-frame alm-round-frame${
         frameFailed ? " is-failed" : frameActive ? " is-active" : ""
       }`;
@@ -448,20 +448,25 @@
           fixStatus = phase === "stalled" ? "Stalled" : `Max ${maxRounds}`;
         }
 
-        const primaryTicket = roundTickets.length > 0 ? roundTickets[0] : null;
+        const primaryTicket = roundTickets.length === 1 ? roundTickets[0] : null;
         const fixTooltip =
           crewSlots.length > 0 && isCurrent
             ? `Crew Remediation:\n${crewSlots
                 .map((s) => `${s.crew_id}: ${s.ticket_key}${s.stage ? ` (${s.stage})` : ""}`)
-                .join("\n")}\nClick to inspect ticket workflow`
-            : primaryTicket
-              ? `Fix tickets: ${roundTickets.join(", ")}\nClick to jump to ${primaryTicket} in Boss`
-              : "Crew executes full Spec → Dev → QA (+ UI) pipeline on filed findings";
+                .join("\n")}\nUse a ticket chip below to inspect its workflow`
+            : roundTickets.length > 1
+              ? `Round ${r} fix tickets (${roundTickets.length}): ${roundTickets.join(", ")}\nPick a ticket chip below to open it in Boss Tickets`
+              : primaryTicket
+                ? `Round ${r} fix ticket: ${primaryTicket}\nClick to select ${primaryTicket} in Boss Tickets below`
+                : "Crew executes full Spec → Dev → QA (+ UI) pipeline on filed findings";
 
         frame.appendChild(
           _renderAlmWorkflowNode({
             label: "Crew Fix",
-            statusText: fixStatus,
+            statusText:
+              isPast && roundTickets.length > 1
+                ? `Done · ${roundTickets.length} tickets`
+                : fixStatus,
             wfState: fixWfState,
             almNode: "crew_fix",
             almState: fixAlmState,
