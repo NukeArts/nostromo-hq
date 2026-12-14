@@ -557,6 +557,15 @@
         closeDesignStudioModal({ restoreFocus: true });
         return;
       }
+      if (
+        (state && state.dependenciesModalOpen) ||
+        (typeof depsUi !== "undefined" && depsUi && depsUi.open)
+      ) {
+        if (typeof closeDependenciesModal === "function") {
+          closeDependenciesModal({ restoreFocus: true });
+        }
+        return;
+      }
       if (state && state.bossDialogueModalOpen) {
         closeBossDialogueModal({ restoreFocus: true });
         return;
@@ -597,6 +606,8 @@
         state.bossDialogueModalOpen ||
         state.metricsReportModalOpen ||
         state.archivedProjectsModalOpen ||
+        state.dependenciesModalOpen ||
+        (typeof depsUi !== "undefined" && depsUi && depsUi.open) ||
         (typeof secAuditUi !== "undefined" && secAuditUi && secAuditUi.modalOpen) ||
         (typeof refAuditUi !== "undefined" && refAuditUi && refAuditUi.modalOpen) ||
         (state.designStudio && state.designStudio.open))

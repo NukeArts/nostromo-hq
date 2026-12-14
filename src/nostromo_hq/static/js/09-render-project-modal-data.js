@@ -562,7 +562,12 @@
     if (document.body && document.body.classList) {
       const secOpen = Boolean(typeof secAuditUi !== "undefined" && secAuditUi && secAuditUi.modalOpen);
       const refOpen = Boolean(typeof refAuditUi !== "undefined" && refAuditUi && refAuditUi.modalOpen);
-      const anyOpen = Boolean(state.projectModalOpen || state.bossDialogueModalOpen || secOpen || refOpen);
+      const depsOpen = Boolean(
+        state.dependenciesModalOpen || (typeof depsUi !== "undefined" && depsUi && depsUi.open)
+      );
+      const anyOpen = Boolean(
+        state.projectModalOpen || state.bossDialogueModalOpen || secOpen || refOpen || depsOpen
+      );
       document.body.classList.toggle("has-open-modal", anyOpen);
     }
   }

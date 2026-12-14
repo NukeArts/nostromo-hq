@@ -86,6 +86,9 @@
     if (typeof bindRefactorAuditLoopEvents === "function") {
       bindRefactorAuditLoopEvents();
     }
+    if (typeof bindDependenciesEvents === "function") {
+      bindDependenciesEvents();
+    }
 
     if (els.projectModalOpenDesignStudio) {
       els.projectModalOpenDesignStudio.addEventListener("click", () => {

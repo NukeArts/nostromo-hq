@@ -151,6 +151,8 @@
     archivedProjectsModalOpen: false,
     archivedProjectsTriggerEl: null,
     archivedProjectsHistoryPushed: false,
+    dependenciesModalOpen: false,
+    dependenciesHistoryPushed: false,
     uberAgent: {
       open: false,
       stateData: null,

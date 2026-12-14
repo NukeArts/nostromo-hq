@@ -6,6 +6,9 @@
     if (els.archivedProjectsBtn && typeof workspaces.archived_count === "number") {
       els.archivedProjectsBtn.textContent = `Archived (${workspaces.archived_count})`;
     }
+    if (typeof maybePrefetchDependenciesCount === "function") {
+      maybePrefetchDependenciesCount();
+    }
     setNotice(els.workspacesNotice, workspaces.error, workspaces.status === "unavailable");
 
     const swapChildren =

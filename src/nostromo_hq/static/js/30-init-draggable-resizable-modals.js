@@ -36,6 +36,11 @@
         closeSelector: "#ref-audit-close",
       },
       {
+        dialogSelector: "#dependencies-modal",
+        headerSelector: ".project-modal-header",
+        closeSelector: "#deps-modal-close",
+      },
+      {
         dialogSelector: "#boss-dialogue-modal",
         headerSelector: ".boss-dialogue-modal-header",
         closeSelector: "#boss-dialogue-modal-close",

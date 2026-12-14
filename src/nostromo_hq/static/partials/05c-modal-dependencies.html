@@ -1,0 +1,182 @@
+  <div
+    id="dependencies-backdrop"
+    class="project-modal-backdrop deps-modal-backdrop hidden"
+    aria-hidden="true"
+  >
+    <div
+      id="dependencies-modal"
+      class="project-modal deps-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="deps-modal-title"
+      tabindex="-1"
+    >
+      <div class="project-modal-header deps-modal-header">
+        <div class="project-modal-title-group">
+          <h2 id="deps-modal-title" class="project-modal-title">External Libraries</h2>
+          <span id="deps-modal-count-meta" class="panel-meta mono deps-count-meta">Loading…</span>
+        </div>
+        <div class="project-modal-header-actions deps-header-actions">
+          <button
+            type="button"
+            id="deps-export-cyclonedx-btn"
+            class="btn-secondary deps-export-btn"
+            data-tooltip="Download CycloneDX 1.5 JSON SBOM for the current filter"
+            aria-label="Export CycloneDX JSON SBOM"
+          >CycloneDX JSON</button>
+          <button
+            type="button"
+            id="deps-export-csv-btn"
+            class="btn-ghost deps-export-btn"
+            data-tooltip="Download RFC-4180 CSV inventory for the current filter"
+            aria-label="Export CSV inventory"
+          >CSV</button>
+          <button
+            type="button"
+            id="deps-modal-close"
+            class="btn-icon-ghost project-modal-close-btn"
+            aria-label="Close external libraries modal"
+            data-tooltip="Close (Esc)"
+          >×</button>
+        </div>
+      </div>
+
+      <div id="deps-modal-error" class="alert-banner alert-danger deps-modal-error hidden" role="alert"></div>
+
+      <div id="deps-kpi-strip" class="deps-kpi-strip" role="group" aria-label="Dependency inventory summary">
+        <button
+          type="button"
+          id="deps-kpi-unique"
+          class="deps-kpi-tile"
+          data-tooltip="Show all unique libraries and clear active filters"
+          aria-pressed="false"
+        >
+          <span class="deps-kpi-label">Unique Libraries</span>
+          <span id="deps-kpi-unique-val" class="deps-kpi-value mono">—</span>
+          <span id="deps-kpi-unique-sub" class="deps-kpi-sub mono">Direct · Transitive</span>
+        </button>
+
+        <button
+          type="button"
+          id="deps-kpi-projects"
+          class="deps-kpi-tile"
+          data-tooltip="Switch to By Project breakdown"
+          aria-pressed="false"
+        >
+          <span class="deps-kpi-label">Projects Scanned</span>
+          <span id="deps-kpi-projects-val" class="deps-kpi-value mono">—</span>
+          <span id="deps-kpi-projects-sub" class="deps-kpi-sub mono">Active workspace</span>
+        </button>
+
+        <button
+          type="button"
+          id="deps-kpi-drift"
+          class="deps-kpi-tile"
+          data-tooltip="Filter to libraries with multiple versions across projects"
+          aria-pressed="false"
+        >
+          <span class="deps-kpi-label">Version Drift</span>
+          <span id="deps-kpi-drift-val" class="deps-kpi-value mono">—</span>
+          <span id="deps-kpi-drift-sub" class="deps-kpi-sub mono">Multi-version packages</span>
+        </button>
+
+        <div
+          id="deps-kpi-advisories"
+          class="deps-kpi-tile is-placeholder"
+          tabindex="0"
+          data-tooltip="Live CVE/OSV advisory matching arrives in TKT-0143"
+          aria-label="Advisories: 0 (live CVE matching coming in TKT-0143)"
+        >
+          <span class="deps-kpi-label">Advisories</span>
+          <span id="deps-kpi-advisories-val" class="deps-kpi-value mono">0</span>
+          <span class="deps-kpi-sub mono">OSV scan · TKT-0143</span>
+        </div>
+      </div>
+
+      <div id="deps-filter-bar" class="deps-filter-bar" aria-label="Filter external libraries">
+        <div class="deps-filter-row-primary">
+          <input
+            type="search"
+            id="deps-search-input"
+            class="deps-search-input"
+            placeholder="Search libraries, versions, manifests…"
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="Search external libraries"
+          >
+          <div
+            id="deps-view-switch"
+            class="metrics-window-switch deps-view-switch"
+            role="group"
+            aria-label="Dependency view mode"
+          >
+            <button
+              type="button"
+              class="metrics-window-btn is-active"
+              data-deps-view="fleet"
+              aria-pressed="true"
+            >All Libraries</button>
+            <button
+              type="button"
+              class="metrics-window-btn"
+              data-deps-view="projects"
+              aria-pressed="false"
+            >By Project</button>
+          </div>
+          <select
+            id="deps-project-select"
+            class="deps-project-select"
+            aria-label="Filter by workspace project"
+          >
+            <option value="">All Projects</option>
+          </select>
+          <button
+            type="button"
+            id="deps-direct-toggle"
+            class="btn-ghost deps-toggle-btn"
+            aria-pressed="false"
+            data-tooltip="Show only directly declared dependencies"
+          >Direct Only</button>
+          <button
+            type="button"
+            id="deps-drift-toggle"
+            class="btn-ghost deps-toggle-btn"
+            aria-pressed="false"
+            data-tooltip="Show only libraries with version drift across projects"
+          >Drift Only</button>
+          <button
+            type="button"
+            id="deps-reset-filters-btn"
+            class="btn-ghost deps-reset-btn hidden"
+            data-tooltip="Reset all active library filters"
+          >Reset</button>
+        </div>
+
+        <div
+          id="deps-ecosystem-filters"
+          class="deps-ecosystem-filters"
+          role="group"
+          aria-label="Filter by package ecosystem"
+        >
+          <button type="button" class="deps-eco-btn is-active" data-deps-eco="all" aria-pressed="true">All</button>
+          <button type="button" class="deps-eco-btn" data-deps-eco="pypi" aria-pressed="false">PyPI</button>
+          <button type="button" class="deps-eco-btn" data-deps-eco="npm" aria-pressed="false">npm</button>
+          <button type="button" class="deps-eco-btn" data-deps-eco="go" aria-pressed="false">Go</button>
+          <button type="button" class="deps-eco-btn" data-deps-eco="crates" aria-pressed="false">crates.io</button>
+          <button type="button" class="deps-eco-btn" data-deps-eco="maven" aria-pressed="false">Maven</button>
+          <button type="button" class="deps-eco-btn" data-deps-eco="containers" aria-pressed="false">Containers</button>
+          <button type="button" class="deps-eco-btn" data-deps-eco="cdn" aria-pressed="false">CDN</button>
+        </div>
+      </div>
+
+      <div
+        id="deps-list-body"
+        class="deps-list-body"
+        role="region"
+        aria-label="External libraries list"
+        aria-live="polite"
+      >
+        <div class="empty-state">Loading external libraries…</div>
+      </div>
+    </div>
+  </div>

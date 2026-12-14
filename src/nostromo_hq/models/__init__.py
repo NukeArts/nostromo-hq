@@ -74,6 +74,15 @@ from nostromo_hq.models.audit_loops import (
     AuditLoopType,
 )
 from nostromo_hq.models.dashboard import DashboardPayload
+from nostromo_hq.models.dependencies import (
+    DependenciesPayload,
+    DependenciesSummary,
+    DependencyEcosystem,
+    DependencyPackage,
+    ProjectDependenciesBreakdown,
+    ProjectDependencyItem,
+    ProjectDependencyOccurrence,
+)
 from nostromo_hq.models.ide_mirror import (
     IdeHandoffRequest,
     IdeLiveMessage,
@@ -170,6 +179,10 @@ __all__ = [
     "CrewStageStep",
     "CrewStartRequest",
     "DashboardPayload",
+    "DependenciesPayload",
+    "DependenciesSummary",
+    "DependencyEcosystem",
+    "DependencyPackage",
     "DesignBrandProposal",
     "DesignBrandSaveRequest",
     "DesignBrandSaveResponse",
@@ -211,6 +224,9 @@ __all__ = [
     "ProcessWorkload",
     "ProjectActiveCrew",
     "ProjectArchiveActionResponse",
+    "ProjectDependenciesBreakdown",
+    "ProjectDependencyItem",
+    "ProjectDependencyOccurrence",
     "ProjectDesignConfig",
     "ProjectDownloadItem",
     "ProjectDownloadKind",

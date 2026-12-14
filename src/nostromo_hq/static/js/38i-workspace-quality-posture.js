@@ -28,7 +28,7 @@
   }
 
   function buildWorkspaceQualityChip(loopType, loop) {
-    const label = loopType === "refactor" ? "Refactor" : "Security";
+    const label = loopType === "refactor" ? "⇄ Refactor" : "🛡 Security";
     const chip = el("span", "workspace-quality-chip mono");
     chip.setAttribute("data-quality-kind", loopType);
 

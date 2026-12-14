@@ -168,6 +168,7 @@ def test_html_unique_ids_complete_form_inventory_and_no_shortcut_collisions(
         "ds-chat-input",
         "ds-custom-restyle-switch",
         "uber-agent-file-input",
+        "deps-search-input",
     }
     assert parser.form_control_ids["select"] == {
         "refresh-interval",
@@ -176,6 +177,7 @@ def test_html_unique_ids_complete_form_inventory_and_no_shortcut_collisions(
         "filter-crew",
         "filter-status",
         "boss-dialogue-role",
+        "deps-project-select",
     }
     assert parser.form_control_ids["textarea"] == {
         "boss-dialogue-input",

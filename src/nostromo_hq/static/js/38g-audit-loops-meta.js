@@ -306,7 +306,12 @@
     const bounceCount = Math.max(0, Number(loop.bounce_count) || 0);
     const isRunning = Boolean(loop.running);
 
-    const card = el("button", `alm-selector-card${isSelected ? " is-selected" : ""}`);
+    const card = el(
+      "button",
+      `alm-selector-card is-type-${loop.loop_type === "refactor" ? "refactor" : "security"}${
+        isSelected ? " is-selected" : ""
+      }`
+    );
     card.type = "button";
     card.setAttribute("aria-pressed", String(Boolean(isSelected)));
     card.setAttribute("data-alm-loop-key", loopKey);
@@ -316,7 +321,10 @@
 
     // Strictly max 2 badges per selector card: Loop Type + Phase
     const badgesWrap = el("span", "alm-card-badges");
-    badgesWrap.appendChild(el("span", `alm-badge alm-type-badge is-${loop.loop_type}`, typeLabel));
+    const typeGlyph = loop.loop_type === "refactor" ? "⇄ " : "🛡 ";
+    badgesWrap.appendChild(
+      el("span", `alm-badge alm-type-badge is-${loop.loop_type}`, `${typeGlyph}${typeLabel}`)
+    );
     badgesWrap.appendChild(
       el("span", `alm-badge alm-phase-badge is-${phaseInfo.variant}`, phaseInfo.text)
     );

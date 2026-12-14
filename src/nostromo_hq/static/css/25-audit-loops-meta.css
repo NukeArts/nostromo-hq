@@ -306,15 +306,23 @@
 }
 
 .alm-type-badge.is-security {
-  border-color: var(--border-strong);
-  background-color: var(--bg-panel);
-  color: var(--text-secondary);
+  border-color: var(--info-border);
+  background-color: var(--info-bg);
+  color: var(--info-text);
 }
 
 .alm-type-badge.is-refactor {
-  border-color: var(--border-strong);
-  background-color: var(--bg-input);
-  color: var(--text-secondary);
+  border-color: var(--meta-border);
+  background-color: var(--meta-bg);
+  color: var(--meta-text);
+}
+
+.alm-selector-card.is-type-security {
+  border-left: 3px solid var(--info-border);
+}
+
+.alm-selector-card.is-type-refactor {
+  border-left: 3px solid var(--meta-accent);
 }
 
 .alm-phase-badge.is-running {

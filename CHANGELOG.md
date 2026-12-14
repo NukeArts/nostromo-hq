@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.7.0] — 2026-12-14
+
+### Added
+- **External Libraries & Supply-Chain Inventory (SBOM) Modal (`TKT-0142`):** Added a symlink-safe, bounded read-only polyglot dependency collector (`GET /api/dependencies`, `GET /api/dependencies/export?format=cyclonedx|csv`) scanning PyPI, npm, Go, crates.io, Maven/Gradle, Containers, and external HTML CDN references across active workspace projects with PEP-503/case-normalized version-drift detection, CycloneDX 1.5 JSON and formula-safe RFC-4180 CSV SBOM exports, quiet `Libraries` triggers in Overview Workspace Projects and Project Overview modal headers, and a viewport-bounded Dual-Theme WCAG AA modal with clickable KPIs, All Libraries / By Project views, instant search, ecosystem/direct/drift filters, and click-to-expand per-project version details.
+
 ## [v0.6.1] — 2026-12-14
 
 ### Fixed

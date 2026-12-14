@@ -34,6 +34,7 @@ from nostromo_hq.collectors import (
     collect_audit_loops,
     collect_autopilot_status,
     collect_containers,
+    collect_dependencies,  # noqa: F401
     collect_ide_live_session,  # noqa: F401
     collect_metrics,
     collect_project_overview,  # noqa: F401
@@ -97,6 +98,7 @@ from nostromo_hq.models import (
 )
 from nostromo_hq.routes import (
     register_audit_loops_routes,
+    register_dependencies_routes,
     register_operations_routes,
     register_project_routes,
     register_refactor_audit_routes,
@@ -428,6 +430,11 @@ def create_app(
         facade=facade,
     )
     register_operations_routes(
+        app,
+        settings=resolved_settings,
+        facade=facade,
+    )
+    register_dependencies_routes(
         app,
         settings=resolved_settings,
         facade=facade,

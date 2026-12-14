@@ -10,6 +10,13 @@ from nostromo_hq.collectors.autopilot import (
 )
 from nostromo_hq.collectors.containers import collect_containers
 from nostromo_hq.collectors.crew import CrewManager, parse_crew_log
+from nostromo_hq.collectors.dependencies import (
+    DependenciesError,
+    build_cyclonedx_sbom,
+    build_dependencies_csv,
+    collect_dependencies,
+    filter_dependencies_payload,
+)
 from nostromo_hq.collectors.design_studio import (
     DEFAULT_DESIGN_CHAT_TIMEOUT_SECONDS,
     DesignChatRunner,
@@ -89,6 +96,7 @@ from nostromo_hq.collectors.workspaces import (
 __all__ = [
     "AutopilotControlError",
     "CrewManager",
+    "DependenciesError",
     "MetricsHistoryStore",
     "OvernightPoolError",
     "ProjectArchiveError",
@@ -102,6 +110,8 @@ __all__ = [
     "UberAgentError",
     "UberAgentManager",
     "archive_project",
+    "build_cyclonedx_sbom",
+    "build_dependencies_csv",
     "build_ide_handoff_snapshot",
     "build_uber_to_ide_handoff",
     "bump_ticket",
@@ -112,6 +122,7 @@ __all__ = [
     "collect_audit_loops",
     "collect_autopilot_status",
     "collect_containers",
+    "collect_dependencies",
     "collect_ide_live_session",
     "collect_metrics",
     "collect_project_overview",
@@ -125,6 +136,7 @@ __all__ = [
     "delete_project_design_ref",
     "estimate_ticket",
     "fetch_ticket_detail",
+    "filter_dependencies_payload",
     "filter_ide_delta_payload",
     "list_archived_projects",
     "load_overnight_pool_state",

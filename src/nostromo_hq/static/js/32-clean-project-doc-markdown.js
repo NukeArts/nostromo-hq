@@ -117,6 +117,14 @@
           closeDesignStudioModal({ restoreFocus: true, fromPopstate: true });
           return;
         }
+        if (
+          state.dependenciesModalOpen &&
+          !evState.__hqDependenciesModal &&
+          typeof closeDependenciesModal === "function"
+        ) {
+          closeDependenciesModal({ restoreFocus: true, fromPopstate: true });
+          return;
+        }
         if (state.metricsReportModalOpen && !evState.__hqMetricsReportModal) {
           closeMetricsReportModal({ restoreFocus: true, fromPopstate: true });
           return;
