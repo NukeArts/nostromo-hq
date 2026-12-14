@@ -4,6 +4,9 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- `ide_live_status` no longer drops to idle between a completed tool step and the next reply (`TKT-0274`).
+
 ## [v0.8.3] — 2026-12-14
 
 ### Fixed

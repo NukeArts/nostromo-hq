@@ -448,6 +448,10 @@ def _determine_live_status(
     if ev_type == "USER_INPUT":
         return ("running", "Thinking…", updated_iso)
 
+    if ev_type == "GENERIC" and ev_status in {"DONE", "COMPLETED"}:
+        # Tool step finished; next reply has not arrived yet, so still working.
+        return ("running", last_step_label or "Processing tool result…", updated_iso)
+
     if (
         ev_type in {"GENERIC", "PLANNER_RESPONSE"}
         and ev_status
