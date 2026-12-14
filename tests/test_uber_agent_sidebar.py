@@ -16,8 +16,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
+from nostromo_hq.collectors import uber_agent
 from nostromo_hq.collectors.uber_agent import (
     MAX_UPLOAD_BYTES,
+    UberAgentError,
     UberAgentManager,
     detect_image_format,
 )
@@ -489,6 +491,142 @@ def test_uploads_validation_magic_bytes_multipart_raw_and_traversal(tmp_path: Pa
             json={"message": "Bad att", "attachments": ["../etc/passwd"]},
         )
         assert r_bad_att.status_code == 400
+
+
+def _seed_upload(path: Path, size: int, age_order: int) -> None:
+    with path.open("wb") as upload:
+        upload.truncate(size)
+    timestamp = 1_700_000_000 + age_order
+    os.utime(path, (timestamp, timestamp))
+
+
+def test_upload_file_count_cap_evicts_oldest(tmp_path: Path) -> None:
+    manager = UberAgentManager(make_settings(tmp_path))
+    uploads = manager.uploads_dir
+    uploads.mkdir(parents=True)
+    existing = [uploads / f"{i:03}.png" for i in range(200)]
+    for i, path in reversed(list(enumerate(existing))):
+        _seed_upload(path, 1, i)
+
+    attachment = manager.save_upload(PNG_BYTES)
+    saved = uploads / attachment.filename
+
+    assert set(uploads.iterdir()) == {*existing[1:], saved}
+    assert saved.read_bytes() == PNG_BYTES
+
+
+@pytest.mark.parametrize("overflow", [0, 4], ids=["exactly-at-cap", "evict-two"])
+def test_upload_byte_cap(tmp_path: Path, overflow: int) -> None:
+    manager = UberAgentManager(make_settings(tmp_path))
+    uploads = manager.uploads_dir
+    uploads.mkdir(parents=True)
+    oldest, middle, newest = (uploads / name for name in ("z.png", "y.png", "a.png"))
+    byte_limit = 100 * 1024 * 1024
+    _seed_upload(newest, byte_limit - len(PNG_BYTES) - 8 + overflow, 2)
+    _seed_upload(oldest, 3, 0)
+    _seed_upload(middle, 5, 1)
+
+    attachment = manager.save_upload(PNG_BYTES)
+    saved = uploads / attachment.filename
+    expected = {newest, saved} if overflow else {oldest, middle, newest, saved}
+
+    assert set(uploads.iterdir()) == expected
+    assert sum(path.stat().st_size for path in expected) <= byte_limit
+    assert saved.read_bytes() == PNG_BYTES
+
+
+def test_upload_pruning_ignores_uninspectable_and_non_file_entries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = UberAgentManager(make_settings(tmp_path))
+    uploads = manager.uploads_dir
+    uploads.mkdir(parents=True)
+    outside = tmp_path / "outside.png"
+    outside.write_bytes(PNG_BYTES)
+    link = uploads / "link.png"
+    link.symlink_to(outside)
+    nested = uploads / "nested"
+    nested.mkdir()
+    (nested / "child.png").write_bytes(PNG_BYTES)
+    unreadable = uploads / "unreadable.png"
+    oldest = uploads / "old.png"
+    newer = uploads / "newer.png"
+    for order, path in enumerate((unreadable, oldest, newer)):
+        _seed_upload(path, 1, order)
+
+    lstat = Path.lstat
+
+    def fail_one_stat(path: Path) -> os.stat_result:
+        if path == unreadable:
+            raise PermissionError("test stat failure")
+        return lstat(path)
+
+    monkeypatch.setattr(uber_agent, "MAX_UPLOADS_FILES", 2)
+    monkeypatch.setattr(Path, "lstat", fail_one_stat)
+
+    attachment = manager.save_upload(PNG_BYTES)
+    saved = uploads / attachment.filename
+
+    assert set(uploads.iterdir()) == {link, nested, unreadable, newer, saved}
+    assert link.is_symlink()
+    assert outside.read_bytes() == (nested / "child.png").read_bytes() == PNG_BYTES
+    assert saved.read_bytes() == PNG_BYTES
+
+
+@pytest.mark.parametrize("can_recover", [True, False], ids=["try-next", "insufficient-storage"])
+def test_upload_eviction_handles_unlink_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, can_recover: bool
+) -> None:
+    manager = UberAgentManager(make_settings(tmp_path))
+    uploads = manager.uploads_dir
+    uploads.mkdir(parents=True)
+    protected = uploads / "protected.png"
+    _seed_upload(protected, 1, 0)
+    newer = uploads / "newer.png"
+    if can_recover:
+        _seed_upload(newer, 1, 1)
+
+    unlink = Path.unlink
+
+    def fail_one_unlink(path: Path, missing_ok: bool = False) -> None:
+        if path == protected:
+            raise PermissionError("test unlink failure")
+        unlink(path, missing_ok=missing_ok)
+
+    monkeypatch.setattr(uber_agent, "MAX_UPLOADS_FILES", 2 if can_recover else 1)
+    monkeypatch.setattr(Path, "unlink", fail_one_unlink)
+
+    if can_recover:
+        attachment = manager.save_upload(PNG_BYTES)
+        saved = uploads / attachment.filename
+        assert set(uploads.iterdir()) == {protected, saved}
+        assert saved.read_bytes() == PNG_BYTES
+    else:
+        with pytest.raises(UberAgentError) as error:
+            manager.save_upload(PNG_BYTES)
+        assert error.value.status_code == 507
+        assert set(uploads.iterdir()) == {protected}
+
+
+def test_upload_rejects_symlinked_storage_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = UberAgentManager(make_settings(tmp_path))
+    uploads = manager.uploads_dir
+    uploads.parent.mkdir(parents=True, exist_ok=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    existing = outside / "existing.png"
+    existing.write_bytes(PNG_BYTES)
+    uploads.symlink_to(outside, target_is_directory=True)
+    monkeypatch.setattr(uber_agent, "MAX_UPLOADS_FILES", 1)
+
+    with pytest.raises(UberAgentError, match="symbolic link"):
+        manager.save_upload(PNG_BYTES)
+
+    assert uploads.is_symlink()
+    assert list(outside.iterdir()) == [existing]
+    assert existing.read_bytes() == PNG_BYTES
 
 
 class _SidebarHtmlParser(HTMLParser):

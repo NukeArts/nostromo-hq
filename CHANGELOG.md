@@ -4,6 +4,12 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.9.2] — 2026-12-15
+
+### Fixed
+
+- Bound Uber Agent image storage to 200 files and 100 MiB, evicting the oldest uploads as needed (`TKT-0310`).
+
 ## [v0.9.1] — 2026-12-15
 
 ### Fixed

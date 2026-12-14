@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import stat
 import threading
 import time
 import uuid
@@ -67,6 +68,9 @@ from nostromo_hq.models import (
 
 logger = logging.getLogger(__name__)
 
+MAX_UPLOADS_FILES = 200
+MAX_UPLOADS_TOTAL_BYTES = 100 * 1024 * 1024
+
 __all__ = [
     "MAX_TICKER_CHARS",
     "MAX_UPLOAD_BYTES",
@@ -76,6 +80,43 @@ __all__ = [
     "detect_image_format",
     "parse_upload_request_bytes",
 ]
+
+
+def _prune_uploads_dir(uploads_dir: Path, incoming_bytes: int) -> None:
+    """Make room for an upload using the oldest inspectable regular files first."""
+    if uploads_dir.is_symlink():
+        raise UberAgentError(500, "Upload storage directory is a symbolic link.")
+    try:
+        children = list(uploads_dir.iterdir())
+    except FileNotFoundError:
+        return
+
+    entries: list[tuple[int, Path, int]] = []
+    for child in children:
+        try:
+            info = child.lstat()
+        except OSError:
+            continue
+        if stat.S_ISREG(info.st_mode):
+            entries.append((info.st_mtime_ns, child, info.st_size))
+
+    file_count = len(entries) + 1
+    total_bytes = sum(size for _, _, size in entries) + incoming_bytes
+    for _, child, size in sorted(entries):
+        if file_count <= MAX_UPLOADS_FILES and total_bytes <= MAX_UPLOADS_TOTAL_BYTES:
+            break
+        try:
+            child.unlink()
+        except FileNotFoundError:
+            pass
+        except OSError as exc:
+            logger.warning("Failed to evict Uber Agent upload %s: %s", child, exc)
+            continue
+        file_count -= 1
+        total_bytes -= size
+
+    if file_count > MAX_UPLOADS_FILES or total_bytes > MAX_UPLOADS_TOTAL_BYTES:
+        raise UberAgentError(507, "Unable to free enough upload storage.")
 
 
 class UberAgentManager:
@@ -198,7 +239,9 @@ class UberAgentManager:
         ext, media_type = detected
         filename = f"{uuid.uuid4().hex}{ext}"
         target = self.uploads_dir / filename
-        _atomic_write_bytes(target, data)
+        with self._lock:
+            _prune_uploads_dir(target.parent, len(data))
+            _atomic_write_bytes(target, data)
         return UberAgentAttachment(
             filename=filename,
             url=f"/api/uber-agent/uploads/{filename}",
