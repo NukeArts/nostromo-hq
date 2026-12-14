@@ -266,78 +266,81 @@ def _extract_json_dict(raw_output: str, *, _depth: int = 0) -> dict[str, Any] | 
     return None
 
 
-def _parse_design_chat_output(
-    raw_output: str,
+def _build_parsed_design_response(
+    parsed: dict[str, Any],
     *,
+    preset: dict[str, Any],
+    mood_label: str,
     project_name: str,
     payload: DesignChatRequest,
     validated_urls: list[str],
     ref_filenames: list[str],
 ) -> DesignChatResponse:
-    """Parse structured JSON from agy output, recovering cleanly from malformed/non-JSON output."""
-    preset = _preset_for_mood(payload.mood, payload.default_theme)
-    mood_label = _sanitize_inline_text(payload.mood or preset["label"], max_len=80)
-    parsed = _extract_json_dict(raw_output)
+    """Build a structured ``DesignChatResponse`` from a parsed JSON dictionary."""
+    raw_reply = parsed.get("reply")
+    reply = (
+        raw_reply.strip()
+        if isinstance(raw_reply, str) and raw_reply.strip()
+        else "Updated your Brand Brief proposal based on your direction."
+    )
+    prop = parsed.get("proposal") if isinstance(parsed.get("proposal"), dict) else {}
 
-    if parsed is not None:
-        raw_reply = parsed.get("reply")
-        reply = (
-            raw_reply.strip()
-            if isinstance(raw_reply, str) and raw_reply.strip()
-            else "Updated your Brand Brief proposal based on your direction."
-        )
-        prop = parsed.get("proposal") if isinstance(parsed.get("proposal"), dict) else {}
+    raw_theme = str(prop.get("default_theme") or payload.default_theme).strip().lower()
+    theme: DesignTheme = "light" if raw_theme == "light" else "dark"
+    palette = _normalize_hex_colors(prop.get("palette_hexes"), preset["palette_hexes"])
+    typography = _sanitize_inline_text(prop.get("typography"), max_len=180) or preset["typography"]
+    mood_summary = (
+        _sanitize_inline_text(prop.get("mood_summary"), max_len=360) or preset["mood_summary"]
+    )
 
-        raw_theme = str(prop.get("default_theme") or payload.default_theme).strip().lower()
-        theme: DesignTheme = "light" if raw_theme == "light" else "dark"
-        palette = _normalize_hex_colors(prop.get("palette_hexes"), preset["palette_hexes"])
-        typography = (
-            _sanitize_inline_text(prop.get("typography"), max_len=180) or preset["typography"]
-        )
-        mood_summary = (
-            _sanitize_inline_text(prop.get("mood_summary"), max_len=360) or preset["mood_summary"]
-        )
+    raw_rules = prop.get("style_rules")
+    style_rules = (
+        [cleaned for rule in raw_rules[:8] if (cleaned := _sanitize_inline_text(rule, max_len=200))]
+        if isinstance(raw_rules, list)
+        else []
+    ) or list(preset["style_rules"])
 
-        raw_rules = prop.get("style_rules")
-        style_rules: list[str] = []
-        if isinstance(raw_rules, list):
-            for rule in raw_rules[:8]:
-                cleaned = _sanitize_inline_text(rule, max_len=200)
-                if cleaned:
-                    style_rules.append(cleaned)
-        if not style_rules:
-            style_rules = list(preset["style_rules"])
-
-        raw_md = prop.get("brand_markdown")
-        brand_markdown = (
-            raw_md.strip() + "\n"
-            if isinstance(raw_md, str) and raw_md.strip()
-            else _synthesize_brand_markdown(
-                project_name=project_name,
-                mood_label=mood_label,
-                default_theme=theme,
-                palette_hexes=palette,
-                typography=typography,
-                mood_summary=mood_summary,
-                style_rules=style_rules,
-                example_urls=validated_urls,
-                ref_filenames=ref_filenames,
-            )
+    raw_md = prop.get("brand_markdown")
+    brand_markdown = (
+        raw_md.strip() + "\n"
+        if isinstance(raw_md, str) and raw_md.strip()
+        else _synthesize_brand_markdown(
+            project_name=project_name,
+            mood_label=mood_label,
+            default_theme=theme,
+            palette_hexes=palette,
+            typography=typography,
+            mood_summary=mood_summary,
+            style_rules=style_rules,
+            example_urls=validated_urls,
+            ref_filenames=ref_filenames,
         )
-        return DesignChatResponse(
-            reply=reply,
-            proposal=DesignBrandProposal(
-                palette_hexes=palette,
-                typography=typography,
-                mood_summary=mood_summary,
-                style_rules=style_rules,
-                default_theme=theme,
-                brand_markdown=brand_markdown,
-            ),
-            used_fallback=False,
-        )
+    )
+    return DesignChatResponse(
+        reply=reply,
+        proposal=DesignBrandProposal(
+            palette_hexes=palette,
+            typography=typography,
+            mood_summary=mood_summary,
+            style_rules=style_rules,
+            default_theme=theme,
+            brand_markdown=brand_markdown,
+        ),
+        used_fallback=False,
+    )
 
-    # Graceful fallback recovery when agy returns plain text or malformed JSON.
+
+def _build_fallback_design_response(
+    raw_output: str,
+    *,
+    preset: dict[str, Any],
+    mood_label: str,
+    project_name: str,
+    payload: DesignChatRequest,
+    validated_urls: list[str],
+    ref_filenames: list[str],
+) -> DesignChatResponse:
+    """Recover gracefully when agy returns plain text or malformed JSON."""
     unwrapped_text = raw_output.strip()
     try:
         envelope = json.loads(unwrapped_text)
@@ -349,13 +352,10 @@ def _parse_design_chat_output(
     except json.JSONDecodeError:
         pass
 
-    clean_reply = _sanitize_inline_text(unwrapped_text, max_len=480)
-    if not clean_reply:
-        clean_reply = (
-            "The UI Designer returned an unstructured reply; kept your current brief structured "
-            "using the selected mood preset."
-        )
-
+    clean_reply = _sanitize_inline_text(unwrapped_text, max_len=480) or (
+        "The UI Designer returned an unstructured reply; kept your current brief structured "
+        "using the selected mood preset."
+    )
     palette = _normalize_hex_colors(unwrapped_text, preset["palette_hexes"])
     theme = payload.default_theme
     typography = preset["typography"]
@@ -391,6 +391,39 @@ def _parse_design_chat_output(
             brand_markdown=brand_markdown,
         ),
         used_fallback=True,
+    )
+
+
+def _parse_design_chat_output(
+    raw_output: str,
+    *,
+    project_name: str,
+    payload: DesignChatRequest,
+    validated_urls: list[str],
+    ref_filenames: list[str],
+) -> DesignChatResponse:
+    """Parse structured JSON from agy output, recovering cleanly from malformed/non-JSON output."""
+    preset = _preset_for_mood(payload.mood, payload.default_theme)
+    mood_label = _sanitize_inline_text(payload.mood or preset["label"], max_len=80)
+    parsed = _extract_json_dict(raw_output)
+    if parsed is not None:
+        return _build_parsed_design_response(
+            parsed,
+            preset=preset,
+            mood_label=mood_label,
+            project_name=project_name,
+            payload=payload,
+            validated_urls=validated_urls,
+            ref_filenames=ref_filenames,
+        )
+    return _build_fallback_design_response(
+        raw_output,
+        preset=preset,
+        mood_label=mood_label,
+        project_name=project_name,
+        payload=payload,
+        validated_urls=validated_urls,
+        ref_filenames=ref_filenames,
     )
 
 

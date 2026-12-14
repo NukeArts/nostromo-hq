@@ -11,6 +11,7 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from nostromo_hq.models import (
     MetricsHistoryPayload,
@@ -148,6 +149,130 @@ class MetricsHistoryStore:
                 logger.warning("Failed to persist metrics history sample: %s", exc)
                 return False
 
+    @staticmethod
+    def _compute_query_bucket_sec(
+        count_row: tuple[Any, ...] | None, default_bucket_sec: int
+    ) -> int:
+        if (
+            not count_row
+            or int(count_row[0] or 0) <= 1
+            or count_row[4] is None
+            or count_row[5] is None
+        ):
+            return default_bucket_sec
+        actual_span = max(0.0, float(count_row[5]) - float(count_row[4]))
+        if actual_span <= 0:
+            return default_bucket_sec
+        span_buckets = max(1, MAX_DOWNSAMPLED_POINTS - 2)
+        return min(default_bucket_sec, max(30, math.ceil(actual_span / span_buckets)))
+
+    @staticmethod
+    def _downsample_history_rows(rows: list[tuple[Any, ...]]) -> list[MetricsHistoryPoint]:
+        return [
+            MetricsHistoryPoint(
+                ts=round(float(r[0]), 1),
+                load_1m=_round_opt(r[1], 2),
+                load_1m_max=_round_opt(r[2], 2),
+                host_mem_pct=_round_opt(r[3], 1),
+                cgroup_mem_pct=_round_opt(r[4], 1),
+                cpu_temp_c=_round_opt(r[5], 1),
+                cpu_temp_max_c=_round_opt(r[6], 1),
+                nvme_temp_c=_round_opt(r[7], 1),
+                swap_used_mib=_round_opt(r[8], 1),
+                psi_cpu=_round_opt(r[9], 2),
+                psi_mem=_round_opt(r[10], 2),
+                psi_io=_round_opt(r[11], 2),
+                net_rx_kbps=_round_opt(r[12], 1),
+                net_tx_kbps=_round_opt(r[13], 1),
+            )
+            for r in rows
+        ]
+
+    @staticmethod
+    def _fmt_ts_iso(val: float | None) -> str | None:
+        if val is None:
+            return None
+        return datetime.fromtimestamp(float(val)).astimezone().isoformat(timespec="seconds")
+
+    @staticmethod
+    def _fmt_bucket_label(val: float, window: MetricsHistoryWindow) -> str:
+        dt = datetime.fromtimestamp(float(val)).astimezone()
+        if window in {"15m", "1h", "6h"}:
+            return dt.strftime("%H:%M")
+        if window == "24h":
+            return dt.strftime("%d.%m %H:00")
+        return dt.strftime("%d.%m %H:%M")
+
+    @classmethod
+    def _build_report_summary_stats(
+        cls,
+        agg: tuple[Any, ...],
+        bucket_rows: list[tuple[Any, ...]],
+        *,
+        window: MetricsHistoryWindow,
+        generated_iso: str,
+    ) -> MetricsHistoryReport:
+        buckets = [
+            MetricsReportBucket(
+                period_start=cls._fmt_ts_iso(r[0]) or "",
+                period_label=cls._fmt_bucket_label(float(r[0]), window),
+                sample_count=int(r[1] or 0),
+                load_1m_avg=_round_opt(r[2], 2),
+                load_1m_max=_round_opt(r[3], 2),
+                host_mem_avg=_round_opt(r[4], 1),
+                host_mem_max=_round_opt(r[5], 1),
+                cpu_temp_avg=_round_opt(r[6], 1),
+                cpu_temp_max=_round_opt(r[7], 1),
+                nvme_temp_max=_round_opt(r[8], 1),
+                psi_cpu_max=_round_opt(r[9], 1),
+                net_rx_avg=_round_opt(r[10], 1),
+                net_tx_avg=_round_opt(r[11], 1),
+            )
+            for r in bucket_rows
+        ]
+        return MetricsHistoryReport(
+            window=window,
+            generated_at=generated_iso,
+            sample_count=int(agg[0]),
+            first_sample_at=cls._fmt_ts_iso(agg[1]),
+            last_sample_at=cls._fmt_ts_iso(agg[2]),
+            load_1m=MetricsStatSummary(
+                avg=_round_opt(agg[3], 2),
+                min=_round_opt(agg[4], 2),
+                max=_round_opt(agg[5], 2),
+            ),
+            host_mem_pct=MetricsStatSummary(
+                avg=_round_opt(agg[6], 1),
+                min=_round_opt(agg[7], 1),
+                max=_round_opt(agg[8], 1),
+            ),
+            cgroup_mem_pct=MetricsStatSummary(
+                avg=_round_opt(agg[9], 1),
+                min=_round_opt(agg[10], 1),
+                max=_round_opt(agg[11], 1),
+            ),
+            cpu_temp_c=MetricsStatSummary(
+                avg=_round_opt(agg[12], 1),
+                min=_round_opt(agg[13], 1),
+                max=_round_opt(agg[14], 1),
+            ),
+            nvme_temp_c=MetricsStatSummary(
+                avg=_round_opt(agg[15], 1),
+                min=_round_opt(agg[16], 1),
+                max=_round_opt(agg[17], 1),
+            ),
+            swap_used_mib=MetricsStatSummary(
+                avg=_round_opt(agg[18], 1),
+                min=_round_opt(agg[19], 1),
+                max=_round_opt(agg[20], 1),
+            ),
+            psi_cpu_max=_round_opt(agg[21], 1),
+            psi_mem_max=_round_opt(agg[22], 1),
+            psi_io_max=_round_opt(agg[23], 1),
+            hot_samples_count=int(agg[24] or 0),
+            buckets=buckets,
+        )
+
     def query(
         self,
         window: MetricsHistoryWindow = "1h",
@@ -172,20 +297,7 @@ class MetricsHistoryStore:
                     peak_load = _round_opt(count_row[1], 2) if count_row else None
                     peak_temp = _round_opt(count_row[2], 1) if count_row else None
                     peak_mem = _round_opt(count_row[3], 1) if count_row else None
-                    if (
-                        count_row
-                        and sample_count > 1
-                        and count_row[4] is not None
-                        and count_row[5] is not None
-                    ):
-                        actual_span = max(0.0, float(count_row[5]) - float(count_row[4]))
-                        if actual_span > 0:
-                            span_buckets = max(1, MAX_DOWNSAMPLED_POINTS - 2)
-                            bucket_sec = min(
-                                bucket_sec,
-                                max(30, math.ceil(actual_span / span_buckets)),
-                            )
-
+                    bucket_sec = self._compute_query_bucket_sec(count_row, bucket_sec)
                     rows = conn.execute(
                         """
                         SELECT
@@ -219,27 +331,6 @@ class MetricsHistoryStore:
                     points=[],
                 )
 
-        points: list[MetricsHistoryPoint] = []
-        for r in rows:
-            points.append(
-                MetricsHistoryPoint(
-                    ts=round(float(r[0]), 1),
-                    load_1m=_round_opt(r[1], 2),
-                    load_1m_max=_round_opt(r[2], 2),
-                    host_mem_pct=_round_opt(r[3], 1),
-                    cgroup_mem_pct=_round_opt(r[4], 1),
-                    cpu_temp_c=_round_opt(r[5], 1),
-                    cpu_temp_max_c=_round_opt(r[6], 1),
-                    nvme_temp_c=_round_opt(r[7], 1),
-                    swap_used_mib=_round_opt(r[8], 1),
-                    psi_cpu=_round_opt(r[9], 2),
-                    psi_mem=_round_opt(r[10], 2),
-                    psi_io=_round_opt(r[11], 2),
-                    net_rx_kbps=_round_opt(r[12], 1),
-                    net_tx_kbps=_round_opt(r[13], 1),
-                )
-            )
-
         return MetricsHistoryPayload(
             window=window,
             resolution_sec=bucket_sec,
@@ -247,7 +338,7 @@ class MetricsHistoryStore:
             peak_load_1m=peak_load,
             peak_cpu_temp_c=peak_temp,
             peak_host_mem_pct=peak_mem,
-            points=points,
+            points=self._downsample_history_rows(rows),
         )
 
     def generate_report(
@@ -270,19 +361,6 @@ class MetricsHistoryStore:
             "7d": 6 * 3600,
         }
         bucket_sec = report_bucket_sec_map[window]
-
-        def _fmt_ts_iso(val: float | None) -> str | None:
-            if val is None:
-                return None
-            return datetime.fromtimestamp(float(val)).astimezone().isoformat(timespec="seconds")
-
-        def _fmt_bucket_label(val: float) -> str:
-            dt = datetime.fromtimestamp(float(val)).astimezone()
-            if window in {"15m", "1h", "6h"}:
-                return dt.strftime("%H:%M")
-            if window == "24h":
-                return dt.strftime("%d.%m %H:00")
-            return dt.strftime("%d.%m %H:%M")
 
         with self._lock:
             try:
@@ -331,67 +409,8 @@ class MetricsHistoryStore:
 
         if not agg or not agg[0]:
             return MetricsHistoryReport(window=window, generated_at=generated_iso)
-
-        buckets = [
-            MetricsReportBucket(
-                period_start=_fmt_ts_iso(r[0]) or "",
-                period_label=_fmt_bucket_label(float(r[0])),
-                sample_count=int(r[1] or 0),
-                load_1m_avg=_round_opt(r[2], 2),
-                load_1m_max=_round_opt(r[3], 2),
-                host_mem_avg=_round_opt(r[4], 1),
-                host_mem_max=_round_opt(r[5], 1),
-                cpu_temp_avg=_round_opt(r[6], 1),
-                cpu_temp_max=_round_opt(r[7], 1),
-                nvme_temp_max=_round_opt(r[8], 1),
-                psi_cpu_max=_round_opt(r[9], 1),
-                net_rx_avg=_round_opt(r[10], 1),
-                net_tx_avg=_round_opt(r[11], 1),
-            )
-            for r in bucket_rows
-        ]
-
-        return MetricsHistoryReport(
-            window=window,
-            generated_at=generated_iso,
-            sample_count=int(agg[0]),
-            first_sample_at=_fmt_ts_iso(agg[1]),
-            last_sample_at=_fmt_ts_iso(agg[2]),
-            load_1m=MetricsStatSummary(
-                avg=_round_opt(agg[3], 2),
-                min=_round_opt(agg[4], 2),
-                max=_round_opt(agg[5], 2),
-            ),
-            host_mem_pct=MetricsStatSummary(
-                avg=_round_opt(agg[6], 1),
-                min=_round_opt(agg[7], 1),
-                max=_round_opt(agg[8], 1),
-            ),
-            cgroup_mem_pct=MetricsStatSummary(
-                avg=_round_opt(agg[9], 1),
-                min=_round_opt(agg[10], 1),
-                max=_round_opt(agg[11], 1),
-            ),
-            cpu_temp_c=MetricsStatSummary(
-                avg=_round_opt(agg[12], 1),
-                min=_round_opt(agg[13], 1),
-                max=_round_opt(agg[14], 1),
-            ),
-            nvme_temp_c=MetricsStatSummary(
-                avg=_round_opt(agg[15], 1),
-                min=_round_opt(agg[16], 1),
-                max=_round_opt(agg[17], 1),
-            ),
-            swap_used_mib=MetricsStatSummary(
-                avg=_round_opt(agg[18], 1),
-                min=_round_opt(agg[19], 1),
-                max=_round_opt(agg[20], 1),
-            ),
-            psi_cpu_max=_round_opt(agg[21], 1),
-            psi_mem_max=_round_opt(agg[22], 1),
-            psi_io_max=_round_opt(agg[23], 1),
-            hot_samples_count=int(agg[24] or 0),
-            buckets=buckets,
+        return self._build_report_summary_stats(
+            agg, bucket_rows, window=window, generated_iso=generated_iso
         )
 
     def export_csv(

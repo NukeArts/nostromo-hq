@@ -74,17 +74,10 @@ def _extract_project_from_text(text: str) -> str | None:
     return None
 
 
-def parse_usage_transcript(path: Path) -> ParsedUsageTranscript:
-    """Parse attribution and per-model token events from one transcript.jsonl safely."""
-    crew_id: str | None = None
-    ticket_key: str | None = None
-    project: str | None = None
-    events: list[ModelTokenEvent] = []
-    min_ts: float | None = None
-    max_ts: float | None = None
+def _read_bounded_transcript_steps(path: Path) -> list[dict[str, object]] | None:
+    """Read up to MAX_TRANSCRIPT_BYTES of JSON dict lines from ``path``."""
+    steps: list[dict[str, object]] = []
     bytes_read = 0
-    attribution_locked = False
-
     try:
         with path.open("rb") as handle:
             for raw_bytes in handle:
@@ -98,63 +91,71 @@ def parse_usage_transcript(path: Path) -> ParsedUsageTranscript:
                     step = json.loads(line)
                 except json.JSONDecodeError:
                     continue
-                if not isinstance(step, dict):
-                    continue
-
-                step_type = str(step.get("type") or "").strip().upper()
-                if not attribution_locked and (
-                    step.get("step_index") == 0 or step_type == "USER_INPUT"
-                ):
-                    content = step.get("content")
-                    if isinstance(content, str) and content.strip():
-                        if crew_id is None:
-                            crew_id = _extract_crew_from_text(content)
-                        if ticket_key is None:
-                            ticket_key = _extract_ticket_from_text(content)
-                        if project is None:
-                            project = _extract_project_from_text(content)
-                        if step_type == "USER_INPUT":
-                            attribution_locked = True
-
-                in_tok = _parse_non_negative_int(step.get("input_tokens"))
-                cache_tok = _parse_non_negative_int(step.get("cache_read_tokens"))
-                out_tok = _parse_non_negative_int(step.get("output_tokens"))
-                raw_model = step.get("model")
-                model_str = (
-                    raw_model.strip() if isinstance(raw_model, str) and raw_model.strip() else ""
-                )
-
-                is_model_turn = step_type == "PLANNER_RESPONSE" or (
-                    bool(model_str) and (in_tok > 0 or cache_tok > 0 or out_tok > 0)
-                )
-                if not is_model_turn:
-                    continue
-                if in_tok == 0 and cache_tok == 0 and out_tok == 0 and not model_str:
-                    continue
-
-                dt = _parse_iso_dt(step.get("created_at")) or _parse_iso_dt(
-                    step.get("completed_at")
-                )
-                if dt is None:
-                    continue
-                ts = dt.timestamp()
-                if min_ts is None or ts < min_ts:
-                    min_ts = ts
-                if max_ts is None or ts > max_ts:
-                    max_ts = ts
-
-                events.append(
-                    ModelTokenEvent(
-                        ts=ts,
-                        model=model_str or "unknown",
-                        input_tokens=in_tok,
-                        cache_read_tokens=cache_tok,
-                        output_tokens=out_tok,
-                    )
-                )
+                if isinstance(step, dict):
+                    steps.append(step)
     except OSError as exc:
         logger.debug("Unable to read transcript %s: %s", path, exc)
+        return None
+    return steps
+
+
+def _parse_model_token_event(step: dict[str, object], step_type: str) -> ModelTokenEvent | None:
+    """Extract a ``ModelTokenEvent`` from a single transcript step when applicable."""
+    in_tok = _parse_non_negative_int(step.get("input_tokens"))
+    cache_tok = _parse_non_negative_int(step.get("cache_read_tokens"))
+    out_tok = _parse_non_negative_int(step.get("output_tokens"))
+    raw_model = step.get("model")
+    model_str = raw_model.strip() if isinstance(raw_model, str) and raw_model.strip() else ""
+
+    is_model_turn = step_type == "PLANNER_RESPONSE" or (
+        bool(model_str) and (in_tok > 0 or cache_tok > 0 or out_tok > 0)
+    )
+    if not is_model_turn or (in_tok == 0 and cache_tok == 0 and out_tok == 0 and not model_str):
+        return None
+
+    dt = _parse_iso_dt(step.get("created_at")) or _parse_iso_dt(step.get("completed_at"))
+    if dt is None:
+        return None
+    return ModelTokenEvent(
+        ts=dt.timestamp(),
+        model=model_str or "unknown",
+        input_tokens=in_tok,
+        cache_read_tokens=cache_tok,
+        output_tokens=out_tok,
+    )
+
+
+def parse_usage_transcript(path: Path) -> ParsedUsageTranscript:
+    """Parse attribution and per-model token events from one transcript.jsonl safely."""
+    steps = _read_bounded_transcript_steps(path)
+    if steps is None:
         return ParsedUsageTranscript(None, None, None, None, None, ())
+
+    crew_id: str | None = None
+    ticket_key: str | None = None
+    project: str | None = None
+    events: list[ModelTokenEvent] = []
+    min_ts: float | None = None
+    max_ts: float | None = None
+    attribution_locked = False
+
+    for step in steps:
+        step_type = str(step.get("type") or "").strip().upper()
+        if not attribution_locked and (step.get("step_index") == 0 or step_type == "USER_INPUT"):
+            content = step.get("content")
+            if isinstance(content, str) and content.strip():
+                crew_id = crew_id or _extract_crew_from_text(content)
+                ticket_key = ticket_key or _extract_ticket_from_text(content)
+                project = project or _extract_project_from_text(content)
+                if step_type == "USER_INPUT":
+                    attribution_locked = True
+
+        event = _parse_model_token_event(step, step_type)
+        if event is None:
+            continue
+        min_ts = event.ts if min_ts is None or event.ts < min_ts else min_ts
+        max_ts = event.ts if max_ts is None or event.ts > max_ts else max_ts
+        events.append(event)
 
     return ParsedUsageTranscript(
         crew_id=crew_id,

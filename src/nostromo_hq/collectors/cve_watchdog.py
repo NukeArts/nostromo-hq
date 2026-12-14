@@ -6,6 +6,7 @@ import json
 import logging
 import re
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -423,6 +424,95 @@ def _format_ticket_description(finding: CveFinding, project: str) -> str:
     return "\n".join(lines)
 
 
+def _index_existing_cve_tickets(
+    settings: DashboardSettings,
+    selected: list[CveFinding],
+) -> dict[tuple[str, str], str]:
+    """Index open/in-progress tickets for CVE upgrade ticket deduplication."""
+    existing_tickets: dict[tuple[str, str], str] = {}
+    overview = collect_tickets_overview(settings)
+    if overview.status != "ok":
+        return existing_tickets
+    selected_ids = [f.id for f in selected]
+    for tkt in overview.tickets:
+        if tkt.status == "done":
+            continue
+        low_title = (tkt.title or "").lower()
+        existing_tickets[(tkt.project, low_title)] = tkt.ticket_key
+        for fid in selected_ids:
+            if fid.lower() in low_title:
+                existing_tickets[(tkt.project, fid.lower())] = tkt.ticket_key
+    return existing_tickets
+
+
+def _try_mark_ticket_overnight(settings: DashboardSettings, ticket_key: str) -> None:
+    """Best-effort mark a newly created ticket as overnight."""
+    try:
+        set_ticket_overnight(settings, ticket_key)
+    except TicketsServiceError as exc:
+        logger.warning("Created %s but could not mark overnight: %s", ticket_key, exc)
+
+
+def _create_or_reuse_cve_finding_ticket(
+    settings: DashboardSettings,
+    finding: CveFinding,
+    project: str,
+    title: str,
+    *,
+    overnight: bool,
+    existing_tickets: dict[tuple[str, str], str],
+) -> CveTicketResultItem:
+    """Reuse an open CVE ticket for (finding, project) or create a new upgrade ticket."""
+    dup_key = (project, finding.id.lower())
+    title_key = (project, title.lower())
+    existing_key = existing_tickets.get(dup_key) or existing_tickets.get(title_key)
+    if existing_key:
+        finding.ticket_id = existing_key
+        return CveTicketResultItem(
+            finding_id=finding.id,
+            project=project,
+            package=finding.package,
+            ticket_id=existing_key,
+            status="reused",
+            title=title,
+            detail=f"Reused existing open ticket {existing_key}.",
+        )
+
+    try:
+        created = create_ticket(
+            settings,
+            project=project,
+            title=title,
+            description=_format_ticket_description(finding, project),
+            ticket_type="bug",
+        )
+        if overnight:
+            _try_mark_ticket_overnight(settings, created.ticket_key)
+        existing_tickets[dup_key] = created.ticket_key
+        existing_tickets[title_key] = created.ticket_key
+        finding.ticket_id = created.ticket_key
+        suffix = " (Overnight)" if overnight else ""
+        return CveTicketResultItem(
+            finding_id=finding.id,
+            project=project,
+            package=finding.package,
+            ticket_id=created.ticket_key,
+            status="created",
+            title=title,
+            detail=f"Created ticket {created.ticket_key}{suffix}",
+        )
+    except TicketsServiceError as exc:
+        return CveTicketResultItem(
+            finding_id=finding.id,
+            project=project,
+            package=finding.package,
+            ticket_id="",
+            status="error",
+            title=title,
+            detail=exc.detail,
+        )
+
+
 def create_cve_upgrade_tickets(
     settings: DashboardSettings,
     findings: list[CveFinding],
@@ -437,103 +527,34 @@ def create_cve_upgrade_tickets(
     if not selected:
         return CveTicketCreateResponse()
 
-    # Load existing non-done tickets for deduplication
-    existing_tickets: dict[tuple[str, str], str] = {}
-    overview = collect_tickets_overview(settings)
-    if overview.status == "ok":
-        for tkt in overview.tickets:
-            if tkt.status == "done":
-                continue
-            low_title = (tkt.title or "").lower()
-            existing_tickets[(tkt.project, low_title)] = tkt.ticket_key
-            for fid in (f.id for f in selected):
-                if fid.lower() in low_title:
-                    existing_tickets[(tkt.project, fid.lower())] = tkt.ticket_key
-
+    existing_tickets = _index_existing_cve_tickets(settings, selected)
     items: list[CveTicketResultItem] = []
-    created_count = 0
-    reused_count = 0
-    error_count = 0
 
     for finding in selected:
-        target_projects = list(finding.projects)
-        if project_filter:
-            target_projects = [p for p in target_projects if p == project_filter]
+        target_projects = (
+            [p for p in finding.projects if p == project_filter]
+            if project_filter
+            else list(finding.projects)
+        )
         if not target_projects:
             continue
-
         title = _format_ticket_title(finding)
         for project in target_projects:
-            dup_key = (project, finding.id.lower())
-            title_key = (project, title.lower())
-            existing_key = existing_tickets.get(dup_key) or existing_tickets.get(title_key)
-            if existing_key:
-                reused_count += 1
-                finding.ticket_id = existing_key
-                items.append(
-                    CveTicketResultItem(
-                        finding_id=finding.id,
-                        project=project,
-                        package=finding.package,
-                        ticket_id=existing_key,
-                        status="reused",
-                        title=title,
-                        detail=f"Reused existing open ticket {existing_key}.",
-                    )
-                )
-                continue
-
-            try:
-                created = create_ticket(
+            items.append(
+                _create_or_reuse_cve_finding_ticket(
                     settings,
-                    project=project,
-                    title=title,
-                    description=_format_ticket_description(finding, project),
-                    ticket_type="bug",
+                    finding,
+                    project,
+                    title,
+                    overnight=overnight,
+                    existing_tickets=existing_tickets,
                 )
-                if overnight:
-                    try:
-                        set_ticket_overnight(settings, created.ticket_key)
-                    except TicketsServiceError as ov_exc:
-                        logger.warning(
-                            "Created %s but could not mark overnight: %s",
-                            created.ticket_key,
-                            ov_exc,
-                        )
-                existing_tickets[dup_key] = created.ticket_key
-                existing_tickets[title_key] = created.ticket_key
-                finding.ticket_id = created.ticket_key
-                created_count += 1
-                items.append(
-                    CveTicketResultItem(
-                        finding_id=finding.id,
-                        project=project,
-                        package=finding.package,
-                        ticket_id=created.ticket_key,
-                        status="created",
-                        title=title,
-                        detail=f"Created ticket {created.ticket_key}"
-                        + (" (Overnight)" if overnight else ""),
-                    )
-                )
-            except TicketsServiceError as exc:
-                error_count += 1
-                items.append(
-                    CveTicketResultItem(
-                        finding_id=finding.id,
-                        project=project,
-                        package=finding.package,
-                        ticket_id="",
-                        status="error",
-                        title=title,
-                        detail=exc.detail,
-                    )
-                )
+            )
 
     return CveTicketCreateResponse(
-        created_count=created_count,
-        reused_count=reused_count,
-        error_count=error_count,
+        created_count=sum(1 for it in items if it.status == "created"),
+        reused_count=sum(1 for it in items if it.status == "reused"),
+        error_count=sum(1 for it in items if it.status == "error"),
         items=items,
     )
 
@@ -606,35 +627,41 @@ def _index_existing_drift_tickets(
     return existing_tickets
 
 
+@dataclass(frozen=True, slots=True)
+class DriftTicketContext:
+    """Shared context for creating or reusing version-drift alignment tickets."""
+
+    pkg_name: str
+    ecosystem: str
+    norm_pkg: str
+    target_version: str
+    title: str
+    fleet_summary: str
+    overnight: bool
+    existing_tickets: dict[tuple[str, str], str]
+
+
 def _create_or_reuse_drift_ticket(
     settings: DashboardSettings,
-    *,
     project: str,
     occ_entries: list[tuple[str, str]],
-    pkg_name: str,
-    ecosystem: str,
-    norm_pkg: str,
-    target_version: str,
-    title: str,
-    fleet_summary: str,
-    overnight: bool,
-    existing_tickets: dict[tuple[str, str], str],
+    ctx: DriftTicketContext,
 ) -> DriftRemediateItem:
     """Reuse an open drift ticket for project or create a new alignment ticket."""
     current_display = ", ".join(sorted({v for v, _m in occ_entries}))
     manifest_display = ", ".join(sorted({m for _v, m in occ_entries if m}))
-    dup_key = (project, f"drift:{norm_pkg}:{target_version.lower()}")
-    title_key = (project, title.lower())
-    existing_key = existing_tickets.get(dup_key) or existing_tickets.get(title_key)
+    dup_key = (project, f"drift:{ctx.norm_pkg}:{ctx.target_version.lower()}")
+    title_key = (project, ctx.title.lower())
+    existing_key = ctx.existing_tickets.get(dup_key) or ctx.existing_tickets.get(title_key)
     if existing_key:
         return DriftRemediateItem(
             project=project,
             current_version=current_display,
-            target_version=target_version,
+            target_version=ctx.target_version,
             manifest=manifest_display,
             ticket_id=existing_key,
             status="reused",
-            title=title,
+            title=ctx.title,
             detail=f"Reused existing ticket {existing_key}.",
         )
 
@@ -642,21 +669,21 @@ def _create_or_reuse_drift_ticket(
     description = "\n".join(
         [
             (
-                f"Align `{ecosystem}:{pkg_name}` in `{project}` "
-                f"from `{current_display}` to `{target_version}` to eliminate version drift."
+                f"Align `{ctx.ecosystem}:{ctx.pkg_name}` in `{project}` "
+                f"from `{current_display}` to `{ctx.target_version}` to eliminate version drift."
             ),
             "",
             "### Drift Details",
-            f"- **Package:** `{pkg_name}` (`{ecosystem}`)",
+            f"- **Package:** `{ctx.pkg_name}` (`{ctx.ecosystem}`)",
             f"- **Current Version(s):** `{current_display}`",
-            f"- **Target Fleet Version:** `{target_version}`",
-            f"- **Versions Observed Across Fleet:** `{fleet_summary}`",
+            f"- **Target Fleet Version:** `{ctx.target_version}`",
+            f"- **Versions Observed Across Fleet:** `{ctx.fleet_summary}`",
             "",
             "### Manifests to Update",
             manifest_lines or "- Inspect project lockfile/manifest.",
             "",
             "### Verification",
-            f"- Update `{pkg_name}` to `{target_version}` and refresh lockfile.",
+            f"- Update `{ctx.pkg_name}` to `{ctx.target_version}` and refresh lockfile.",
             "- Re-run project test suite and confirm drift clears in HQ External Libraries.",
         ]
     )
@@ -664,40 +691,34 @@ def _create_or_reuse_drift_ticket(
         created = create_ticket(
             settings,
             project=project,
-            title=title,
+            title=ctx.title,
             description=description,
             ticket_type="task",
         )
-        if overnight:
-            try:
-                set_ticket_overnight(settings, created.ticket_key)
-            except TicketsServiceError as ov_exc:
-                logger.warning(
-                    "Created %s but could not mark overnight: %s",
-                    created.ticket_key,
-                    ov_exc,
-                )
-        existing_tickets[dup_key] = created.ticket_key
-        existing_tickets[title_key] = created.ticket_key
+        if ctx.overnight:
+            _try_mark_ticket_overnight(settings, created.ticket_key)
+        ctx.existing_tickets[dup_key] = created.ticket_key
+        ctx.existing_tickets[title_key] = created.ticket_key
+        suffix = " (Overnight)" if ctx.overnight else ""
         return DriftRemediateItem(
             project=project,
             current_version=current_display,
-            target_version=target_version,
+            target_version=ctx.target_version,
             manifest=manifest_display,
             ticket_id=created.ticket_key,
             status="created",
-            title=title,
-            detail=f"Created ticket {created.ticket_key}" + (" (Overnight)" if overnight else ""),
+            title=ctx.title,
+            detail=f"Created ticket {created.ticket_key}{suffix}",
         )
     except TicketsServiceError as exc:
         return DriftRemediateItem(
             project=project,
             current_version=current_display,
-            target_version=target_version,
+            target_version=ctx.target_version,
             manifest=manifest_display,
             ticket_id="",
             status="error",
-            title=title,
+            title=ctx.title,
             detail=exc.detail,
         )
 
@@ -712,37 +733,27 @@ def remediate_version_drift(
     if deps.status != "ok":
         raise DependenciesError(503, deps.error or "Unable to inspect workspace dependencies.")
 
-    norm_pkg = normalize_package_name(req.ecosystem, raw_pkg)
+    eco = req.ecosystem
+    norm_pkg = normalize_package_name(eco, raw_pkg)
     matched_pkg = next(
-        (
-            pkg
-            for pkg in deps.packages
-            if pkg.ecosystem == req.ecosystem and pkg.normalized_name == norm_pkg
-        ),
+        (p for p in deps.packages if p.ecosystem == eco and p.normalized_name == norm_pkg),
         None,
     )
     if matched_pkg is None:
-        raise DependenciesError(
-            404,
-            f"Package '{raw_pkg}' ({req.ecosystem}) was not found in active workspaces.",
-        )
+        msg = f"Package '{raw_pkg}' ({req.ecosystem}) was not found in active workspaces."
+        raise DependenciesError(404, msg)
 
     concrete_versions = sorted(
-        {v for v in matched_pkg.versions if is_concrete_version(v)},
-        key=_version_sort_key,
+        {v for v in matched_pkg.versions if is_concrete_version(v)}, key=_version_sort_key
     )
     if not concrete_versions:
-        raise DependenciesError(
-            400,
-            f"Package '{matched_pkg.name}' has no concrete pinned versions to align.",
-        )
+        msg = f"Package '{matched_pkg.name}' has no concrete pinned versions to align."
+        raise DependenciesError(400, msg)
 
     target_version = cleaned_target or concrete_versions[-1]
     if not matched_pkg.has_version_drift and cleaned_target is None:
-        raise DependenciesError(
-            400,
-            f"Package '{matched_pkg.name}' has no version drift across projects.",
-        )
+        msg = f"Package '{matched_pkg.name}' has no version drift across projects."
+        raise DependenciesError(400, msg)
 
     lagging_by_project: dict[str, list[tuple[str, str]]] = {}
     for occ in matched_pkg.project_versions:
@@ -759,23 +770,18 @@ def remediate_version_drift(
             target_version=target_version,
         )
 
-    existing_tickets = _index_existing_drift_tickets(settings, norm_pkg, target_version)
-    title = f"[Dependencies][Drift] Align {matched_pkg.name} to {target_version}"
-    fleet_summary = ", ".join(concrete_versions)
+    drift_ctx = DriftTicketContext(
+        pkg_name=matched_pkg.name,
+        ecosystem=matched_pkg.ecosystem,
+        norm_pkg=norm_pkg,
+        target_version=target_version,
+        title=f"[Dependencies][Drift] Align {matched_pkg.name} to {target_version}",
+        fleet_summary=", ".join(concrete_versions),
+        overnight=req.overnight,
+        existing_tickets=_index_existing_drift_tickets(settings, norm_pkg, target_version),
+    )
     items = [
-        _create_or_reuse_drift_ticket(
-            settings,
-            project=project,
-            occ_entries=lagging_by_project[project],
-            pkg_name=matched_pkg.name,
-            ecosystem=matched_pkg.ecosystem,
-            norm_pkg=norm_pkg,
-            target_version=target_version,
-            title=title,
-            fleet_summary=fleet_summary,
-            overnight=req.overnight,
-            existing_tickets=existing_tickets,
-        )
+        _create_or_reuse_drift_ticket(settings, project, lagging_by_project[project], drift_ctx)
         for project in sorted(lagging_by_project.keys())
     ]
 

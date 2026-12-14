@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import IO, Any
 
-from nostromo_hq.collectors.crew_history import _synthesize_stage_history
+from nostromo_hq.collectors.crew_history import StageSynthesisContext, _synthesize_stage_history
 from nostromo_hq.collectors.crew_parsing import (
     _PARSE_TAIL_FALLBACK_BYTES,
     CREW_SLOT_DEFAULT_PORTS,
@@ -276,16 +276,18 @@ def _build_state_run_info(
     )
 
     stage_history = _synthesize_stage_history(
-        current_stage=current_stage,
-        current_cycle=current_cycle,
-        active_roles=active_roles,
-        status=status,
-        started_at=started_at,
-        updated_at=updated_at,
-        finished_at=finished_at,
-        exit_code=exit_code,
-        skip_ui=skip_ui,
-        is_research=is_research,
+        current_stage,
+        current_cycle,
+        active_roles,
+        StageSynthesisContext(
+            status=status,
+            started_at=started_at,
+            updated_at=updated_at,
+            finished_at=finished_at,
+            exit_code=exit_code,
+            skip_ui=skip_ui,
+            is_research=is_research,
+        ),
     )
 
     raw_engine = _parse_optional_str(payload.get("active_engine"))

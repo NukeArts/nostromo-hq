@@ -89,6 +89,45 @@ def _resolve_screenshot_path(workspace_dir: Path, project_name: str, filename: s
     return candidate
 
 
+def _build_project_download_response(
+    settings: DashboardSettings,
+    project_name: str,
+    artifact_id: str,
+) -> Response:
+    try:
+        resolved = resolve_project_download(settings, project_name, artifact_id)
+    except ProjectOverviewError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    safe_filename = sanitize_download_filename(resolved.filename)
+    headers = {
+        "Content-Disposition": f'attachment; filename="{safe_filename}"',
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
+    }
+    if resolved.content is not None:
+        return Response(content=resolved.content, media_type=resolved.media_type, headers=headers)
+    if resolved.file_path is not None:
+        return FileResponse(
+            path=resolved.file_path, media_type=resolved.media_type, headers=headers
+        )
+    raise HTTPException(status_code=404, detail="Requested download artifact not found.")
+
+
+def _build_project_screenshot_response(
+    settings: DashboardSettings,
+    project_name: str,
+    filename: str,
+) -> FileResponse:
+    candidate = _resolve_screenshot_path(settings.workspace_dir, project_name, filename)
+    media_type = mimetypes.guess_type(candidate.name)[0] or "application/octet-stream"
+    return FileResponse(
+        path=candidate,
+        media_type=media_type,
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache"},
+    )
+
+
 def register_workspaces_routes(
     app: FastAPI,
     *,
@@ -106,51 +145,32 @@ def register_workspaces_routes(
     def get_archived_projects() -> ArchivedProjectsResponse:
         return list_archived_projects(settings)
 
-    @app.post(
-        "/api/projects/{project_name}/archive",
-        response_model=ProjectArchiveActionResponse,
-    )
+    @app.post("/api/projects/{project_name}/archive", response_model=ProjectArchiveActionResponse)
     def post_archive_project(project_name: str) -> ProjectArchiveActionResponse:
         try:
-            return archive_project(
-                settings,
-                project_name,
-                crew_loader=crew_manager.list_runs,
-            )
+            return archive_project(settings, project_name, crew_loader=crew_manager.list_runs)
         except ProjectArchiveError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
-    @app.post(
-        "/api/projects/{project_name}/restore",
-        response_model=ProjectArchiveActionResponse,
-    )
+    @app.post("/api/projects/{project_name}/restore", response_model=ProjectArchiveActionResponse)
     def post_restore_project(
         project_name: str,
         payload: ProjectRestoreRequest | None = None,
     ) -> ProjectArchiveActionResponse:
         try:
             req = payload or ProjectRestoreRequest()
-            return restore_project(
-                settings,
-                project_name,
-                restart_service=req.restart_service,
-            )
+            return restore_project(settings, project_name, restart_service=req.restart_service)
         except ProjectArchiveError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
-    @app.delete(
-        "/api/projects/{project_name}/archive",
-        response_model=ProjectArchiveActionResponse,
-    )
+    @app.delete("/api/projects/{project_name}/archive", response_model=ProjectArchiveActionResponse)
     def delete_archived_project(
         project_name: str,
         payload: ProjectPermanentDeleteRequest,
     ) -> ProjectArchiveActionResponse:
         try:
             return permanently_delete_archived_project(
-                settings,
-                project_name,
-                confirm_name=payload.confirm_name,
+                settings, project_name, confirm_name=payload.confirm_name
             )
         except ProjectArchiveError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
@@ -169,40 +189,8 @@ def register_workspaces_routes(
 
     @app.get("/api/projects/{project_name}/download/{artifact_id:path}")
     def download_project_artifact(project_name: str, artifact_id: str) -> Response:
-        try:
-            resolved = resolve_project_download(settings, project_name, artifact_id)
-        except ProjectOverviewError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-        safe_filename = sanitize_download_filename(resolved.filename)
-        headers = {
-            "Content-Disposition": f'attachment; filename="{safe_filename}"',
-            "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "no-store",
-        }
-        if resolved.content is not None:
-            return Response(
-                content=resolved.content,
-                media_type=resolved.media_type,
-                headers=headers,
-            )
-        if resolved.file_path is not None:
-            return FileResponse(
-                path=resolved.file_path,
-                media_type=resolved.media_type,
-                headers=headers,
-            )
-        raise HTTPException(status_code=404, detail="Requested download artifact not found.")
+        return _build_project_download_response(settings, project_name, artifact_id)
 
     @app.get("/api/projects/{project_name}/screenshots/{filename:path}")
     def get_project_screenshot(project_name: str, filename: str) -> FileResponse:
-        candidate = _resolve_screenshot_path(settings.workspace_dir, project_name, filename)
-        media_type = mimetypes.guess_type(candidate.name)[0] or "application/octet-stream"
-        return FileResponse(
-            path=candidate,
-            media_type=media_type,
-            headers={
-                "X-Content-Type-Options": "nosniff",
-                "Cache-Control": "no-cache",
-            },
-        )
+        return _build_project_screenshot_response(settings, project_name, filename)

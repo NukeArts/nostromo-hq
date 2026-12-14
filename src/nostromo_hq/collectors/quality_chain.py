@@ -8,6 +8,7 @@ import logging
 import threading
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -51,6 +52,21 @@ from nostromo_hq.models.quality_chain import (
     QualityChainsPayload,
     QualityChainTrigger,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class _LoopStageRunSpec:
+    """Parameters for running a single refactor or security loop stage inside a chain."""
+
+    proj: str
+    project_dir: Path
+    token: str
+    stop_ev: threading.Event
+    stage_name: str
+    loop_mgr: Any
+    target_severity: str
+    max_rounds: int
+
 
 logger = logging.getLogger(__name__)
 
@@ -473,33 +489,76 @@ class QualityChainManager:
             if self._active_tokens.get(proj) == token and st is not None:
                 self._finish_locked(proj, st, stage, error=error)
 
-    def _run_loop_stage(
-        self,
-        *,
-        proj: str,
-        project_dir: Path,
-        token: str,
-        stop_ev: threading.Event,
-        stage_name: str,
-        loop_mgr: Any,
-        target_severity: str,
-        max_rounds: int,
-    ) -> bool:
-        if loop_mgr is None:
+    def _ensure_loop_stage_started(self, spec: _LoopStageRunSpec) -> bool:
+        """Start the underlying audit loop if not already running; finalize on fatal error."""
+        status = spec.loop_mgr.get_status(spec.proj)
+        if status.get("running"):
+            return True
+        try:
+            spec.loop_mgr.start_loop(
+                spec.proj,
+                target_severity=spec.target_severity,
+                max_rounds=spec.max_rounds,
+                stop_on_no_progress=True,
+            )
+            return True
+        except Exception as exc:
+            if getattr(exc, "status_code", None) == 409:
+                return True
+            msg = getattr(exc, "detail", None) or str(exc) or f"{spec.stage_name} start failed."
             self._mark_stage_failed_and_finalize(
-                proj, token, stage_name, f"{stage_name.title()} loop manager is unavailable."
+                spec.proj, spec.token, spec.stage_name, str(msg)[:240]
+            )
+            return False
+
+    def _complete_clean_loop_stage(
+        self,
+        spec: _LoopStageRunSpec,
+        rounds: int,
+        bounces: int,
+    ) -> bool:
+        """Persist clean completion and HEAD commit marker for a finished loop stage."""
+        new_head = self._resolve_head(spec.project_dir)
+        done_now = _utc_iso()
+        commit_field = (
+            "last_clean_refactor_commit"
+            if spec.stage_name == "refactor"
+            else "last_clean_security_commit"
+        )
+
+        def _apply_done(st: dict[str, Any]) -> None:
+            if new_head:
+                st[commit_field] = new_head
+                st["head_commit"] = new_head
+            st["stages"][spec.stage_name].update(
+                status="done",
+                finished_at=done_now,
+                rounds=rounds,
+                bounces=bounces,
+                summary=f"Clean · R{max(1, rounds)}",
+            )
+
+        return self._mutate(spec.proj, spec.token, _apply_done)
+
+    def _run_loop_stage(self, spec: _LoopStageRunSpec) -> bool:
+        if spec.loop_mgr is None:
+            self._mark_stage_failed_and_finalize(
+                spec.proj,
+                spec.token,
+                spec.stage_name,
+                f"{spec.stage_name.title()} loop manager is unavailable.",
             )
             return False
 
         now = _utc_iso()
         if not self._mutate(
-            proj,
-            token,
+            spec.proj,
+            spec.token,
             lambda st: (
-                st.__setitem__("stage", stage_name),
-                st["stages"][stage_name].update(
+                st.__setitem__("stage", spec.stage_name),
+                st["stages"][spec.stage_name].update(
                     status="running",
-                    started_at=st["stages"][stage_name].get("started_at") or now,
+                    started_at=st["stages"][spec.stage_name].get("started_at") or now,
                     finished_at=None,
                     summary="Running…",
                 ),
@@ -507,33 +566,19 @@ class QualityChainManager:
         ):
             return False
 
-        status = loop_mgr.get_status(proj)
-        if not status.get("running"):
-            try:
-                status = loop_mgr.start_loop(
-                    proj,
-                    target_severity=target_severity,
-                    max_rounds=max_rounds,
-                    stop_on_no_progress=True,
-                )
-            except Exception as exc:
-                if getattr(exc, "status_code", None) == 409:
-                    status = loop_mgr.get_status(proj)
-                else:
-                    msg = getattr(exc, "detail", None) or str(exc) or f"{stage_name} start failed."
-                    self._mark_stage_failed_and_finalize(proj, token, stage_name, str(msg)[:240])
-                    return False
+        if not self._ensure_loop_stage_started(spec):
+            return False
 
-        while not stop_ev.is_set():
-            status = loop_mgr.get_status(proj)
+        while not spec.stop_ev.is_set():
+            status = spec.loop_mgr.get_status(spec.proj)
             rounds, bounces = derive_loop_metrics(status)
             phase = str(status.get("phase") or "idle").strip().lower()
             is_running = bool(status.get("running")) or phase in NON_TERMINAL_PHASES
 
             if not self._mutate(
-                proj,
-                token,
-                lambda st, r=rounds, b=bounces, p=phase: st["stages"][stage_name].update(
+                spec.proj,
+                spec.token,
+                lambda st, r=rounds, b=bounces, p=phase: st["stages"][spec.stage_name].update(
                     rounds=r, bounces=b, summary=f"R{max(1, r)} · {p.replace('_', ' ')}"
                 ),
             ):
@@ -541,44 +586,16 @@ class QualityChainManager:
 
             if not is_running:
                 if phase == "clean":
-                    new_head = self._resolve_head(project_dir)
-                    done_now = _utc_iso()
-                    commit_field = (
-                        "last_clean_refactor_commit"
-                        if stage_name == "refactor"
-                        else "last_clean_security_commit"
-                    )
-
-                    def _apply_done(
-                        st: dict[str, Any],
-                        r: int = rounds,
-                        b: int = bounces,
-                        h: str | None = new_head,
-                        ts: str = done_now,
-                        cf: str = commit_field,
-                    ) -> None:
-                        if h:
-                            st[cf] = h
-                            st["head_commit"] = h
-                        st["stages"][stage_name].update(
-                            status="done",
-                            finished_at=ts,
-                            rounds=r,
-                            bounces=b,
-                            summary=f"Clean · R{max(1, r)}",
-                        )
-
-                    return self._mutate(proj, token, _apply_done)
-
+                    return self._complete_clean_loop_stage(spec, rounds, bounces)
                 err = (
                     clean_opt_str(status.get("last_error"))
                     or clean_opt_str(status.get("friction_summary"))
-                    or f"{stage_name.title()} loop ended in state '{phase}'."
+                    or f"{spec.stage_name.title()} loop ended in state '{phase}'."
                 )
                 self._mark_stage_failed_and_finalize(
-                    proj,
-                    token,
-                    stage_name,
+                    spec.proj,
+                    spec.token,
+                    spec.stage_name,
                     err,
                     chain_stage="stopped" if phase == "stopped" else "failed",
                     rounds=rounds,
@@ -586,7 +603,7 @@ class QualityChainManager:
                 )
                 return False
 
-            stop_ev.wait(timeout=self._poll_interval_sec)
+            spec.stop_ev.wait(timeout=self._poll_interval_sec)
         return False
 
     def _run_cve_stage(
@@ -732,27 +749,22 @@ class QualityChainManager:
             for stage_name in STAGE_ORDER[start_idx:]:
                 if stop_ev.is_set():
                     return
-                if stage_name == "refactor":
+                if stage_name in {"refactor", "security"}:
                     ok = self._run_loop_stage(
-                        proj=proj,
-                        project_dir=project_dir,
-                        token=token,
-                        stop_ev=stop_ev,
-                        stage_name="refactor",
-                        loop_mgr=self._refactor_mgr,
-                        target_severity=sev,
-                        max_rounds=max_rounds,
-                    )
-                elif stage_name == "security":
-                    ok = self._run_loop_stage(
-                        proj=proj,
-                        project_dir=project_dir,
-                        token=token,
-                        stop_ev=stop_ev,
-                        stage_name="security",
-                        loop_mgr=self._security_mgr,
-                        target_severity=sev,
-                        max_rounds=max_rounds,
+                        _LoopStageRunSpec(
+                            proj=proj,
+                            project_dir=project_dir,
+                            token=token,
+                            stop_ev=stop_ev,
+                            stage_name=stage_name,
+                            loop_mgr=(
+                                self._refactor_mgr
+                                if stage_name == "refactor"
+                                else self._security_mgr
+                            ),
+                            target_severity=sev,
+                            max_rounds=max_rounds,
+                        )
                     )
                 else:
                     ok = self._run_cve_stage(
