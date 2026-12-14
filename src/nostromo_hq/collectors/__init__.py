@@ -10,6 +10,7 @@ from nostromo_hq.collectors.autopilot import (
 )
 from nostromo_hq.collectors.containers import collect_containers
 from nostromo_hq.collectors.crew import CrewManager, parse_crew_log
+from nostromo_hq.collectors.cve_researcher import CveResearcherError, CveResearcherManager
 from nostromo_hq.collectors.dependencies import (
     DependenciesError,
     build_cyclonedx_sbom,
@@ -96,6 +97,8 @@ from nostromo_hq.collectors.workspaces import (
 __all__ = [
     "AutopilotControlError",
     "CrewManager",
+    "CveResearcherError",
+    "CveResearcherManager",
     "DependenciesError",
     "MetricsHistoryStore",
     "OvernightPoolError",

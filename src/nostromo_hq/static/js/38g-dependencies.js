@@ -254,6 +254,9 @@
     }
 
     void fetchDependenciesInventory({ silent: false });
+    if (typeof fetchCveStatus === "function") {
+      void fetchCveStatus({ silent: true });
+    }
   }
 
   function closeDependenciesModal({ restoreFocus = true, fromPopstate = false } = {}) {
@@ -263,6 +266,9 @@
     const dom = getDepsDom();
     depsUi.open = false;
     state.dependenciesModalOpen = false;
+    if (typeof stopCveTimers === "function") {
+      stopCveTimers();
+    }
     hideDarkTooltip();
 
     if (dom.backdrop) {
@@ -379,7 +385,7 @@
       for (const btn of viewBtns) {
         btn.addEventListener("click", () => {
           const mode = btn.getAttribute("data-deps-view");
-          if (mode === "fleet" || mode === "projects") {
+          if (mode === "fleet" || mode === "projects" || mode === "advisories") {
             depsUi.viewMode = mode;
             if (typeof renderDependenciesModal === "function") {
               renderDependenciesModal();
@@ -431,5 +437,8 @@
           }
         });
       }
+    }
+    if (typeof bindDependenciesCveEvents === "function") {
+      bindDependenciesCveEvents();
     }
   }

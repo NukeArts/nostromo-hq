@@ -1,0 +1,670 @@
+/* Supply-Chain CVE & Security Advisory Researcher Styles (TKT-0143)
+ * Strictly uses CSS custom properties from 01-styles-part.css (zero hex/rgb/hsl literals),
+ * concentric border radii (8px -> 6px -> 4px; no stadium pills),
+ * zero hover layout shift (0px CLS), and full Dark + Light theme WCAG AA contrast.
+ */
+
+.deps-cve-scan-btn {
+  min-height: 30px;
+  padding: 4px 12px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border-radius: 6px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  background-color: var(--accent-strong);
+  border-color: var(--accent-strong);
+  color: var(--accent-ink);
+}
+
+.deps-cve-scan-btn:hover:not(:disabled) {
+  background-color: var(--accent-strong-hover);
+  border-color: var(--accent-strong-hover);
+  color: var(--accent-ink);
+}
+
+.deps-kpi-tile.is-cve-alert {
+  background-color: var(--danger-bg);
+  border-color: var(--danger-border);
+}
+
+.deps-kpi-tile.is-cve-alert .deps-kpi-value,
+.deps-kpi-tile.is-cve-alert .deps-kpi-label {
+  color: var(--danger-text);
+}
+
+.deps-kpi-tile.is-cve-alert:hover {
+  background-color: var(--danger-bg);
+  border-color: var(--danger-text);
+}
+
+.deps-kpi-tile.is-cve-clean {
+  background-color: var(--ok-bg);
+  border-color: var(--ok-border);
+}
+
+.deps-kpi-tile.is-cve-clean .deps-kpi-value {
+  color: var(--ok-text);
+}
+
+/* Live CVE Researcher Status Bar */
+.deps-cve-status-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  padding: 7px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+}
+
+.deps-cve-status-left,
+.deps-cve-status-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.deps-cve-state-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border: 1px solid var(--neutral-border);
+  background-color: var(--neutral-bg);
+  color: var(--neutral-text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.deps-cve-state-badge.is-running {
+  background-color: var(--info-bg);
+  border-color: var(--info-border);
+  color: var(--info-text);
+}
+
+.deps-cve-state-badge.is-clean {
+  background-color: var(--ok-bg);
+  border-color: var(--ok-border);
+  color: var(--ok-text);
+}
+
+.deps-cve-state-badge.is-alert {
+  background-color: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+}
+
+.deps-cve-state-badge.is-error {
+  background-color: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+}
+
+.deps-cve-status-meta {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.deps-cve-budget-pill,
+.deps-cve-schedule-pill {
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-panel);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.deps-cve-schedule-pill.is-enabled {
+  border-color: var(--ok-border);
+  background-color: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.deps-cve-mini-btn {
+  min-height: 26px;
+  padding: 2px 9px;
+  font-size: 0.74rem;
+  border-radius: 6px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.deps-cve-mini-btn.is-active {
+  background-color: var(--info-bg);
+  border-color: var(--info-border);
+  color: var(--info-text);
+}
+
+/* Live Surfing Strip & Collapsible Web Sources Visited Trail */
+.deps-cve-surfing-strip {
+  flex: 0 0 auto;
+  height: 30px;
+  min-height: 30px;
+  max-height: 30px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--info-border);
+  background-color: var(--info-bg);
+  color: var(--info-text);
+  font-size: 0.76rem;
+}
+
+.deps-cve-surfing-strip.hidden {
+  display: none;
+}
+
+.deps-cve-pulse-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  background-color: var(--info-text);
+  animation: deps-cve-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes deps-cve-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.deps-cve-surfing-label {
+  flex: 0 0 auto;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  font-size: 0.7rem;
+}
+
+.deps-cve-surfing-activity {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.deps-cve-surfing-url {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--info-text);
+  text-align: right;
+  font-size: 0.72rem;
+}
+
+.deps-cve-visited-list {
+  flex: 0 0 auto;
+  max-height: 150px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.deps-cve-visited-list.hidden {
+  display: none;
+}
+
+.deps-cve-visited-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-panel);
+  font-size: 0.74rem;
+}
+
+.deps-cve-visited-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.deps-cve-visited-link {
+  color: var(--info-text);
+  text-decoration: none;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deps-cve-visited-link:hover {
+  text-decoration: underline;
+}
+
+.deps-cve-visited-meta {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.deps-cve-visited-status {
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  border: 1px solid var(--ok-border);
+  background-color: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.deps-cve-visited-status.is-cached {
+  border-color: var(--info-border);
+  background-color: var(--info-bg);
+  color: var(--info-text);
+}
+
+.deps-cve-visited-status.is-err {
+  border-color: var(--warn-border);
+  background-color: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.deps-cve-feedback {
+  flex: 0 0 auto;
+  margin: 8px 16px 0;
+  padding: 7px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--ok-border);
+  background-color: var(--ok-bg);
+  color: var(--ok-text);
+  font-size: 0.8rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.deps-cve-feedback.is-error {
+  border-color: var(--danger-border);
+  background-color: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.deps-cve-feedback.hidden {
+  display: none;
+}
+
+/* Severity Filter Row */
+.deps-cve-severity-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.deps-cve-severity-filters.hidden {
+  display: none;
+}
+
+.deps-sev-btn {
+  min-height: 28px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.deps-sev-btn:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.deps-sev-btn.is-active {
+  background-color: var(--accent-strong);
+  border-color: var(--accent-strong);
+  color: var(--accent-ink);
+}
+
+.deps-sev-btn.is-active:hover {
+  background-color: var(--accent-strong-hover);
+  border-color: var(--accent-strong-hover);
+  color: var(--accent-ink);
+}
+
+.deps-sev-btn:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 1px;
+}
+
+/* Severity Badges (Row & Finding Card) */
+.deps-cve-sev-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border: 1px solid var(--neutral-border);
+  background-color: var(--neutral-bg);
+  color: var(--neutral-text);
+}
+
+.deps-cve-sev-badge.is-critical,
+.deps-cve-sev-badge.is-high {
+  background-color: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+}
+
+.deps-cve-sev-badge.is-medium {
+  background-color: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+}
+
+.deps-cve-sev-badge.is-low {
+  background-color: var(--info-bg);
+  border-color: var(--info-border);
+  color: var(--info-text);
+}
+
+/* Advisory Finding Card */
+.deps-cve-card {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-panel);
+}
+
+.deps-cve-card.is-critical,
+.deps-cve-card.is-high {
+  border-color: var(--danger-border);
+}
+
+.deps-cve-card.is-medium {
+  border-color: var(--warn-border);
+}
+
+.deps-cve-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.deps-cve-card-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.deps-cve-id {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.deps-cve-cvss,
+.deps-cve-alias {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.deps-cve-new-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  border: 1px solid var(--meta-border);
+  background-color: var(--meta-bg);
+  color: var(--meta-text);
+}
+
+.deps-cve-pkg-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.deps-cve-fix-badge {
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  border: 1px solid var(--ok-border);
+  background-color: var(--ok-bg);
+  color: var(--ok-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.deps-cve-fix-badge.is-none {
+  border-color: var(--neutral-border);
+  background-color: var(--neutral-bg);
+  color: var(--neutral-text);
+}
+
+.deps-cve-proj-chip {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.73rem;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--code-inline-bg);
+  color: var(--code-inline-text);
+}
+
+.deps-cve-summary {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.deps-cve-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.deps-cve-sources {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.deps-cve-sources-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.deps-cve-source-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--info-border);
+  background-color: var(--info-bg);
+  color: var(--info-text);
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.deps-cve-source-chip:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--accent-strong);
+  color: var(--text-primary);
+}
+
+.deps-cve-source-chip:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 1px;
+}
+
+.deps-cve-ticket-btn {
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.deps-cve-ticket-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--ok-border);
+  background-color: var(--ok-bg);
+  color: var(--ok-text);
+  font-size: 0.74rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Inline Drift Remediation Row */
+.deps-drift-callout-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.deps-drift-callout-text {
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.deps-drift-remediate-btn {
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+/* Inline Advisory Block inside Expanded Package Row */
+.deps-detail-cve-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--danger-border);
+  background-color: var(--danger-bg);
+}
+
+.deps-detail-cve-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.78rem;
+  color: var(--text-primary);
+}
+
+/* Clean Supply-Chain Card */
+.deps-cve-clean-card {
+  flex-shrink: 0;
+  padding: 20px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--ok-border);
+  background-color: var(--ok-bg);
+  color: var(--ok-text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.deps-cve-clean-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.deps-cve-clean-sub {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 640px) {
+  .deps-cve-status-bar {
+    padding: 8px 12px;
+  }
+
+  .deps-cve-scan-btn,
+  .deps-cve-mini-btn,
+  .deps-sev-btn,
+  .deps-cve-ticket-btn {
+    min-height: 36px;
+  }
+
+  .deps-cve-card {
+    padding: 10px 12px;
+  }
+}

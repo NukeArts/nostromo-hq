@@ -45,6 +45,11 @@ DEFAULT_METRICS_SAMPLE_INTERVAL_SEC = 30.0
 DEFAULT_POWER_PROFILE_FILE = Path.home() / ".local" / "share" / "nostromo-hq" / "power-profile.json"
 DEFAULT_SECURITY_LOOPS_DIR = Path.home() / ".local" / "share" / "nostromo-hq" / "security-loops"
 DEFAULT_REFACTOR_LOOPS_DIR = Path.home() / ".local" / "share" / "nostromo-hq" / "refactor-loops"
+DEFAULT_CVE_CACHE_DIR = Path.home() / ".cache" / "nostromo-hq" / "cve-researcher"
+DEFAULT_CVE_REPORT_FILE = Path.home() / ".local" / "share" / "nostromo-hq" / "cve-report.json"
+DEFAULT_CVE_WATCH_CONFIG_FILE = (
+    Path.home() / ".local" / "share" / "nostromo-hq" / "cve-watch-config.json"
+)
 
 
 class DashboardSettings(BaseModel):
@@ -88,6 +93,9 @@ class DashboardSettings(BaseModel):
     power_profile_file: Path = Field(default_factory=lambda: DEFAULT_POWER_PROFILE_FILE)
     security_loops_dir: Path = Field(default_factory=lambda: DEFAULT_SECURITY_LOOPS_DIR)
     refactor_loops_dir: Path = Field(default_factory=lambda: DEFAULT_REFACTOR_LOOPS_DIR)
+    cve_cache_dir: Path = Field(default_factory=lambda: DEFAULT_CVE_CACHE_DIR)
+    cve_report_file: Path = Field(default_factory=lambda: DEFAULT_CVE_REPORT_FILE)
+    cve_watch_config_file: Path = Field(default_factory=lambda: DEFAULT_CVE_WATCH_CONFIG_FILE)
     allowed_hosts: tuple[str, ...] = ()
     subprocess_timeout: float = Field(default=DEFAULT_SUBPROCESS_TIMEOUT, gt=0.0, le=5.0)
 
@@ -263,6 +271,27 @@ class DashboardSettings(BaseModel):
             else DEFAULT_REFACTOR_LOOPS_DIR
         )
 
+        raw_cve_cache_dir = os.environ.get("NOSTROMO_HQ_CVE_CACHE_DIR")
+        cve_cache_dir = (
+            Path(raw_cve_cache_dir.strip()).expanduser()
+            if raw_cve_cache_dir and raw_cve_cache_dir.strip()
+            else DEFAULT_CVE_CACHE_DIR
+        )
+
+        raw_cve_report_file = os.environ.get("NOSTROMO_HQ_CVE_REPORT_FILE")
+        cve_report_file = (
+            Path(raw_cve_report_file.strip()).expanduser()
+            if raw_cve_report_file and raw_cve_report_file.strip()
+            else DEFAULT_CVE_REPORT_FILE
+        )
+
+        raw_cve_watch_config = os.environ.get("NOSTROMO_HQ_CVE_WATCH_CONFIG_FILE")
+        cve_watch_config_file = (
+            Path(raw_cve_watch_config.strip()).expanduser()
+            if raw_cve_watch_config and raw_cve_watch_config.strip()
+            else DEFAULT_CVE_WATCH_CONFIG_FILE
+        )
+
         allowed_hosts = parse_allowed_hosts(os.environ.get("NOSTROMO_HQ_ALLOWED_HOSTS"))
 
         return cls(
@@ -291,5 +320,8 @@ class DashboardSettings(BaseModel):
             metrics_sample_interval_sec=metrics_sample_interval_sec,
             security_loops_dir=security_loops_dir,
             refactor_loops_dir=refactor_loops_dir,
+            cve_cache_dir=cve_cache_dir,
+            cve_report_file=cve_report_file,
+            cve_watch_config_file=cve_watch_config_file,
             allowed_hosts=allowed_hosts,
         )

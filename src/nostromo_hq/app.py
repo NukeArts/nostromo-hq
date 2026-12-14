@@ -71,6 +71,7 @@ from nostromo_hq.collectors import (
     update_overnight_pool_state,  # noqa: F401
     update_ticket_status,  # noqa: F401
 )
+from nostromo_hq.collectors.cve_researcher import CveResearcherManager
 from nostromo_hq.collectors.refactor_audit import RefactorAuditManager
 from nostromo_hq.collectors.refactor_audit_loop import RefactorAuditLoopManager
 from nostromo_hq.collectors.security_audit import SecurityAuditManager
@@ -273,6 +274,8 @@ def create_app(
         crew_manager=crew_manager,
     )
     app.state.refactor_audit_loop_manager = refactor_audit_loop_manager
+    cve_researcher_manager = CveResearcherManager(resolved_settings)
+    app.state.cve_researcher_manager = cve_researcher_manager
 
     def _collect_standalone_runs() -> list[StandaloneAgentRun]:
         return merge_standalone_runs(
@@ -280,6 +283,7 @@ def create_app(
             refactor_audit_manager.list_active_runs(include_proc_scan=False),
             security_audit_loop_manager.list_active_runs(),
             refactor_audit_loop_manager.list_active_runs(),
+            cve_researcher_manager.list_active_runs(),
         )
 
     app.state.list_standalone_runs = _collect_standalone_runs

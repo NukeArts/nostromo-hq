@@ -303,6 +303,20 @@
       meta.appendChild(el("span", "deps-scope-muted", "Transitive"));
     }
 
+    if (typeof getPackageCveFindings === "function" && typeof getHighestCveSeverity === "function") {
+      const pkgCves = getPackageCveFindings(pkg.ecosystem, pkg.normalized_name);
+      if (pkgCves.length > 0) {
+        const topSev = getHighestCveSeverity(pkgCves) || "unknown";
+        meta.appendChild(
+          el(
+            "span",
+            `deps-cve-sev-badge is-${topSev}`,
+            pkgCves.length > 1 ? `${topSev.toUpperCase()} · ${pkgCves.length}` : topSev.toUpperCase()
+          )
+        );
+      }
+    }
+
     trigger.appendChild(meta);
     trigger.addEventListener("click", () => {
       if (depsUi.expandedPackages.has(rowKey)) {
@@ -327,12 +341,28 @@
       detail.appendChild(metaStrip);
 
       if (pkg.has_version_drift) {
-        const driftNote = el(
-          "div",
-          "deps-detail-drift-callout",
-          `Version drift detected: ${versions.join(", ")} across scanned projects.`
+        const driftNote = el("div", "deps-detail-drift-callout deps-drift-callout-row");
+        driftNote.appendChild(
+          el(
+            "span",
+            "deps-drift-callout-text",
+            `Version drift detected: ${versions.join(", ")} across scanned projects.`
+          )
         );
+        if (typeof buildDriftRemediateAction === "function") {
+          const driftBtn = buildDriftRemediateAction(pkg);
+          if (driftBtn) {
+            driftNote.appendChild(driftBtn);
+          }
+        }
         detail.appendChild(driftNote);
+      }
+
+      if (typeof buildPackageDetailCveBlock === "function") {
+        const cveBlock = buildPackageDetailCveBlock(pkg);
+        if (cveBlock) {
+          detail.appendChild(cveBlock);
+        }
       }
 
       const occs = Array.isArray(pkg.project_versions) ? pkg.project_versions : [];
@@ -529,6 +559,14 @@
 
     renderDependenciesKpis(dom, scopedPackages);
     renderDependenciesControls(dom, scopedPackages, filteredPackages);
+    if (typeof renderCveStatusBar === "function") {
+      renderCveStatusBar();
+    }
+
+    if (depsUi.viewMode === "advisories" && typeof renderDependenciesAdvisoriesView === "function") {
+      renderDependenciesAdvisoriesView(dom, filteredPackages);
+      return;
+    }
 
     if (depsUi.loading && !depsUi.data) {
       replaceNodeChildren(

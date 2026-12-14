@@ -19,6 +19,13 @@
         <div class="project-modal-header-actions deps-header-actions">
           <button
             type="button"
+            id="deps-cve-scan-btn"
+            class="btn-secondary deps-export-btn deps-cve-scan-btn"
+            data-tooltip="Run bounded OSV.dev supply-chain CVE & advisory check across all workspace ecosystems"
+            aria-label="Scan CVEs now"
+          >Scan CVEs Now</button>
+          <button
+            type="button"
             id="deps-export-cyclonedx-btn"
             class="btn-secondary deps-export-btn"
             data-tooltip="Download CycloneDX 1.5 JSON SBOM for the current filter"
@@ -80,18 +87,76 @@
           <span id="deps-kpi-drift-sub" class="deps-kpi-sub mono">Multi-version packages</span>
         </button>
 
-        <div
+        <button
+          type="button"
           id="deps-kpi-advisories"
-          class="deps-kpi-tile is-placeholder"
-          tabindex="0"
-          data-tooltip="Live CVE/OSV advisory matching arrives in TKT-0143"
-          aria-label="Advisories: 0 (live CVE matching coming in TKT-0143)"
+          class="deps-kpi-tile"
+          data-tooltip="Switch to Supply-Chain CVE & Security Advisories report"
+          aria-pressed="false"
         >
           <span class="deps-kpi-label">Advisories</span>
           <span id="deps-kpi-advisories-val" class="deps-kpi-value mono">0</span>
-          <span class="deps-kpi-sub mono">OSV scan · TKT-0143</span>
+          <span id="deps-kpi-advisories-sub" class="deps-kpi-sub mono">OSV.dev Researcher</span>
+        </button>
+      </div>
+
+      <div
+        id="deps-cve-status-bar"
+        class="deps-cve-status-bar"
+        role="region"
+        aria-label="CVE Researcher live status and schedule"
+      >
+        <div class="deps-cve-status-left">
+          <span id="deps-cve-state-badge" class="deps-cve-state-badge is-idle">Idle</span>
+          <span id="deps-cve-status-meta" class="deps-cve-status-meta mono">Not scanned yet</span>
+          <span id="deps-cve-budget-pill" class="deps-cve-budget-pill mono">0 B / 10 MiB · Cache 0 B / 50 MiB</span>
+        </div>
+        <div class="deps-cve-status-right">
+          <span id="deps-cve-schedule-pill" class="deps-cve-schedule-pill mono">Daily 03:00</span>
+          <button
+            type="button"
+            id="deps-cve-overnight-toggle"
+            class="btn-ghost deps-cve-mini-btn"
+            aria-pressed="false"
+            data-tooltip="Include CVE check in Overnight Pool automation preferences"
+          >Overnight: Off</button>
+          <button
+            type="button"
+            id="deps-cve-visited-toggle"
+            class="btn-ghost deps-cve-mini-btn hidden"
+            aria-expanded="false"
+            aria-controls="deps-cve-visited-list"
+            data-tooltip="Inspect live and recent HTTPS advisory pages visited by the CVE Researcher"
+          >Web Sources Visited (0)</button>
+          <button
+            type="button"
+            id="deps-cve-create-all-btn"
+            class="btn-secondary deps-cve-mini-btn hidden"
+            data-tooltip="Create deduplicated [Security][CVE] upgrade tickets for all matching findings"
+          >Remediate All</button>
         </div>
       </div>
+
+      <div
+        id="deps-cve-surfing-strip"
+        class="deps-cve-surfing-strip hidden"
+        role="status"
+        aria-live="polite"
+      >
+        <span class="deps-cve-pulse-dot" aria-hidden="true"></span>
+        <span class="deps-cve-surfing-label">Surfing</span>
+        <span id="deps-cve-surfing-activity" class="deps-cve-surfing-activity"></span>
+        <span id="deps-cve-surfing-url" class="deps-cve-surfing-url mono"></span>
+      </div>
+
+      <div
+        id="deps-cve-visited-list"
+        class="deps-cve-visited-list hidden"
+        role="region"
+        aria-label="Web sources visited by CVE Researcher"
+      ></div>
+
+      <div id="deps-cve-feedback" class="deps-cve-feedback hidden" role="status" aria-live="polite"></div>
 
       <div id="deps-filter-bar" class="deps-filter-bar" aria-label="Filter external libraries">
         <div class="deps-filter-row-primary">
@@ -99,7 +164,7 @@
             type="search"
             id="deps-search-input"
             class="deps-search-input"
-            placeholder="Search libraries, versions, manifests…"
+            placeholder="Search libraries, versions, CVEs, manifests…"
             autocomplete="off"
             spellcheck="false"
             aria-label="Search external libraries"
@@ -122,6 +187,12 @@
               data-deps-view="projects"
               aria-pressed="false"
             >By Project</button>
+            <button
+              type="button"
+              class="metrics-window-btn"
+              data-deps-view="advisories"
+              aria-pressed="false"
+            >Advisories</button>
           </div>
           <select
             id="deps-project-select"
@@ -166,6 +237,20 @@
           <button type="button" class="deps-eco-btn" data-deps-eco="maven" aria-pressed="false">Maven</button>
           <button type="button" class="deps-eco-btn" data-deps-eco="containers" aria-pressed="false">Containers</button>
           <button type="button" class="deps-eco-btn" data-deps-eco="cdn" aria-pressed="false">CDN</button>
+        </div>
+
+        <div
+          id="deps-cve-severity-filters"
+          class="deps-cve-severity-filters hidden"
+          role="group"
+          aria-label="Filter advisories by severity"
+        >
+          <button type="button" class="deps-sev-btn is-active" data-cve-sev="all" aria-pressed="true">All</button>
+          <button type="button" class="deps-sev-btn is-sev-critical" data-cve-sev="critical" aria-pressed="false">Critical</button>
+          <button type="button" class="deps-sev-btn is-sev-high" data-cve-sev="high" aria-pressed="false">High</button>
+          <button type="button" class="deps-sev-btn is-sev-medium" data-cve-sev="medium" aria-pressed="false">Medium</button>
+          <button type="button" class="deps-sev-btn is-sev-low" data-cve-sev="low" aria-pressed="false">Low</button>
+          <button type="button" class="deps-sev-btn is-sev-clean" data-cve-sev="clean" aria-pressed="false">Clean</button>
         </div>
       </div>
 
