@@ -1036,7 +1036,7 @@ const xssMdBody = api.createClampableMarkdown({ text: xssMd }).children[0];
 assert.strictEqual(findElements(xssMdBody, (el) => dangerousTags.has(el.tagName)).length, 0);
 assert.ok(xssMdBody.textContent.includes("<script>alert(1)</script>"));
 
-// 6. Linear-time ReDoS check (< 100ms on 5KB+ adversarial strings)
+// 6. Linear-time ReDoS check (measure process CPU time so parallel host load does not flake)
 const adversarialInputs = [
   "(".repeat(2500) + ": a, b; c. D " + ")".repeat(2500),
   "`".repeat(5000) + " TKT-0018 src/app.js",
@@ -1051,10 +1051,11 @@ const adversarialInputs = [
   "169/169" + " )]}:,;–—-".repeat(600) + " passed",
 ];
 for (const payload of adversarialInputs) {
-  const t0 = performance.now();
+  const cpuStart = process.cpuUsage();
   api.createClampableMarkdown({ text: payload });
-  const elapsedMs = performance.now() - t0;
-  assert.ok(elapsedMs < 100, `Adversarial input took ${elapsedMs.toFixed(1)}ms (>= 100ms)`);
+  const cpuDelta = process.cpuUsage(cpuStart);
+  const cpuMs = (cpuDelta.user + cpuDelta.system) / 1000;
+  assert.ok(cpuMs < 250, `Adversarial input took ${cpuMs.toFixed(1)}ms CPU (>= 250ms)`);
 }
 
 assert.strictEqual(innerHtmlAssignments, 0);

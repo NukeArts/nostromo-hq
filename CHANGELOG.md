@@ -4,6 +4,9 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- **Shared Test Helpers, Reusable Fake-DOM Harness & Modular Test Splits (`TKT-0209`):** Added `tests/_test_helpers.py` (`make_settings`, `find_node_binary`, `run_node_js`, `run_node_json`, `hex_to_rgb`, `relative_luminance`, `contrast_ratio`) and `tests/_fake_dom.js` (`createBrowserEnv`, `createSimpleNode`, `loadAppJs`, `flushMicrotasks`), expanded `tests/conftest.py` with shared isolation fixtures, split the 3,625-line `test_activity_timeline.py` and 2,200-line `test_scroll_preservation.py` monoliths into eight focused backend/frontend modules (`<= 700` lines each), and added unit coverage in `tests/test_shared_test_helpers.py`.
+
 ## [v0.7.4] — 2026-12-14
 
 ### Changed

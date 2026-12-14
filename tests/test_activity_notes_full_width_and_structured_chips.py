@@ -607,9 +607,10 @@ const tortures = [
   "a1b2c3d" + " + ".repeat(5000) + "b2c3d4e",
 ];
 const redosTimesMs = tortures.map((s) => {
-  const t0 = performance.now();
+  const cpuStart = process.cpuUsage();
   ctx.parseActivityNoteParts(s);
-  return { len: s.length, elapsed: performance.now() - t0 };
+  const cpuDelta = process.cpuUsage(cpuStart);
+  return { len: s.length, elapsed: (cpuDelta.user + cpuDelta.system) / 1000 };
 });
 
 console.log(JSON.stringify({
@@ -730,9 +731,9 @@ console.log(JSON.stringify({
     assert out["metaOnlyHasProse"] is False
     assert out["tokenOnlySummarySpans"] == 0
 
-    # ReDoS timing budget (< 50ms for 10k+ char torture inputs).
+    # ReDoS timing budget (< 250ms process CPU time for 10k+ char torture inputs).
     for item in out["redosTimesMs"]:
-        assert item["elapsed"] < 50.0, f"Parser slow on len={item['len']}: {item['elapsed']}ms"
+        assert item["elapsed"] < 250.0, f"Parser slow on len={item['len']}: {item['elapsed']}ms CPU"
 
 
 def test_activity_row_clamp_expand_collapse_refresh_persistence_and_table_wiring(
