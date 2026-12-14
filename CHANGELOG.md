@@ -7,6 +7,7 @@ All notable changes to `nostromo-hq` are documented in this file.
 ### Changed
 - **Unified Modal Overlay Lifecycle, Scroll-Lock Selector & Focus-Trap Helpers (`TKT-0299`):** Consolidated `MODAL_BACKDROP_SELECTOR` (including `.report-modal-backdrop`), fallback lock checks (`state.overviewInspectModalOpen`, `reportModalUi.open`), `trapModalTabFocus`, `pushModalHistoryEntry`, and `popModalHistoryEntry` in `modal-scroll-lock.js`, routing Report, Overview Inspect, and Boss Dialogue modals through `handleSpaPopstate` so global `popstate` listeners drop from 5 to 2 with consistent Tab-focus trapping and coordinated `ignoringOverlayPopstate` handling.
 - Deduplicated 11 inline `swapChildren` fallback closures across 10 frontend modules to call the shared `replaceNodeChildren` helper in `dom-utils.js` directly (`TKT-0300`).
+- **Decomposed Five High-Complexity Frontend Functions (`TKT-0301`):** Split `bindUberAgentSwipeOpenGesture` (`uber-agent-swipe-open.js`), `resolveOverviewTelemetryMetrics` (`telemetry-kpis.js`), `renderInlineMarkdown` (`markdown.js`), `renderBossEffortAdvisor` (`ticket-estimator.js`), and `renderArchivedProjectsList` (`project-modal.js`) into focused top-level helpers without changing UI or API behavior.
 
 ## [v0.8.6] — 2026-12-14
 

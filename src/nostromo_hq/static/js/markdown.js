@@ -105,11 +105,111 @@
     };
   }
 
+  function consumeInlineCodeSpan(text, startIndex, runsByLen) {
+    let runEnd = startIndex + 1;
+    while (runEnd < text.length && text[runEnd] === "`") {
+      runEnd += 1;
+    }
+    const tickLen = runEnd - startIndex;
+    const closePos = findNextBacktickRun(runsByLen, tickLen, runEnd);
+    if (closePos === -1) {
+      return { plainText: text.slice(startIndex, runEnd), nextIndex: runEnd };
+    }
+    let codeText = text.slice(runEnd, closePos);
+    if (
+      codeText.length >= 2 &&
+      codeText.startsWith(" ") &&
+      codeText.endsWith(" ") &&
+      codeText.trim().length > 0
+    ) {
+      codeText = codeText.slice(1, -1);
+    }
+    return {
+      node: el("code", "md-inline-code", codeText),
+      nextIndex: closePos + tickLen,
+    };
+  }
+
+  function consumeInlineMarkdownLink(text, startIndex, runsByLen, linkIndex, depth) {
+    const parsedLink = parseMarkdownLinkAt(text, startIndex, runsByLen, linkIndex);
+    if (!parsedLink) {
+      return null;
+    }
+    const classified = classifyMarkdownLinkUrl(parsedLink.rawUrl);
+    if (!classified) {
+      return null;
+    }
+    if (classified.kind === "external") {
+      const linkEl = el("a", "md-link");
+      linkEl.href = classified.href;
+      linkEl.target = "_blank";
+      linkEl.rel = "noopener noreferrer";
+      linkEl.appendChild(
+        renderInlineMarkdown(parsedLink.label, depth + 1, { insideLink: true })
+      );
+      return { node: linkEl, nextIndex: parsedLink.endIndex };
+    }
+    if (classified.kind === "file") {
+      const chipEl = el("code", "md-inline-code md-file-link");
+      setCustomTooltip(chipEl, classified.fullPath);
+      chipEl.textContent = formatFileLinkLabel(parsedLink.label);
+      return { node: chipEl, nextIndex: parsedLink.endIndex };
+    }
+    return { node: null, nextIndex: parsedLink.endIndex };
+  }
+
+  function consumeInlineEmphasis(text, startIndex, runsByLen, depth, options, emphasisState) {
+    let runEnd = startIndex + 1;
+    while (runEnd < text.length && text[runEnd] === "*") {
+      runEnd += 1;
+    }
+    const runLen = runEnd - startIndex;
+    if (runLen >= 4) {
+      return { plainText: text.slice(startIndex, runEnd), nextIndex: runEnd };
+    }
+
+    if (runLen >= 2 && !emphasisState.boldUnavailable) {
+      const afterOpen = startIndex + 2;
+      const nextChar = afterOpen < text.length ? text[afterOpen] : "";
+      const canOpenBold =
+        runLen === 2
+          ? Boolean(nextChar) && !/\s/.test(nextChar)
+          : afterOpen + 1 < text.length && !/\s/.test(text[afterOpen + 1]);
+      if (canOpenBold) {
+        const closePos = findClosingBold(text, afterOpen, runsByLen);
+        if (closePos !== -1 && closePos > afterOpen) {
+          const strong = el("strong");
+          strong.appendChild(
+            renderInlineMarkdown(text.slice(afterOpen, closePos), depth + 1, options)
+          );
+          return { node: strong, nextIndex: closePos + 2 };
+        }
+        emphasisState.boldUnavailable = true;
+      }
+    }
+
+    if (runLen === 1 && !emphasisState.italicUnavailable) {
+      const afterOpen = startIndex + 1;
+      const nextChar = afterOpen < text.length ? text[afterOpen] : "";
+      const canOpenItalic =
+        Boolean(nextChar) && !/\s/.test(nextChar) && !MD_CLOSING_PUNCT_RE.test(nextChar);
+      if (canOpenItalic) {
+        const closePos = findClosingItalic(text, afterOpen, runsByLen);
+        if (closePos !== -1 && closePos > afterOpen) {
+          const em = el("em");
+          em.appendChild(renderInlineMarkdown(text.slice(afterOpen, closePos), depth + 1, options));
+          return { node: em, nextIndex: closePos + 1 };
+        }
+        emphasisState.italicUnavailable = true;
+      }
+    }
+
+    return { plainText: text.slice(startIndex, runEnd), nextIndex: runEnd };
+  }
+
   function renderInlineMarkdown(text, depth = 0, options = {}) {
     const fragment = document.createDocumentFragment();
-    if (!text) {
-      return fragment;
-    }
+    if (!text) return fragment;
     if (depth >= MAX_MD_INLINE_DEPTH) {
       fragment.appendChild(document.createTextNode(text));
       return fragment;
@@ -121,139 +221,39 @@
       !insideLink && text.includes("](") && text.includes(")")
         ? indexMarkdownLinkDelimiters(text, runsByLen)
         : null;
-    let boldUnavailable = false;
-    let italicUnavailable = false;
+    const emphasisState = { boldUnavailable: false, italicUnavailable: false };
     let plainBuf = "";
     let i = 0;
 
     const flushPlain = () => {
-      if (plainBuf) {
-        fragment.appendChild(document.createTextNode(plainBuf));
-        plainBuf = "";
-      }
+      if (!plainBuf) return;
+      fragment.appendChild(document.createTextNode(plainBuf));
+      plainBuf = "";
     };
 
     while (i < text.length) {
       const ch = text[i];
-
+      let consumed = null;
       if (ch === "`") {
-        let runEnd = i + 1;
-        while (runEnd < text.length && text[runEnd] === "`") {
-          runEnd += 1;
-        }
-        const tickLen = runEnd - i;
-        const closePos = findNextBacktickRun(runsByLen, tickLen, runEnd);
-        if (closePos !== -1) {
-          let codeText = text.slice(runEnd, closePos);
-          if (
-            codeText.length >= 2 &&
-            codeText.startsWith(" ") &&
-            codeText.endsWith(" ") &&
-            codeText.trim().length > 0
-          ) {
-            codeText = codeText.slice(1, -1);
-          }
-          flushPlain();
-          fragment.appendChild(el("code", "md-inline-code", codeText));
-          i = closePos + tickLen;
-          continue;
-        }
-        plainBuf += text.slice(i, runEnd);
-        i = runEnd;
+        consumed = consumeInlineCodeSpan(text, i, runsByLen);
+      } else if (ch === "[" && !insideLink && linkIndex !== null) {
+        consumed = consumeInlineMarkdownLink(text, i, runsByLen, linkIndex, depth);
+      } else if (ch === "*") {
+        consumed = consumeInlineEmphasis(text, i, runsByLen, depth, options, emphasisState);
+      }
+
+      if (!consumed) {
+        plainBuf += ch;
+        i += 1;
         continue;
       }
-
-      if (ch === "[" && !insideLink && linkIndex !== null) {
-        const parsedLink = parseMarkdownLinkAt(text, i, runsByLen, linkIndex);
-        if (parsedLink) {
-          const classified = classifyMarkdownLinkUrl(parsedLink.rawUrl);
-          if (classified) {
-            flushPlain();
-            if (classified.kind === "external") {
-              const linkEl = el("a", "md-link");
-              linkEl.href = classified.href;
-              linkEl.target = "_blank";
-              linkEl.rel = "noopener noreferrer";
-              linkEl.appendChild(
-                renderInlineMarkdown(parsedLink.label, depth + 1, { insideLink: true })
-              );
-              fragment.appendChild(linkEl);
-            } else if (classified.kind === "file") {
-              const chipEl = el("code", "md-inline-code md-file-link");
-              setCustomTooltip(chipEl, classified.fullPath);
-              chipEl.textContent = formatFileLinkLabel(parsedLink.label);
-              fragment.appendChild(chipEl);
-            }
-            i = parsedLink.endIndex;
-            continue;
-          }
-        }
+      if (consumed.plainText !== undefined) {
+        plainBuf += consumed.plainText;
+      } else {
+        flushPlain();
+        if (consumed.node) fragment.appendChild(consumed.node);
       }
-
-      if (ch === "*") {
-        let runEnd = i + 1;
-        while (runEnd < text.length && text[runEnd] === "*") {
-          runEnd += 1;
-        }
-        const runLen = runEnd - i;
-
-        if (runLen >= 4) {
-          plainBuf += text.slice(i, runEnd);
-          i = runEnd;
-          continue;
-        }
-
-        if (runLen >= 2 && !boldUnavailable) {
-          const afterOpen = i + 2;
-          const nextChar = afterOpen < text.length ? text[afterOpen] : "";
-          const canOpenBold =
-            runLen === 2
-              ? Boolean(nextChar) && !/\s/.test(nextChar)
-              : afterOpen + 1 < text.length && !/\s/.test(text[afterOpen + 1]);
-          if (canOpenBold) {
-            const closePos = findClosingBold(text, afterOpen, runsByLen);
-            if (closePos !== -1 && closePos > afterOpen) {
-              flushPlain();
-              const strong = el("strong");
-              strong.appendChild(
-                renderInlineMarkdown(text.slice(afterOpen, closePos), depth + 1, options)
-              );
-              fragment.appendChild(strong);
-              i = closePos + 2;
-              continue;
-            }
-            boldUnavailable = true;
-          }
-        }
-
-        if (runLen === 1 && !italicUnavailable) {
-          const afterOpen = i + 1;
-          const nextChar = afterOpen < text.length ? text[afterOpen] : "";
-          const canOpenItalic =
-            Boolean(nextChar) && !/\s/.test(nextChar) && !MD_CLOSING_PUNCT_RE.test(nextChar);
-          if (canOpenItalic) {
-            const closePos = findClosingItalic(text, afterOpen, runsByLen);
-            if (closePos !== -1 && closePos > afterOpen) {
-              flushPlain();
-              const em = el("em");
-              em.appendChild(
-                renderInlineMarkdown(text.slice(afterOpen, closePos), depth + 1, options)
-              );
-              fragment.appendChild(em);
-              i = closePos + 1;
-              continue;
-            }
-            italicUnavailable = true;
-          }
-        }
-
-        plainBuf += text.slice(i, runEnd);
-        i = runEnd;
-        continue;
-      }
-
-      plainBuf += ch;
-      i += 1;
+      i = consumed.nextIndex;
     }
 
     flushPlain();

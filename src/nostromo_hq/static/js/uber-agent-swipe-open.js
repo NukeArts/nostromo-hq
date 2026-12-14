@@ -300,6 +300,136 @@
     return vw <= 640 ? vw : Math.min(420, Math.round(vw * 0.92));
   }
 
+  function readSingleTouchPoint(touchList) {
+    if (!touchList || touchList.length !== 1) {
+      return null;
+    }
+    const touch = touchList[0];
+    if (!touch || typeof touch.clientX !== "number" || typeof touch.clientY !== "number") {
+      return null;
+    }
+    return { clientX: touch.clientX, clientY: touch.clientY };
+  }
+
+  function resetUberSwipePreview(wasDragging) {
+    if (wasDragging && !state.uberAgent.open && els.uberAgentDrawer) {
+      els.uberAgentDrawer.classList.remove("is-dragging");
+      els.uberAgentDrawer.classList.add("hidden");
+      els.uberAgentDrawer.setAttribute("aria-hidden", "true");
+      if (els.uberAgentDrawer.style) {
+        els.uberAgentDrawer.style.transform = "";
+      }
+    }
+  }
+
+  function handleUberSwipeOpenTouchStart(event, gesture, cancelDragPreview) {
+    if (gesture.dragging) {
+      cancelDragPreview();
+    }
+    const touch = event ? readSingleTouchPoint(event.touches) : null;
+    if (
+      state.uberAgent.open ||
+      !isUberSwipeOpenViewport() ||
+      !touch ||
+      isAnyOverlayOrModalOpen() ||
+      isSuppressedUberSwipeOpenTarget(event.target)
+    ) {
+      gesture.tracking = false;
+      return;
+    }
+    gesture.tracking = true;
+    gesture.dragging = false;
+    gesture.startX = touch.clientX;
+    gesture.startY = touch.clientY;
+    gesture.lastDx = 0;
+    gesture.lastDy = 0;
+    gesture.drawerWidth = 0;
+  }
+
+  function handleUberSwipeOpenTouchMove(event, gesture, cancelDragPreview) {
+    if (!gesture.tracking) {
+      return;
+    }
+    const touch = event ? readSingleTouchPoint(event.touches) : null;
+    if (state.uberAgent.open || isAnyOverlayOrModalOpen() || !touch) {
+      cancelDragPreview();
+      return;
+    }
+    const dx = touch.clientX - gesture.startX;
+    const dy = touch.clientY - gesture.startY;
+    gesture.lastDx = dx;
+    gesture.lastDy = dy;
+
+    if (!gesture.dragging) {
+      if (dx >= 14) {
+        gesture.tracking = false;
+        return;
+      }
+      if (
+        Math.abs(dy) >= UBER_SWIPE_OPEN_VERTICAL_ABORT_DY &&
+        Math.abs(dx) <= Math.abs(dy) * UBER_SWIPE_OPEN_SLOPE_RATIO
+      ) {
+        gesture.tracking = false;
+        return;
+      }
+      if (
+        dx <= UBER_SWIPE_OPEN_DRAG_PREVIEW_DX &&
+        Math.abs(dx) > Math.abs(dy) * UBER_SWIPE_OPEN_SLOPE_RATIO
+      ) {
+        gesture.dragging = true;
+        els.uberAgentDrawer.classList.remove("hidden");
+        els.uberAgentDrawer.classList.add("is-dragging");
+        gesture.drawerWidth = resolveUberDrawerWidthPx();
+      }
+    }
+
+    if (gesture.dragging && els.uberAgentDrawer.style) {
+      const widthPx = gesture.drawerWidth || resolveUberDrawerWidthPx();
+      const offsetPx = Math.min(widthPx, Math.max(0, widthPx + dx));
+      els.uberAgentDrawer.style.transform = `translateX(${offsetPx}px)`;
+    }
+  }
+
+  function handleUberSwipeOpenTouchEnd(event, gesture, cancelDragPreview) {
+    if (!gesture.tracking) {
+      return;
+    }
+    if (event && event.touches && event.touches.length > 0) {
+      cancelDragPreview();
+      return;
+    }
+    let finalDx = gesture.lastDx;
+    let finalDy = gesture.lastDy;
+    const endTouch = event ? readSingleTouchPoint(event.changedTouches) : null;
+    if (endTouch) {
+      finalDx = endTouch.clientX - gesture.startX;
+      finalDy = endTouch.clientY - gesture.startY;
+    }
+    const wasDragging = gesture.dragging;
+    gesture.tracking = false;
+    gesture.dragging = false;
+    gesture.lastDx = 0;
+    gesture.lastDy = 0;
+
+    const shouldOpen =
+      !state.uberAgent.open &&
+      !isAnyOverlayOrModalOpen() &&
+      finalDx <= UBER_SWIPE_OPEN_COMMIT_DX &&
+      Math.abs(finalDx) > Math.abs(finalDy) * UBER_SWIPE_OPEN_SLOPE_RATIO;
+
+    els.uberAgentDrawer.classList.remove("is-dragging");
+    if (els.uberAgentDrawer.style) {
+      els.uberAgentDrawer.style.transform = "";
+    }
+
+    if (shouldOpen) {
+      openUberAgentDrawer({ focusInput: false });
+    } else if (wasDragging && !state.uberAgent.open) {
+      els.uberAgentDrawer.classList.add("hidden");
+      els.uberAgentDrawer.setAttribute("aria-hidden", "true");
+    }
+  }
+
   function bindUberAgentSwipeOpenGesture() {
     if (
       typeof document === "undefined" ||
@@ -310,171 +440,31 @@
       return;
     }
 
-    let tracking = false;
-    let dragging = false;
-    let startX = 0;
-    let startY = 0;
-    let lastDx = 0;
-    let lastDy = 0;
-    let drawerWidth = 0;
-
-    const cancelDragPreview = () => {
-      const wasDragging = dragging;
-      tracking = false;
-      dragging = false;
-      lastDx = 0;
-      lastDy = 0;
-      if (wasDragging && !state.uberAgent.open && els.uberAgentDrawer) {
-        els.uberAgentDrawer.classList.remove("is-dragging");
-        els.uberAgentDrawer.classList.add("hidden");
-        els.uberAgentDrawer.setAttribute("aria-hidden", "true");
-        if (els.uberAgentDrawer.style) {
-          els.uberAgentDrawer.style.transform = "";
-        }
-      }
+    const gesture = {
+      tracking: false,
+      dragging: false,
+      startX: 0,
+      startY: 0,
+      lastDx: 0,
+      lastDy: 0,
+      drawerWidth: 0,
     };
 
-    document.addEventListener(
-      "touchstart",
-      (event) => {
-        if (dragging) {
-          cancelDragPreview();
-        }
-        if (
-          state.uberAgent.open ||
-          !isUberSwipeOpenViewport() ||
-          !event ||
-          !event.touches ||
-          event.touches.length !== 1 ||
-          isAnyOverlayOrModalOpen() ||
-          isSuppressedUberSwipeOpenTarget(event.target)
-        ) {
-          tracking = false;
-          return;
-        }
-        const touch = event.touches[0];
-        if (!touch || typeof touch.clientX !== "number" || typeof touch.clientY !== "number") {
-          tracking = false;
-          return;
-        }
-        tracking = true;
-        dragging = false;
-        startX = touch.clientX;
-        startY = touch.clientY;
-        lastDx = 0;
-        lastDy = 0;
-        drawerWidth = 0;
-      },
-      { passive: true }
-    );
+    const cancelDragPreview = () => {
+      const wasDragging = gesture.dragging;
+      gesture.tracking = false;
+      gesture.dragging = false;
+      gesture.lastDx = 0;
+      gesture.lastDy = 0;
+      resetUberSwipePreview(wasDragging);
+    };
 
-    document.addEventListener(
-      "touchmove",
-      (event) => {
-        if (!tracking) {
-          return;
-        }
-        if (
-          state.uberAgent.open ||
-          isAnyOverlayOrModalOpen() ||
-          !event ||
-          !event.touches ||
-          event.touches.length !== 1
-        ) {
-          cancelDragPreview();
-          return;
-        }
-        const touch = event.touches[0];
-        if (!touch || typeof touch.clientX !== "number" || typeof touch.clientY !== "number") {
-          cancelDragPreview();
-          return;
-        }
-        const dx = touch.clientX - startX;
-        const dy = touch.clientY - startY;
-        lastDx = dx;
-        lastDy = dy;
+    const onTouchStart = (event) => handleUberSwipeOpenTouchStart(event, gesture, cancelDragPreview);
+    const onTouchMove = (event) => handleUberSwipeOpenTouchMove(event, gesture, cancelDragPreview);
+    const onTouchEnd = (event) => handleUberSwipeOpenTouchEnd(event, gesture, cancelDragPreview);
 
-        if (!dragging) {
-          if (dx >= 14) {
-            tracking = false;
-            return;
-          }
-          if (
-            Math.abs(dy) >= UBER_SWIPE_OPEN_VERTICAL_ABORT_DY &&
-            Math.abs(dx) <= Math.abs(dy) * UBER_SWIPE_OPEN_SLOPE_RATIO
-          ) {
-            tracking = false;
-            return;
-          }
-          if (
-            dx <= UBER_SWIPE_OPEN_DRAG_PREVIEW_DX &&
-            Math.abs(dx) > Math.abs(dy) * UBER_SWIPE_OPEN_SLOPE_RATIO
-          ) {
-            dragging = true;
-            els.uberAgentDrawer.classList.remove("hidden");
-            els.uberAgentDrawer.classList.add("is-dragging");
-            drawerWidth = resolveUberDrawerWidthPx();
-          }
-        }
-
-        if (dragging && els.uberAgentDrawer.style) {
-          const widthPx = drawerWidth || resolveUberDrawerWidthPx();
-          const offsetPx = Math.min(widthPx, Math.max(0, widthPx + dx));
-          els.uberAgentDrawer.style.transform = `translateX(${offsetPx}px)`;
-        }
-      },
-      { passive: true }
-    );
-
-    document.addEventListener(
-      "touchend",
-      (event) => {
-        if (!tracking) {
-          return;
-        }
-        if (event && event.touches && event.touches.length > 0) {
-          cancelDragPreview();
-          return;
-        }
-        let finalDx = lastDx;
-        let finalDy = lastDy;
-        if (event && event.changedTouches && event.changedTouches.length === 1) {
-          const endTouch = event.changedTouches[0];
-          if (
-            endTouch &&
-            typeof endTouch.clientX === "number" &&
-            typeof endTouch.clientY === "number"
-          ) {
-            finalDx = endTouch.clientX - startX;
-            finalDy = endTouch.clientY - startY;
-          }
-        }
-        const wasDragging = dragging;
-        tracking = false;
-        dragging = false;
-        lastDx = 0;
-        lastDy = 0;
-
-        const shouldOpen =
-          !state.uberAgent.open &&
-          !isAnyOverlayOrModalOpen() &&
-          finalDx <= UBER_SWIPE_OPEN_COMMIT_DX &&
-          Math.abs(finalDx) > Math.abs(finalDy) * UBER_SWIPE_OPEN_SLOPE_RATIO;
-
-        els.uberAgentDrawer.classList.remove("is-dragging");
-        if (els.uberAgentDrawer.style) {
-          els.uberAgentDrawer.style.transform = "";
-        }
-
-        if (shouldOpen) {
-          openUberAgentDrawer({ focusInput: false });
-        } else if (wasDragging && !state.uberAgent.open) {
-          els.uberAgentDrawer.classList.add("hidden");
-          els.uberAgentDrawer.setAttribute("aria-hidden", "true");
-        }
-      },
-      { passive: true }
-    );
-
+    document.addEventListener("touchstart", onTouchStart, { passive: true });
+    document.addEventListener("touchmove", onTouchMove, { passive: true });
+    document.addEventListener("touchend", onTouchEnd, { passive: true });
     document.addEventListener("touchcancel", cancelDragPreview, { passive: true });
   }

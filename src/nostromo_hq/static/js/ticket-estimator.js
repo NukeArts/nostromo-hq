@@ -261,46 +261,7 @@
     }
   }
 
-  function renderBossEffortAdvisor(detail) {
-    const container = getBossEffortAdvisorElement();
-    if (!container) {
-      return;
-    }
-
-    if (!isEstimateEligibleTicket(detail)) {
-      replaceNodeChildren(container);
-      container.classList.add("hidden");
-      container.classList.remove("is-nightly-rec");
-      return;
-    }
-
-    const est = normalizeTicketEstimate(detail.estimate);
-    if (!est) {
-      replaceNodeChildren(container);
-      container.classList.add("hidden");
-      container.classList.remove("is-nightly-rec");
-      return;
-    }
-
-    syncBossTicketListFromDetail(detail);
-
-    const ticketIdKey = String(detail.id);
-    const isOvernight = Boolean(detail.overnight);
-    const ticketRun =
-      typeof getEffectiveTicketRun === "function" ? getEffectiveTicketRun(detail) : null;
-    const isRunning = Boolean(ticketRun && ticketRun.status === "running");
-    const isLaunching = Boolean(
-      state.bossLaunchingTicketIds && state.bossLaunchingTicketIds.has(ticketIdKey)
-    );
-    const isBusy = Boolean(
-      state.bossOvernightTicketIds && state.bossOvernightTicketIds.has(ticketIdKey)
-    );
-    const highlightNightly = est.recommendOvernight && !isOvernight;
-
-    container.classList.remove("hidden");
-    container.classList.toggle("is-nightly-rec", highlightNightly);
-
-    const body = el("div", "boss-effort-advisor-body");
+  function buildAdvisorMetricsRow(est) {
     const metricsRow = el("div", "boss-effort-advisor-metrics");
     metricsRow.appendChild(
       el("span", "boss-effort-advisor-title", "Effort & Scheduling Advisor")
@@ -347,14 +308,11 @@
       calEl.setAttribute("data-tooltip", calTooltip);
     }
     metricsRow.appendChild(calEl);
+    return metricsRow;
+  }
 
-    body.appendChild(metricsRow);
-    if (est.recommendationReason) {
-      body.appendChild(el("p", "boss-effort-advisor-reason", est.recommendationReason));
-    }
-
-    const children = [body];
-    if (isOvernight) {
+  function buildAdvisorOvernightActions(detail, est, { isRunning, isLaunching, isBusy }) {
+    if (Boolean(detail.overnight)) {
       const actions = el("div", "boss-effort-advisor-actions");
       const statusChip = el(
         "span",
@@ -369,30 +327,86 @@
         );
       }
       actions.appendChild(statusChip);
-      children.push(actions);
-    } else if (est.recommendOvernight && !isRunning && !isLaunching) {
-      const actions = el("div", "boss-effort-advisor-actions");
-      const moveBtn = el(
-        "button",
-        "btn-secondary boss-effort-advisor-btn",
-        isBusy ? "Moving…" : "Move to Overnight"
+      return actions;
+    }
+    if (!est.recommendOvernight || isRunning || isLaunching) {
+      return null;
+    }
+    const actions = el("div", "boss-effort-advisor-actions");
+    const moveBtn = el(
+      "button",
+      "btn-secondary boss-effort-advisor-btn",
+      isBusy ? "Moving…" : "Move to Overnight"
+    );
+    moveBtn.type = "button";
+    moveBtn.id = "boss-effort-advisor-overnight-btn";
+    moveBtn.disabled = isBusy;
+    if (typeof setCustomTooltip === "function") {
+      setCustomTooltip(
+        moveBtn,
+        "Move this ticket to the Autopilot Overnight Pool"
       );
-      moveBtn.type = "button";
-      moveBtn.id = "boss-effort-advisor-overnight-btn";
-      moveBtn.disabled = isBusy;
-      if (typeof setCustomTooltip === "function") {
-        setCustomTooltip(
-          moveBtn,
-          "Move this ticket to the Autopilot Overnight Pool"
-        );
-      }
-      moveBtn.addEventListener("click", () => {
-        void handleBossAdvisorMoveOvernightClick();
-      });
-      actions.appendChild(moveBtn);
-      children.push(actions);
+    }
+    moveBtn.addEventListener("click", () => {
+      void handleBossAdvisorMoveOvernightClick();
+    });
+    actions.appendChild(moveBtn);
+    return actions;
+  }
+
+  function renderBossEffortAdvisor(detail) {
+    const container = getBossEffortAdvisorElement();
+    if (!container) {
+      return;
     }
 
+    if (!isEstimateEligibleTicket(detail)) {
+      replaceNodeChildren(container);
+      container.classList.add("hidden");
+      container.classList.remove("is-nightly-rec");
+      return;
+    }
+
+    const est = normalizeTicketEstimate(detail.estimate);
+    if (!est) {
+      replaceNodeChildren(container);
+      container.classList.add("hidden");
+      container.classList.remove("is-nightly-rec");
+      return;
+    }
+
+    syncBossTicketListFromDetail(detail);
+
+    const ticketIdKey = String(detail.id);
+    const isOvernight = Boolean(detail.overnight);
+    const ticketRun =
+      typeof getEffectiveTicketRun === "function" ? getEffectiveTicketRun(detail) : null;
+    const isRunning = Boolean(ticketRun && ticketRun.status === "running");
+    const isLaunching = Boolean(
+      state.bossLaunchingTicketIds && state.bossLaunchingTicketIds.has(ticketIdKey)
+    );
+    const isBusy = Boolean(
+      state.bossOvernightTicketIds && state.bossOvernightTicketIds.has(ticketIdKey)
+    );
+
+    container.classList.remove("hidden");
+    container.classList.toggle("is-nightly-rec", est.recommendOvernight && !isOvernight);
+
+    const body = el("div", "boss-effort-advisor-body");
+    body.appendChild(buildAdvisorMetricsRow(est));
+    if (est.recommendationReason) {
+      body.appendChild(el("p", "boss-effort-advisor-reason", est.recommendationReason));
+    }
+
+    const children = [body];
+    const actions = buildAdvisorOvernightActions(detail, est, {
+      isRunning,
+      isLaunching,
+      isBusy,
+    });
+    if (actions) {
+      children.push(actions);
+    }
     replaceNodeChildren(container, ...children);
   }
 

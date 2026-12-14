@@ -105,6 +105,99 @@
     });
   }
 
+  function computePassRatePercent(pass, fail) {
+    const total = pass + fail;
+    return total > 0 ? Math.round((pass / total) * 1000) / 10 : null;
+  }
+
+  function computeFallbackTelemetryMetrics(runs, referenceNowMs) {
+    let runs24h = 0;
+    let fails24h = 0;
+    let qaPass = 0;
+    let qaFail = 0;
+    let uiPass = 0;
+    let uiFail = 0;
+    let cleanStreak = 0;
+    let seenFail = false;
+    let lastFailTs = null;
+    let lastFailRole = null;
+    const devByTicket = new Map();
+
+    for (const run of runs) {
+      const role = String(run?.role || "").trim().toLowerCase();
+      const status = String(run?.status || "").trim().toLowerCase();
+      const isFail = status === "fail" || status === "error";
+
+      if (!seenFail) {
+        if (isFail) {
+          seenFail = true;
+          lastFailTs = typeof run?.ts === "string" ? run.ts : "";
+          lastFailRole = typeof run?.role === "string" ? run.role : null;
+        } else {
+          cleanStreak += 1;
+        }
+      }
+
+      const runMs = parseStrictIsoTimestampMs(run?.ts);
+      if (isWithin24hWindow(runMs, referenceNowMs)) {
+        runs24h += 1;
+        if (isFail) {
+          fails24h += 1;
+        }
+      }
+
+      if (role === "dev") {
+        const match = TELEMETRY_TICKET_KEY_RE.exec(String(run?.notes || ""));
+        if (match) {
+          const key = match[0].toUpperCase();
+          devByTicket.set(key, (devByTicket.get(key) || 0) + 1);
+        }
+      } else if (role === "qa") {
+        if (status === "pass") {
+          qaPass += 1;
+        } else if (isFail) {
+          qaFail += 1;
+        }
+      } else if (role === "ui-grader") {
+        if (status === "pass") {
+          uiPass += 1;
+        } else if (isFail) {
+          uiFail += 1;
+        }
+      }
+    }
+
+    let avgCycles = null;
+    if (devByTicket.size > 0) {
+      let totalDev = 0;
+      for (const count of devByTicket.values()) {
+        totalDev += count;
+      }
+      avgCycles = Math.round((totalDev / devByTicket.size) * 10) / 10;
+    }
+
+    const gatePass = qaPass + uiPass;
+    const gateFail = qaFail + uiFail;
+
+    return {
+      runs24h,
+      avgCycles,
+      qaPassCount: qaPass,
+      qaFailCount: qaFail,
+      qaPassRatePercent: computePassRatePercent(qaPass, qaFail),
+      uiPassCount: uiPass,
+      uiFailCount: uiFail,
+      uiPassRatePercent: computePassRatePercent(uiPass, uiFail),
+      gatePassCount: gatePass,
+      gateFailCount: gateFail,
+      gatePassRatePercent: computePassRatePercent(gatePass, gateFail),
+      fails24h,
+      cleanStreak,
+      lastFailTs,
+      lastFailRole,
+    };
+  }
+
   function resolveOverviewTelemetryMetrics(telemetry, referenceNowMs) {
     const data = telemetry && typeof telemetry === "object" ? telemetry : {};
     const runs = Array.isArray(data.runs) ? data.runs : [];
@@ -112,97 +205,9 @@
 
     let fallback = null;
     const ensureFallback = () => {
-      if (fallback) {
-        return fallback;
+      if (!fallback) {
+        fallback = computeFallbackTelemetryMetrics(runs, referenceNowMs);
       }
-      let runs24h = 0;
-      let fails24h = 0;
-      let qaPass = 0;
-      let qaFail = 0;
-      let uiPass = 0;
-      let uiFail = 0;
-      let cleanStreak = 0;
-      let seenFail = false;
-      let lastFailTs = null;
-      let lastFailRole = null;
-      const devByTicket = new Map();
-
-      for (const run of runs) {
-        const role = String(run?.role || "").trim().toLowerCase();
-        const status = String(run?.status || "").trim().toLowerCase();
-        const isFail = status === "fail" || status === "error";
-
-        if (!seenFail) {
-          if (isFail) {
-            seenFail = true;
-            lastFailTs = typeof run?.ts === "string" ? run.ts : "";
-            lastFailRole = typeof run?.role === "string" ? run.role : null;
-          } else {
-            cleanStreak += 1;
-          }
-        }
-
-        const runMs = parseStrictIsoTimestampMs(run?.ts);
-        if (isWithin24hWindow(runMs, referenceNowMs)) {
-          runs24h += 1;
-          if (isFail) {
-            fails24h += 1;
-          }
-        }
-
-        if (role === "dev") {
-          const match = TELEMETRY_TICKET_KEY_RE.exec(String(run?.notes || ""));
-          if (match) {
-            const key = match[0].toUpperCase();
-            devByTicket.set(key, (devByTicket.get(key) || 0) + 1);
-          }
-        } else if (role === "qa") {
-          if (status === "pass") {
-            qaPass += 1;
-          } else if (isFail) {
-            qaFail += 1;
-          }
-        } else if (role === "ui-grader") {
-          if (status === "pass") {
-            uiPass += 1;
-          } else if (isFail) {
-            uiFail += 1;
-          }
-        }
-      }
-
-      let avgCycles = null;
-      if (devByTicket.size > 0) {
-        let totalDev = 0;
-        for (const count of devByTicket.values()) {
-          totalDev += count;
-        }
-        avgCycles = Math.round((totalDev / devByTicket.size) * 10) / 10;
-      }
-
-      const qaTotal = qaPass + qaFail;
-      const uiTotal = uiPass + uiFail;
-      const gatePass = qaPass + uiPass;
-      const gateFail = qaFail + uiFail;
-      const gateTotal = gatePass + gateFail;
-
-      fallback = {
-        runs24h,
-        avgCycles,
-        qaPassCount: qaPass,
-        qaFailCount: qaFail,
-        qaPassRatePercent: qaTotal > 0 ? Math.round((qaPass / qaTotal) * 1000) / 10 : null,
-        uiPassCount: uiPass,
-        uiFailCount: uiFail,
-        uiPassRatePercent: uiTotal > 0 ? Math.round((uiPass / uiTotal) * 1000) / 10 : null,
-        gatePassCount: gatePass,
-        gateFailCount: gateFail,
-        gatePassRatePercent: gateTotal > 0 ? Math.round((gatePass / gateTotal) * 1000) / 10 : null,
-        fails24h,
-        cleanStreak,
-        lastFailTs,
-        lastFailRole,
-      };
       return fallback;
     };
 
@@ -238,25 +243,15 @@
       ? readNonNegInt("gate_fail_count", "gateFailCount")
       : qaFailCount + uiFailCount;
 
-    const qaTotal = qaPassCount + qaFailCount;
-    const uiTotal = uiPassCount + uiFailCount;
-    const gateTotal = gatePassCount + gateFailCount;
-
     const qaPassRatePercent = hasProp("qa_pass_rate_percent")
       ? readOptionalNumber("qa_pass_rate_percent", "qaPassRatePercent")
-      : qaTotal > 0
-        ? Math.round((qaPassCount / qaTotal) * 1000) / 10
-        : null;
+      : computePassRatePercent(qaPassCount, qaFailCount);
     const uiPassRatePercent = hasProp("ui_pass_rate_percent")
       ? readOptionalNumber("ui_pass_rate_percent", "uiPassRatePercent")
-      : uiTotal > 0
-        ? Math.round((uiPassCount / uiTotal) * 1000) / 10
-        : null;
+      : computePassRatePercent(uiPassCount, uiFailCount);
     const gatePassRatePercent = hasProp("gate_pass_rate_percent")
       ? readOptionalNumber("gate_pass_rate_percent", "gatePassRatePercent")
-      : gateTotal > 0
-        ? Math.round((gatePassCount / gateTotal) * 1000) / 10
-        : null;
+      : computePassRatePercent(gatePassCount, gateFailCount);
 
     return {
       runs24h: readNonNegInt("runs_24h", "runs24h"),

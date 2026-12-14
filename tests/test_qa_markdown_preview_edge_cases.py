@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
-from tests._static_bundle import extract_agent_view_bundle
+from tests._static_bundle import extract_agent_view_bundle, extract_inline_markdown_bundle
 from tests._test_helpers import contrast_ratio as _contrast_ratio
 
 
@@ -124,6 +124,9 @@ def test_markdown_renderer_zero_extended_xss_sinks_and_scoped_to_agent_board_onl
     # Verify the Markdown renderer never constructs executable/image elements, and only
     # renderInlineMarkdown builds allowlist-gated external <a> links (TKT-0011).
     md_helpers = (
+        "consumeInlineCodeSpan",
+        "consumeInlineMarkdownLink",
+        "consumeInlineEmphasis",
         "renderInlineMarkdown",
         "buildMarkdownTable",
         "buildMarkdownList",
@@ -140,10 +143,10 @@ def test_markdown_renderer_zero_extended_xss_sinks_and_scoped_to_agent_board_onl
             )
             is None
         ), f"Markdown renderer must never construct <{dangerous_tag}>"
-    for non_link_helper in md_helpers[1:]:
+    for non_link_helper in md_helpers[4:]:
         helper_src = _extract_js_function(js, non_link_helper)
         assert re.search(r'(?:createElement|el)\s*\(\s*["\']a["\']', helper_src) is None
-    inline_src = _extract_js_function(js, "renderInlineMarkdown")
+    inline_src = extract_inline_markdown_bundle(js, _extract_js_function)
     assert "classifyMarkdownLinkUrl(" in inline_src
     assert 'linkEl.target = "_blank"' in inline_src
     assert 'linkEl.rel = "noopener noreferrer"' in inline_src
@@ -186,7 +189,7 @@ def test_markdown_renderer_recursion_bounds_unclosed_fence_eof_and_crlf_normaliz
     assert "markdownText === null || markdownText === undefined" in norm_fn
     assert r'.replace(/\r\n?/g, "\n")' in norm_fn
 
-    inline_fn = _extract_js_function(js, "renderInlineMarkdown")
+    inline_fn = extract_inline_markdown_bundle(js, _extract_js_function)
     assert "if (depth >= MAX_MD_INLINE_DEPTH)" in inline_fn
     assert "document.createTextNode(text)" in inline_fn
     # Linear-time guards preventing quadratic rescanning on unmatched delimiter floods.
@@ -226,7 +229,7 @@ def test_markdown_table_inline_and_hr_boundary_invariants(tmp_path: Path) -> Non
     assert 'th.scope = "col"' in table_fn
 
     # Underscores must never trigger italicization (protects snake_case like memory_used_percent).
-    inline_fn = _extract_js_function(js, "renderInlineMarkdown")
+    inline_fn = extract_inline_markdown_bundle(js, _extract_js_function)
     assert 'ch === "_"' not in inline_fn
     assert "MD_CLOSING_PUNCT_RE.test(nextChar)" in inline_fn
 
