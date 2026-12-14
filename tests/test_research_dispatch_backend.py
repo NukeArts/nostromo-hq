@@ -195,6 +195,7 @@ def test_research_concurrency_mixed_slots_port_safety_and_guards(
         "42": _make_ticket(42, project="research", status="done"),
         "43": _make_ticket(43, project="research-app", status="open"),
         "44": _make_ticket(44, project="../etc", status="open"),
+        "45": _make_ticket(45, project="research", status="open"),
     }
     monkeypatch.setattr(
         "nostromo_hq.collectors.crew.fetch_ticket_detail",
@@ -237,10 +238,16 @@ def test_research_concurrency_mixed_slots_port_safety_and_guards(
     assert "--ui-port" in launched_cmds[-1]
     assert "--skip-ui" in launched_cmds[-1]
 
-    # 3. Third launch (research) -> 409 Conflict (All 2 crew slots busy)
+    # 3. Third launch (research) -> Crew 3 (balanced cap = 3, ui_port=None)
     r3 = client.post("/api/tickets/41/start-crew", json={})
-    assert r3.status_code == 409
-    assert "All 2 crew slots are busy" in r3.json()["detail"]
+    assert r3.status_code == 202
+    assert r3.json()["crew_id"] == "Crew 3"
+    assert r3.json()["ui_port"] is None
+
+    # 3b. Fourth launch (research) -> 409 Conflict (All 3 crew slots busy)
+    r4 = client.post("/api/tickets/45/start-crew", json={})
+    assert r4.status_code == 409
+    assert "All 3 crew slots are busy" in r4.json()["detail"]
 
     # 4. Done research ticket -> 409 Conflict
     r_done = client.post("/api/tickets/42/start-crew", json={})

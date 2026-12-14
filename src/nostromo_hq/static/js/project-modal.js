@@ -616,7 +616,11 @@
     }
   }
 
-  function closeProjectOverviewModal({ restoreFocus = true, fromPopstate = false } = {}) {
+  function closeProjectOverviewModal({
+    restoreFocus = true,
+    fromPopstate = false,
+    skipHistoryBack = false,
+  } = {}) {
     if (!state.projectModalOpen) {
       return;
     }
@@ -655,12 +659,23 @@
         typeof window.history.state === "object" &&
         window.history.state.__hqProjectModal
       ) {
-        if (typeof window.history.back === "function") {
+        if (!skipHistoryBack && typeof window.history.back === "function") {
           state.ignoringOverlayPopstate = true;
           try {
             window.history.back();
           } catch (_backErr) {
             state.ignoringOverlayPopstate = false;
+          }
+        } else if (skipHistoryBack && typeof window.history.replaceState === "function") {
+          const cleaned = { ...window.history.state };
+          delete cleaned.__hqProjectModal;
+          try {
+            window.history.replaceState(
+              Object.keys(cleaned).length > 0 ? cleaned : null,
+              ""
+            );
+          } catch (_replaceErr) {
+            // ignore history replace errors
           }
         }
       }

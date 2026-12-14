@@ -249,7 +249,7 @@ def test_external_parallel_crews_discovery_restart_survival_and_stage_synthesis(
     crew_resp = client.get("/api/crew")
     assert crew_resp.status_code == 200
     crew_body = crew_resp.json()
-    assert crew_body["max_concurrent_crews"] == 2
+    assert crew_body["max_concurrent_crews"] == 3
     assert crew_body["active_projects"] == ["nostromo-hq"]
     assert [r["ticket_key"] for r in crew_body["runs"]] == ["TKT-0016", "TKT-0014", "TKT-0010"]
 

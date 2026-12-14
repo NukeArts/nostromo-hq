@@ -232,6 +232,7 @@ def test_godel_mixed_slot_concurrency_external_proc_dead_state_and_port_reuse(
         "901": _make_ticket(901, project="nostromo-hq", status="open", branch="feat/tkt-0901"),
         "902": _make_ticket(902, project="research", status="open"),
         "903": _make_ticket(903, project="nostromo-hq", status="open", branch="feat/tkt-0903"),
+        "904": _make_ticket(904, project="research", status="open"),
     }
     monkeypatch.setattr(
         "nostromo_hq.collectors.crew.fetch_ticket_detail",
@@ -259,11 +260,16 @@ def test_godel_mixed_slot_concurrency_external_proc_dead_state_and_port_reuse(
     assert code_run_1.crew_id == "Crew 2"
     assert code_run_1.ui_port == 18084
 
-    # 3rd launch (research) hits MAX_CONCURRENT_CREWS = 2 -> 409 Conflict
+    # 3rd launch (research) allocates Crew 3 (balanced cap = 3) with ui_port=None
+    research_run_3 = manager.start_for_ticket("902", CrewStartRequest())
+    assert research_run_3.crew_id == "Crew 3"
+    assert research_run_3.ui_port is None
+
+    # 4th launch (research) hits balanced max_crews = 3 -> 409 Conflict
     with pytest.raises(Exception) as cap_exc:
-        manager.start_for_ticket("902", CrewStartRequest())
+        manager.start_for_ticket("904", CrewStartRequest())
     assert getattr(cap_exc.value, "status_code", None) == 409
-    assert "All 2 crew slots are busy" in str(cap_exc.value)
+    assert "All 3 crew slots are busy" in str(cap_exc.value)
 
     # Simulate external /proc research crew exiting -> Crew 1 frees up
     shutil.rmtree(proc_root / "54321")

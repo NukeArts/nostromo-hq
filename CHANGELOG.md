@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.8.1] — 2026-12-14
+
+### Fixed
+- **Project & Ticket Click Navigation Inside Libraries / Dependencies Modal (`TKT-0250`):** Turned project references (By Project headers, expanded package detail table, and CVE advisory cards) and created drift/CVE ticket badges (`TKT-xxxx ↗`, including multi-ticket drift results) into semantic, keyboard-focusable navigation buttons; split By Project group headers into sibling accordion-toggle and `Open Project ↗` buttons with zero nested click-bubbling; added `skipHistoryBack` + `replaceState` cleanup to `closeDependenciesModal` and `closeProjectOverviewModal` so modal-to-modal and modal-to-ticket jumps never fire stray `window.history.back()` / `popstate` snap-backs and keep scroll-lock accurate; added regression tests in `tests/test_dependencies_navigation_tkt0250.py`.
+
 ## [v0.8.0] — 2026-12-14
 
 ### Added

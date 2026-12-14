@@ -441,7 +441,13 @@ function findNodes(root, pred, out = []) {
   assert.strictEqual(driftPosted, 1);
   assert.ok(feedbackBanner.textContent.includes("TKT-0998"));
   assert.strictEqual(
-    findNodes(listBody, (n) => n.textContent === "Ticket TKT-0998").length,
+    findNodes(
+      listBody,
+      (n) =>
+        n.tagName === "BUTTON" &&
+        n.getAttribute("data-ticket-key") === "TKT-0998" &&
+        n.textContent === "TKT-0998 ↗"
+    ).length,
     1
   );
 
@@ -477,7 +483,10 @@ function findNodes(root, pred, out = []) {
   assert.strictEqual(
     findNodes(
       listBody,
-      (n) => n.children.length === 0 && n.textContent === "Ticket TKT-0999 created"
+      (n) =>
+        n.tagName === "BUTTON" &&
+        n.getAttribute("data-ticket-key") === "TKT-0999" &&
+        n.textContent === "TKT-0999 ↗"
     ).length,
     1
   );

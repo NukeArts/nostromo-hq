@@ -495,13 +495,72 @@
   color: var(--neutral-text);
 }
 
+.deps-project-link-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-panel);
+  color: var(--info-text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.deps-project-link-btn:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--accent-strong);
+  color: var(--text-primary);
+}
+
+.deps-project-link-btn:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 1px;
+}
+
+.deps-project-open-btn {
+  flex: 0 0 auto;
+  min-height: 28px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.deps-project-open-btn:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 1px;
+}
+
 .deps-cve-proj-chip {
-  padding: 1px 6px;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
   border-radius: 4px;
   font-size: 0.73rem;
+  font-weight: 600;
   border: 1px solid var(--border-subtle);
-  background-color: var(--code-inline-bg);
-  color: var(--code-inline-text);
+  background-color: var(--bg-card);
+  color: var(--info-text);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.deps-cve-proj-chip:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--accent-strong);
+  color: var(--text-primary);
+}
+
+.deps-cve-proj-chip:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 1px;
 }
 
 .deps-cve-summary {
@@ -570,6 +629,13 @@
   white-space: nowrap;
 }
 
+.deps-ticket-links-group {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .deps-cve-ticket-badge {
   display: inline-flex;
   align-items: center;
@@ -581,6 +647,23 @@
   font-size: 0.74rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.deps-cve-ticket-link {
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.deps-cve-ticket-link:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--accent-strong);
+  color: var(--text-primary);
+}
+
+.deps-cve-ticket-link:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 1px;
 }
 
 /* Inline Drift Remediation Row */
@@ -660,7 +743,12 @@
   .deps-cve-scan-btn,
   .deps-cve-mini-btn,
   .deps-sev-btn,
-  .deps-cve-ticket-btn {
+  .deps-cve-ticket-btn,
+  .deps-cve-proj-chip,
+  .deps-cve-ticket-link,
+  .deps-drift-remediate-btn,
+  .deps-project-open-btn,
+  .deps-project-link-btn {
     min-height: 36px;
   }
 

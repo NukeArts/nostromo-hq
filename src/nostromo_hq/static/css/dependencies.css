@@ -546,19 +546,35 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 14px;
-  border: 0;
-  border-radius: 8px;
+  gap: 8px;
+  padding: 6px 10px 6px 6px;
   background-color: var(--bg-card);
+}
+
+.deps-project-toggle-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background-color: transparent;
   color: var(--text-primary);
   text-align: left;
   cursor: pointer;
   transition: background-color 120ms ease;
 }
 
-.deps-project-header:hover {
+.deps-project-toggle-btn:hover {
   background-color: var(--bg-hover);
+}
+
+.deps-project-toggle-btn:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: -2px;
 }
 
 .deps-project-header-left {
@@ -760,6 +776,12 @@
 
   .deps-project-header {
     flex-wrap: wrap;
-    padding: 10px 12px;
+    padding: 8px 10px;
+  }
+
+  .deps-project-toggle-btn,
+  .deps-project-open-btn,
+  .deps-project-link-btn {
+    min-height: 36px;
   }
 }

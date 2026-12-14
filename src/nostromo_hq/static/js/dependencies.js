@@ -256,7 +256,11 @@
     }
   }
 
-  function closeDependenciesModal({ restoreFocus = true, fromPopstate = false } = {}) {
+  function closeDependenciesModal({
+    restoreFocus = true,
+    fromPopstate = false,
+    skipHistoryBack = false,
+  } = {}) {
     if (!depsUi.open && !state.dependenciesModalOpen) {
       return;
     }
@@ -277,22 +281,35 @@
       syncModalBodyScrollLock();
     }
 
-    if (
-      !fromPopstate &&
-      state.dependenciesHistoryPushed &&
-      typeof window !== "undefined" &&
-      window.history &&
-      typeof window.history.back === "function"
-    ) {
+    if (state.dependenciesHistoryPushed) {
       state.dependenciesHistoryPushed = false;
-      state.ignoringOverlayPopstate = true;
-      try {
-        window.history.back();
-      } catch (_histErr) {
-        state.ignoringOverlayPopstate = false;
+      if (!fromPopstate && typeof window !== "undefined" && window.history) {
+        if (!skipHistoryBack && typeof window.history.back === "function") {
+          state.ignoringOverlayPopstate = true;
+          try {
+            window.history.back();
+          } catch (_histErr) {
+            state.ignoringOverlayPopstate = false;
+          }
+        } else if (
+          skipHistoryBack &&
+          typeof window.history.replaceState === "function" &&
+          window.history.state &&
+          typeof window.history.state === "object" &&
+          window.history.state.__hqDependenciesModal
+        ) {
+          const cleaned = { ...window.history.state };
+          delete cleaned.__hqDependenciesModal;
+          try {
+            window.history.replaceState(
+              Object.keys(cleaned).length > 0 ? cleaned : null,
+              ""
+            );
+          } catch (_replaceErr) {
+            // ignore history replace errors
+          }
+        }
       }
-    } else if (fromPopstate) {
-      state.dependenciesHistoryPushed = false;
     }
 
     const trigger = depsUi.triggerEl;
@@ -305,6 +322,48 @@
     ) {
       trigger.focus();
     }
+  }
+
+  function navigateFromDependenciesToProject(projectName) {
+    const target = String(projectName || "").trim();
+    if (!target) {
+      return false;
+    }
+    closeDependenciesModal({ restoreFocus: false, skipHistoryBack: true });
+    if (state.projectModalOpen && typeof closeProjectOverviewModal === "function") {
+      closeProjectOverviewModal({ restoreFocus: false, skipHistoryBack: true });
+    }
+    if (typeof openProjectOverviewModal === "function") {
+      openProjectOverviewModal(target, null);
+      if (typeof syncModalBodyScrollLock === "function") {
+        syncModalBodyScrollLock();
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function navigateFromDependenciesToTicket(rawTicketKey) {
+    const key = String(rawTicketKey || "").trim().toUpperCase();
+    if (!key) {
+      return false;
+    }
+    closeDependenciesModal({ restoreFocus: false, skipHistoryBack: true });
+    if (state.projectModalOpen && typeof closeProjectOverviewModal === "function") {
+      closeProjectOverviewModal({ restoreFocus: false, skipHistoryBack: true });
+    }
+    if (typeof syncModalBodyScrollLock === "function") {
+      syncModalBodyScrollLock();
+    }
+    if (typeof navigateToTicketKey === "function") {
+      void navigateToTicketKey(key, { updateHash: true, pushHistory: true });
+      return true;
+    }
+    if (typeof openTicketInTracker === "function") {
+      openTicketInTracker(key);
+      return true;
+    }
+    return false;
   }
 
   function bindDependenciesEvents() {

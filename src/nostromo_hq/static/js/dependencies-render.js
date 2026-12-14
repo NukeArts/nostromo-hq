@@ -380,8 +380,29 @@
         const tbody = document.createElement("tbody");
         for (const occ of occs) {
           const tr = document.createElement("tr");
-          const projTd = el("td", "mono", occ.project || "—");
+          const projTd = el("td", "mono");
           projTd.setAttribute("data-label", "Project");
+          if (occ.project) {
+            const projBtn = el("button", "deps-project-link-btn mono", `${occ.project} ↗`);
+            projBtn.type = "button";
+            projBtn.setAttribute("data-project-nav", occ.project);
+            setCustomTooltip(
+              projBtn,
+              `Open ${occ.project} project overview`,
+              `Open project ${occ.project}`
+            );
+            projBtn.addEventListener("click", (event) => {
+              if (event && typeof event.stopPropagation === "function") {
+                event.stopPropagation();
+              }
+              if (typeof navigateFromDependenciesToProject === "function") {
+                navigateFromDependenciesToProject(occ.project);
+              }
+            });
+            projTd.appendChild(projBtn);
+          } else {
+            projTd.textContent = "—";
+          }
           tr.appendChild(projTd);
 
           const verTd = document.createElement("td");
@@ -477,14 +498,16 @@
         Boolean(depsUi.projectFilter && depsUi.projectFilter === proj.project);
 
       const group = el("section", "deps-project-group");
-      const header = el("button", "deps-project-header");
-      header.type = "button";
-      header.setAttribute("aria-expanded", isExpanded ? "true" : "false");
+      const header = el("div", "deps-project-header");
+
+      const toggleBtn = el("button", "deps-project-toggle-btn");
+      toggleBtn.type = "button";
+      toggleBtn.setAttribute("aria-expanded", isExpanded ? "true" : "false");
 
       const left = el("div", "deps-project-header-left");
       left.appendChild(el("span", "deps-row-chevron", isExpanded ? "▾" : "▸"));
       left.appendChild(el("span", "deps-project-name mono", proj.project));
-      header.appendChild(left);
+      toggleBtn.appendChild(left);
 
       const ecoSummary = Object.entries(proj.ecosystems || {})
         .filter(([, count]) => count > 0)
@@ -493,9 +516,9 @@
       const statsText = ecoSummary
         ? `${rows.length} shown · ${ecoSummary}`
         : `${rows.length} libraries`;
-      header.appendChild(el("span", "deps-project-stats mono", statsText));
+      toggleBtn.appendChild(el("span", "deps-project-stats mono", statsText));
 
-      header.addEventListener("click", () => {
+      toggleBtn.addEventListener("click", () => {
         if (depsUi.expandedProjects.has(proj.project)) {
           depsUi.expandedProjects.delete(proj.project);
         } else {
@@ -503,6 +526,25 @@
         }
         renderDependenciesModal();
       });
+      header.appendChild(toggleBtn);
+
+      const openBtn = el("button", "btn-secondary deps-project-open-btn", "Open Project ↗");
+      openBtn.type = "button";
+      openBtn.setAttribute("data-project-nav", proj.project);
+      setCustomTooltip(
+        openBtn,
+        `Open ${proj.project} project overview`,
+        `Open project ${proj.project}`
+      );
+      openBtn.addEventListener("click", (event) => {
+        if (event && typeof event.stopPropagation === "function") {
+          event.stopPropagation();
+        }
+        if (typeof navigateFromDependenciesToProject === "function") {
+          navigateFromDependenciesToProject(proj.project);
+        }
+      });
+      header.appendChild(openBtn);
       group.appendChild(header);
 
       if (isExpanded) {

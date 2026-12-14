@@ -68,14 +68,19 @@ def test_qa_proc_only_live_conflict_and_allow_done_cannot_bypass_max_slots(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """GÖDEL-1: /proc-only live crew blocks rerun (409) and allow_done respects 2/2 slot cap."""
+    """GÖDEL-1: /proc-only live crew blocks rerun (409) and allow_done respects 3/3 slot cap."""
     workspace, fake_bin, log_dir, state_dir = _setup_env(tmp_path)
     fake_proc_root = tmp_path / "proc"
     fake_proc_root.mkdir()
 
     proc_live_17 = 77117
     proc_live_18 = 77118
-    for pid, key in ((proc_live_17, "TKT-0017"), (proc_live_18, "TKT-0018")):
+    proc_live_20 = 77120
+    for pid, key in (
+        (proc_live_17, "TKT-0017"),
+        (proc_live_18, "TKT-0018"),
+        (proc_live_20, "TKT-0020"),
+    ):
         pdir = fake_proc_root / str(pid)
         pdir.mkdir()
         (pdir / "stat").write_text(f"{pid} (nostromo-crew) S 1 1 1 0\n", encoding="utf-8")
@@ -86,7 +91,7 @@ def test_qa_proc_only_live_conflict_and_allow_done_cannot_bypass_max_slots(
         (pdir / "cmdline").write_bytes(cmd_bytes)
 
     def fake_kill(pid: int, _sig: int) -> None:
-        if pid not in {proc_live_17, proc_live_18}:
+        if pid not in {proc_live_17, proc_live_18, proc_live_20}:
             raise ProcessLookupError(f"dead: {pid}")
 
     monkeypatch.setattr("nostromo_hq.collectors.crew.os.kill", fake_kill)
@@ -144,7 +149,7 @@ def test_qa_proc_only_live_conflict_and_allow_done_cannot_bypass_max_slots(
     assert stale_17.exists()
     assert popen_called["count"] == 0
 
-    # 2. allow_done=True on done TKT-0019 MUST still be blocked (409) when 2/2 slots are live
+    # 2. allow_done=True on done TKT-0019 MUST still be blocked (409) when 3/3 slots are live
     resp_full = client.post("/api/tickets/TKT-0019/start-crew", json={"allow_done": True})
     assert resp_full.status_code == 409
     assert "busy" in resp_full.json()["detail"].lower()

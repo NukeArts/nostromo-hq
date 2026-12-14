@@ -424,7 +424,7 @@ def test_usage_quotas_api_route_and_query_validation(tmp_path: Path) -> None:
         assert body["window"] == "24h"
         assert body["quota"]["status"] == "ok"
         assert len(body["quota"]["buckets"]) == 2
-        assert [c["crew_id"] for c in body["crews"]] == ["Crew 1", "Crew 2"]
+        assert [c["crew_id"] for c in body["crews"]] == ["Crew 1", "Crew 2", "Crew 3"]
 
         resp_refresh = client.get("/api/usage-quotas?window=7d&refresh_quota=true")
         assert resp_refresh.status_code == 200

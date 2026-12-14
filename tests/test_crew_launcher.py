@@ -132,19 +132,35 @@ def test_start_crew_launch_concurrency_lock_and_log_tail(
     assert second_data["ui_port"] == 18084
     assert "--worktree" in spawned[1]["cmd"]
 
-    # Third concurrent launch exceeds host-wide 2-crew cap -> 409 Conflict
-    cap_conflict = client.post("/api/tickets/4/start-crew", json={})
+    # Third concurrent launch on another ticket takes Crew 3 (:18086)
+    fake_proc_3 = _FakeProcess(pid=7790, returncode=None)
+
+    def fake_popen_3(cmd: list[str], **kwargs: Any) -> _FakeProcess:
+        spawned.append({"cmd": cmd, "cwd": kwargs.get("cwd")})
+        return fake_proc_3
+
+    monkeypatch.setattr("nostromo_hq.collectors.crew.subprocess.Popen", fake_popen_3)
+    third = client.post("/api/tickets/4/start-crew", json={})
+    assert third.status_code == 202
+    third_data = third.json()
+    assert third_data["crew_id"] == "Crew 3"
+    assert third_data["ui_port"] == 18086
+    assert "--worktree" in spawned[2]["cmd"]
+
+    # Fourth concurrent launch exceeds host-wide 3-crew balanced cap -> 409 Conflict
+    cap_conflict = client.post("/api/tickets/5/start-crew", json={})
     assert cap_conflict.status_code == 409
     assert "busy" in cap_conflict.json()["detail"].lower()
 
     # Subsequent GET /api/crew reflects completion when processes exit 0
     fake_proc.returncode = 0
     fake_proc_2.returncode = 0
+    fake_proc_3.returncode = 0
     crew_list = client.get("/api/crew")
     assert crew_list.status_code == 200
     body = crew_list.json()
     assert body["status"] == "ok"
-    assert body["max_concurrent_crews"] == 2
+    assert body["max_concurrent_crews"] == 3
     assert all(run["status"] == "succeeded" and run["exit_code"] == 0 for run in body["runs"])
     assert body["active_projects"] == []
 
