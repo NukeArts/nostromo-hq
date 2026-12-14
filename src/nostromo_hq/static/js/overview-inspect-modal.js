@@ -14,7 +14,6 @@
     closeBtn: null,
     triggerEl: null,
     historyPushed: false,
-    pendingBack: 0,
     listenersBound: false,
   };
 
@@ -150,7 +149,6 @@
     if (!overviewInspectUi.listenersBound) {
       overviewInspectUi.listenersBound = true;
       document.addEventListener("keydown", handleOverviewInspectKeydown, true);
-      window.addEventListener("popstate", handleOverviewInspectPopstate);
     }
   }
 
@@ -214,12 +212,7 @@
     if (typeof syncModalBodyScrollLock === "function") {
       syncModalBodyScrollLock();
     }
-    try {
-      history.pushState({ __hqOverviewInspect: true }, "");
-      ui.historyPushed = true;
-    } catch (_err) {
-      ui.historyPushed = false;
-    }
+    ui.historyPushed = pushModalHistoryEntry("__hqOverviewInspect");
     ui.searchEl.focus();
   }
 
@@ -228,6 +221,7 @@
     if (!ui.activeKey) {
       return;
     }
+    const isPopstate = Boolean(fromPopstate || (options && options.fromPopstate));
     ui.activeKey = null;
     state.overviewInspectModalOpen = false;
     if (ui.backdrop) {
@@ -236,33 +230,17 @@
     if (typeof syncModalBodyScrollLock === "function") {
       syncModalBodyScrollLock();
     }
-    if (ui.historyPushed && !fromPopstate) {
-      ui.historyPushed = false;
-      try {
-        ui.pendingBack += 1;
-        history.back();
-      } catch (_err) {
-        /* ignore */
-      }
-    }
+    const wasHistoryPushed = ui.historyPushed;
     ui.historyPushed = false;
+    if (wasHistoryPushed) {
+      popModalHistoryEntry("__hqOverviewInspect", { fromPopstate: isPopstate });
+    }
     const trigger = ui.triggerEl;
     ui.triggerEl = null;
     if ((!options || options.restoreFocus !== false) && trigger && trigger.isConnected) {
       if (!trigger.hidden && typeof trigger.focus === "function") {
         trigger.focus();
       }
-    }
-  }
-
-  function handleOverviewInspectPopstate() {
-    if (overviewInspectUi.pendingBack > 0) {
-      overviewInspectUi.pendingBack -= 1;
-      return;
-    }
-    if (overviewInspectUi.activeKey) {
-      overviewInspectUi.historyPushed = false;
-      closeOverviewInspectModal({ restoreFocus: true }, true);
     }
   }
 
@@ -277,24 +255,8 @@
       closeOverviewInspectModal({ restoreFocus: true });
       return;
     }
-    if (event.key !== "Tab") {
-      return;
-    }
-    const focusables = Array.from(
-      ui.backdrop.querySelectorAll("button, input, [href], [tabindex]:not([tabindex='-1'])")
-    ).filter((node) => !node.disabled && !node.hidden);
-    if (focusables.length === 0) {
-      return;
-    }
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
-    const active = document.activeElement;
-    if (event.shiftKey && (active === first || !ui.backdrop.contains(active))) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && (active === last || !ui.backdrop.contains(active))) {
-      event.preventDefault();
-      first.focus();
+    if (event.key === "Tab") {
+      trapModalTabFocus(ui.backdrop, event);
     }
   }
 

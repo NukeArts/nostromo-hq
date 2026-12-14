@@ -62,8 +62,10 @@ def test_modal_scroll_contained_without_js_wheel_hijack() -> None:
     assert "overscroll-behavior: contain" in body_rules
     assert "overflow-y: auto" in body_rules
     js = (STATIC_DIR / "js" / "overview-inspect-modal.js").read_text(encoding="utf-8")
+    spa_js = (STATIC_DIR / "js" / "theme-and-lightbox.js").read_text(encoding="utf-8")
     assert "wheel" not in js
-    assert "Escape" in js and "popstate" in js and "restoreFocus" in js
+    assert "Escape" in js and "popModalHistoryEntry" in js and "restoreFocus" in js
+    assert "__hqOverviewInspect" in spa_js
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(", css)
 
 

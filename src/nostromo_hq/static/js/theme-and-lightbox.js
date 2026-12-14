@@ -351,6 +351,27 @@
     const overlays = [
       [state.boardLightbox?.open, "__hqScreenshotLightbox", closeBoardScreenshotLightbox],
       [
+        typeof reportModalUi !== "undefined" && reportModalUi && reportModalUi.open,
+        "reportModal",
+        typeof closeReportModal === "function"
+          ? (options) => closeReportModal(Boolean(options && options.fromPopstate))
+          : null,
+      ],
+      [
+        state.overviewInspectModalOpen,
+        "__hqOverviewInspect",
+        typeof closeOverviewInspectModal === "function"
+          ? (options) => closeOverviewInspectModal(options)
+          : null,
+      ],
+      [
+        state.bossDialogueModalOpen,
+        "__bossDialogueModal",
+        typeof closeBossDialogueModal === "function"
+          ? (options) => closeBossDialogueModal(options)
+          : null,
+      ],
+      [
         state.designStudio?.open,
         "__hqDesignStudioModal",
         (options) => closeDesignStudioModal(options),

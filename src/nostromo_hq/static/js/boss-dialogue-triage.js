@@ -496,22 +496,8 @@
     state.bossDialogueModalTriggerEl =
       triggerEl || els.bossDialogueExpandBtn || document.activeElement || null;
 
-    if (
-      !state.bossDialogueModalHistoryPushed &&
-      typeof window !== "undefined" &&
-      window.history &&
-      typeof window.history.pushState === "function"
-    ) {
-      try {
-        const prevState =
-          window.history.state && typeof window.history.state === "object"
-            ? window.history.state
-            : {};
-        window.history.pushState({ ...prevState, __bossDialogueModal: true }, "");
-        state.bossDialogueModalHistoryPushed = true;
-      } catch (_histErr) {
-        state.bossDialogueModalHistoryPushed = false;
-      }
+    if (!state.bossDialogueModalHistoryPushed) {
+      state.bossDialogueModalHistoryPushed = pushModalHistoryEntry("__bossDialogueModal");
     }
 
     els.bossDialogueModalBackdrop.classList.remove("hidden");
@@ -563,34 +549,10 @@
 
     if (state.bossDialogueModalHistoryPushed) {
       state.bossDialogueModalHistoryPushed = false;
-      if (!fromPopstate && typeof window !== "undefined" && window.history) {
-        if (!preserveNavigation && typeof window.history.back === "function") {
-          state.bossDialogueModalIgnoringPopstate = true;
-          state.ignoringOverlayPopstate = true;
-          try {
-            window.history.back();
-          } catch (_backErr) {
-            state.bossDialogueModalIgnoringPopstate = false;
-            state.ignoringOverlayPopstate = false;
-          }
-        } else if (
-          typeof window.history.replaceState === "function" &&
-          window.history.state &&
-          typeof window.history.state === "object" &&
-          window.history.state.__bossDialogueModal
-        ) {
-          const cleaned = { ...window.history.state };
-          delete cleaned.__bossDialogueModal;
-          try {
-            window.history.replaceState(
-              Object.keys(cleaned).length > 0 ? cleaned : null,
-              ""
-            );
-          } catch (_replaceErr) {
-            // ignore history replace errors
-          }
-        }
-      }
+      popModalHistoryEntry("__bossDialogueModal", {
+        fromPopstate,
+        preserveNavigation,
+      });
     }
 
     if (restoreFocus) {

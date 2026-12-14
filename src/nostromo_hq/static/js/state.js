@@ -97,7 +97,6 @@
     bossDialogueModalTicketId: null,
     bossDialogueModalTriggerEl: null,
     bossDialogueModalHistoryPushed: false,
-    bossDialogueModalIgnoringPopstate: false,
     bossMobileView: "list",
     bossMobileListScrollY: 0,
     bossDetailFetchError: null,
