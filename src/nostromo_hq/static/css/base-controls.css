@@ -304,6 +304,6 @@ html[data-theme="light"] .toggle-control input[type="checkbox"]:checked::after {
 }
 
 .panel-metrics {
-  grid-column: span 6;
+  grid-column: span 12;
 }
 

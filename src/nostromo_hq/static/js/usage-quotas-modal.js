@@ -1,3 +1,4 @@
+  const USAGE_QUOTAS_STORAGE_KEY = "nostromo_hq_usage_quotas_v1";
   const usageQuotasUi = {
     open: false,
     loading: false,
@@ -5,9 +6,33 @@
     window: "24h",
     error: null,
     data: null,
+    cacheByWindow: {},
     requestSeq: 0,
     triggerEl: null,
   };
+
+  function getCachedUsageQuotas(win) {
+    if (usageQuotasUi.cacheByWindow[win]) return usageQuotasUi.cacheByWindow[win];
+    try {
+      const raw = typeof localStorage !== "undefined" && localStorage.getItem(USAGE_QUOTAS_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && typeof parsed === "object" && parsed[win]) {
+        return (usageQuotasUi.cacheByWindow[win] = parsed[win]);
+      }
+    } catch (_err) { /* ignore storage errors */ }
+    return null;
+  }
+
+  function saveCachedUsageQuotas(win, payload) {
+    usageQuotasUi.cacheByWindow[win] = payload;
+    try {
+      if (typeof localStorage === "undefined") return;
+      const parsed = JSON.parse(localStorage.getItem(USAGE_QUOTAS_STORAGE_KEY) || "{}");
+      const next = parsed && typeof parsed === "object" ? parsed : {};
+      next[win] = payload;
+      localStorage.setItem(USAGE_QUOTAS_STORAGE_KEY, JSON.stringify(next));
+    } catch (_err) { /* ignore quota/storage errors */ }
+  }
 
   function getUsageQuotasDom() {
     return {
@@ -40,82 +65,48 @@
 
   function formatCompactTokens(value) {
     const n = Number(value);
-    if (!Number.isFinite(n) || n <= 0) {
-      return "0";
-    }
-    if (n >= 1_000_000_000) {
-      return `${(n / 1_000_000_000).toFixed(2)}B`;
-    }
-    if (n >= 1_000_000) {
-      return `${(n / 1_000_000).toFixed(2)}M`;
-    }
-    if (n >= 1_000) {
-      return `${(n / 1_000).toFixed(1)}K`;
-    }
+    if (!Number.isFinite(n) || n <= 0) return "0";
+    if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(2)}B`;
+    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
+    if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
     return String(Math.round(n));
   }
 
   function formatExactInteger(value) {
     const n = Number(value);
-    if (!Number.isFinite(n) || n <= 0) {
-      return "0";
-    }
-    return Math.round(n).toLocaleString("en-US");
+    return !Number.isFinite(n) || n <= 0 ? "0" : Math.round(n).toLocaleString("en-US");
   }
 
   function formatUsageShortTimestamp(rawIso) {
-    if (!rawIso || typeof rawIso !== "string") {
-      return "—";
-    }
+    if (!rawIso || typeof rawIso !== "string") return "—";
     const parsed = new Date(rawIso.trim());
     if (!Number.isNaN(parsed.getTime())) {
-      const hours = String(parsed.getHours()).padStart(2, "0");
-      const mins = String(parsed.getMinutes()).padStart(2, "0");
-      const secs = String(parsed.getSeconds()).padStart(2, "0");
-      return `${hours}:${mins}:${secs}`;
+      const p2 = (v) => String(v).padStart(2, "0");
+      return `${p2(parsed.getHours())}:${p2(parsed.getMinutes())}:${p2(parsed.getSeconds())}`;
     }
-    if (typeof formatTimestamp === "function") {
-      return formatTimestamp(rawIso);
-    }
-    return rawIso.trim();
+    return typeof formatTimestamp === "function" ? formatTimestamp(rawIso) : rawIso.trim();
   }
 
   function formatQuotaResetLabel(rawReset) {
-    if (!rawReset || typeof rawReset !== "string") {
-      return "Full headroom";
-    }
-    const trimmed = rawReset.trim();
-    if (!trimmed) {
-      return "Full headroom";
-    }
+    const trimmed = typeof rawReset === "string" ? rawReset.trim() : "";
+    if (!trimmed) return "Full headroom";
     if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(trimmed)) {
       const parsed = new Date(trimmed);
       if (!Number.isNaN(parsed.getTime())) {
-        const month = String(parsed.getMonth() + 1).padStart(2, "0");
-        const day = String(parsed.getDate()).padStart(2, "0");
-        const hours = String(parsed.getHours()).padStart(2, "0");
-        const mins = String(parsed.getMinutes()).padStart(2, "0");
-        return `Resets ${month}-${day} ${hours}:${mins}`;
+        const p2 = (v) => String(v).padStart(2, "0");
+        return `Resets ${p2(parsed.getMonth() + 1)}-${p2(parsed.getDate())} ${p2(parsed.getHours())}:${p2(parsed.getMinutes())}`;
       }
     }
     return `Resets ${trimmed}`;
   }
 
   function formatPoolLabel(pool) {
-    if (pool === "gemini") return "Gemini";
-    if (pool === "claude") return "Claude";
-    if (pool === "openai") return "OpenAI Codex";
-    if (pool === "mixed") return "Mixed";
-    if (pool === "other") return "Other";
-    return "Idle";
+    const map = { gemini: "Gemini", claude: "Claude", openai: "OpenAI Codex", mixed: "Mixed", other: "Other" };
+    return map[pool] || "Idle";
   }
 
   function formatPoolShortLabel(pool) {
-    if (pool === "gemini") return "Gemini";
-    if (pool === "claude") return "Claude";
-    if (pool === "openai") return "Codex";
-    if (pool === "other") return "Other";
-    return formatPoolLabel(pool);
+    return pool === "openai" ? "Codex" : formatPoolLabel(pool);
   }
 
   function poolBadgeClass(poolKey) {
@@ -550,7 +541,8 @@
       if (usageQuotasUi.loading && !data) {
         dom.metaEl.textContent = `Loading ${usageQuotasUi.window}…`;
       } else if (data && data.generated_at) {
-        dom.metaEl.textContent = `${data.window || usageQuotasUi.window} window · updated ${formatUsageShortTimestamp(data.generated_at)}`;
+        const suffix = usageQuotasUi.loading ? " · Refreshing…" : "";
+        dom.metaEl.textContent = `${data.window || usageQuotasUi.window} window · updated ${formatUsageShortTimestamp(data.generated_at)}${suffix}`;
       } else {
         dom.metaEl.textContent = `${usageQuotasUi.window} window`;
       }
@@ -571,12 +563,20 @@
         ? windowName
         : usageQuotasUi.window;
     usageQuotasUi.window = targetWindow;
+    const cached = getCachedUsageQuotas(targetWindow);
+    if (cached && (!usageQuotasUi.data || usageQuotasUi.data.window !== targetWindow)) {
+      usageQuotasUi.data = cached;
+    }
     const seq = ++usageQuotasUi.requestSeq;
     usageQuotasUi.loading = true;
     usageQuotasUi.refreshingQuota = Boolean(refreshQuota);
     usageQuotasUi.error = null;
     if (usageQuotasUi.open) {
-      renderUsageQuotasModal();
+      const initialCached = getCachedUsageQuotas(usageQuotasUi.window);
+    if (initialCached && !usageQuotasUi.data) {
+      usageQuotasUi.data = initialCached;
+    }
+    renderUsageQuotasModal();
     }
 
     const params = new URLSearchParams();
@@ -601,11 +601,16 @@
         return null;
       }
       usageQuotasUi.data = payload;
+      saveCachedUsageQuotas(targetWindow, payload);
       usageQuotasUi.loading = false;
       usageQuotasUi.refreshingQuota = false;
       usageQuotasUi.error = null;
       if (usageQuotasUi.open) {
-        renderUsageQuotasModal();
+        const initialCached = getCachedUsageQuotas(usageQuotasUi.window);
+    if (initialCached && !usageQuotasUi.data) {
+      usageQuotasUi.data = initialCached;
+    }
+    renderUsageQuotasModal();
       }
       return payload;
     } catch (err) {
@@ -617,7 +622,11 @@
       usageQuotasUi.error =
         err instanceof Error ? err.message : "Unable to load usage and quotas telemetry.";
       if (usageQuotasUi.open) {
-        renderUsageQuotasModal();
+        const initialCached = getCachedUsageQuotas(usageQuotasUi.window);
+    if (initialCached && !usageQuotasUi.data) {
+      usageQuotasUi.data = initialCached;
+    }
+    renderUsageQuotasModal();
       }
       return null;
     }
@@ -657,6 +666,10 @@
       syncModalBodyScrollLock();
     }
 
+    const initialCached = getCachedUsageQuotas(usageQuotasUi.window);
+    if (initialCached && !usageQuotasUi.data) {
+      usageQuotasUi.data = initialCached;
+    }
     renderUsageQuotasModal();
     if (typeof dom.modal.focus === "function") {
       dom.modal.focus();
@@ -752,5 +765,12 @@
           }
         });
       }
+    }
+    if (typeof setTimeout === "function") {
+      setTimeout(() => {
+        if (!usageQuotasUi.open && !usageQuotasUi.data && !usageQuotasUi.loading) {
+          void fetchUsageQuotas({ windowName: "24h", refreshQuota: false });
+        }
+      }, 1500);
     }
   }
