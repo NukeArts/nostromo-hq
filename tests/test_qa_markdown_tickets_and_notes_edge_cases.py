@@ -512,9 +512,8 @@ def test_godel_probe5_markdown_clamp_dom_state_fifo_safety_and_composer_invarian
     assert '"md-clamped-desc"' in apply_md_fn
     assert '"md-clamped-msg"' in apply_md_fn
     assert "bodyEl.classList.remove(" in apply_md_fn
-    assert "clearNode(bodyEl);" in apply_md_fn
-    assert "clearNode(toggleContainer);" in apply_md_fn
-    assert 'bodyEl.appendChild(el("p", "md-empty", fallback));' in apply_md_fn
+    assert 'replaceNodeChildren(bodyEl, el("p", "md-empty", fallback));' in apply_md_fn
+    assert "replaceNodeChildren(toggleContainer);" in apply_md_fn
 
     # 2. Both Markdown clamp helpers + telemetry clamp helper read visible DOM state on click
     #    (preserving DEF-2 first-click collapse after MAX_EXPANDED_NOTES=200 FIFO eviction).

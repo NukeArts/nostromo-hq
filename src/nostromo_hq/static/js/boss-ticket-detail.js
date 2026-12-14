@@ -131,10 +131,10 @@
     });
   }
 
-  function renderBossDialogueDisclosureBar(detail, visibleCount, threadExpanded, swapChildren) {
+  function renderBossDialogueDisclosureBar(detail, visibleCount, threadExpanded) {
     if (!els.bossDialogueDisclosureBar) return;
     if (visibleCount <= DEFAULT_BOSS_DIALOGUE_LIMIT) {
-      swapChildren(els.bossDialogueDisclosureBar);
+      replaceNodeChildren(els.bossDialogueDisclosureBar);
       els.bossDialogueDisclosureBar.classList.add("hidden");
       return;
     }
@@ -169,9 +169,9 @@
     if (typeof document.createDocumentFragment === "function") {
       const discFrag = document.createDocumentFragment();
       discFrag.appendChild(threadToggleBtn);
-      swapChildren(els.bossDialogueDisclosureBar, discFrag);
+      replaceNodeChildren(els.bossDialogueDisclosureBar, discFrag);
     } else {
-      swapChildren(els.bossDialogueDisclosureBar, threadToggleBtn);
+      replaceNodeChildren(els.bossDialogueDisclosureBar, threadToggleBtn);
     }
     els.bossDialogueDisclosureBar.classList.remove("hidden");
   }
@@ -235,21 +235,6 @@
         : `${allEntries.length} timeline entries`;
     renderBossDialogueTriageStatus(detail);
 
-    const swapChildren =
-      typeof replaceNodeChildren === "function"
-        ? replaceNodeChildren
-        : (target, ...nodes) => {
-            if (!target) return;
-            if (typeof target.replaceChildren === "function") {
-              target.replaceChildren(...nodes);
-            } else {
-              clearNode(target);
-              for (const child of nodes) {
-                if (child !== null && child !== undefined) target.appendChild(child);
-              }
-            }
-          };
-
     const threadEl = els.bossDialogueThread;
     const scrollContainer = getBossDialogueScrollContainer();
     const pendingScroll = state.bossDialoguePendingScrollBehavior;
@@ -303,7 +288,7 @@
 
     if (visibleEntries.length === 0) {
       if (els.bossDialogueDisclosureBar) {
-        swapChildren(els.bossDialogueDisclosureBar);
+        replaceNodeChildren(els.bossDialogueDisclosureBar);
         els.bossDialogueDisclosureBar.classList.add("hidden");
       }
       const emptyLi = el("li", "workload-idle-strip");
@@ -311,7 +296,7 @@
         state.bossDialogueMode === "chat"
           ? "No Boss ↔ Author dialogue yet — ask the author about the reasoning below."
           : "No timeline entries recorded yet.";
-      swapChildren(threadEl, emptyLi);
+      replaceNodeChildren(threadEl, emptyLi);
       if (threadEl && typeof threadEl.setAttribute === "function") {
         threadEl.setAttribute("data-render-fingerprint", nextThreadFingerprint);
         threadEl.setAttribute("data-rendered-ticket-id", String(detail.id));
@@ -328,7 +313,7 @@
       return;
     }
 
-    renderBossDialogueDisclosureBar(detail, visibleEntries.length, threadExpanded, swapChildren);
+    renderBossDialogueDisclosureBar(detail, visibleEntries.length, threadExpanded);
 
     const threadFrag =
       typeof document.createDocumentFragment === "function"
@@ -345,8 +330,8 @@
       if (threadFrag) threadFrag.appendChild(li);
       else threadNodes.push(li);
     }
-    if (threadFrag) swapChildren(threadEl, threadFrag);
-    else swapChildren(threadEl, ...threadNodes);
+    if (threadFrag) replaceNodeChildren(threadEl, threadFrag);
+    else replaceNodeChildren(threadEl, ...threadNodes);
 
     if (threadEl && typeof threadEl.setAttribute === "function") {
       threadEl.setAttribute("data-render-fingerprint", nextThreadFingerprint);

@@ -109,20 +109,6 @@
       }
 
       if (els.bossActiveCrewsGrid) {
-        const swapChildren =
-          typeof replaceNodeChildren === "function"
-            ? replaceNodeChildren
-            : (target, ...nodes) => {
-              if (!target) return;
-              if (typeof target.replaceChildren === "function") {
-                target.replaceChildren(...nodes);
-              } else {
-                clearNode(target);
-                for (const child of nodes) {
-                  if (child !== null && child !== undefined) target.appendChild(child);
-                }
-              }
-            };
         const bossGridFrag =
           typeof document.createDocumentFragment === "function"
             ? document.createDocumentFragment()
@@ -168,9 +154,9 @@
         }
         els.bossActiveCrewsGrid.classList.remove("hidden");
         if (bossGridFrag) {
-          swapChildren(els.bossActiveCrewsGrid, bossGridFrag);
+          replaceNodeChildren(els.bossActiveCrewsGrid, bossGridFrag);
         } else {
-          swapChildren(els.bossActiveCrewsGrid, ...bossGridCards);
+          replaceNodeChildren(els.bossActiveCrewsGrid, ...bossGridCards);
         }
       }
     }

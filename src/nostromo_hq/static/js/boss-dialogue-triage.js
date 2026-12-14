@@ -411,28 +411,13 @@
     const sameModalTicket = prevModalTicketId === String(detail.id);
     const prevMetrics = getBossDialogueScrollMetrics(modalBodyEl);
 
-    const swapChildren =
-      typeof replaceNodeChildren === "function"
-        ? replaceNodeChildren
-        : (target, ...nodes) => {
-          if (!target) return;
-          if (typeof target.replaceChildren === "function") {
-            target.replaceChildren(...nodes);
-          } else {
-            clearNode(target);
-            for (const child of nodes) {
-              if (child !== null && child !== undefined) target.appendChild(child);
-            }
-          }
-        };
-
     if (visibleEntries.length === 0) {
       const emptyLi = el("li", "workload-idle-strip");
       emptyLi.textContent =
         state.bossDialogueMode === "chat"
           ? "No Boss ↔ Author dialogue yet — ask the author about the reasoning below."
           : "No timeline entries recorded yet.";
-      swapChildren(modalThreadEl, emptyLi);
+      replaceNodeChildren(modalThreadEl, emptyLi);
     } else {
       const frag =
         typeof document.createDocumentFragment === "function"
@@ -451,9 +436,9 @@
         }
       }
       if (frag) {
-        swapChildren(modalThreadEl, frag);
+        replaceNodeChildren(modalThreadEl, frag);
       } else {
-        swapChildren(modalThreadEl, ...nodes);
+        replaceNodeChildren(modalThreadEl, ...nodes);
       }
     }
 

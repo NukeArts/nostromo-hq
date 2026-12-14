@@ -2,6 +2,12 @@
 
 All notable changes to `nostromo-hq` are documented in this file.
 
+## [Unreleased]
+
+### Changed
+
+- Deduplicated 11 inline `swapChildren` fallback closures across 10 frontend modules to call the shared `replaceNodeChildren` helper in `dom-utils.js` directly (`TKT-0300`).
+
 ## [v0.8.6] — 2026-12-14
 
 ### Fixed

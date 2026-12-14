@@ -545,28 +545,13 @@
     els.metricsSource.textContent = metrics.source ? "host-pulse" : "host-pulse (unavailable)";
     setNotice(els.metricsNotice, metrics.error, metrics.status === "unavailable");
 
-    const swapChildren =
-      typeof replaceNodeChildren === "function"
-        ? replaceNodeChildren
-        : (target, ...nodes) => {
-            if (!target) return;
-            if (typeof target.replaceChildren === "function") {
-              target.replaceChildren(...nodes);
-            } else {
-              clearNode(target);
-              for (const child of nodes) {
-                if (child !== null && child !== undefined) target.appendChild(child);
-              }
-            }
-          };
-
     if (!metrics.cpu || !metrics.memory || !metrics.disk || !metrics.cgroup) {
       const empty = el("div", "empty-state");
       empty.appendChild(el("span", "badge badge-danger", "Unavailable"));
       empty.appendChild(
         el("span", "empty-state-title", "Host & cgroup metrics could not be collected.")
       );
-      swapChildren(els.metricsBody, empty);
+      replaceNodeChildren(els.metricsBody, empty);
       return;
     }
 
@@ -582,6 +567,6 @@
     const metaCard = buildHostMetaStrip(hw);
     if (metaCard) grid.appendChild(metaCard);
 
-    swapChildren(els.metricsBody, grid);
+    replaceNodeChildren(els.metricsBody, grid);
   }
 

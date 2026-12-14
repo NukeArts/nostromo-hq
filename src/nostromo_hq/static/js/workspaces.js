@@ -212,27 +212,13 @@
     if (typeof maybePrefetchDependenciesCount === "function") maybePrefetchDependenciesCount();
     setNotice(els.workspacesNotice, workspaces.error, workspaces.status === "unavailable");
 
-    const swapChildren =
-      typeof replaceNodeChildren === "function"
-        ? replaceNodeChildren
-        : (target, ...nodes) => {
-            if (!target) return;
-            if (typeof target.replaceChildren === "function") target.replaceChildren(...nodes);
-            else {
-              clearNode(target);
-              for (const child of nodes) {
-                if (child !== null && child !== undefined) target.appendChild(child);
-              }
-            }
-          };
-
     if (!workspaces.projects || workspaces.projects.length === 0) {
       const empty = el("div", "empty-state");
       empty.appendChild(el("span", "badge badge-neutral", "Empty"));
       empty.appendChild(
         el("span", "empty-state-title", "No workspace project directories found.")
       );
-      swapChildren(els.workspacesBody, empty);
+      replaceNodeChildren(els.workspacesBody, empty);
       return;
     }
 
@@ -240,7 +226,7 @@
     for (let projectIndex = 0; projectIndex < workspaces.projects.length; projectIndex += 1) {
       list.appendChild(buildWorkspaceCard(workspaces.projects[projectIndex], projectIndex));
     }
-    swapChildren(els.workspacesBody, list);
+    replaceNodeChildren(els.workspacesBody, list);
 
     const uiDesignerPanel = document.getElementById("panel-tab-ui-designer");
     if (

@@ -107,8 +107,7 @@
     projectFilter,
     baseTickets,
     totalCount,
-    byStatus,
-    swapChildren
+    byStatus
   ) {
     const statusBarFrag =
       typeof document.createDocumentFragment === "function"
@@ -175,8 +174,8 @@
       });
       appendStatusNode(btn);
     }
-    if (statusBarFrag) swapChildren(els.bossTicketsStatusBar, statusBarFrag);
-    else swapChildren(els.bossTicketsStatusBar, ...statusBarNodes);
+    if (statusBarFrag) replaceNodeChildren(els.bossTicketsStatusBar, statusBarFrag);
+    else replaceNodeChildren(els.bossTicketsStatusBar, ...statusBarNodes);
   }
 
   function buildBossTicketCard(ticket) {
@@ -246,10 +245,10 @@
     return card;
   }
 
-  function _renderBossTicketListDisclosure(filtered, visibleTickets, ticketsExpanded, swapChildren) {
+  function _renderBossTicketListDisclosure(filtered, visibleTickets, ticketsExpanded) {
     if (!els.bossTicketListDisclosure) return;
     if (filtered.length <= DEFAULT_BOSS_TICKETS_LIMIT) {
-      swapChildren(els.bossTicketListDisclosure);
+      replaceNodeChildren(els.bossTicketListDisclosure);
       els.bossTicketListDisclosure.classList.add("hidden");
       return;
     }
@@ -273,9 +272,9 @@
       const discFrag = document.createDocumentFragment();
       discFrag.appendChild(metaEl);
       discFrag.appendChild(toggleBtn);
-      swapChildren(els.bossTicketListDisclosure, discFrag);
+      replaceNodeChildren(els.bossTicketListDisclosure, discFrag);
     } else {
-      swapChildren(els.bossTicketListDisclosure, metaEl, toggleBtn);
+      replaceNodeChildren(els.bossTicketListDisclosure, metaEl, toggleBtn);
     }
     els.bossTicketListDisclosure.classList.remove("hidden");
   }
@@ -302,27 +301,12 @@
       byStatus = scopedCounts;
     }
 
-    const swapChildren =
-      typeof replaceNodeChildren === "function"
-        ? replaceNodeChildren
-        : (target, ...nodes) => {
-            if (!target) return;
-            if (typeof target.replaceChildren === "function") target.replaceChildren(...nodes);
-            else {
-              clearNode(target);
-              for (const child of nodes) {
-                if (child !== null && child !== undefined) target.appendChild(child);
-              }
-            }
-          };
-
     _renderBossTicketsStatusBar(
       ticketsPayload,
       projectFilter,
       baseTickets,
       totalCount,
-      byStatus,
-      swapChildren
+      byStatus
     );
 
     const statusFiltered =
@@ -360,9 +344,9 @@
             : "No tickets match this status filter."
         )
       );
-      swapChildren(els.bossTicketList, empty);
+      replaceNodeChildren(els.bossTicketList, empty);
       if (els.bossTicketListDisclosure) {
-        swapChildren(els.bossTicketListDisclosure);
+        replaceNodeChildren(els.bossTicketListDisclosure);
         els.bossTicketListDisclosure.classList.add("hidden");
       }
       return;
@@ -383,13 +367,13 @@
       if (listFrag) listFrag.appendChild(card);
       else listCards.push(card);
     }
-    if (listFrag) swapChildren(els.bossTicketList, listFrag);
-    else swapChildren(els.bossTicketList, ...listCards);
+    if (listFrag) replaceNodeChildren(els.bossTicketList, listFrag);
+    else replaceNodeChildren(els.bossTicketList, ...listCards);
 
     if (prevListScrollTop > 0) els.bossTicketList.scrollTop = prevListScrollTop;
     if (prevListScrollLeft > 0) els.bossTicketList.scrollLeft = prevListScrollLeft;
 
-    _renderBossTicketListDisclosure(filtered, visibleTickets, ticketsExpanded, swapChildren);
+    _renderBossTicketListDisclosure(filtered, visibleTickets, ticketsExpanded);
   }
 
   function renderBossTicketsOverview(ticketsPayload) {

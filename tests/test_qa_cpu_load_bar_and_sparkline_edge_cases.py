@@ -117,6 +117,7 @@ def _extract_cpu_and_tooltip_runtime(js: str) -> str:
             "findTooltipTrigger",
             "setCustomTooltip",
             "clearNode",
+            "replaceNodeChildren",
             "progressLevel",
             "cpuProgressLevel",
             "sanitizeCpuLoadSample",

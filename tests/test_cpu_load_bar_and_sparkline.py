@@ -499,6 +499,14 @@ function clearNode(node) {{
   node.children = [];
 }}
 
+function replaceNodeChildren(node, ...items) {{
+  if (!node) return;
+  clearNode(node);
+  for (const item of items) {{
+    if (item !== null && item !== undefined) node.appendChild(item);
+  }}
+}}
+
 function collectorStatusMeta(status) {{
   return {{ label: status || "OK", variant: "badge-ok" }};
 }}
