@@ -2,6 +2,11 @@
 
 All notable changes to `nostromo-hq` are documented in this file.
 
+## [v0.8.5] — 2026-12-14
+
+### Changed
+- **Overview Active Work First (`TKT-0271`):** Running crews and standalone quality chains now render above collapsed idle slots (one compact muted summary line instead of tall dashed idle cards), Standalone badge and Overview tab counts deduplicate quality chains and their inner audit loops, and running-crew card bottom rows stay on one line on mobile.
+
 ## [v0.8.4] — 2026-12-14
 
 ### Fixed

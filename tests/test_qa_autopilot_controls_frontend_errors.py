@@ -430,7 +430,7 @@ const flush = () => new Promise((r) => setTimeout(r, 25));
     true,
     "Mid-mutation poll after failed POST clobbered reverted switch state!"
   );
-  assert.strictEqual(ovBadge.textContent, "1 / 2 Active");
+  assert.strictEqual(ovBadge.textContent, "1 Running");
   assert.ok(ovNotice.textContent.includes("Disk read-only"));
   assert.ok(bossNotice.textContent.includes("Disk read-only"));
 

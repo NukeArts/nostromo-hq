@@ -346,8 +346,7 @@
     gap: 8px;
   }
 
-  .crew-slot-card.overview-crew-slot-card,
-  .overview-crew-slot-idle {
+  .crew-slot-card.overview-crew-slot-card {
     height: 80px;
     min-height: 80px;
     max-height: 80px;

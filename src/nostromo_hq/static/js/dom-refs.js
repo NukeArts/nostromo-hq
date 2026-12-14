@@ -60,6 +60,7 @@
     overviewActiveCrewsNotice: document.getElementById("overview-active-crews-notice"),
     overviewActiveCrewsGrid: document.getElementById("overview-active-crews-grid"),
     overviewStandaloneAgents: document.getElementById("overview-standalone-agents"),
+    overviewIdleSlotsLine: document.getElementById("overview-idle-slots-line"),
     overviewAuditLoopsStrip: document.getElementById("overview-audit-loops-strip"),
     overviewAutopilotControls: document.getElementById("overview-autopilot-controls"),
     overviewAutopilotToggleWrap: document.getElementById("overview-autopilot-toggle-wrap"),

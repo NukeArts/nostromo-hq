@@ -107,19 +107,6 @@
     return openCard;
   }
 
-  function buildOverviewIdleCrewSlotCard(slotLabel) {
-    const idleCard = el("div", "overview-crew-slot-idle");
-    idleCard.setAttribute("data-crew-slot", slotLabel);
-    idleCard.setAttribute("aria-label", `${slotLabel}: Idle — ready for next ticket`);
-    const dot = el("span", "overview-crew-slot-idle-dot");
-    dot.setAttribute("aria-hidden", "true");
-    idleCard.appendChild(dot);
-    idleCard.appendChild(
-      el("span", "overview-crew-slot-idle-text", `${slotLabel} · Idle — ready for next ticket`)
-    );
-    return idleCard;
-  }
-
   function getStandaloneAgentRuns(crewPayload) {
     const payload = crewPayload !== undefined ? crewPayload : state.latestCrew;
     return payload && Array.isArray(payload.standalone_runs) ? payload.standalone_runs : [];
@@ -131,7 +118,7 @@
     }
     const maxSlots = getMaxConcurrentCrews();
     const liveRuns = getLiveCrewRuns();
-    const standaloneRuns = getStandaloneAgentRuns(crewPayload);
+    const standaloneRuns = dedupeStandaloneRuns(getStandaloneAgentRuns(crewPayload));
     if (liveRuns.length === 0 && standaloneRuns.length === 0) {
       els.tabStatusOverview.textContent = "";
       els.tabStatusOverview.className = "badge badge-info tab-badge is-live-running hidden";
@@ -216,24 +203,17 @@
     const maxSlots = getMaxConcurrentCrews();
     const liveRuns = getLiveCrewRuns();
 
-    const standaloneRuns = getStandaloneAgentRuns(payload);
+    const allStandaloneRuns = getStandaloneAgentRuns(payload);
+    const standaloneRuns = dedupeStandaloneRuns(allStandaloneRuns);
     if (els.overviewActiveCrewsBadge) {
-      if (liveRuns.length === 0 && standaloneRuns.length === 0) {
-        els.overviewActiveCrewsBadge.textContent = "Idle";
-        els.overviewActiveCrewsBadge.className = "badge badge-neutral";
-      } else if (liveRuns.length === 0) {
-        els.overviewActiveCrewsBadge.textContent =
-          standaloneRuns.length === 1
-            ? "1 Standalone"
-            : `${standaloneRuns.length} Standalone`;
-        els.overviewActiveCrewsBadge.className = "badge badge-info is-live-running";
-      } else if (standaloneRuns.length > 0) {
-        els.overviewActiveCrewsBadge.textContent = `${liveRuns.length} / ${maxSlots} · +${standaloneRuns.length} Standalone`;
-        els.overviewActiveCrewsBadge.className = "badge badge-info is-live-running";
-      } else {
-        els.overviewActiveCrewsBadge.textContent = `${liveRuns.length} / ${maxSlots} Active`;
-        els.overviewActiveCrewsBadge.className = "badge badge-info is-live-running";
-      }
+      els.overviewActiveCrewsBadge.textContent = formatOverviewActiveBadge(
+        liveRuns.length,
+        standaloneRuns.length
+      );
+      els.overviewActiveCrewsBadge.className =
+        liveRuns.length === 0 && standaloneRuns.length === 0
+          ? "badge badge-neutral"
+          : "badge badge-info is-live-running";
     }
 
     if (els.overviewStandaloneAgents) {
@@ -241,13 +221,7 @@
       // (with direct "View in Boss →" jump) instead of duplicating giant full-width rows.
       const hasConsolidatedLoopStrip = Boolean(els.overviewAuditLoopsStrip);
       const visibleStandaloneRuns = hasConsolidatedLoopStrip
-        ? standaloneRuns.filter((sRun) => {
-            const rid = String((sRun && sRun.run_id) || "");
-            return (
-              !rid.startsWith("security-harden-loop:") &&
-              !rid.startsWith("refactor-audit-loop:")
-            );
-          })
+        ? allStandaloneRuns.filter((sRun) => !isAuditLoopStandaloneRun(sRun))
         : standaloneRuns;
 
       if (visibleStandaloneRuns.length === 0) {
@@ -263,13 +237,27 @@
     renderActiveCrewsNotices(payload);
 
     const slotCount = Math.max(1, maxSlots);
-    const cards = assignRunsToCrewSlots(liveRuns, slotCount).map((run, idx) => {
+    const slots = assignRunsToCrewSlots(liveRuns, slotCount);
+    const cards = [];
+    const openSlotLabels = [];
+    slots.forEach((run, idx) => {
       const slotLabel = `Crew ${idx + 1}`;
-      return run
-        ? buildActiveCrewSlotCard(run, slotLabel, { context: "overview" })
-        : buildOverviewIdleCrewSlotCard(slotLabel);
+      if (run) {
+        cards.push(buildActiveCrewSlotCard(run, slotLabel, { context: "overview" }));
+      } else {
+        openSlotLabels.push(slotLabel);
+      }
     });
+    els.overviewActiveCrewsGrid.classList.toggle("hidden", cards.length === 0);
     replaceNodeChildren(els.overviewActiveCrewsGrid, ...cards);
+    renderOverviewIdleLine(els.overviewIdleSlotsLine, openSlotLabels, liveRuns.length);
+    if (
+      state.latestAuditLoops &&
+      typeof renderOverviewAuditLoopsStrip === "function" &&
+      els.overviewAuditLoopsStrip
+    ) {
+      renderOverviewAuditLoopsStrip(state.latestAuditLoops);
+    }
   }
 
   function buildOverviewStandaloneAgentCard(sRun) {

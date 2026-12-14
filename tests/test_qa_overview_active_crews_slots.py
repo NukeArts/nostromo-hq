@@ -235,21 +235,18 @@ def test_overview_slot_pinning_collision_and_out_of_range_crew_ids() -> None:
     assert {item["ticket"] for item in collision} == {"TKT-A", "TKT-B"}
 
     lowercase_c2 = res["lowercaseCrew2"]
-    assert isinstance(lowercase_c2, list) and len(lowercase_c2) == 2
-    assert lowercase_c2[0]["cls"] == "overview-crew-slot-idle"
-    assert lowercase_c2[0]["slot"] == "Crew 1"
-    assert lowercase_c2[1]["ticket"] == "TKT-C"
+    assert isinstance(lowercase_c2, list) and len(lowercase_c2) == 1
+    assert lowercase_c2[0]["ticket"] == "TKT-C"
 
     out_of_range = res["outOfRangeCrew3"]
-    assert isinstance(out_of_range, list) and len(out_of_range) == 2
+    assert isinstance(out_of_range, list) and len(out_of_range) == 1
     assert out_of_range[0]["ticket"] == "TKT-D"
-    assert out_of_range[1]["cls"] == "overview-crew-slot-idle"
 
     three = res["threeRuns"]
     assert isinstance(three, dict)
     assert len(three["grid"]) == 3
     assert three["pill"] == "3/2"
-    assert three["badge"] == "3 / 2 Active"
+    assert three["badge"] == "3 Running"
 
     badge_multi = res["badgeMulti"]
     assert isinstance(badge_multi, dict)

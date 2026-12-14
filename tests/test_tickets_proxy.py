@@ -229,15 +229,13 @@ def test_index_renders_dynamic_crew_slots_and_static_etag_gzip(tmp_path: Path) -
     index_full = client.get("/")
     assert index_full.status_code == 200
     assert 'data-max-slots="6"' in index_full.text
-    for idx in range(1, 7):
-        assert f'data-crew-slot="Crew {idx}"' in index_full.text
+    assert 'data-crew-slot="Crew' not in index_full.text  # idle slots: one compact line
+    assert 'id="overview-idle-slots-line"' in index_full.text
 
     save_power_profile(settings, "quiet")
     index_quiet = client.get("/")
     assert index_quiet.status_code == 200
     assert 'data-max-slots="1"' in index_quiet.text
-    assert 'data-crew-slot="Crew 1"' in index_quiet.text
-    assert 'data-crew-slot="Crew 2"' not in index_quiet.text
 
     js_resp = client.get("/static/app.js", headers={"Accept-Encoding": "gzip"})
     assert js_resp.status_code == 200

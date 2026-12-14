@@ -77,4 +77,4 @@ def test_served_page_and_bundle_bytes_at_max_crew_capacity(monkeypatch) -> None:
         assert page.text.startswith(before)
         assert page.text.endswith(after)
         slots = page.text[len(before) : -len(after)]
-        assert re.findall(r'data-crew-slot="([^"]+)"', slots) == [f"Crew {i}" for i in range(1, 9)]
+        assert "data-crew-slot" not in slots

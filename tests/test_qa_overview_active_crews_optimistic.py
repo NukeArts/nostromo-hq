@@ -354,7 +354,7 @@ def test_start_crew_click_optimistically_syncs_overview_strip_and_tab_pill() -> 
     assert result["overviewPillHidden"] is False
     assert result["overviewPillText"] == "1/2"
     assert result["overviewPillAriaHidden"] == "false"
-    assert result["overviewBadgeText"] == "1 / 2 Active"
+    assert result["overviewBadgeText"] == "1 Running"
     assert result["occupiedCardCount"] == 1
     assert result["occupiedTicketKey"] == "TKT-0030"
 
@@ -668,7 +668,7 @@ def test_second_crew_optimistic_launch_and_collector_unavailable_recovery() -> N
     launch = res["afterLaunch"]
     assert launch["beforePill"] == "1/2"
     assert launch["pill"] == "2/2"
-    assert launch["badge"] == "2 / 2 Active"
+    assert launch["badge"] == "2 Running"
     assert launch["slots"] == [
         {"slot": "Crew 1", "ticket": "TKT-0029"},
         {"slot": "Crew 2", "ticket": "TKT-0030"},
@@ -680,10 +680,10 @@ def test_second_crew_optimistic_launch_and_collector_unavailable_recovery() -> N
     assert unavail["noticeHidden"] is False
     assert unavail["noticeDanger"] is True
     assert "<img src=x onerror=alert(1)>" in str(unavail["noticeText"])
-    assert unavail["slotCount"] == 2
+    assert unavail["slotCount"] == 0
     assert unavail["pillHidden"] is True
 
     recovered = res["recoveredState"]
     assert recovered["noticeHidden"] is True
-    assert recovered["slotCount"] == 2
+    assert recovered["slotCount"] == 0
     assert recovered["badge"] == "Idle"

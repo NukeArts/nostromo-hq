@@ -387,7 +387,13 @@
       return;
     }
     const loops = payload && Array.isArray(payload.loops) ? payload.loops : [];
-    const activeLoops = loops.filter((item) => item && item.running);
+    // Loops whose project already shows a running quality chain are listed under that chain.
+    const chainProjects = getQualityChainProjects(
+      state.latestCrew && state.latestCrew.standalone_runs
+    );
+    const activeLoops = loops.filter(
+      (item) => item && item.running && !chainProjects.has(String(item.project || ""))
+    );
     if (activeLoops.length === 0) {
       clearNode(els.overviewAuditLoopsStrip);
       els.overviewAuditLoopsStrip.classList.add("hidden");

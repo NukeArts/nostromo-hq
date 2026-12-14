@@ -67,16 +67,8 @@
           </div>
         </div>
         <div id="overview-active-crews-notice" class="alert-banner overview-active-crews-alert hidden" role="status"></div>
-        <div id="overview-active-crews-grid" class="overview-active-crews-grid" data-max-slots="2">
+        <div id="overview-active-crews-grid" class="overview-active-crews-grid hidden" data-max-slots="2">
           <!-- @overview-crew-slots -->
-          <div class="overview-crew-slot-idle" data-crew-slot="Crew 1" aria-label="Crew 1: Checking active crews">
-            <span class="overview-crew-slot-idle-dot" aria-hidden="true"></span>
-            <span class="overview-crew-slot-idle-text">Crew 1 · Checking…</span>
-          </div>
-          <div class="overview-crew-slot-idle" data-crew-slot="Crew 2" aria-label="Crew 2: Checking active crews">
-            <span class="overview-crew-slot-idle-dot" aria-hidden="true"></span>
-            <span class="overview-crew-slot-idle-text">Crew 2 · Checking…</span>
-          </div>
           <!-- /@overview-crew-slots -->
         </div>
         <div
@@ -90,6 +82,16 @@
           role="region"
           aria-label="Active autonomous audit loops"
         ></div>
+        <div
+          id="overview-idle-slots-line"
+          class="overview-idle-slots-line"
+          tabindex="0"
+          role="status"
+          aria-label="Checking active crews"
+        >
+          <span class="overview-idle-slots-dot" aria-hidden="true"></span>
+          <span class="overview-idle-slots-text">Checking active crews…</span>
+        </div>
         <div
           id="overview-overnight-pool-bar"
           class="overnight-pool-bar"

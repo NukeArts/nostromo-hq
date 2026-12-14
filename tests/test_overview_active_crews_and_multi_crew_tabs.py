@@ -441,7 +441,7 @@ def test_html_css_v16_cache_fixed_height_wcag_aa_and_hygiene(tmp_path: Path) -> 
         ".overview-active-crews-header",
         ".overview-active-crews-grid",
         ".overview-crew-slot-card",
-        ".overview-crew-slot-idle",
+        ".overview-idle-slots-line",
         "height: 82px;",
         "height: 80px;",
         ".agent-live-context-sep",
@@ -917,7 +917,7 @@ const hq = sandbox.__hq;
   );
 
   const grid = byId.get("overview-active-crews-grid");
-  assert.strictEqual(grid.children.length, 2);
+  assert.strictEqual(grid.children.length, 1);
   assert.strictEqual(grid.children[0].classList.contains("overview-crew-slot-card"), true);
   assert.strictEqual(grid.children[0].getAttribute("data-crew-slot"), "Crew 1");
   assert.strictEqual(
@@ -927,8 +927,6 @@ const hq = sandbox.__hq;
   assert.strictEqual(grid.children[0].querySelector(".crew-slot-env").textContent, "direct");
   assert.strictEqual(grid.children[0].textContent.includes("null"), false);
   assert.strictEqual(grid.children[0].textContent.includes("undefined"), false);
-  assert.strictEqual(grid.children[1].classList.contains("overview-crew-slot-idle"), true);
-  assert.strictEqual(grid.children[1].textContent, "Crew 2 · Idle — ready for next ticket");
 
   // 2. State transitions: 0 crews -> Crew 2 only -> 2 crews -> degraded error
   hq.renderCrewRuns({ status: "ok", max_concurrent_crews: 2, active_projects: [], runs: [] });
@@ -939,9 +937,7 @@ const hq = sandbox.__hq;
   );
   assert.strictEqual(byId.get("tab-status-overview").classList.contains("hidden"), true);
   assert.strictEqual(byId.get("tab-status-overview").getAttribute("aria-hidden"), "true");
-  assert.strictEqual(grid.children.length, 2);
-  assert.strictEqual(grid.children[0].textContent, "Crew 1 · Idle — ready for next ticket");
-  assert.strictEqual(grid.children[1].textContent, "Crew 2 · Idle — ready for next ticket");
+  assert.strictEqual(grid.children.length, 0);
 
   const runCrew2 = {
     ticket_id: 25,
@@ -970,28 +966,26 @@ const hq = sandbox.__hq;
   });
   const ovBadge = byId.get("overview-active-crews-badge");
   const ovPill = byId.get("tab-status-overview");
-  assert.strictEqual(ovBadge.textContent, "1 / 2 Active");
+  assert.strictEqual(ovBadge.textContent, "1 Running");
   assert.strictEqual(ovBadge.classList.contains("is-live-running"), true);
   assert.strictEqual(ovPill.classList.contains("hidden"), false);
   assert.strictEqual(ovPill.getAttribute("aria-hidden"), "false");
   assert.strictEqual(ovPill.textContent, "1/2");
   assert.strictEqual(ovPill.textContent.includes("•"), false);
   assert(ovPill.getAttribute("data-tooltip").includes("Crew 2 · TKT-0025 · QA + UI · C2/3"));
-  assert.strictEqual(grid.children[0].classList.contains("overview-crew-slot-idle"), true);
-  assert.strictEqual(grid.children[0].textContent, "Crew 1 · Idle — ready for next ticket");
-  assert.strictEqual(grid.children[1].classList.contains("overview-crew-slot-card"), true);
-  assert.strictEqual(grid.children[1].getAttribute("data-crew-slot"), "Crew 2");
+  assert.strictEqual(grid.children[0].classList.contains("overview-crew-slot-card"), true);
+  assert.strictEqual(grid.children[0].getAttribute("data-crew-slot"), "Crew 2");
   assert.strictEqual(
-    grid.children[1].querySelector(".crew-slot-stage").textContent,
+    grid.children[0].querySelector(".crew-slot-stage").textContent,
     "QA + UI · C2/3"
   );
   assert.strictEqual(
-    grid.children[1].querySelector(".crew-slot-env").textContent,
+    grid.children[0].querySelector(".crew-slot-env").textContent,
     "worktree · :18084"
   );
-  assert.strictEqual(findAll(grid.children[1], (n) => n.classList.contains("badge")).length, 2);
-  assert.strictEqual(grid.children[1].hasAttribute("title"), false);
-  const crew2Tip = grid.children[1].getAttribute("data-tooltip");
+  assert.strictEqual(findAll(grid.children[0], (n) => n.classList.contains("badge")).length, 2);
+  assert.strictEqual(grid.children[0].hasAttribute("title"), false);
+  const crew2Tip = grid.children[0].getAttribute("data-tooltip");
   assert(crew2Tip.includes("PID 55111"));
   assert(crew2Tip.includes("Branch: feat/TKT-0025"));
   assert(
@@ -1023,7 +1017,7 @@ const hq = sandbox.__hq;
     active_projects: ["nostromo-hq"],
     runs: [runCrew2, runCrew1],
   });
-  assert.strictEqual(ovBadge.textContent, "2 / 2 Active");
+  assert.strictEqual(ovBadge.textContent, "2 Running");
   assert.strictEqual(ovPill.textContent, "2/2");
   assert.strictEqual(grid.children[0].getAttribute("data-crew-slot"), "Crew 1");
   assert.strictEqual(grid.children[1].getAttribute("data-crew-slot"), "Crew 2");
@@ -1039,7 +1033,7 @@ const hq = sandbox.__hq;
   const ovNotice = byId.get("overview-active-crews-notice");
   assert.strictEqual(ovNotice.classList.contains("hidden"), false);
   assert.strictEqual(ovNotice.textContent, "crew-state unreadable");
-  assert.strictEqual(grid.children.length, 2);
+  assert.strictEqual(grid.children.length, 0);
 
   // 3. Click-to-Boss navigation (mobile 390px + conflicting filter + missing ticket)
   hq.renderCrewRuns({

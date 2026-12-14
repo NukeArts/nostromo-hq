@@ -128,26 +128,20 @@ _OVERVIEW_CREW_SLOTS_RE = re.compile(
     re.DOTALL,
 )
 _OVERVIEW_MAX_SLOTS_ATTR_RE = re.compile(
-    r'(<div id="overview-active-crews-grid" class="overview-active-crews-grid" '
+    r'(<div id="overview-active-crews-grid" class="overview-active-crews-grid hidden" '
     r'data-max-slots=")\d+(")'
 )
 
 
 def _render_overview_crew_slot_skeletons(max_slots: int) -> str:
-    """Render initial idle crew slot placeholders matching the active power profile."""
-    clamped = max(1, min(int(max_slots), 8))
-    cards = [
-        (
-            f'          <div class="overview-crew-slot-idle" data-crew-slot="Crew {idx}" '
-            f'aria-label="Crew {idx}: Checking active crews">\n'
-            '            <span class="overview-crew-slot-idle-dot" aria-hidden="true"></span>\n'
-            '            <span class="overview-crew-slot-idle-text">'
-            f"Crew {idx} · Checking…</span>\n"
-            "          </div>"
-        )
-        for idx in range(1, clamped + 1)
-    ]
-    return "\n".join(cards)
+    """Render the initial crew grid content.
+
+    Idle slots are summarised in one compact line (see ``overview-idle-slots-line``),
+    so no per-slot placeholder cards are rendered; ``max_slots`` only feeds the
+    ``data-max-slots`` attribute.
+    """
+    del max_slots
+    return ""
 
 
 def _etag_matches(if_none_match: str | None, etag: str) -> bool:
