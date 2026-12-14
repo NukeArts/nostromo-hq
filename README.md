@@ -1,6 +1,6 @@
 # nostromo-hq
 
-<!-- AUTO:VERSION --> **Current Version:** `v0.8.1` <!-- /AUTO:VERSION -->
+<!-- AUTO:VERSION --> **Current Version:** `v0.8.2` <!-- /AUTO:VERSION -->
 
 Lightweight, read-only local operational dashboard for the `nostromo` host and agent ecosystem.
 
@@ -29,6 +29,7 @@ By default, the server binds to `http://127.0.0.1:8080`.
 | --- | --- | --- |
 | `--host` | `NOSTROMO_HQ_HOST` | `127.0.0.1` |
 | `--port` | `NOSTROMO_HQ_PORT` | `8080` |
+| — | `NOSTROMO_HQ_ENABLE_DOCS` | disabled |
 | — | `NOSTROMO_HQ_HOST_PULSE_BIN` | auto (`PATH`, then `<workspace>/host-pulse/.venv/bin/host-pulse`) |
 | — | `NOSTROMO_HQ_WORKSPACE_DIR` | `~/workspace` |
 | — | `NOSTROMO_HQ_TELEMETRY_FILE` | `~/.agent-telemetry/runs.jsonl` |
@@ -40,6 +41,11 @@ By default, the server binds to `http://127.0.0.1:8080`.
 | — | `NOSTROMO_HQ_SECURITY_LOOPS_DIR` | `~/.local/share/nostromo-hq/security-loops` |
 | — | `NOSTROMO_HQ_REFACTOR_LOOPS_DIR` | `~/.local/share/nostromo-hq/refactor-loops` |
 | — | `NOSTROMO_HQ_WORKLOAD_USER` | current OS user |
+
+Set `NOSTROMO_HQ_ENABLE_DOCS` to `1`, `true`, or `yes` before starting the server to
+enable Swagger UI at `/api/docs` and the OpenAPI schema at `/openapi.json`. The setting
+ignores case and surrounding whitespace. All other values leave both routes disabled.
+Swagger UI loads its JavaScript and stylesheet from jsDelivr.
 
 ## Development
 

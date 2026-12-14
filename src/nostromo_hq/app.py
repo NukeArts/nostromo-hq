@@ -7,6 +7,7 @@ import base64
 import contextlib
 import hashlib
 import logging
+import os
 import re
 import sys
 import threading
@@ -17,6 +18,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -118,6 +120,9 @@ _STATIC_ASSET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("app.js", re.compile(r"/static/app\.js(?:\?v=[^\"'\s>]+)?")),
 )
 _INLINE_SCRIPT_RE = re.compile(r"<script>(.*?)</script>", re.DOTALL)
+_SWAGGER_DIST = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5"
+_SWAGGER_JS = f"{_SWAGGER_DIST}/swagger-ui-bundle.js"
+_SWAGGER_CSS = f"{_SWAGGER_DIST}/swagger-ui.css"
 _OVERVIEW_CREW_SLOTS_RE = re.compile(
     r"<!--\s*@overview-crew-slots\s*-->.*?<!--\s*/@overview-crew-slots\s*-->",
     re.DOTALL,
@@ -171,6 +176,14 @@ def _bundled_static_response(
     return Response(content=content, media_type=media_type, headers={"ETag": etag})
 
 
+def _inline_script_hashes(html: str) -> list[str]:
+    sources = []
+    for match in _INLINE_SCRIPT_RE.finditer(html):
+        digest = base64.b64encode(hashlib.sha256(match.group(1).encode("utf-8")).digest())
+        sources.append(f"'sha256-{digest.decode('ascii')}'")
+    return sources
+
+
 def _build_content_security_policy(static_dir: Path) -> str:
     """Build strict CSP allowing 'self' plus the SHA-256 hash of index.html's init script."""
     script_sources = ["'self'"]
@@ -178,9 +191,7 @@ def _build_content_security_policy(static_dir: Path) -> str:
     try:
         if index_path.is_file() and not index_path.is_symlink():
             html = index_path.read_text(encoding="utf-8")
-            for match in _INLINE_SCRIPT_RE.finditer(html):
-                digest = base64.b64encode(hashlib.sha256(match.group(1).encode("utf-8")).digest())
-                script_sources.append(f"'sha256-{digest.decode('ascii')}'")
+            script_sources.extend(_inline_script_hashes(html))
     except OSError:
         pass
     return (
@@ -194,6 +205,30 @@ def _build_content_security_policy(static_dir: Path) -> str:
         "base-uri 'self'; "
         "form-action 'self'"
     )
+
+
+async def _swagger_ui_html(request: Request) -> HTMLResponse:
+    """Keep the Swagger asset permissions on the generated documentation page alone."""
+    response = get_swagger_ui_html(
+        openapi_url=request.url_for("openapi").path,
+        title=f"{request.app.title} - Swagger UI",
+        swagger_js_url=_SWAGGER_JS,
+        swagger_css_url=_SWAGGER_CSS,
+        swagger_favicon_url="/favicon.ico",
+    )
+    hashes = _inline_script_hashes(response.body.decode("utf-8"))
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'none'; "
+        f"script-src {_SWAGGER_JS} {' '.join(hashes)}; "
+        f"style-src {_SWAGGER_CSS}; "
+        "img-src 'self' data:; "
+        "connect-src 'self'; "
+        "frame-ancestors 'none'; "
+        "base-uri 'self'; "
+        "object-src 'none'; "
+        "form-action 'self'"
+    )
+    return response
 
 
 def _hash_file_bytes(path: Path) -> str:
@@ -360,8 +395,7 @@ def _configure_middleware(app: FastAPI, settings: DashboardSettings) -> None:
             "Permissions-Policy",
             "camera=(), microphone=(), geolocation=()",
         )
-        if not path.startswith("/api/docs"):
-            response.headers.setdefault("Content-Security-Policy", csp_header)
+        response.headers.setdefault("Content-Security-Policy", csp_header)
         return response
 
     app.add_middleware(GZipMiddleware, minimum_size=1024)
@@ -450,14 +484,18 @@ def create_app(
 ) -> FastAPI:
     """Create and configure the nostromo-hq FastAPI application."""
     resolved_settings = settings or DashboardSettings.from_env()
+    enable_docs = os.getenv("NOSTROMO_HQ_ENABLE_DOCS", "").strip().lower() in {"1", "true", "yes"}
     app = FastAPI(
         title="nostromo-hq",
         description="Local operational dashboard and Uber Agent interface for the nostromo host",
         version="0.1.0",
-        docs_url="/api/docs",
+        docs_url=None,
+        openapi_url="/openapi.json" if enable_docs else None,
         redoc_url=None,
         lifespan=_build_lifespan(resolved_settings),
     )
+    if enable_docs:
+        app.add_route("/api/docs", _swagger_ui_html, include_in_schema=False)
     _wire_managers(app, resolved_settings, uber_agent_runner=uber_agent_runner)
     _configure_middleware(app, resolved_settings)
 
