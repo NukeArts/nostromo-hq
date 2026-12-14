@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
-from tests._static_bundle import extract_agent_view_bundle
+from tests._static_bundle import extract_agent_view_bundle, extract_inline_markdown_bundle
 
 
 class _StaticAssetParser(HTMLParser):
@@ -198,7 +198,7 @@ def test_app_js_has_zero_unsafe_dom_sinks_and_implements_dom_markdown_renderer(
     assert "MAX_MD_BLOCK_DEPTH" in js
     assert "MAX_MD_INLINE_DEPTH" in js
 
-    inline_fn = _extract_js_function(js, "renderInlineMarkdown")
+    inline_fn = extract_inline_markdown_bundle(js, _extract_js_function)
     assert "document.createDocumentFragment()" in inline_fn
     assert "document.createTextNode(" in inline_fn
     assert 'el("code", "md-inline-code"' in inline_fn

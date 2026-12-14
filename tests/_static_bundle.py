@@ -122,3 +122,16 @@ AGENT_VIEW_JS_FUNCTIONS: tuple[str, ...] = (
 def extract_agent_view_bundle(js: str, extractor: Callable[[str, str], str]) -> str:
     """Extract renderAgentView together with its modular agent-view helper functions."""
     return "\n\n".join(extractor(js, name) for name in AGENT_VIEW_JS_FUNCTIONS)
+
+
+INLINE_MARKDOWN_JS_FUNCTIONS: tuple[str, ...] = (
+    "consumeInlineCodeSpan",
+    "consumeInlineMarkdownLink",
+    "consumeInlineEmphasis",
+    "renderInlineMarkdown",
+)
+
+
+def extract_inline_markdown_bundle(js: str, extractor: Callable[[str, str], str]) -> str:
+    """Extract renderInlineMarkdown together with its inline-token helper functions."""
+    return "\n\n".join(extractor(js, name) for name in INLINE_MARKDOWN_JS_FUNCTIONS)

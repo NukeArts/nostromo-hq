@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
 from nostromo_hq.config import DashboardSettings
+from tests._static_bundle import extract_inline_markdown_bundle
 from tests._test_helpers import find_node_binary as _find_node_binary
 
 
@@ -163,7 +164,11 @@ def test_godel_probe1_adversarial_xss_and_malformed_markdown_across_all_4_surfac
         "renderStructuredInlineTokens",
         "populateStructuredTelemetryNote",
     ):
-        fn_src = _extract_js_function(js, fn_name)
+        fn_src = (
+            extract_inline_markdown_bundle(js, _extract_js_function)
+            if fn_name == "renderInlineMarkdown"
+            else _extract_js_function(js, fn_name)
+        )
         forbidden_tags = (
             r"img|script|iframe|object|embed|svg"
             if fn_name == "renderInlineMarkdown"
@@ -523,7 +528,11 @@ def test_godel_probe5_markdown_clamp_dom_state_fifo_safety_and_composer_invarian
         ("createClampableMarkdown", "!bodyEl.classList.contains(clampClass)"),
         ("createClampableNote", "!textEl.classList.contains(clampClass)"),
     ):
-        fn_src = _extract_js_function(js, fn_name)
+        fn_src = (
+            extract_inline_markdown_bundle(js, _extract_js_function)
+            if fn_name == "renderInlineMarkdown"
+            else _extract_js_function(js, fn_name)
+        )
         assert expected_expr in fn_src
 
     # 3. Composer mode resets to "write" on ticket switch, empty submit, successful submit, and

@@ -93,6 +93,56 @@ def test_archive_endpoint_preserved() -> None:
             80,
             ("bindUberPopstateAndSwipeEvents",),
         ),
+        (
+            "uber-agent-swipe-open.js",
+            "bindUberAgentSwipeOpenGesture",
+            50,
+            (
+                "readSingleTouchPoint",
+                "resetUberSwipePreview",
+                "handleUberSwipeOpenTouchStart",
+                "handleUberSwipeOpenTouchMove",
+                "handleUberSwipeOpenTouchEnd",
+            ),
+        ),
+        (
+            "telemetry-kpis.js",
+            "resolveOverviewTelemetryMetrics",
+            75,
+            (
+                "computePassRatePercent",
+                "computeFallbackTelemetryMetrics",
+            ),
+        ),
+        (
+            "markdown.js",
+            "renderInlineMarkdown",
+            60,
+            (
+                "consumeInlineCodeSpan",
+                "consumeInlineMarkdownLink",
+                "consumeInlineEmphasis",
+            ),
+        ),
+        (
+            "ticket-estimator.js",
+            "renderBossEffortAdvisor",
+            60,
+            (
+                "buildAdvisorMetricsRow",
+                "buildAdvisorOvernightActions",
+            ),
+        ),
+        (
+            "project-modal.js",
+            "renderArchivedProjectsList",
+            25,
+            (
+                "restoreArchivedProject",
+                "permanentlyDeleteArchivedProject",
+                "buildArchivedProjectCard",
+            ),
+        ),
     ],
 )
 def test_refactored_frontend_coordinators_and_helpers(
@@ -105,3 +155,26 @@ def test_refactored_frontend_coordinators_and_helpers(
     for helper in helpers:
         assert re.search(rf"^  (?:async )?function {helper}\(", src, re.M), f"{filename}:{helper}"
     assert _function_length(src, entry_fn) <= max_lines
+
+
+def test_tkt0301_extracted_helpers_stay_compact_and_modular() -> None:
+    """Verify TKT-0301 touch handlers stay <= 50 lines and files stay within modularity budget."""
+    swipe_src = (JS_DIR / "uber-agent-swipe-open.js").read_text(encoding="utf-8")
+    for fn_name in (
+        "readSingleTouchPoint",
+        "resetUberSwipePreview",
+        "handleUberSwipeOpenTouchStart",
+        "handleUberSwipeOpenTouchMove",
+        "handleUberSwipeOpenTouchEnd",
+    ):
+        assert _function_length(swipe_src, fn_name) <= 50, fn_name
+
+    for filename in (
+        "uber-agent-swipe-open.js",
+        "telemetry-kpis.js",
+        "markdown.js",
+        "ticket-estimator.js",
+        "project-modal.js",
+    ):
+        line_count = len((JS_DIR / filename).read_text(encoding="utf-8").splitlines())
+        assert line_count <= 800, f"{filename} exceeded 800 lines ({line_count})"

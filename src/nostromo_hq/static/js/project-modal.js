@@ -312,6 +312,137 @@
     }
   }
 
+  async function restoreArchivedProject(name, button) {
+    button.disabled = true;
+    button.textContent = "Restoring…";
+    setNotice(els.archivedProjectsError, null);
+    try {
+      const resp = await fetch(`/api/projects/${encodeURIComponent(name)}/restore`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ restart_service: true }),
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => null);
+        throw new Error((err && err.detail) || `Restore failed (HTTP ${resp.status})`);
+      }
+      const updated = await fetchArchivedProjectsCount();
+      renderArchivedProjectsList(updated);
+      if (typeof refreshAll === "function") {
+        void refreshAll({ quiet: true });
+      }
+    } catch (err) {
+      setNotice(
+        els.archivedProjectsError,
+        err && err.message ? err.message : "Failed to restore project.",
+        true
+      );
+      button.disabled = false;
+      button.textContent = "Restore";
+    }
+  }
+
+  async function permanentlyDeleteArchivedProject(name, confirmName, button) {
+    button.disabled = true;
+    button.textContent = "Deleting…";
+    setNotice(els.archivedProjectsError, null);
+    try {
+      const resp = await fetch(`/api/projects/${encodeURIComponent(name)}/archive`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ confirm_name: confirmName }),
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => null);
+        throw new Error((err && err.detail) || `Delete failed (HTTP ${resp.status})`);
+      }
+      const updated = await fetchArchivedProjectsCount();
+      renderArchivedProjectsList(updated);
+    } catch (err) {
+      setNotice(
+        els.archivedProjectsError,
+        err && err.message ? err.message : "Failed to permanently delete project.",
+        true
+      );
+      button.disabled = false;
+      button.textContent = "Confirm Permanent Delete";
+    }
+  }
+
+  function buildArchivedProjectCard(item) {
+    const card = el("div", "archived-project-card");
+    const top = el("div", "archived-project-top");
+    const ident = el("div", "archived-project-ident");
+    ident.appendChild(el("span", "archived-project-name mono", item.name));
+    if (item.had_service) {
+      ident.appendChild(el("span", "badge badge-info", "Service"));
+    }
+    if (item.had_data_dir) {
+      ident.appendChild(el("span", "badge badge-neutral", "Data"));
+    }
+    top.appendChild(ident);
+
+    const actions = el("div", "archived-project-actions");
+    const restoreBtn = el("button", "btn-secondary", "Restore");
+    restoreBtn.type = "button";
+    restoreBtn.addEventListener("click", () => {
+      void restoreArchivedProject(item.name, restoreBtn);
+    });
+
+    const delBtn = el("button", "btn-danger-outline", "Delete Permanently");
+    delBtn.type = "button";
+    actions.appendChild(restoreBtn);
+    actions.appendChild(delBtn);
+    top.appendChild(actions);
+    card.appendChild(top);
+
+    const metaParts = [
+      `Archived ${formatTimestamp(item.archived_at)}`,
+      formatBytes(item.size_bytes || 0),
+    ];
+    if (item.last_commit_sha) {
+      metaParts.push(
+        `${item.last_commit_sha}${item.last_commit_subject ? ` ${item.last_commit_subject}` : ""}`
+      );
+    }
+    card.appendChild(el("div", "archived-project-meta mono", metaParts.join(" · ")));
+
+    const confirmWrap = el("div", "archive-delete-confirm-box hidden");
+    const input = el("textarea", "archive-delete-input");
+    input.rows = 1;
+    input.placeholder = `Type "${item.name}" to confirm`;
+    input.setAttribute("aria-label", `Type ${item.name} to confirm permanent delete`);
+    const confirmDelBtn = el("button", "btn-danger-outline", "Confirm Permanent Delete");
+    confirmDelBtn.type = "button";
+    confirmDelBtn.disabled = true;
+    const cancelDelBtn = el("button", "btn-ghost", "Cancel");
+    cancelDelBtn.type = "button";
+
+    input.addEventListener("input", () => {
+      confirmDelBtn.disabled = input.value.trim() !== item.name;
+    });
+    cancelDelBtn.addEventListener("click", () => {
+      input.value = "";
+      confirmDelBtn.disabled = true;
+      confirmWrap.classList.add("hidden");
+    });
+    delBtn.addEventListener("click", () => {
+      confirmWrap.classList.toggle("hidden");
+      if (!confirmWrap.classList.contains("hidden") && typeof input.focus === "function") {
+        input.focus();
+      }
+    });
+    confirmDelBtn.addEventListener("click", () => {
+      void permanentlyDeleteArchivedProject(item.name, input.value.trim(), confirmDelBtn);
+    });
+
+    confirmWrap.appendChild(input);
+    confirmWrap.appendChild(confirmDelBtn);
+    confirmWrap.appendChild(cancelDelBtn);
+    card.appendChild(confirmWrap);
+    return card;
+  }
+
   function renderArchivedProjectsList(items) {
     if (!els.archivedProjectsList) return;
     clearNode(els.archivedProjectsList);
@@ -322,124 +453,7 @@
       return;
     }
     for (const item of items) {
-      const card = el("div", "archived-project-card");
-      const top = el("div", "archived-project-top");
-      const ident = el("div", "archived-project-ident");
-      ident.appendChild(el("span", "archived-project-name mono", item.name));
-      if (item.had_service) {
-        ident.appendChild(el("span", "badge badge-info", "Service"));
-      }
-      if (item.had_data_dir) {
-        ident.appendChild(el("span", "badge badge-neutral", "Data"));
-      }
-      top.appendChild(ident);
-
-      const actions = el("div", "archived-project-actions");
-      const restoreBtn = el("button", "btn-secondary", "Restore");
-      restoreBtn.type = "button";
-      restoreBtn.addEventListener("click", async () => {
-        restoreBtn.disabled = true;
-        restoreBtn.textContent = "Restoring…";
-        setNotice(els.archivedProjectsError, null);
-        try {
-          const resp = await fetch(`/api/projects/${encodeURIComponent(item.name)}/restore`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Accept: "application/json" },
-            body: JSON.stringify({ restart_service: true }),
-          });
-          if (!resp.ok) {
-            const err = await resp.json().catch(() => null);
-            throw new Error((err && err.detail) || `Restore failed (HTTP ${resp.status})`);
-          }
-          const updated = await fetchArchivedProjectsCount();
-          renderArchivedProjectsList(updated);
-          if (typeof refreshAll === "function") {
-            void refreshAll({ quiet: true });
-          }
-        } catch (err) {
-          setNotice(
-            els.archivedProjectsError,
-            err && err.message ? err.message : "Failed to restore project.",
-            true
-          );
-          restoreBtn.disabled = false;
-          restoreBtn.textContent = "Restore";
-        }
-      });
-
-      const delBtn = el("button", "btn-danger-outline", "Delete Permanently");
-      delBtn.type = "button";
-      actions.appendChild(restoreBtn);
-      actions.appendChild(delBtn);
-      top.appendChild(actions);
-      card.appendChild(top);
-
-      const metaParts = [
-        `Archived ${formatTimestamp(item.archived_at)}`,
-        formatBytes(item.size_bytes || 0),
-      ];
-      if (item.last_commit_sha) {
-        metaParts.push(`${item.last_commit_sha}${item.last_commit_subject ? ` ${item.last_commit_subject}` : ""}`);
-      }
-      card.appendChild(el("div", "archived-project-meta mono", metaParts.join(" · ")));
-
-      const confirmWrap = el("div", "archive-delete-confirm-box hidden");
-      const input = el("textarea", "archive-delete-input");
-      input.rows = 1;
-      input.placeholder = `Type "${item.name}" to confirm`;
-      input.setAttribute("aria-label", `Type ${item.name} to confirm permanent delete`);
-      const confirmDelBtn = el("button", "btn-danger-outline", "Confirm Permanent Delete");
-      confirmDelBtn.type = "button";
-      confirmDelBtn.disabled = true;
-      const cancelDelBtn = el("button", "btn-ghost", "Cancel");
-      cancelDelBtn.type = "button";
-
-      input.addEventListener("input", () => {
-        confirmDelBtn.disabled = input.value.trim() !== item.name;
-      });
-      cancelDelBtn.addEventListener("click", () => {
-        input.value = "";
-        confirmDelBtn.disabled = true;
-        confirmWrap.classList.add("hidden");
-      });
-      delBtn.addEventListener("click", () => {
-        confirmWrap.classList.toggle("hidden");
-        if (!confirmWrap.classList.contains("hidden") && typeof input.focus === "function") {
-          input.focus();
-        }
-      });
-      confirmDelBtn.addEventListener("click", async () => {
-        confirmDelBtn.disabled = true;
-        confirmDelBtn.textContent = "Deleting…";
-        setNotice(els.archivedProjectsError, null);
-        try {
-          const resp = await fetch(`/api/projects/${encodeURIComponent(item.name)}/archive`, {
-            method: "DELETE",
-            headers: { "Content-Type": "application/json", Accept: "application/json" },
-            body: JSON.stringify({ confirm_name: input.value.trim() }),
-          });
-          if (!resp.ok) {
-            const err = await resp.json().catch(() => null);
-            throw new Error((err && err.detail) || `Delete failed (HTTP ${resp.status})`);
-          }
-          const updated = await fetchArchivedProjectsCount();
-          renderArchivedProjectsList(updated);
-        } catch (err) {
-          setNotice(
-            els.archivedProjectsError,
-            err && err.message ? err.message : "Failed to permanently delete project.",
-            true
-          );
-          confirmDelBtn.disabled = false;
-          confirmDelBtn.textContent = "Confirm Permanent Delete";
-        }
-      });
-
-      confirmWrap.appendChild(input);
-      confirmWrap.appendChild(confirmDelBtn);
-      confirmWrap.appendChild(cancelDelBtn);
-      card.appendChild(confirmWrap);
-      els.archivedProjectsList.appendChild(card);
+      els.archivedProjectsList.appendChild(buildArchivedProjectCard(item));
     }
   }
 
