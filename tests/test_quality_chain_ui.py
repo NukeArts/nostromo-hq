@@ -37,7 +37,7 @@ def test_tkt0144_modularity_css_tokens_hover_cls_and_xss_hygiene() -> None:
         Path("src/nostromo_hq/collectors/_quality_chain_state.py"),
         Path("src/nostromo_hq/collectors/quality_chain.py"),
         Path("src/nostromo_hq/routes/quality_chain.py"),
-        Path("src/nostromo_hq/static/css/28-quality-chain.css"),
+        Path("src/nostromo_hq/static/css/quality-chain.css"),
         Path("src/nostromo_hq/static/js/38l-quality-chain.js"),
         Path("src/nostromo_hq/static/partials/03-boss-and-agents.html"),
         Path("src/nostromo_hq/static/partials/04-modals-projects.html"),
@@ -49,7 +49,7 @@ def test_tkt0144_modularity_css_tokens_hover_cls_and_xss_hygiene() -> None:
         lines = (REPO_ROOT / rel).read_text(encoding="utf-8").splitlines()
         assert len(lines) <= 800, f"{rel} exceeded 800-line modularity budget ({len(lines)})"
 
-    css_text = (STATIC_DIR / "css" / "28-quality-chain.css").read_text(encoding="utf-8")
+    css_text = (STATIC_DIR / "css" / "quality-chain.css").read_text(encoding="utf-8")
     assert re.search(r"#[0-9a-fA-F]{3,8}\b", css_text) is None, "Hardcoded hex in CSS"
     assert re.search(r"\b(?:rgb|rgba|hsl|hsla)\s*\(", css_text) is None, "Hardcoded rgb/hsl in CSS"
     assert "999px" not in css_text, "Disallowed 999px radius in CSS"

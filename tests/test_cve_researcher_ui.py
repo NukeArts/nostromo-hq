@@ -40,7 +40,7 @@ def test_tkt0143_modularity_css_tokens_and_xss_hygiene() -> None:
         Path("src/nostromo_hq/cve_watch.py"),
         Path("src/nostromo_hq/routes/dependencies.py"),
         Path("src/nostromo_hq/static/partials/05c-modal-dependencies.html"),
-        Path("src/nostromo_hq/static/css/27-dependencies-cve.css"),
+        Path("src/nostromo_hq/static/css/dependencies-cve.css"),
         Path("src/nostromo_hq/static/js/38g-dependencies.js"),
         Path("src/nostromo_hq/static/js/38h-dependencies-render.js"),
         Path("src/nostromo_hq/static/js/38j-dependencies-cve.js"),
@@ -51,7 +51,7 @@ def test_tkt0143_modularity_css_tokens_and_xss_hygiene() -> None:
         assert len(lines) <= 800, f"{rel} has {len(lines)} lines (> 800)"
 
     # CSS: zero hardcoded hex/rgb/hsl colors, zero 999px stadium radii
-    cve_css = (STATIC_DIR / "css" / "27-dependencies-cve.css").read_text(encoding="utf-8")
+    cve_css = (STATIC_DIR / "css" / "dependencies-cve.css").read_text(encoding="utf-8")
     assert re.search(r"#[0-9a-fA-F]{3,8}\b", cve_css) is None
     assert re.search(r"\b(?:rgb|rgba|hsl|hsla)\s*\(", cve_css) is None
     assert "999px" not in cve_css

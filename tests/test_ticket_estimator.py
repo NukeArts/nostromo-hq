@@ -463,7 +463,7 @@ def test_estimates_endpoint_degrades_cleanly_when_tickets_offline(
 def test_frontend_static_guardrails_css_tokens_and_file_sizes(tmp_path: Path) -> None:
     """Verifies CSS token discipline, zero hardcoded hex, zero bad DOM patterns, and file sizes."""
     repo_root = Path(__file__).resolve().parents[1]
-    css_path = repo_root / "src" / "nostromo_hq" / "static" / "css" / "22-ticket-estimator.css"
+    css_path = repo_root / "src" / "nostromo_hq" / "static" / "css" / "ticket-estimator.css"
     js_path = repo_root / "src" / "nostromo_hq" / "static" / "js" / "38c-ticket-estimator.js"
     estimator_py = repo_root / "src" / "nostromo_hq" / "collectors" / "ticket_estimator.py"
 
@@ -482,7 +482,7 @@ def test_frontend_static_guardrails_css_tokens_and_file_sizes(tmp_path: Path) ->
         assert line_count <= 800, f"{src_file.name} exceeds 800 lines ({line_count})"
 
     css_text = css_path.read_text(encoding="utf-8")
-    # Zero hardcoded hex or rgb/rgba colors in 22-ticket-estimator.css
+    # Zero hardcoded hex or rgb/rgba colors in ticket-estimator.css
     assert re.search(r"#[0-9a-fA-F]{3,8}\b", css_text) is None
     assert re.search(r"\brgba?\s*\(", css_text) is None
     assert "font-variant-numeric: tabular-nums;" in css_text

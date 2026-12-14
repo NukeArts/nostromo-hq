@@ -2,7 +2,7 @@
 
 Probes unstated invariants around the Cycle 3 fixes:
 1. Full materialized `/static/styles.css` cascade & specificity audit: verifies
-   `24-refactor-audit.css` loads after `09-flow-markdown-prose.css`, `Large`/`XL`
+   `refactor-audit.css` loads after `flow-markdown-prose.css`, `Large`/`XL`
    selectors outrank `html[data-text-size="large"] .md-prose`, headings/tables/
    code blocks scale monotonically, CSS braces are balanced with zero color
    literals, and `@media (max-width: 720px)` wrap/34px tap rules are not
@@ -64,14 +64,14 @@ def test_godel_c3_materialized_css_cascade_specificity_and_mobile_rules() -> Non
     assert "no-cache" in resp.headers.get("cache-control", "").lower()
     bundle_css = resp.text
 
-    ref_css = (STATIC_DIR / "css" / "24-refactor-audit.css").read_text(encoding="utf-8")
+    ref_css = (STATIC_DIR / "css" / "refactor-audit.css").read_text(encoding="utf-8")
 
-    # 1. Balanced braces and zero hard-coded color literals in 24-refactor-audit.css
-    assert ref_css.count("{") == ref_css.count("}"), "Unbalanced braces in 24-refactor-audit.css"
+    # 1. Balanced braces and zero hard-coded color literals in refactor-audit.css
+    assert ref_css.count("{") == ref_css.count("}"), "Unbalanced braces in refactor-audit.css"
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b", ref_css)
     assert not re.search(r"\b(?:rgba?|hsla?)\(", ref_css)
 
-    # 2. Cascade order in materialized bundle: 24-refactor-audit after 09-flow-markdown-prose
+    # 2. Cascade order in materialized bundle: refactor-audit after flow-markdown-prose
     idx_global_large = bundle_css.find('html[data-text-size="large"] .md-prose')
     idx_ref_base = bundle_css.find(".ref-audit-body .md-prose")
     idx_ref_lg = bundle_css.find(".ref-audit-body.is-font-lg .md-prose")
@@ -92,7 +92,7 @@ def test_godel_c3_materialized_css_cascade_specificity_and_mobile_rules() -> Non
     assert xl_table_spec > global_table_spec
 
     # 4. Monotonic scaling across headings (h1-h4), tables, and code blocks
-    base_md_css = (STATIC_DIR / "css" / "09-flow-markdown-prose.css").read_text(encoding="utf-8")
+    base_md_css = (STATIC_DIR / "css" / "flow-markdown-prose.css").read_text(encoding="utf-8")
 
     def _px(css_text: str, pattern: str) -> float:
         m = re.search(pattern, css_text)

@@ -656,14 +656,16 @@ vm.runInContext(code, ctx, { timeout: 5000 });
 
 def test_godel_probe_5_dual_theme_wcag_aa_zero_hover_cls_tooltip_and_mobile_390px() -> None:
     """GÖDEL Probe 5: WCAG AA contrast (Dark & Light), 0px hover CLS, unclipped tooltip, 390px."""
-    tokens_css = (STATIC_DIR / "css" / "01-styles-part.css").read_text(encoding="utf-8")
-    tooltip_css = (STATIC_DIR / "css" / "06-styles-part.css").read_text(encoding="utf-8")
-    est_css = (STATIC_DIR / "css" / "22-ticket-estimator.css").read_text(encoding="utf-8")
+    tokens_css = (STATIC_DIR / "css" / "tokens-and-header.css").read_text(encoding="utf-8")
+    tooltip_css = (STATIC_DIR / "css" / "pipeline-and-workflow-graph.css").read_text(
+        encoding="utf-8"
+    )
+    est_css = (STATIC_DIR / "css" / "ticket-estimator.css").read_text(encoding="utf-8")
 
     light_tokens = _parse_css_tokens(tokens_css, 'html[data-theme="light"]')
     dark_tokens = _parse_css_tokens(tokens_css, ":root")
 
-    # All 12 foreground/background pairings in 22-ticket-estimator.css must meet WCAG AA >= 4.5:1
+    # All 12 foreground/background pairings in ticket-estimator.css must meet WCAG AA >= 4.5:1
     pairs = (
         ("--text-secondary", "--bg-input"),
         ("--warn-text", "--warn-bg"),
@@ -683,7 +685,7 @@ def test_godel_probe_5_dual_theme_wcag_aa_zero_hover_cls_tooltip_and_mobile_390p
                 f"WCAG AA contrast failure in {theme_name}: {fg_var} on {bg_var} = {ratio:.2f}:1"
             )
 
-    # Zero hover layout shift: no :hover geometry mutations in 22-ticket-estimator.css
+    # Zero hover layout shift: no :hover geometry mutations in ticket-estimator.css
     assert ":hover" not in est_css
 
     # Unclipped tooltip invariant on .nostromo-tooltip

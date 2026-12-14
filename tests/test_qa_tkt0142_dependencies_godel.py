@@ -269,7 +269,7 @@ FROM alpine AS alpine
 
 def test_godel_probe6_light_theme_drift_toggle_hover_wcag_aa_contrast() -> None:
     """Hovering active #deps-drift-toggle must meet >= 4.5:1 WCAG AA contrast in Light & Dark."""
-    deps_css = (STATIC_DIR / "css" / "25-dependencies.css").read_text(encoding="utf-8")
+    deps_css = (STATIC_DIR / "css" / "dependencies.css").read_text(encoding="utf-8")
     all_css = read_bundled_css(STATIC_DIR)
 
     def _tokens(pattern: str) -> dict[str, str]:

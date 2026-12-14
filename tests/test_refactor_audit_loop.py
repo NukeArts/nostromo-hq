@@ -326,7 +326,7 @@ def test_refactor_loop_api_mutual_exclusion_and_symlink_guard(tmp_path: Path) ->
 
 def test_refactor_audit_frontend_assets_css_no_hex_and_js_workflow_graph() -> None:
     html = materialized_index_html_path().read_text(encoding="utf-8")
-    css = (STATIC_DIR / "css" / "24-refactor-audit.css").read_text(encoding="utf-8")
+    css = (STATIC_DIR / "css" / "refactor-audit.css").read_text(encoding="utf-8")
     full_css = materialized_styles_css_path().read_text(encoding="utf-8")
     js_path = materialized_app_js_path()
     js = js_path.read_text(encoding="utf-8")
@@ -353,7 +353,7 @@ def test_refactor_audit_frontend_assets_css_no_hex_and_js_workflow_graph() -> No
     )
     assert " title=" not in partial_html
 
-    # Zero hex color literals in 24-refactor-audit.css
+    # Zero hex color literals in refactor-audit.css
     assert re.search(r"#[0-9a-fA-F]{3,8}\b", css) is None
     assert ".wf-node.is-warn" in full_css
     assert "#ref-audit-modal" in js

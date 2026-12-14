@@ -479,7 +479,7 @@ def test_godel_frontend_xss_escape_stack_maximize_scroll_lock_and_poll_teardown(
     # Static hygiene checks: zero innerHTML/eval/keydown/title=/hardcoded colors, <= 800 lines
     ref_js = (STATIC_DIR / "js" / "38e-refactor-audit.js").read_text(encoding="utf-8")
     loop_js = (STATIC_DIR / "js" / "38f-refactor-audit-loop.js").read_text(encoding="utf-8")
-    ref_css = (STATIC_DIR / "css" / "24-refactor-audit.css").read_text(encoding="utf-8")
+    ref_css = (STATIC_DIR / "css" / "refactor-audit.css").read_text(encoding="utf-8")
     proj_html = (STATIC_DIR / "partials" / "04-modals-projects.html").read_text(encoding="utf-8")
     ref_html = (STATIC_DIR / "partials" / "05b-modal-refactor-audit.html").read_text(
         encoding="utf-8"

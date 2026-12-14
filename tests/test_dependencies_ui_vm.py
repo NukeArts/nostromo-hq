@@ -41,7 +41,7 @@ def test_frontend_static_hygiene_dual_theme_and_modularity() -> None:
         Path("src/nostromo_hq/collectors/dependencies_sbom.py"),
         Path("src/nostromo_hq/routes/dependencies.py"),
         Path("src/nostromo_hq/static/partials/05c-modal-dependencies.html"),
-        Path("src/nostromo_hq/static/css/25-dependencies.css"),
+        Path("src/nostromo_hq/static/css/dependencies.css"),
         Path("src/nostromo_hq/static/js/38g-dependencies.js"),
         Path("src/nostromo_hq/static/js/38h-dependencies-render.js"),
     ]
@@ -58,7 +58,7 @@ def test_frontend_static_hygiene_dual_theme_and_modularity() -> None:
         assert '"wheel"' not in js_src and "'wheel'" not in js_src
 
     # CSS dual-theme tokens, layout geometry, & concentric radii guardrails
-    css_src = (STATIC_DIR / "css" / "25-dependencies.css").read_text(encoding="utf-8")
+    css_src = (STATIC_DIR / "css" / "dependencies.css").read_text(encoding="utf-8")
     assert re.search(r"#[0-9a-fA-F]{3,8}\b", css_src) is None
     assert re.search(r"\b(?:rgb|rgba|hsl|hsla)\s*\(", css_src) is None
     assert "999px" not in css_src

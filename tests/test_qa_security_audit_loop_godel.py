@@ -592,8 +592,8 @@ main().catch((err) => {
 
 def test_godel_light_dark_contrast_and_zero_hover_cls() -> None:
     """GÖDEL Probe 5: Light/Dark WCAG AA contrast (>= 4.5:1) and 0px hover CLS on loop strip."""
-    tokens_css = (STATIC_DIR / "css" / "01-styles-part.css").read_text(encoding="utf-8")
-    loop_css = (STATIC_DIR / "css" / "22-security-audit-loop.css").read_text(encoding="utf-8")
+    tokens_css = (STATIC_DIR / "css" / "tokens-and-header.css").read_text(encoding="utf-8")
+    loop_css = (STATIC_DIR / "css" / "security-audit-loop.css").read_text(encoding="utf-8")
     bundled_css_bytes, _ = get_bundled_css(STATIC_DIR)
     bundled_css = bundled_css_bytes.decode("utf-8")
 
@@ -800,7 +800,7 @@ def test_godel_extreme_corrupt_json_types_and_mobile_scroll_rules(tmp_path: Path
     assert d["history"][0]["ticket_keys"] == []
 
     # Verify mobile CSS unifies scroll on .sec-audit-modal without mid-word title breaks
-    loop_css = (STATIC_DIR / "css" / "22-security-audit-loop.css").read_text(encoding="utf-8")
+    loop_css = (STATIC_DIR / "css" / "security-audit-loop.css").read_text(encoding="utf-8")
     mobile_block = loop_css.split("@media (max-width: 720px)", 1)[1]
     assert "overflow-y: auto;" in mobile_block
     assert "overscroll-behavior: contain;" in mobile_block

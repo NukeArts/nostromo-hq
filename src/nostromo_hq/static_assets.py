@@ -26,6 +26,41 @@ _STATIC_ASSET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("app.js", re.compile(r"/static/app\.js(?:\?v=[^\"'\s>]+)?")),
 )
 
+# Explicit CSS cascade order for ``src/nostromo_hq/static/css/``.
+# Modules listed here are concatenated first in this exact sequence; any unlisted
+# ``*.css`` files (e.g. in isolated test fixtures) are appended sorted by filename.
+CSS_BUNDLE_ORDER: tuple[str, ...] = (
+    "tokens-and-header.css",
+    "layout-and-metrics.css",
+    "workspaces-and-telemetry.css",
+    "prose-clamping-and-workloads.css",
+    "containers-and-boss-tickets.css",
+    "pipeline-and-workflow-graph.css",
+    "crew-friction-and-agent-strip.css",
+    "agent-artifacts-and-markdown.css",
+    "flow-markdown-prose.css",
+    "responsive-breakpoints.css",
+    "project-overview-drawer.css",
+    "boss-dialogue-modal.css",
+    "uber-agent-drawer.css",
+    "lightbox-docs-and-workloads.css",
+    "hardware-thermals-and-archive.css",
+    "draggable-modals-and-charts.css",
+    "activity-timeline-and-design-entry.css",
+    "standalone-agents-and-services.css",
+    "design-studio-stages.css",
+    "design-studio-finalize-and-mobile.css",
+    "overnight-pool.css",
+    "security-audit-loop.css",
+    "ticket-estimator.css",
+    "refactor-audit.css",
+    "audit-loops-meta.css",
+    "dependencies.css",
+    "workspace-quality.css",
+    "dependencies-cve.css",
+    "quality-chain.css",
+)
+
 
 def _hash_bytes(data: bytes) -> str:
     """Compute a deterministic 8-char lowercase SHA-256 digest."""
@@ -84,19 +119,38 @@ def _assemble_bundle(
     suffix: str,
     fallback_name: str,
     wrap_iife: bool = False,
+    manifest_order: tuple[str, ...] | None = None,
 ) -> tuple[bytes, str] | None:
     """Assemble and cache a modular static bundle (or fall back to a single file)."""
     resolved_dir = static_dir.resolve()
     subdir = resolved_dir / subdir_name
     if subdir.is_dir() and not subdir.is_symlink():
-        parts = sorted(
+        discovered = [
             p
             for p in subdir.iterdir()
             if not p.is_symlink()
             and p.is_file()
             and p.suffix == suffix
             and p.resolve().is_relative_to(resolved_dir)
-        )
+        ]
+        if manifest_order:
+            by_name = {p.name: p for p in discovered}
+            ordered: list[Path] = []
+            seen: set[str] = set()
+            for name in manifest_order:
+                if name in seen:
+                    continue
+                path = by_name.get(name)
+                if path is not None:
+                    ordered.append(path)
+                    seen.add(name)
+            unlisted = sorted(
+                (p for p in discovered if p.name not in seen),
+                key=lambda p: p.name,
+            )
+            parts = ordered + unlisted
+        else:
+            parts = sorted(discovered)
     else:
         parts = []
 
@@ -171,6 +225,7 @@ def get_bundled_css(static_dir: Path) -> tuple[bytes, str] | None:
         suffix=".css",
         fallback_name="styles.css",
         wrap_iife=False,
+        manifest_order=CSS_BUNDLE_ORDER,
     )
 
 

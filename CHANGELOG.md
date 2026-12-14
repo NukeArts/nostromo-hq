@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.7.1] — 2026-12-14
+
+### Changed
+- **Semantic Domain CSS Modules & Explicit Bundle Manifest (`TKT-0175`):** Renamed all 29 numbered/generic CSS modules under `src/nostromo_hq/static/css/` to human-readable domain filenames via pure `git mv` and introduced an explicit `CSS_BUNDLE_ORDER` manifest in `src/nostromo_hq/static_assets.py` preserving exact pre-refactor cascade order and byte-for-byte bundle parity (`346023` bytes, `sha256[:8] == f99c9a0c`), backed by bidirectional manifest/naming/line-budget guardrail tests.
+
 ## [v0.7.0] — 2026-12-14
 
 ### Added

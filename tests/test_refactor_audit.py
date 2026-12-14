@@ -681,7 +681,7 @@ def test_refactor_audit_css_mobile_wrap_prose_scaling_and_tap_targets() -> None:
         / "nostromo_hq"
         / "static"
         / "css"
-        / "24-refactor-audit.css"
+        / "refactor-audit.css"
     ).read_text(encoding="utf-8")
 
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b", css)
