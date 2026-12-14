@@ -557,6 +557,64 @@
     return parts.join(" · ");
   }
 
+  function formatCrewEffortLabel(effort, { compact = false } = {}) {
+    if (!effort || typeof effort !== "string") return "";
+    const norm = effort.trim().toLowerCase();
+    if (!norm) return "";
+    if (norm === "medium") return compact ? "med" : "Medium";
+    if (norm === "low") return compact ? "low" : "Low";
+    if (norm === "high") return compact ? "high" : "High";
+    if (norm === "xhigh") return compact ? "xhigh" : "XHigh";
+    return compact ? norm : norm.charAt(0).toUpperCase() + norm.slice(1);
+  }
+
+  function formatCrewFastTrackLabel(fastTrack, { compact = false } = {}) {
+    if (!fastTrack || typeof fastTrack !== "string") return "";
+    const norm = fastTrack.trim().toLowerCase();
+    if (!norm) return "";
+    if (norm === "full") return compact ? "" : "Full";
+    if (norm === "fast_3" || norm === "fast-3") return compact ? "fast-3" : "Fast-3";
+    if (norm === "fast_2" || norm === "fast-2") return compact ? "fast-2" : "Fast-2";
+    return compact ? norm.replace(/_/g, "-") : norm.replace(/_/g, "-");
+  }
+
+  function formatCrewEngineLabel(engine) {
+    if (!engine || typeof engine !== "string") return "";
+    const norm = engine.trim().toLowerCase();
+    if (norm === "codex") return "Codex";
+    if (norm === "agy") return "AGY";
+    return engine.trim();
+  }
+
+  function formatCrewRuntimeBadge(run) {
+    if (!run) return "";
+    const rawModel = typeof run.active_model === "string" ? run.active_model.trim() : "";
+    const rawEffort = typeof run.active_effort === "string" ? run.active_effort.trim().toLowerCase() : "";
+    let modelPart = rawModel;
+    if (modelPart && rawEffort && modelPart.toLowerCase().endsWith(`-${rawEffort}`)) {
+      modelPart = modelPart.slice(0, -(rawEffort.length + 1));
+    }
+    const leadPart = modelPart || formatCrewEngineLabel(run.active_engine);
+    const effortPart = formatCrewEffortLabel(run.active_effort, { compact: true });
+    const fastPart = formatCrewFastTrackLabel(run.fast_track, { compact: true });
+    return [leadPart, effortPart, fastPart].filter(Boolean).join(" · ");
+  }
+
+  function formatCrewRuntimeTooltipLine(run) {
+    if (!run) return "";
+    const parts = [];
+    const eng = formatCrewEngineLabel(run.active_engine);
+    if (eng) parts.push(`Engine: ${eng}`);
+    if (typeof run.active_model === "string" && run.active_model.trim()) {
+      parts.push(`Model: ${run.active_model.trim()}`);
+    }
+    const eff = formatCrewEffortLabel(run.active_effort, { compact: false });
+    if (eff) parts.push(`Effort: ${eff}`);
+    const pipe = formatCrewFastTrackLabel(run.fast_track, { compact: false });
+    if (pipe) parts.push(`Pipeline: ${pipe}`);
+    return parts.join(" · ");
+  }
+
   function formatCrewRunLiveTooltip(run) {
     if (!run) {
       return "";
@@ -578,6 +636,10 @@
       .join(" · ");
     if (head) {
       lines.push(head);
+    }
+    const runtimeLine = formatCrewRuntimeTooltipLine(run);
+    if (runtimeLine) {
+      lines.push(runtimeLine);
     }
     if (research) {
       lines.push("Read-only research mode (no repository or worktree modifications)");

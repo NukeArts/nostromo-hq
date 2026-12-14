@@ -42,6 +42,7 @@ from nostromo_hq.collectors.crew_parsing import (
     _read_log_for_parsing,
     _sanitize_failure_reason,
     _sanitize_friction_summary,
+    extract_latest_runtime_from_log,
     parse_crew_log,
 )
 from nostromo_hq.collectors.crew_proc import (
@@ -215,6 +216,14 @@ class CrewManager:
             stage_started_at = _parse_optional_str(payload.get("stage_started_at"))
             stage_timings = _parse_stage_timings(payload.get("stage_timings"))
             total_duration_sec = _parse_non_negative_int(payload.get("total_duration_sec"))
+            log_file_str = _parse_optional_str(payload.get("log_file")) or ""
+            raw_engine = _parse_optional_str(payload.get("active_engine"))
+            active_engine = raw_engine.lower() if raw_engine else None
+            active_model = _parse_optional_str(payload.get("active_model"))
+            raw_effort = _parse_optional_str(payload.get("active_effort"))
+            active_effort = raw_effort.lower() if raw_effort else None
+            raw_fast_track = _parse_optional_str(payload.get("fast_track"))
+            fast_track = raw_fast_track.lower() if raw_fast_track else None
 
             friction_summary: str | None = None
             failure_reason: str | None = None
@@ -269,6 +278,12 @@ class CrewManager:
                 is_research=is_research,
             )
 
+            if status == "running" and active_model is None and log_file_str:
+                fb_engine, fb_model, fb_effort = extract_latest_runtime_from_log(Path(log_file_str))
+                active_engine = active_engine or fb_engine
+                active_model = active_model or fb_model
+                active_effort = active_effort or fb_effort
+
             discovered.append(
                 CrewRunInfo(
                     ticket_id=ticket_id,
@@ -280,7 +295,7 @@ class CrewManager:
                     finished_at=finished_at,
                     exit_code=exit_code,
                     skip_ui=skip_ui,
-                    log_file=_parse_optional_str(payload.get("log_file")) or "",
+                    log_file=log_file_str,
                     log_tail="",
                     command=_parse_optional_str(payload.get("command")) or "",
                     current_cycle=current_cycle,
@@ -302,6 +317,10 @@ class CrewManager:
                     title=title,
                     branch=branch,
                     updated_at=updated_at,
+                    active_engine=active_engine,
+                    active_model=active_model,
+                    active_effort=active_effort,
+                    fast_track=fast_track,
                 )
             )
 

@@ -131,6 +131,9 @@ class _TrackedCrewRun:
             ui_port=self.ui_port,
             title=self.title,
             branch=self.branch,
+            active_engine=parsed.active_engine,
+            active_model=parsed.active_model,
+            active_effort=parsed.active_effort,
         )
 
 
@@ -197,6 +200,10 @@ def _merge_memory_and_state_run(mem: CrewRunInfo, state: CrewRunInfo) -> CrewRun
         title=state.title or mem.title,
         branch=state.branch or mem.branch,
         updated_at=state.updated_at or mem.updated_at,
+        active_engine=state.active_engine or mem.active_engine,
+        active_model=state.active_model or mem.active_model,
+        active_effort=state.active_effort or mem.active_effort,
+        fast_track=state.fast_track or mem.fast_track,
     )
 
 

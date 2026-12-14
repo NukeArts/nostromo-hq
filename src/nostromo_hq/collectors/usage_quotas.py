@@ -21,7 +21,12 @@ from nostromo_hq.collectors.timeline_helpers import (
     _normalize_crew_id,
     _normalize_ticket_key,
 )
+from nostromo_hq.collectors.usage_quotas_codex import (
+    clear_codex_usage_cache,
+    collect_codex_usage_and_quotas,
+)
 from nostromo_hq.collectors.usage_quotas_transcripts import (
+    ParsedUsageTranscript,
     clear_transcript_usage_cache,
     discover_safe_transcript_files,
     get_cached_usage_transcript,
@@ -79,6 +84,7 @@ def clear_usage_quotas_caches() -> None:
     with _QUOTA_CACHE_LOCK:
         _QUOTA_CACHE.clear()
     clear_transcript_usage_cache()
+    clear_codex_usage_cache()
 
 
 def _now_iso(now_dt: datetime | None = None) -> str:
@@ -87,12 +93,19 @@ def _now_iso(now_dt: datetime | None = None) -> str:
 
 
 def classify_model_pool(model: str) -> ModelPool:
-    """Classify a model name into gemini, claude (Claude & GPT), or other."""
+    """Classify a model name into gemini, claude, openai (OpenAI Codex), or other."""
     lowered = model.strip().lower()
-    if "claude" in lowered or "gpt" in lowered:
+    if "claude" in lowered:
         return "claude"
     if "gemini" in lowered:
         return "gemini"
+    if (
+        lowered.startswith(("gpt-", "o1-", "o3-", "o4-", "codex"))
+        or lowered in {"gpt", "o1", "o3", "o4"}
+        or "codex" in lowered
+        or "gpt-" in lowered
+    ):
+        return "openai"
     return "other"
 
 
@@ -278,17 +291,21 @@ def _compute_share_pct(part: int, whole: int) -> float:
 def _resolve_crew_primary_pool(
     gemini_tokens: int,
     claude_tokens: int,
+    openai_tokens: int,
     other_tokens: int,
     turns: int,
 ) -> CrewPrimaryPool:
-    if turns <= 0 and (gemini_tokens + claude_tokens + other_tokens) <= 0:
+    if turns <= 0 and (gemini_tokens + claude_tokens + openai_tokens + other_tokens) <= 0:
         return "idle"
-    if gemini_tokens > 0 and claude_tokens > 0:
-        return "mixed"
-    if claude_tokens > 0:
-        return "claude"
+    active_known: list[CrewPrimaryPool] = []
     if gemini_tokens > 0:
-        return "gemini"
+        active_known.append("gemini")
+    if claude_tokens > 0:
+        active_known.append("claude")
+    if openai_tokens > 0:
+        active_known.append("openai")
+    if len(active_known) == 1 and other_tokens <= 0:
+        return active_known[0]
     return "mixed"
 
 
@@ -302,6 +319,7 @@ def _empty_crew_bucket() -> dict[str, Any]:
         "output_tokens": 0,
         "gemini_tokens": 0,
         "claude_tokens": 0,
+        "openai_tokens": 0,
         "other_tokens": 0,
         "models": set(),
     }
@@ -357,6 +375,20 @@ def collect_usage_quotas(
         now_mono=now_mono,
         now_dt=resolved_now,
     )
+    codex_transcripts, codex_rl = collect_codex_usage_and_quotas(settings, window_start_ts)
+    if codex_rl is not None and codex_rl.buckets:
+        merged_buckets = [*quota.buckets, *codex_rl.buckets]
+        if quota.status != "ok":
+            quota = QuotaSnapshot(
+                status="ok",
+                fetched_at=codex_rl.fetched_at or _now_iso(resolved_now),
+                cached=False,
+                error=None,
+                buckets=merged_buckets,
+            )
+        else:
+            quota = quota.model_copy(update={"buckets": merged_buckets})
+
     ticket_projects, active_by_crew, observed_crews = _hydrate_active_crews(
         settings,
         crew_manager,
@@ -368,11 +400,18 @@ def collect_usage_quotas(
     pool_acc: dict[ModelPool, dict[str, int]] = {
         "gemini": {"turns": 0, "total_tokens": 0},
         "claude": {"turns": 0, "total_tokens": 0},
+        "openai": {"turns": 0, "total_tokens": 0},
         "other": {"turns": 0, "total_tokens": 0},
     }
 
     roots = resolve_transcript_roots(settings, brain_dirs=brain_dirs)
     transcript_files = discover_safe_transcript_files(roots, window_start_ts)
+    parsed_transcripts: list[ParsedUsageTranscript] = []
+    for file_path in transcript_files:
+        parsed_item = get_cached_usage_transcript(file_path)
+        if parsed_item is not None and parsed_item.events:
+            parsed_transcripts.append(parsed_item)
+    parsed_transcripts.extend(codex_transcripts)
 
     total_sessions = 0
     total_turns = 0
@@ -380,9 +419,8 @@ def collect_usage_quotas(
     total_cache = 0
     total_output = 0
 
-    for file_path in transcript_files:
-        parsed = get_cached_usage_transcript(file_path)
-        if parsed is None or not parsed.events:
+    for parsed in parsed_transcripts:
+        if not parsed.events:
             continue
         if parsed.max_ts is not None and parsed.max_ts < window_start_ts:
             continue
@@ -484,6 +522,7 @@ def collect_usage_quotas(
             primary_pool=_resolve_crew_primary_pool(
                 crew_acc[cid]["gemini_tokens"],
                 crew_acc[cid]["claude_tokens"],
+                crew_acc[cid]["openai_tokens"],
                 crew_acc[cid]["other_tokens"],
                 crew_acc[cid]["turns"],
             ),
@@ -555,10 +594,17 @@ def collect_usage_quotas(
         ),
         PoolSummary(
             pool="claude",
-            label="Claude & GPT",
+            label="Claude",
             turns=pool_acc["claude"]["turns"],
             total_tokens=pool_acc["claude"]["total_tokens"],
             share_pct=_compute_share_pct(pool_acc["claude"]["total_tokens"], grand_total),
+        ),
+        PoolSummary(
+            pool="openai",
+            label="OpenAI Codex",
+            turns=pool_acc["openai"]["turns"],
+            total_tokens=pool_acc["openai"]["total_tokens"],
+            share_pct=_compute_share_pct(pool_acc["openai"]["total_tokens"], grand_total),
         ),
     ]
     if pool_acc["other"]["turns"] > 0 or pool_acc["other"]["total_tokens"] > 0:

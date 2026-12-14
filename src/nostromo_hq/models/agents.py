@@ -440,6 +440,10 @@ class CrewRunInfo(BaseModel):
     title: str | None = None
     branch: str | None = None
     updated_at: str | None = None
+    active_engine: str | None = None
+    active_model: str | None = None
+    active_effort: str | None = None
+    fast_track: str | None = None
 
 
 class StandaloneAgentRun(BaseModel):

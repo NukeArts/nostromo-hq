@@ -104,9 +104,24 @@
   function formatPoolLabel(pool) {
     if (pool === "gemini") return "Gemini";
     if (pool === "claude") return "Claude";
+    if (pool === "openai") return "OpenAI Codex";
     if (pool === "mixed") return "Mixed";
     if (pool === "other") return "Other";
     return "Idle";
+  }
+
+  function formatPoolShortLabel(pool) {
+    if (pool === "gemini") return "Gemini";
+    if (pool === "claude") return "Claude";
+    if (pool === "openai") return "Codex";
+    if (pool === "other") return "Other";
+    return formatPoolLabel(pool);
+  }
+
+  function poolBadgeClass(poolKey) {
+    return poolKey === "openai"
+      ? "uq-pool-badge is-pool-openai uq-pool-openai"
+      : `uq-pool-badge is-pool-${poolKey}`;
   }
 
   function syncUsageWindowButtons() {
@@ -135,7 +150,7 @@
 
     if (!quota) {
       if (dom.quotaStatusMeta) {
-        dom.quotaStatusMeta.textContent = usageQuotasUi.loading ? "Querying agy usage…" : "—";
+        dom.quotaStatusMeta.textContent = usageQuotasUi.loading ? "Querying live quotas…" : "—";
       }
       dom.quotaGrid.appendChild(el("div", "uq-empty-card", "Loading live account quotas…"));
       return;
@@ -155,7 +170,7 @@
     const buckets = Array.isArray(quota.buckets) ? quota.buckets : [];
     if (quota.status !== "ok" || buckets.length === 0) {
       const fallbackMsg =
-        quota.error || "Live account quotas unavailable (agy usage did not return buckets).";
+        quota.error || "Live account quotas unavailable (no agy or Codex quota buckets found).";
       dom.quotaGrid.appendChild(el("div", "uq-empty-card is-warn", fallbackMsg));
       return;
     }
@@ -209,7 +224,7 @@
       if (dom.kpiCacheVal) dom.kpiCacheVal.textContent = "—";
       if (dom.kpiCacheSub) dom.kpiCacheSub.textContent = "Prompt cache read ratio";
       if (dom.kpiPoolVal) dom.kpiPoolVal.textContent = "—";
-      if (dom.kpiPoolSub) dom.kpiPoolSub.textContent = "Gemini vs Claude & GPT";
+      if (dom.kpiPoolSub) dom.kpiPoolSub.textContent = "Gemini · Claude · Codex";
       if (dom.kpiTurnsVal) dom.kpiTurnsVal.textContent = "—";
       if (dom.kpiTurnsSub) dom.kpiTurnsSub.textContent = "Across sessions in window";
       return;
@@ -237,16 +252,30 @@
       dom.kpiCacheSub.textContent = `${formatCompactTokens(cacheTok)} cached of ${formatCompactTokens(inTok + cacheTok)} prompt`;
     }
 
-    const gemPool = pools.find((p) => p && p.pool === "gemini");
-    const claudePool = pools.find((p) => p && p.pool === "claude");
-    const gemPct = gemPool ? Number(gemPool.share_pct) || 0 : 0;
-    const claudePct = claudePool ? Number(claudePool.share_pct) || 0 : 0;
+    const activePools = pools.filter(
+      (p) => p && ((Number(p.total_tokens) || 0) > 0 || (Number(p.share_pct) || 0) > 0)
+    );
     if (dom.kpiPoolVal) {
       dom.kpiPoolVal.textContent =
-        totalTok > 0 ? `${Math.round(gemPct)}% / ${Math.round(claudePct)}%` : "0% / 0%";
+        totalTok > 0 && activePools.length > 0
+          ? activePools.map((p) => `${Math.round(Number(p.share_pct) || 0)}%`).join(" / ")
+          : "0%";
     }
     if (dom.kpiPoolSub) {
-      dom.kpiPoolSub.textContent = `Gemini ${gemPct.toFixed(1)}% · Claude/GPT ${claudePct.toFixed(1)}%`;
+      if (totalTok > 0 && activePools.length > 0) {
+        dom.kpiPoolSub.textContent = activePools
+          .map((p) => `${formatPoolShortLabel(p.pool)} ${Math.round(Number(p.share_pct) || 0)}%`)
+          .join(" · ");
+        setCustomTooltip(
+          dom.kpiPoolSub,
+          activePools
+            .map((p) => `${formatPoolLabel(p.pool)} ${(Number(p.share_pct) || 0).toFixed(1)}%`)
+            .join(" · ")
+        );
+      } else {
+        dom.kpiPoolSub.textContent = "Gemini · Claude · Codex";
+        setCustomTooltip(dom.kpiPoolSub, null);
+      }
     }
 
     if (dom.kpiTurnsVal) {
@@ -335,7 +364,7 @@
       const poolTd = el("td");
       const poolKey = String(row.primary_pool || "idle");
       poolTd.appendChild(
-        el("span", `uq-pool-badge is-pool-${poolKey}`, formatPoolLabel(poolKey))
+        el("span", poolBadgeClass(poolKey), formatPoolLabel(poolKey))
       );
       tr.appendChild(poolTd);
 
@@ -406,7 +435,7 @@
 
       const poolKey = String(row.pool || "other");
       const poolTd = el("td");
-      poolTd.appendChild(el("span", `uq-pool-badge is-pool-${poolKey}`, formatPoolLabel(poolKey)));
+      poolTd.appendChild(el("span", poolBadgeClass(poolKey), formatPoolLabel(poolKey)));
       tr.appendChild(poolTd);
 
       tr.appendChild(el("td", "is-num mono", formatExactInteger(row.turns)));

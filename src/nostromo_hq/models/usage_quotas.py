@@ -11,12 +11,12 @@ from nostromo_hq.models._types import CollectorStatus
 UsageWindow = Literal["6h", "24h", "7d"]
 QuotaSeverity = Literal["ok", "warn", "danger"]
 QuotaStatus = Literal["ok", "unavailable", "error"]
-CrewPrimaryPool = Literal["gemini", "claude", "mixed", "idle"]
-ModelPool = Literal["gemini", "claude", "other"]
+CrewPrimaryPool = Literal["gemini", "claude", "openai", "mixed", "idle"]
+ModelPool = Literal["gemini", "claude", "openai", "other"]
 
 
 class QuotaBucket(BaseModel):
-    """Single live account quota limit parsed from `agy usage`."""
+    """Single live account quota limit parsed from `agy usage` or Codex rate limits."""
 
     provider_group: str
     window_label: str
@@ -83,7 +83,7 @@ class TicketUsageRow(BaseModel):
 
 
 class PoolSummary(BaseModel):
-    """Aggregated token share for a provider pool (Gemini, Claude / GPT, Other)."""
+    """Aggregated token share for a provider pool (Gemini, Claude, OpenAI Codex, Other)."""
 
     pool: str
     label: str

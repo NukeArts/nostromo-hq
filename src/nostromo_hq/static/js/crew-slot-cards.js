@@ -73,6 +73,16 @@
       }
       foot.appendChild(elapsedSpan);
     }
+    const runtimeLabel =
+      typeof formatCrewRuntimeBadge === "function" ? formatCrewRuntimeBadge(run) : "";
+    if (runtimeLabel) {
+      const engKey = run.active_engine ? String(run.active_engine).trim().toLowerCase() : "";
+      const rtClass =
+        engKey === "codex"
+          ? "crew-slot-runtime is-engine-codex mono"
+          : "crew-slot-runtime mono";
+      foot.appendChild(el("span", rtClass, runtimeLabel));
+    }
     const envEl = el("span", "crew-slot-env mono", envLabel);
     setCustomTooltip(envEl, formatCrewWorktreeTooltip(run));
     foot.appendChild(envEl);

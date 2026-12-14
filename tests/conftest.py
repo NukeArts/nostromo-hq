@@ -24,6 +24,15 @@ def _isolate_host_power_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     )
 
 
+@pytest.fixture(autouse=True)
+def _isolate_host_codex_sessions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep tests deterministic regardless of live host ~/.codex/sessions JSONL files."""
+    monkeypatch.setattr(
+        "nostromo_hq.config.DEFAULT_CODEX_SESSIONS_DIR",
+        tmp_path / "_isolated_codex_sessions",
+    )
+
+
 @pytest.fixture
 def dashboard_settings(tmp_path: Path) -> DashboardSettings:
     """Provide an isolated DashboardSettings instance rooted in ``tmp_path``."""

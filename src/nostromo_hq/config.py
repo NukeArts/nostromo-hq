@@ -26,6 +26,7 @@ DEFAULT_CREW_TIMELINE_PATH = (
 )
 DEFAULT_TRANSCRIPTS_DIR = Path.home() / ".gemini" / "antigravity-cli" / "brain"
 DEFAULT_IDE_BRAIN_DIR = Path.home() / ".gemini" / "antigravity" / "brain"
+DEFAULT_CODEX_SESSIONS_DIR = Path.home() / ".codex" / "sessions"
 DEFAULT_PROC_NET_DEV_PATH = Path("/proc/net/dev")
 DEFAULT_NET_COUNTERS_PATH = Path.home() / ".local" / "share" / "nostromo-hq" / "net-counters.jsonl"
 DEFAULT_AUTOPILOT_STATE_DIR = Path.home() / ".local" / "share" / "nostromo-autopilot"
@@ -74,6 +75,7 @@ class DashboardSettings(BaseModel):
     runs_jsonl_path: Path | None = None
     transcripts_dir: Path = Field(default_factory=lambda: DEFAULT_TRANSCRIPTS_DIR)
     ide_brain_dir: Path = Field(default_factory=lambda: DEFAULT_IDE_BRAIN_DIR)
+    codex_sessions_dir: Path = Field(default_factory=lambda: DEFAULT_CODEX_SESSIONS_DIR)
     proc_net_dev_path: Path = Field(default_factory=lambda: DEFAULT_PROC_NET_DEV_PATH)
     net_counters_path: Path = Field(default_factory=lambda: DEFAULT_NET_COUNTERS_PATH)
     autopilot_state_dir: Path = Field(default_factory=lambda: DEFAULT_AUTOPILOT_STATE_DIR)
@@ -205,6 +207,13 @@ class DashboardSettings(BaseModel):
             else DEFAULT_IDE_BRAIN_DIR
         )
 
+        raw_codex_sessions_dir = os.environ.get("NOSTROMO_HQ_CODEX_SESSIONS_DIR")
+        codex_sessions_dir = (
+            Path(raw_codex_sessions_dir.strip()).expanduser()
+            if raw_codex_sessions_dir and raw_codex_sessions_dir.strip()
+            else DEFAULT_CODEX_SESSIONS_DIR
+        )
+
         raw_proc_net_dev = os.environ.get("NOSTROMO_HQ_PROC_NET_DEV_FILE")
         proc_net_dev_path = (
             Path(raw_proc_net_dev.strip()).expanduser()
@@ -319,6 +328,7 @@ class DashboardSettings(BaseModel):
             crew_timeline_path=crew_timeline_path,
             transcripts_dir=transcripts_dir,
             ide_brain_dir=ide_brain_dir,
+            codex_sessions_dir=codex_sessions_dir,
             proc_net_dev_path=proc_net_dev_path,
             net_counters_path=net_counters_path,
             autopilot_state_dir=autopilot_state_dir,

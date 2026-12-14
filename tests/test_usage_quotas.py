@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from nostromo_hq.app import create_app
 from nostromo_hq.collectors.crew import CrewManager
 from nostromo_hq.collectors.usage_quotas import (
+    classify_model_pool,
     clear_usage_quotas_caches,
     collect_quota_snapshot,
     collect_usage_quotas,
@@ -36,6 +37,7 @@ def _make_settings(tmp_path: Path, *, max_crews_profile: str = "full") -> Dashbo
     return DashboardSettings(
         ide_brain_dir=tmp_path / "ide-brain",
         transcripts_dir=tmp_path / "cli-brain",
+        codex_sessions_dir=tmp_path / "codex-sessions",
         crew_state_dir=tmp_path / "crew-state",
         crew_log_dir=tmp_path / "crew-runs",
         autopilot_state_dir=tmp_path / "autopilot",
@@ -385,7 +387,10 @@ def test_collect_usage_quotas_crews_pools_window_and_symlink_safety(tmp_path: Pa
         assert p7d.totals["total_tokens"] == 14100
         pools_by_key = {p.pool: p for p in p7d.pools}
         assert pools_by_key["gemini"].total_tokens == 6700
-        assert pools_by_key["claude"].total_tokens == 7400
+        assert pools_by_key["claude"].total_tokens == 3000
+        assert pools_by_key["openai"].total_tokens == 4400
+        by_crew_7d = {c.crew_id: c for c in p7d.crews}
+        assert by_crew_7d["IDE / Other"].primary_pool == "openai"
 
 
 def test_usage_quotas_api_route_and_query_validation(tmp_path: Path) -> None:
@@ -423,3 +428,298 @@ def test_usage_quotas_api_route_and_query_validation(tmp_path: Path) -> None:
 
         resp_bad = client.get("/api/usage-quotas?window=99d")
         assert resp_bad.status_code == 422
+
+
+def _write_codex_session(
+    root: Path,
+    rel_path: str,
+    records: list[dict[str, object]],
+    *,
+    mtime: float | None = None,
+) -> Path:
+    path = root / rel_path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        "\n".join(json.dumps(rec) for rec in records) + "\n",
+        encoding="utf-8",
+    )
+    if mtime is not None:
+        os.utime(path, (mtime, mtime))
+    return path
+
+
+def test_classify_model_pool_three_providers() -> None:
+    """Model pool classifier routes Gemini, Claude, and OpenAI Codex models accurately."""
+    assert classify_model_pool("gemini-4-neon-high") == "gemini"
+    assert classify_model_pool("claude-sonnet-5-5-medium") == "claude"
+    assert classify_model_pool("gpt-6.3-astra") == "openai"
+    assert classify_model_pool("gpt-5.3-codex") == "openai"
+    assert classify_model_pool("o1-preview") == "openai"
+    assert classify_model_pool("o3-mini") == "openai"
+    assert classify_model_pool("o4-mini") == "openai"
+    assert classify_model_pool("codex-mini-latest") == "openai"
+    assert classify_model_pool("llama-3.3-70b") == "other"
+
+
+def test_codex_sessions_dir_from_env(tmp_path: Path, monkeypatch: object) -> None:
+    """NOSTROMO_HQ_CODEX_SESSIONS_DIR configures DashboardSettings.codex_sessions_dir."""
+    custom_dir = tmp_path / "custom-codex"
+    monkeypatch.setenv("NOSTROMO_HQ_CODEX_SESSIONS_DIR", str(custom_dir))  # type: ignore[attr-defined]
+    settings = DashboardSettings.from_env()
+    assert settings.codex_sessions_dir == custom_dir
+
+
+def test_codex_session_token_normalization_rate_limits_and_symlink_safety(tmp_path: Path) -> None:
+    """Normalizes Codex cached input, merges 6 quota buckets, and rejects symlinks."""
+    clear_usage_quotas_caches()
+    settings = _make_settings(tmp_path, max_crews_profile="full")
+    now = datetime(2026, 12, 14, 12, 10, 0, tzinfo=UTC)
+    now_ts = now.timestamp()
+
+    # 1. AGY transcripts: Gemini on Crew 1 + Claude on Crew 2
+    t_1h = (now - timedelta(hours=1)).isoformat()
+    _write_transcript(
+        settings.transcripts_dir,
+        "conv-gem",
+        [
+            {
+                "step_index": 0,
+                "type": "USER_INPUT",
+                "content": "Tracked Ticket: TKT-0201 | Crew: Crew 1",
+            },
+            {
+                "step_index": 1,
+                "type": "PLANNER_RESPONSE",
+                "model": "gemini-4-neon-high",
+                "input_tokens": 2000,
+                "cache_read_tokens": 8000,
+                "output_tokens": 1000,
+                "created_at": t_1h,
+            },
+        ],
+        mtime=now_ts - 3600,
+    )
+    _write_transcript(
+        settings.transcripts_dir,
+        "conv-claude",
+        [
+            {
+                "step_index": 0,
+                "type": "USER_INPUT",
+                "content": "Tracked Ticket: TKT-0202 | Crew: Crew 2",
+            },
+            {
+                "step_index": 1,
+                "type": "PLANNER_RESPONSE",
+                "model": "claude-sonnet-5-5-medium",
+                "input_tokens": 1500,
+                "cache_read_tokens": 3500,
+                "output_tokens": 500,
+                "created_at": t_1h,
+            },
+        ],
+        mtime=now_ts - 3600,
+    )
+
+    # 2. Codex session on Crew 3 (exact codex-cli 0.177.4 schema)
+    t_codex = "2026-12-14T12:05:50.224Z"
+    _write_codex_session(
+        settings.codex_sessions_dir,
+        "2026/12/14/rollout-crew3.jsonl",
+        [
+            {
+                "timestamp": "2026-12-14T12:05:00Z",
+                "type": "turn_context",
+                "payload": {
+                    "cwd": "/home/agent/.local/share/nostromo-worktrees/nostromo-hq/feat-codex",
+                    "model": "gpt-6.3-astra",
+                },
+            },
+            {
+                "timestamp": "2026-12-14T12:05:01Z",
+                "type": "event_msg",
+                "payload": {
+                    "type": "user_message",
+                    "message": "Tracked Ticket: TKT-0225 | Crew: Crew 3 — implement feature",
+                },
+            },
+            {
+                "timestamp": t_codex,
+                "type": "token_usage_record",
+                "payload": {
+                    "model": "gpt-6.3-astra",
+                    "usage": {
+                        "input_tokens": 11149,
+                        "cached_input_tokens": 9344,
+                        "output_tokens": 5,
+                        "total_tokens": 11154,
+                    },
+                },
+            },
+            {
+                "timestamp": "2026-12-14T12:05:50.226Z",
+                "type": "event_msg",
+                "payload": {
+                    "type": "token_count",
+                    "rate_limits": {
+                        "limit_id": "codex",
+                        "primary": {
+                            "used_percent": 35.4,
+                            "window_minutes": 300,
+                            "resets_at": 1797267634,
+                        },
+                        "secondary": {
+                            "used_percent": 88.2,
+                            "window_minutes": 10080,
+                            "resets_at": 1797854434,
+                        },
+                        "plan_type": "plus",
+                    },
+                },
+            },
+        ],
+        mtime=now_ts - 250,
+    )
+
+    # 3. Interactive Codex session (no Crew/Ticket) -> IDE / Other
+    _write_codex_session(
+        settings.codex_sessions_dir,
+        "2026/12/14/rollout-ide.jsonl",
+        [
+            {
+                "timestamp": "2026-12-14T11:30:00Z",
+                "type": "response_item",
+                "payload": {
+                    "role": "user",
+                    "content": [{"type": "input_text", "text": "Quick refactor question"}],
+                },
+            },
+            {
+                "timestamp": "2026-12-14T11:30:05Z",
+                "type": "token_usage_record",
+                "payload": {
+                    "model": "o3-mini",
+                    "usage": {
+                        "input_tokens": 1000,
+                        "cached_input_tokens": 200,
+                        "output_tokens": 300,
+                        "total_tokens": 1300,
+                    },
+                },
+            },
+        ],
+        mtime=now_ts - 2400,
+    )
+
+    # 4. Symlink escape inside codex_sessions_dir MUST be ignored (both tokens and rate_limits)
+    outside_codex = tmp_path / "outside-codex.jsonl"
+    outside_codex.write_text(
+        json.dumps(
+            {
+                "timestamp": "2026-12-14T12:09:00Z",
+                "type": "token_usage_record",
+                "payload": {
+                    "model": "gpt-6.3-astra",
+                    "usage": {
+                        "input_tokens": 999999,
+                        "cached_input_tokens": 0,
+                        "output_tokens": 1,
+                        "total_tokens": 1000000,
+                    },
+                },
+            }
+        )
+        + "\n"
+        + json.dumps(
+            {
+                "timestamp": "2026-12-14T12:09:59Z",
+                "type": "event_msg",
+                "payload": {
+                    "type": "token_count",
+                    "rate_limits": {
+                        "primary": {
+                            "used_percent": 99.0,
+                            "window_minutes": 300,
+                            "resets_at": 1797267634,
+                        },
+                        "plan_type": "enterprise",
+                    },
+                },
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    os.utime(outside_codex, (now_ts, now_ts))
+    os.symlink(outside_codex, settings.codex_sessions_dir / "2026/12/14/evil-symlink.jsonl")
+
+    agy_stdout = (
+        "Gemini Models\tWeekly Limit Remaining\t70%\t2026-12-19T21:51:49Z\n"
+        "Gemini Models\tFive Hour Limit Remaining\t82%\t2026-12-14T12:40:55Z\n"
+        "Claude and GPT models\tWeekly Limit Remaining\t96%\t2026-12-21T11:25:04Z\n"
+        "Claude and GPT models\tFive Hour Limit Remaining\t91%\t2026-12-14T16:25:04Z\n"
+    )
+    mock_proc = subprocess.CompletedProcess(["agy", "usage"], 0, stdout=agy_stdout, stderr="")
+
+    with patch("nostromo_hq.collectors.usage_quotas.subprocess.run", return_value=mock_proc):
+        payload = collect_usage_quotas(settings, window="24h", now_dt=now, now_mono=3000.0)
+
+    # All 6 buckets present: 2 Gemini + 2 Claude + 2 OpenAI Codex (Plus)
+    assert payload.quota.status == "ok"
+    assert len(payload.quota.buckets) == 6
+    codex_buckets = [b for b in payload.quota.buckets if "OpenAI Codex" in b.provider_group]
+    assert len(codex_buckets) == 2
+    assert codex_buckets[0].provider_group == "OpenAI Codex (Plus)"
+    assert codex_buckets[0].window_label == "Weekly Limit Remaining"
+    assert codex_buckets[0].used_pct == 88
+    assert codex_buckets[0].remaining_pct == 12
+    assert codex_buckets[0].severity == "danger"
+    assert codex_buckets[0].resets_at == "2026-12-21T12:00:34Z"
+
+    assert codex_buckets[1].provider_group == "OpenAI Codex (Plus)"
+    assert codex_buckets[1].window_label == "Five Hour Limit Remaining"
+    assert codex_buckets[1].used_pct == 35
+    assert codex_buckets[1].remaining_pct == 65
+    assert codex_buckets[1].severity == "ok"
+    assert codex_buckets[1].resets_at == "2026-12-14T17:00:34Z"
+
+    # Normalized token accounting parity on Crew 3
+    by_crew = {c.crew_id: c for c in payload.crews}
+    c3 = by_crew["Crew 3"]
+    assert c3.primary_pool == "openai"
+    assert c3.input_tokens == 1805
+    assert c3.cache_read_tokens == 9344
+    assert c3.output_tokens == 5
+    assert c3.total_tokens == 11154
+    assert c3.cache_hit_pct == 83.8
+
+    # IDE / Other got interactive Codex session
+    ide = by_crew["IDE / Other"]
+    assert ide.primary_pool == "openai"
+    assert ide.input_tokens == 800
+    assert ide.cache_read_tokens == 200
+    assert ide.output_tokens == 300
+    assert ide.total_tokens == 1300
+
+    # Top ticket TKT-0225 attributed with project from turn_context.cwd
+    by_tkt = {t.ticket_key: t for t in payload.top_tickets}
+    assert by_tkt["TKT-0225"].crew_id == "Crew 3"
+    assert by_tkt["TKT-0225"].project == "nostromo-hq"
+    assert by_tkt["TKT-0225"].total_tokens == 11154
+
+    # 3-pool split (Gemini + Claude + OpenAI Codex)
+    pools = {p.pool: p for p in payload.pools}
+    assert pools["gemini"].label == "Gemini"
+    assert pools["gemini"].total_tokens == 11000
+    assert pools["claude"].label == "Claude"
+    assert pools["claude"].total_tokens == 5500
+    assert pools["openai"].label == "OpenAI Codex"
+    assert pools["openai"].total_tokens == 12454
+
+    # Even when agy CLI is unavailable, Codex quota buckets still render with status="ok"
+    clear_usage_quotas_caches()
+    settings.agy_bin = str(tmp_path / "missing-agy-binary")
+    payload_no_agy = collect_usage_quotas(settings, window="24h", now_dt=now, now_mono=3100.0)
+    assert payload_no_agy.quota.status == "ok"
+    assert len(payload_no_agy.quota.buckets) == 2
+    assert all(b.provider_group == "OpenAI Codex (Plus)" for b in payload_no_agy.quota.buckets)

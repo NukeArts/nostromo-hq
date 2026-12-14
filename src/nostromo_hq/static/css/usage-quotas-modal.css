@@ -421,6 +421,13 @@
   color: var(--meta-text);
 }
 
+.uq-pool-badge.is-pool-openai,
+.uq-pool-openai {
+  border-color: var(--ok-border);
+  background-color: var(--ok-bg);
+  color: var(--ok-text);
+}
+
 .uq-pool-badge.is-pool-mixed {
   border-color: var(--warn-border);
   background-color: var(--warn-bg);
@@ -453,6 +460,10 @@
 
 .uq-share-fill.is-pool-claude {
   background-color: var(--meta-accent);
+}
+
+.uq-share-fill.is-pool-openai {
+  background-color: var(--ok-text);
 }
 
 .uq-share-fill.is-pool-mixed {

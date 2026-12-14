@@ -56,6 +56,13 @@ _LOG_LINE_RE = re.compile(
     r"\[(?P<level>INFO|WARNING|ERROR)\]\s+(?P<msg>.*)$"
 )
 _STAGE_START_RE = re.compile(r"^==>\s+Starting\s+(?P<stage>[A-Z0-9-]+)(?:\s+in\s+.+)?$")
+_STAGE_RUNTIME_RE = re.compile(
+    r"\bvia\s+(?P<engine>AGY|CODEX)\s*\((?P<meta>[^)]*)\)",
+    re.IGNORECASE,
+)
+_META_MODEL_RE = re.compile(r"\bModel=([^,)\s]+)", re.IGNORECASE)
+_META_EFFORT_RE = re.compile(r"\bEffort=([^,)\s]+)", re.IGNORECASE)
+_RUNTIME_TAIL_READ_BYTES = 64 * 1024
 _STAGE_FINISH_RE = re.compile(r"^<==\s+Finished\s+(?P<stage>[A-Z0-9-]+)\s+\(exit=(?P<rc>-?\d+)\)$")
 _CYCLE_MARKER_RE = re.compile(r"^---\s+Cycle\s+(?P<cycle>[1-9]\d*)/(?P<max_cycles>[1-9]\d*)\s+---$")
 _CYCLE_RESULTS_RE = re.compile(
@@ -364,6 +371,43 @@ def _format_failed_actors(qa_ok: bool, ui_ok: bool, *, skip_ui: bool) -> str:
     return "Verification"
 
 
+def _extract_runtime_from_message(msg: str) -> tuple[str | None, str | None, str | None]:
+    """Extract (engine, model, effort) from a `==> Starting ... via AGY|CODEX (...)` line."""
+    rt_match = _STAGE_RUNTIME_RE.search(msg)
+    if not rt_match:
+        return (None, None, None)
+    engine = rt_match.group("engine").strip().lower()
+    meta = rt_match.group("meta")
+    m_match = _META_MODEL_RE.search(meta)
+    e_match = _META_EFFORT_RE.search(meta)
+    model = m_match.group(1).strip() if m_match else None
+    effort = e_match.group(1).strip().lower() if e_match else None
+    return (engine, model, effort)
+
+
+def extract_latest_runtime_from_log(log_path: Path) -> tuple[str | None, str | None, str | None]:
+    """Read tail of a crew log safely to backfill (engine, model, effort) for running crews."""
+    try:
+        if log_path.is_symlink() or not log_path.is_file():
+            return (None, None, None)
+        size = log_path.stat().st_size
+        with log_path.open("rb") as handle:
+            if size > _RUNTIME_TAIL_READ_BYTES:
+                handle.seek(size - _RUNTIME_TAIL_READ_BYTES)
+            raw = handle.read(_RUNTIME_TAIL_READ_BYTES)
+    except OSError:
+        return (None, None, None)
+
+    text = raw.decode("utf-8", errors="replace")
+    for raw_line in reversed(text.splitlines()):
+        if "==> Starting " not in raw_line or " via " not in raw_line:
+            continue
+        engine, model, effort = _extract_runtime_from_message(raw_line)
+        if engine or model or effort:
+            return (engine, model, effort)
+    return (None, None, None)
+
+
 @dataclass
 class ParsedCrewLog:
     """Structured stage progress and friction summary parsed from a crew log."""
@@ -375,6 +419,9 @@ class ParsedCrewLog:
     stage_started_at: str | None = None
     stage_history: list[CrewStageStep] = field(default_factory=list)
     friction_summary: str | None = None
+    active_engine: str | None = None
+    active_model: str | None = None
+    active_effort: str | None = None
 
 
 def parse_crew_log(
@@ -434,6 +481,9 @@ def parse_crew_log(
     escalated = False
     escalated_max_cycles: int | None = None
     abort_exit_stage: tuple[str, int] | None = None
+    active_engine: str | None = None
+    active_model: str | None = None
+    active_effort: str | None = None
 
     for raw_line in log_text.splitlines():
         line_match = _LOG_LINE_RE.match(raw_line)
@@ -459,6 +509,13 @@ def parse_crew_log(
 
             start_match = _STAGE_START_RE.match(msg)
             if start_match:
+                rt_engine, rt_model, rt_effort = _extract_runtime_from_message(msg)
+                if rt_engine:
+                    active_engine = rt_engine
+                if rt_model:
+                    active_model = rt_model
+                if rt_effort:
+                    active_effort = rt_effort
                 stage_token = start_match.group("stage")
                 classified = _classify_stage(stage_token)
                 if classified is None:
@@ -671,4 +728,7 @@ def parse_crew_log(
         stage_started_at=stage_started_at,
         stage_history=stage_history,
         friction_summary=_sanitize_friction_summary(raw_friction),
+        active_engine=active_engine,
+        active_model=active_model,
+        active_effort=active_effort,
     )

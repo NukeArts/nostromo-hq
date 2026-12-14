@@ -40,6 +40,7 @@ def test_usage_quotas_static_hygiene_manifest_tokens_and_line_budgets() -> None:
     files_to_check = [
         Path("src/nostromo_hq/models/usage_quotas.py"),
         Path("src/nostromo_hq/collectors/usage_quotas.py"),
+        Path("src/nostromo_hq/collectors/usage_quotas_codex.py"),
         Path("src/nostromo_hq/collectors/usage_quotas_transcripts.py"),
         Path("src/nostromo_hq/routes/usage_quotas.py"),
         Path("src/nostromo_hq/static/partials/05d-modal-usage-quotas.html"),
@@ -49,6 +50,25 @@ def test_usage_quotas_static_hygiene_manifest_tokens_and_line_budgets() -> None:
     for rel_path in files_to_check:
         text = (REPO_ROOT / rel_path).read_text(encoding="utf-8")
         assert len(text.splitlines()) <= 800, f"{rel_path} exceeded 800 lines"
+
+    assert (
+        len(
+            (REPO_ROOT / "src/nostromo_hq/collectors/usage_quotas_codex.py")
+            .read_text(encoding="utf-8")
+            .splitlines()
+        )
+        <= 300
+    )
+    assert (
+        len((STATIC_DIR / "js" / "usage-quotas-modal.js").read_text(encoding="utf-8").splitlines())
+        <= 780
+    )
+    assert (
+        len(
+            (STATIC_DIR / "css" / "usage-quotas-modal.css").read_text(encoding="utf-8").splitlines()
+        )
+        <= 650
+    )
 
     assert "usage-quotas-modal.css" in CSS_BUNDLE_ORDER
     assert "usage-quotas-modal.js" in JS_BUNDLE_ORDER
@@ -67,6 +87,7 @@ def test_usage_quotas_static_hygiene_manifest_tokens_and_line_budgets() -> None:
     assert re.search(r"\b(?:rgb|rgba|hsl|hsla)\s*\(", css_src) is None
     assert "999px" not in css_src
     assert "overscroll-behavior: contain;" in css_src
+    assert ".uq-pool-openai" in css_src
     assert "font-variant-numeric: tabular-nums;" in css_src
     assert "@media (max-width: 960px)" in css_src
     assert "@media (max-width: 640px)" in css_src
@@ -222,7 +243,7 @@ reg("span", "uq-kpi-tokens-sub");
 const kpiCacheVal = reg("span", "uq-kpi-cache-val");
 reg("span", "uq-kpi-cache-sub");
 const kpiPoolVal = reg("span", "uq-kpi-pool-val");
-reg("span", "uq-kpi-pool-sub");
+const kpiPoolSub = reg("span", "uq-kpi-pool-sub");
 const kpiTurnsVal = reg("span", "uq-kpi-turns-val");
 reg("span", "uq-kpi-turns-sub");
 reg("span", "uq-crews-meta");
@@ -262,10 +283,18 @@ const payload = {
         resets_at: null,
         severity: "danger",
       },
+      {
+        provider_group: "OpenAI Codex (Plus)",
+        window_label: "Weekly Limit Remaining",
+        remaining_pct: 64,
+        used_pct: 36,
+        resets_at: "2026-12-21T12:00:34Z",
+        severity: "ok",
+      },
     ],
   },
   totals: {
-    sessions: 5,
+    sessions: 6,
     turns: 42,
     input_tokens: 100000,
     cache_read_tokens: 400000,
@@ -274,8 +303,9 @@ const payload = {
     cache_hit_pct: 80.0,
   },
   pools: [
-    { pool: "gemini", label: "Gemini", turns: 30, total_tokens: 440000, share_pct: 80.0 },
-    { pool: "claude", label: "Claude & GPT", turns: 12, total_tokens: 110000, share_pct: 20.0 },
+    { pool: "gemini", label: "Gemini", turns: 25, total_tokens: 357500, share_pct: 65.0 },
+    { pool: "claude", label: "Claude", turns: 10, total_tokens: 110000, share_pct: 20.0 },
+    { pool: "openai", label: "OpenAI Codex", turns: 7, total_tokens: 82500, share_pct: 15.0 },
   ],
   crews: [
     {
@@ -285,30 +315,30 @@ const payload = {
       primary_pool: "gemini",
       sessions: 3,
       tickets_count: 2,
-      turns: 30,
-      input_tokens: 80000,
-      cache_read_tokens: 320000,
-      output_tokens: 40000,
-      total_tokens: 440000,
+      turns: 25,
+      input_tokens: 65000,
+      cache_read_tokens: 260000,
+      output_tokens: 32500,
+      total_tokens: 357500,
       cache_hit_pct: 80.0,
-      share_pct: 80.0,
+      share_pct: 65.0,
       models_used: ["gemini-4-neon-high"],
     },
     {
       crew_id: "Crew 2",
       active: false,
       active_ticket_key: null,
-      primary_pool: "idle",
-      sessions: 0,
-      tickets_count: 0,
-      turns: 0,
-      input_tokens: 0,
-      cache_read_tokens: 0,
-      output_tokens: 0,
-      total_tokens: 0,
-      cache_hit_pct: 0.0,
-      share_pct: 0.0,
-      models_used: [],
+      primary_pool: "openai",
+      sessions: 1,
+      tickets_count: 1,
+      turns: 7,
+      input_tokens: 15000,
+      cache_read_tokens: 60000,
+      output_tokens: 7500,
+      total_tokens: 82500,
+      cache_hit_pct: 80.0,
+      share_pct: 15.0,
+      models_used: ["gpt-6.3-astra"],
     },
     {
       crew_id: "IDE / Other",
@@ -317,7 +347,7 @@ const payload = {
       primary_pool: "claude",
       sessions: 2,
       tickets_count: 1,
-      turns: 12,
+      turns: 10,
       input_tokens: 20000,
       cache_read_tokens: 80000,
       output_tokens: 10000,
@@ -331,12 +361,22 @@ const payload = {
     {
       model: "<script>alert(1)</script>",
       pool: "claude",
-      turns: 12,
+      turns: 10,
       input_tokens: 20000,
       cache_read_tokens: 80000,
       output_tokens: 10000,
       total_tokens: 110000,
       share_pct: 20.0,
+    },
+    {
+      model: "gpt-6.3-astra",
+      pool: "openai",
+      turns: 7,
+      input_tokens: 15000,
+      cache_read_tokens: 60000,
+      output_tokens: 7500,
+      total_tokens: 82500,
+      share_pct: 15.0,
     },
   ],
   top_tickets: [
@@ -422,17 +462,27 @@ vm.runInContext(
   assert(scrollLockCalls >= 1, "Expected syncModalBodyScrollLock on open");
   assert.strictEqual(fetchedUrls[0], "/api/usage-quotas?window=24h");
 
-  // Verify 4 sections rendered safely (including literal XSS strings in textContent)
-  assert.strictEqual(quotaGrid.children.length, 2);
+  // Verify 4 sections rendered safely (including literal XSS strings in textContent & Codex 3-pool)
+  assert.strictEqual(quotaGrid.children.length, 3);
   assert(quotaGrid.children[1].classList.contains("is-sev-danger"));
+  assert(collectText(quotaGrid).includes("OpenAI Codex (Plus)"));
   assert.strictEqual(kpiTokensVal.textContent, "550.0K");
   assert.strictEqual(kpiCacheVal.textContent, "80.0%");
-  assert.strictEqual(kpiPoolVal.textContent, "80% / 20%");
+  assert.strictEqual(kpiPoolVal.textContent, "65% / 20% / 15%");
+  assert.strictEqual(kpiPoolSub.textContent, "Gemini 65% · Claude 20% · Codex 15%");
   assert.strictEqual(kpiTurnsVal.textContent, "42");
   assert(collectText(crewsBody).includes("Crew 1"));
   assert(collectText(crewsBody).includes("Live · TKT-0219"));
+  assert(collectText(crewsBody).includes("OpenAI Codex"));
   assert(collectText(crewsBody).includes("IDE / Other"));
   assert(collectText(modelsBody).includes("<script>alert(1)</script>"));
+  assert(collectText(modelsBody).includes("gpt-6.3-astra"));
+  assert(collectText(modelsBody).includes("OpenAI Codex"));
+  function hasClass(node, cls) {
+    if (node.classList && node.classList.contains(cls)) return true;
+    return (node.children || []).some((ch) => hasClass(ch, cls));
+  }
+  assert(hasClass(modelsBody, "uq-pool-openai"), "Expected .uq-pool-openai badge on OpenAI model");
   assert(collectText(ticketsBody).includes("<img src=x onerror=alert(2)>"));
 
   // 2. Switch to 7d window
