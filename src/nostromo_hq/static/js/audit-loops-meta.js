@@ -176,6 +176,10 @@
     const tickets = getAuditLoopTickets(loop);
     if (tickets.length > 0) {
       const ticketsWrap = el("div", "alm-detail-tickets");
+      const activeRound = Math.max(1, Number(loop.round) || 1);
+      ticketsWrap.appendChild(
+        el("span", "alm-detail-tickets-label", `Round ${activeRound} tickets:`)
+      );
       for (const key of tickets) {
         const chip = el("button", "workload-resource-ticket alm-ticket-chip mono", `${key} ↗`);
         chip.type = "button";
@@ -332,12 +336,18 @@
     card.appendChild(topRow);
 
     const metaRow = el("span", "alm-card-meta mono");
-    metaRow.appendChild(el("span", "alm-card-round", `R${Math.max(1, round)}/${maxRounds}`));
-    if (bounceCount > 0) {
+    metaRow.appendChild(el("span", "alm-card-round", `Round ${Math.max(1, round)}/${maxRounds}`));
+    const historyCounts = Array.isArray(loop.history)
+      ? loop.history
+          .filter((h) => h && typeof h === "object")
+          .map((h) => Math.max(0, Number(h.matching_count) || 0))
+      : [];
+    if (historyCounts.length > 0) {
       metaRow.appendChild(el("span", "alm-card-sep", "·"));
-      metaRow.appendChild(
-        el("span", "alm-card-bounces", `${bounceCount} ${bounceCount === 1 ? "bounce" : "bounces"}`)
-      );
+      metaRow.appendChild(el("span", "alm-card-trend", historyCounts.join(" → ")));
+    } else if (bounceCount > 0) {
+      metaRow.appendChild(el("span", "alm-card-sep", "·"));
+      metaRow.appendChild(el("span", "alm-card-bounces", `${bounceCount + 1} rounds`));
     }
 
     if (isRunning && loop.started_at) {

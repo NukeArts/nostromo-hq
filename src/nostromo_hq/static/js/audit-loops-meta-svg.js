@@ -256,7 +256,6 @@
     const isRunning = Boolean(loop && loop.running);
     const round = Math.max(1, Number(loop && loop.round) || 1);
     const maxRounds = Math.max(1, Number(loop && loop.max_rounds) || 3);
-    const bounceCount = Math.max(0, Number(loop && loop.bounce_count) || 0);
     const history = Array.isArray(loop && loop.history) ? loop.history : [];
     const activeTickets = Array.isArray(loop && loop.active_ticket_keys)
       ? loop.active_ticket_keys.filter((k) => typeof k === "string" && k.trim())
@@ -265,12 +264,14 @@
       ? loop.active_crew_slots.filter((s) => s && typeof s === "object")
       : [];
     const typeLabel = formatAuditLoopTypeLabel(loop && loop.loop_type);
+    const isRefactor = String((loop && loop.loop_type) || "").toLowerCase() === "refactor";
     const sevLabel = String((loop && loop.target_severity) || "medium").toUpperCase();
     const phaseInfo = formatAuditLoopPhaseInfo(loop);
     const trendText = formatAuditLoopTrend(history);
 
     const historyByRound = Object.create(null);
     let maxHistoryRound = 0;
+    let peakFindings = 0;
     for (let idx = 0; idx < history.length; idx += 1) {
       const entry = history[idx];
       if (!entry || typeof entry !== "object") {
@@ -281,37 +282,55 @@
       if (rNum > maxHistoryRound) {
         maxHistoryRound = rNum;
       }
+      const mCount = Math.max(0, Number(entry.matching_count) || 0);
+      if (mCount > peakFindings) {
+        peakFindings = mCount;
+      }
     }
     const totalRounds = Math.max(1, round, maxHistoryRound);
 
     const graphRoot = el("div", "workflow-graph alm-workflow-graph");
     graphRoot.setAttribute("data-alm-graph", "true");
 
-    // Header row matching Boss WORKFLOW header identically
-    const header = el("div", "workflow-graph-header");
-    const headerLeft = el("div", "workflow-graph-header-left");
-    headerLeft.appendChild(el("span", "workflow-graph-title", `${typeLabel} Loop`));
+    // Header row: plain-English Loop Title · Round X of Y · Trend pill (no "bounce" jargon)
+    const header = el("div", "workflow-graph-header alm-flow-header");
+    const headerLeft = el("div", "workflow-graph-header-left alm-flow-header-left");
+    headerLeft.appendChild(
+      el("span", "workflow-graph-title", `${typeLabel} Loop · ${sevLabel}+`)
+    );
     const sep = el("span", "workflow-graph-sep", "·");
     sep.setAttribute("aria-hidden", "true");
     headerLeft.appendChild(sep);
-    const summaryParts = [
-      `${totalRounds} ${totalRounds === 1 ? "round" : "rounds"}`,
-    ];
-    if (bounceCount > 0) {
-      summaryParts.push(`${bounceCount} ${bounceCount === 1 ? "bounce" : "bounces"}`);
+    headerLeft.appendChild(
+      el(
+        "span",
+        "workflow-graph-meta mono",
+        `Round ${Math.min(round, maxRounds)} of ${maxRounds} · ${isRunning ? "Live" : phaseInfo.text}`
+      )
+    );
+    if (trendText) {
+      const trendTone =
+        phase === "clean"
+          ? "is-clean"
+          : phase === "stalled" || phase === "max_rounds_reached"
+            ? "is-warn"
+            : phase === "failed"
+              ? "is-danger"
+              : "is-progress";
+      const trendPill = el("span", `alm-trend-pill mono ${trendTone}`, trendText);
+      trendPill.setAttribute("data-alm-trend", "true");
+      setCustomTooltip(
+        trendPill,
+        `Matching ${sevLabel}+ findings per round (${trendText})`
+      );
+      headerLeft.appendChild(trendPill);
     }
-    summaryParts.push(isRunning ? "Live" : phaseInfo.text);
-    headerLeft.appendChild(el("span", "workflow-graph-meta mono", summaryParts.join(" · ")));
     header.appendChild(headerLeft);
-    header.appendChild(el("span", "workflow-graph-hint", "Click node to inspect"));
+    header.appendChild(el("span", "workflow-graph-hint", "Click Audit or Crew Fix to inspect"));
     graphRoot.appendChild(header);
 
-    const rail = el("div", "workflow-graph-rail");
-    const canvas = el("div", "workflow-graph-canvas");
-    const track = el("div", "workflow-graph-track");
-
-    const roundCenters = [];
-    let cursorX = 0;
+    const rail = el("div", "workflow-graph-rail alm-rounds-rail");
+    const track = el("div", "workflow-graph-track alm-rounds-track");
 
     for (let r = 1; r <= totalRounds; r += 1) {
       const entry = historyByRound[r] || null;
@@ -325,26 +344,102 @@
       const roundTickets =
         entryTickets.length > 0 ? entryTickets : isCurrent ? activeTickets : [];
 
-      const frameActive = isCurrent && isRunning;
-      const frameFailed =
+      const roundEndedClean =
+        (entry !== null && matchCount === 0 && roundTickets.length === 0) ||
+        (isCurrent && phase === "clean" && roundTickets.length === 0);
+      const roundEndedTerminalNoFix =
         isCurrent &&
-        (phase === "failed" || phase === "stalled" || phase === "max_rounds_reached");
-      const frameCls = `workflow-cycle-frame alm-round-frame${
-        frameFailed ? " is-failed" : frameActive ? " is-active" : ""
-      }`;
-      const frame = el("div", frameCls);
+        (phase === "stalled" || phase === "max_rounds_reached" || phase === "stopped") &&
+        roundTickets.length === 0;
+
+      const cardStateCls =
+        isCurrent && isRunning
+          ? " is-active"
+          : roundEndedClean
+            ? " is-clean"
+            : isCurrent && phase === "failed"
+              ? " is-failed"
+              : isCurrent && (phase === "stalled" || phase === "max_rounds_reached")
+                ? " is-warn"
+                : isPast
+                  ? " is-past"
+                  : "";
+      const frame = el("div", `alm-round-frame alm-round-card${cardStateCls}`);
       frame.setAttribute("data-cycle", String(r));
       frame.setAttribute("data-alm-round-frame", `R${r}`);
 
-      const tag = el("span", "workflow-cycle-tag mono", `R${r}`);
-      tag.setAttribute("aria-hidden", "true");
-      frame.appendChild(tag);
+      // Card Top Row: "Round N" (+ "Verify" tag on R2+ refactor) + crisp issue count badge
+      const cardHead = el("div", "alm-round-card-head");
+      const titleText = r === 1 ? "Round 1" : isRefactor ? `Round ${r} · Verify` : `Round ${r}`;
+      cardHead.appendChild(el("span", "alm-round-card-title mono", titleText));
 
-      // 1. Auditor / Re-Audit node inside frame Rr
+      let countPillText = "Pending";
+      let countPillTone = "is-neutral";
+      if (isCurrent && phase === "auditing" && isRunning) {
+        countPillText = "Scanning…";
+        countPillTone = "is-live";
+      } else if (entry !== null) {
+        if (matchCount === 0) {
+          countPillText = "0 issues ✓";
+          countPillTone = "is-clean";
+        } else {
+          countPillText = `${matchCount} ${matchCount === 1 ? "issue" : "issues"}`;
+          countPillTone =
+            isCurrent && (phase === "stalled" || phase === "max_rounds_reached")
+              ? "is-warn"
+              : "is-findings";
+        }
+      } else if (isCurrent && phase === "clean") {
+        countPillText = "0 issues ✓";
+        countPillTone = "is-clean";
+      } else if (isCurrent && phase === "failed") {
+        countPillText = "Failed";
+        countPillTone = "is-danger";
+      } else if (isCurrent && phase === "stopped") {
+        countPillText = "Stopped";
+        countPillTone = "is-neutral";
+      }
+      cardHead.appendChild(
+        el("span", `alm-round-count-pill mono ${countPillTone}`, countPillText)
+      );
+      frame.appendChild(cardHead);
+
+      // Visual shrinking bar: proportional to peak findings so convergence is visible at a glance
+      const barTrack = el("div", "alm-round-bar-track");
+      barTrack.setAttribute("aria-hidden", "true");
+      let barPct = 0;
+      let barTone = "is-neutral";
+      if (isCurrent && phase === "auditing" && isRunning) {
+        barPct = 100;
+        barTone = "is-live";
+      } else if (entry !== null) {
+        if (matchCount === 0) {
+          barPct = 100;
+          barTone = "is-clean";
+        } else {
+          barPct = peakFindings > 0 ? Math.max(14, Math.round((matchCount / peakFindings) * 100)) : 100;
+          barTone =
+            isCurrent && (phase === "stalled" || phase === "max_rounds_reached")
+              ? "is-warn"
+              : "is-findings";
+        }
+      } else if (isCurrent && phase === "clean") {
+        barPct = 100;
+        barTone = "is-clean";
+      }
+      const barFill = el("span", `alm-round-bar-fill ${barTone}`);
+      barFill.style.width = `${barPct}%`;
+      barTrack.appendChild(barFill);
+      frame.appendChild(barTrack);
+
+      // Step track inside card: [Audit] -> [Crew Fix] (Crew Fix omitted when round ended clean/terminal)
+      const stepsRow = el("div", "alm-round-steps");
+
       let auditWfState = "pending";
       let auditAlmState = "idle";
       let auditStatus = "Pending";
       let auditLiveStart = null;
+      let auditGlyph = null;
 
       if (isCurrent && phase === "auditing" && isRunning) {
         auditWfState = "active";
@@ -355,24 +450,28 @@
         if (matchCount === 0) {
           auditWfState = "done";
           auditAlmState = "done";
-          auditStatus = "Clean · 0";
+          auditStatus = "Clean";
+          auditGlyph = "✓";
         } else if (isCurrent && (phase === "stalled" || phase === "max_rounds_reached")) {
-          auditWfState = "fail";
+          auditWfState = "warn";
           auditAlmState = "warn";
           auditStatus = `${matchCount} left`;
+          auditGlyph = "!";
         } else {
-          auditWfState = "fail";
+          // Finding issues during an audit is normal progress, NOT a red crash!
+          auditWfState = "done";
           auditAlmState = isPast ? "done" : "warn";
-          auditStatus = `${matchCount} ${matchCount === 1 ? "finding" : "findings"}`;
+          auditStatus = `Found ${matchCount}`;
+          auditGlyph = "✓";
         }
       } else if (isCurrent && phase === "clean") {
         auditWfState = "done";
         auditAlmState = "done";
-        auditStatus = "Clean · 0";
+        auditStatus = "Clean";
       } else if (isCurrent && phase === "failed") {
         auditWfState = "fail";
         auditAlmState = "danger";
-        auditStatus = "Failed";
+        auditStatus = "Error";
       } else if (isCurrent && phase === "stopped") {
         auditWfState = "pending";
         auditAlmState = "neutral";
@@ -383,12 +482,12 @@
         auditStatus = "Done";
       }
 
-      const auditLabel = r === 1 ? "Auditor" : "Re-Audit";
+      const auditLabel = r === 1 ? "Audit" : "Re-Audit";
       const auditTooltip = entry
         ? `${typeLabel} ${auditLabel} (${sevLabel}+)\n${formatRoundCountsSummary(entry)}\nClick to open Audit Report`
         : `${typeLabel} ${auditLabel} (Round ${r}/${maxRounds} · ${sevLabel}+)\nClick to open Audit Report`;
 
-      frame.appendChild(
+      stepsRow.appendChild(
         _renderAlmWorkflowNode({
           label: auditLabel,
           statusText: auditStatus,
@@ -396,31 +495,35 @@
           almNode: r === 1 ? "auditor" : "re_audit",
           almState: auditAlmState,
           roundNum: r,
+          glyph: auditGlyph,
           liveStartedAt: auditLiveStart,
           livePrefix: "Live · ",
           tooltip: auditTooltip,
-          onClick: (ev) => _openAuditLoopReportModal(loop, ev && ev.currentTarget ? ev.currentTarget : null),
+          onClick: (ev) =>
+            _openAuditLoopReportModal(loop, ev && ev.currentTarget ? ev.currentTarget : null),
         })
       );
 
-      // 2. Crew Fix node inside frame Rr (skip only when this round already audited Clean with 0 issues)
-      const roundEndedClean =
-        (entry !== null && matchCount === 0 && roundTickets.length === 0) ||
-        (isCurrent && phase === "clean" && roundTickets.length === 0);
+      if (!roundEndedClean && !roundEndedTerminalNoFix) {
+        const innerArrow = el("span", "alm-step-arrow", "→");
+        innerArrow.setAttribute("aria-hidden", "true");
+        stepsRow.appendChild(innerArrow);
 
-      let frameWidth = 104;
-      if (!roundEndedClean) {
-        frame.appendChild(createWorkflowForwardArrowSvg());
         let fixWfState = "pending";
         let fixAlmState = "idle";
-        let fixStatus = "Pending";
+        let fixStatus = "Queued";
         let fixLiveStart = null;
         let fixLivePrefix = "Live · ";
 
         if (isPast) {
           fixWfState = "done";
           fixAlmState = "done";
-          fixStatus = roundTickets.length > 0 ? `Done · ${roundTickets[0]}` : "Done";
+          fixStatus =
+            roundTickets.length > 1
+              ? `${roundTickets.length} fixed`
+              : roundTickets.length === 1
+                ? `Fixed ${roundTickets[0]}`
+                : "Fixed";
         } else if (isCurrent && phase === "fixing" && isRunning) {
           fixWfState = "active";
           fixAlmState = "active";
@@ -431,9 +534,22 @@
           fixWfState = "active";
           fixAlmState = "active";
           const slot = crewSlots.length > 0 ? crewSlots[0] : null;
-          fixStatus = slot ? `${slot.crew_id}` : "Live";
+          const activeCount = crewSlots.length;
+          fixStatus =
+            activeCount > 1
+              ? `${activeCount} crews`
+              : slot
+                ? `${slot.crew_id}`
+                : roundTickets.length > 0
+                  ? `${roundTickets.length} ${roundTickets.length === 1 ? "ticket" : "tickets"}`
+                  : "Live";
           fixLiveStart = (slot && slot.started_at) || loop.updated_at || loop.started_at || null;
-          fixLivePrefix = slot ? `${slot.crew_id} · ` : "Live · ";
+          fixLivePrefix =
+            activeCount > 1
+              ? `${activeCount} crews · `
+              : slot
+                ? `${slot.crew_id} · `
+                : "Live · ";
         } else if (isCurrent && phase === "failed" && entry !== null) {
           fixWfState = "fail";
           fixAlmState = "danger";
@@ -441,32 +557,25 @@
         } else if (isCurrent && phase === "stopped") {
           fixWfState = "pending";
           fixAlmState = "neutral";
-          fixStatus = roundTickets.length > 0 ? roundTickets[0] : "Stopped";
-        } else if (isCurrent && (phase === "stalled" || phase === "max_rounds_reached")) {
-          fixWfState = "fail";
-          fixAlmState = "warn";
-          fixStatus = phase === "stalled" ? "Stalled" : `Max ${maxRounds}`;
+          fixStatus = roundTickets.length > 0 ? `${roundTickets.length} stopped` : "Stopped";
         }
 
         const primaryTicket = roundTickets.length === 1 ? roundTickets[0] : null;
         const fixTooltip =
           crewSlots.length > 0 && isCurrent
-            ? `Crew Remediation:\n${crewSlots
+            ? `Active Crew fixes:\n${crewSlots
                 .map((s) => `${s.crew_id}: ${s.ticket_key}${s.stage ? ` (${s.stage})` : ""}`)
-                .join("\n")}\nUse a ticket chip below to inspect its workflow`
+                .join("\n")}\nClick a ticket chip below to inspect its workflow`
             : roundTickets.length > 1
-              ? `Round ${r} fix tickets (${roundTickets.length}): ${roundTickets.join(", ")}\nPick a ticket chip below to open it in Boss Tickets`
+              ? `Round ${r} fix tickets (${roundTickets.length}): ${roundTickets.join(", ")}\nPick a ticket chip below to open in Boss`
               : primaryTicket
-                ? `Round ${r} fix ticket: ${primaryTicket}\nClick to select ${primaryTicket} in Boss Tickets below`
-                : "Crew executes full Spec → Dev → QA (+ UI) pipeline on filed findings";
+                ? `Round ${r} fix ticket: ${primaryTicket}\nClick to open ${primaryTicket} in Boss`
+                : "Crews fix all matching findings before the next verification round";
 
-        frame.appendChild(
+        stepsRow.appendChild(
           _renderAlmWorkflowNode({
             label: "Crew Fix",
-            statusText:
-              isPast && roundTickets.length > 1
-                ? `Done · ${roundTickets.length} tickets`
-                : fixStatus,
+            statusText: fixStatus,
             wfState: fixWfState,
             almNode: "crew_fix",
             almState: fixAlmState,
@@ -483,129 +592,71 @@
               : null,
           })
         );
-        frameWidth = 212;
       }
 
-      roundCenters.push({
-        round: r,
-        auditX: cursorX + 52,
-        endX: cursorX + frameWidth - 44,
-      });
-
+      frame.appendChild(stepsRow);
       track.appendChild(frame);
-      track.appendChild(createWorkflowForwardArrowSvg());
-      cursorX += frameWidth + 24;
+
+      // Clean forward connector arrow between rounds and into the outcome goal
+      const outerArrow = el("span", "alm-round-connector", "→");
+      outerArrow.setAttribute("aria-hidden", "true");
+      track.appendChild(outerArrow);
     }
 
-    // Terminal Clean / Outcome node (matches Ship node in Boss WORKFLOW)
-    let termLabel = "Clean";
-    let termStatus = "Pending";
+    // Right endcap: clear Outcome / Clean Goal node
+    let termLabel = "Clean Goal";
+    let termStatus = "0 issues";
     let termWfState = "pending";
     let termAlmState = "idle";
+    let termGlyph = "○";
     if (phase === "clean") {
+      termLabel = "Clean";
       termWfState = "done";
       termAlmState = "done";
-      termStatus = "Done · 0";
+      termStatus = "0 issues";
+      termGlyph = "✓";
     } else if (phase === "stalled") {
       termLabel = "Stalled";
-      termWfState = "fail";
+      termWfState = "warn";
       termAlmState = "warn";
-      termStatus = "No progress";
+      termStatus = "No change";
+      termGlyph = "!";
     } else if (phase === "max_rounds_reached") {
-      termLabel = "Max Rounds";
-      termWfState = "fail";
+      termLabel = "Round Cap";
+      termWfState = "warn";
       termAlmState = "warn";
-      termStatus = `R${round}/${maxRounds}`;
+      termStatus = `${round}/${maxRounds} done`;
+      termGlyph = "!";
     } else if (phase === "failed") {
       termLabel = "Failed";
       termWfState = "fail";
       termAlmState = "danger";
       termStatus = "Error";
+      termGlyph = "✗";
     } else if (phase === "stopped") {
       termLabel = "Stopped";
       termWfState = "pending";
       termAlmState = "neutral";
-      termStatus = `R${round}/${maxRounds}`;
+      termStatus = `Round ${round}/${maxRounds}`;
+      termGlyph = "■";
     }
 
-    track.appendChild(
-      _renderAlmWorkflowNode({
-        label: termLabel,
-        statusText: termStatus,
-        wfState: termWfState,
-        almNode: "clean",
-        almState: termAlmState,
-        tooltip:
-          phase === "clean"
-            ? `Converged clean with 0 matching ${sevLabel}+ findings`
-            : `Loop completes cleanly once matching ${sevLabel}+ findings reach zero`,
-      })
-    );
-    const estimatedTotalW = Math.max(360, cursorX + 104);
-    canvas.appendChild(track);
+    const goalNode = _renderAlmWorkflowNode({
+      label: termLabel,
+      statusText: termStatus,
+      wfState: termWfState,
+      almNode: "clean",
+      almState: termAlmState,
+      glyph: termGlyph,
+      tooltip:
+        phase === "clean"
+          ? `Converged clean with 0 matching ${sevLabel}+ findings`
+          : `Loop finishes cleanly once matching ${sevLabel}+ findings reach zero`,
+    });
+    goalNode.classList.add("alm-goal-node");
+    track.appendChild(goalNode);
 
-    // Bottom throw-back bounce lane (identical to WORKFLOW's .workflow-bounce-lane)
-    const showBounceArc = bounceCount > 0 || totalRounds > 1;
-    if (showBounceArc) {
-      const lane = el("div", "workflow-bounce-lane alm-bounce-lane");
-      const bounceSvg = createWorkflowSvgEl("svg", {
-        class: "workflow-bounce-svg alm-bounce-svg",
-        height: "28",
-        viewBox: `0 0 ${estimatedTotalW} 28`,
-        role: "img",
-        "aria-label": `${bounceCount} audit loop bounces`,
-      });
-
-      const fromCenter = roundCenters[0] || { endX: 160 };
-      const toCenter =
-        roundCenters.length > 1 ? roundCenters[roundCenters.length - 1] : { auditX: 48 };
-      const x1 = roundCenters.length > 1 ? fromCenter.endX : fromCenter.endX;
-      const x2 = roundCenters.length > 1 ? toCenter.auditX : Math.max(36, fromCenter.auditX);
-      const midX = Math.round((x1 + x2) / 2);
-      const bounceNoun = bounceCount === 1 ? "bounce" : "bounces";
-      const bounceLabelText = trendText
-        ? `${trendText} · ${bounceCount} ${bounceNoun}`
-        : `Round ${round}/${maxRounds} · ${bounceCount} ${bounceNoun}`;
-
-      const grp = createWorkflowSvgEl("g", {
-        class: "workflow-bounce-group alm-svg-bounce",
-        "data-alm-bounce-arc": "true",
-        tabindex: "0",
-      });
-      setCustomTooltip(
-        grp,
-        `Auditor bounced findings back for remediation ${bounceCount} ${bounceNoun}${
-          trendText ? `\nTrend: ${trendText}` : ""
-        }`
-      );
-      grp.appendChild(
-        createWorkflowSvgEl("path", {
-          class: "workflow-bounce-path",
-          d: `M ${x1} 2 Q ${midX} 19 ${x2} 6`,
-          fill: "none",
-        })
-      );
-      const dir = x2 >= x1 ? 1 : -1;
-      grp.appendChild(
-        createWorkflowSvgEl("polygon", {
-          class: "workflow-bounce-head",
-          points: `${x2 - 4 * dir},2 ${x2 + 2 * dir},6 ${x2 - 4 * dir},10`,
-        })
-      );
-      const labelEl = createWorkflowSvgEl("text", {
-        class: "workflow-bounce-label alm-svg-bounce-label mono",
-        x: String(midX),
-        y: "25",
-        "text-anchor": "middle",
-      });
-      labelEl.textContent = bounceLabelText;
-      grp.appendChild(labelEl);
-      bounceSvg.appendChild(grp);
-      lane.appendChild(bounceSvg);
-      canvas.appendChild(lane);
-    }
-
-    rail.appendChild(canvas);
+    rail.appendChild(track);
     graphRoot.appendChild(rail);
     return graphRoot;
   }

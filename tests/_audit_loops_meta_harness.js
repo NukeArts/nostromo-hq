@@ -525,11 +525,14 @@ api.bindAuditLoopsMetaEvents();
   assert.strictEqual(activeCrewFix.getAttribute("data-alm-state"), "active");
   assert(activeCrewFix.classList.contains("is-active"));
 
-  const bounceArc = graphEl.querySelector('[data-alm-bounce-arc="true"]');
-  assert(bounceArc);
-  const bounceLabel = bounceArc.querySelector(".alm-svg-bounce-label");
-  assert(bounceLabel.textContent.includes("R1: 9 → R2: 2"));
-  assert(bounceLabel.textContent.includes("1 bounce"));
+  const trendPill = graphEl.querySelector('[data-alm-trend="true"]');
+  assert(trendPill);
+  assert(trendPill.textContent.includes("R1: 9 → R2: 2"));
+  assert.strictEqual(graphEl.querySelector('[data-alm-bounce-arc="true"]'), null);
+  const bars = graphEl.querySelectorAll(".alm-round-bar-fill");
+  assert.strictEqual(bars.length, 2);
+  assert.strictEqual(bars[0].style.width, "100%");
+  assert.strictEqual(bars[1].style.width, "22%");
 
   // GÖDEL XSS: zero injected img/script nodes
   assert.strictEqual(bodyEl.querySelectorAll("img").length, 0);

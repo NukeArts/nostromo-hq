@@ -392,38 +392,167 @@
   min-width: 0;
 }
 
-.alm-workflow-graph .wf-node.alm-wf-node {
-  min-width: 96px;
+.alm-workflow-graph {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
 }
 
+.alm-flow-header,
+.alm-round-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.alm-flow-header {
+  flex-wrap: wrap;
+}
+
+.alm-flow-header-left,
+.alm-round-steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.alm-flow-header-left {
+  flex-wrap: wrap;
+}
+
+.alm-trend-pill,
+.alm-round-count-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 0.71rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-input);
+  color: var(--text-secondary);
+}
+
+.alm-trend-pill.is-progress,
+.alm-round-count-pill.is-findings {
+  border-color: var(--info-border);
+  background-color: var(--info-bg);
+  color: var(--info-text);
+}
+
+.alm-trend-pill.is-clean,
+.alm-round-count-pill.is-clean {
+  border-color: var(--ok-border);
+  background-color: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.alm-round-count-pill.is-live {
+  border-color: var(--meta-border);
+  background-color: var(--meta-bg);
+  color: var(--meta-text);
+}
+
+.alm-trend-pill.is-warn,
+.alm-round-count-pill.is-warn,
+.alm-workflow-graph .wf-node.alm-wf-node.is-warn {
+  border-color: var(--warn-border);
+  background-color: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.alm-trend-pill.is-danger,
+.alm-round-count-pill.is-danger {
+  border-color: var(--danger-border);
+  background-color: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.alm-rounds-rail {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 2px;
+}
+
+.alm-rounds-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.alm-round-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+  flex: 0 0 auto;
+  min-width: 120px;
+}
+
+.alm-round-card.is-active { border-color: var(--meta-accent); box-shadow: inset 0 0 0 1px var(--meta-border); }
+.alm-round-card.is-clean { border-color: var(--ok-border); }
+.alm-round-card.is-warn { border-color: var(--warn-border); }
+.alm-round-card.is-failed { border-color: var(--danger-border); }
+.alm-round-card.is-past { opacity: 0.92; }
+
+.alm-round-card-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.alm-round-card.is-active .alm-round-card-title { color: var(--meta-text); }
+
+.alm-round-bar-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background-color: var(--bg-input);
+  overflow: hidden;
+}
+
+.alm-round-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background-color: var(--border-strong);
+  transition: width 0.25s ease;
+}
+.alm-round-bar-fill.is-findings { background-color: var(--accent); }
+.alm-round-bar-fill.is-clean { background-color: var(--ok-text); }
+.alm-round-bar-fill.is-live { background-color: var(--meta-accent); }
+.alm-round-bar-fill.is-warn { background-color: var(--warn-text); }
+
+.alm-step-arrow,
+.alm-round-connector {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1;
+  user-select: none;
+  flex: 0 0 auto;
+}
+.alm-round-connector { font-size: 1rem; color: var(--border-strong); }
+
+.alm-workflow-graph .wf-node.alm-wf-node { min-width: 88px; padding: 5px 8px; }
 .alm-workflow-graph .wf-node.alm-wf-node.is-active {
   border-color: var(--meta-accent);
   background-color: var(--meta-bg);
   color: var(--meta-text);
 }
 
-.alm-workflow-graph .workflow-cycle-frame.alm-round-frame.is-active {
-  border-color: var(--meta-border);
-}
-
-.alm-bounce-lane {
-  margin-top: 2px;
-}
-
-.alm-bounce-svg {
-  display: block;
-  width: 100%;
-  max-width: 100%;
-  overflow: visible;
-}
-
-.alm-svg-bounce-label {
-  fill: var(--warn-text);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
+.alm-goal-node { min-width: 96px; align-self: stretch; justify-content: center; }
+.alm-detail-tickets-label { font-size: 0.73rem; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+.alm-card-trend { color: var(--text-primary); font-weight: 600; }
 
 /* --- Detail Action Bar --- */
 
