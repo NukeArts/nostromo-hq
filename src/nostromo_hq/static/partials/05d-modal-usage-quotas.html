@@ -1,0 +1,131 @@
+  <div
+    id="usage-quotas-backdrop"
+    class="project-modal-backdrop uq-modal-backdrop hidden"
+    aria-hidden="true"
+  >
+    <div
+      id="usage-quotas-modal"
+      class="project-modal uq-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="uq-modal-title"
+      tabindex="-1"
+    >
+      <div class="project-modal-header uq-modal-header">
+        <div class="project-modal-title-group uq-title-group">
+          <h2 id="uq-modal-title" class="project-modal-title">Usage &amp; Quotas</h2>
+          <span id="uq-modal-meta" class="panel-meta mono uq-meta">Loading…</span>
+        </div>
+        <div class="project-modal-header-actions uq-header-actions">
+          <div
+            id="uq-window-switch"
+            class="metrics-window-switch uq-window-switch"
+            role="group"
+            aria-label="Usage telemetry lookback window"
+          >
+            <button
+              type="button"
+              class="metrics-window-btn"
+              data-uq-window="6h"
+              aria-pressed="false"
+            >6h</button>
+            <button
+              type="button"
+              class="metrics-window-btn is-active"
+              data-uq-window="24h"
+              aria-pressed="true"
+            >24h</button>
+            <button
+              type="button"
+              class="metrics-window-btn"
+              data-uq-window="7d"
+              aria-pressed="false"
+            >7d</button>
+          </div>
+          <button
+            type="button"
+            id="uq-refresh-quota-btn"
+            class="btn-secondary uq-action-btn"
+            data-tooltip="Bypass 60s cache and query live agy usage quotas now"
+            aria-label="Refresh live account quotas"
+          >Refresh Quota</button>
+          <button
+            type="button"
+            id="uq-modal-close"
+            class="btn-icon-ghost project-modal-close-btn"
+            aria-label="Close usage and quotas modal"
+            data-tooltip="Close (Esc)"
+          >×</button>
+        </div>
+      </div>
+
+      <div id="uq-modal-error" class="alert-banner alert-danger uq-modal-error hidden" role="alert"></div>
+
+      <div id="uq-modal-body" class="uq-modal-body" role="region" aria-label="Usage and quotas details">
+        <section id="uq-quota-section" class="uq-section" aria-labelledby="uq-quota-heading">
+          <div class="uq-section-head">
+            <h3 id="uq-quota-heading" class="uq-section-title">Live Account Quotas</h3>
+            <span id="uq-quota-status-meta" class="uq-section-meta mono">Checking agy usage…</span>
+          </div>
+          <div id="uq-quota-grid" class="uq-quota-grid" aria-live="polite">
+            <div class="uq-empty-card">Loading live account quotas…</div>
+          </div>
+        </section>
+
+        <div id="uq-kpi-strip" class="uq-kpi-strip" role="region" aria-label="Token usage summary">
+          <div class="uq-kpi-tile">
+            <span class="uq-kpi-label">Total Tokens</span>
+            <span id="uq-kpi-tokens-val" class="uq-kpi-value mono">—</span>
+            <span id="uq-kpi-tokens-sub" class="uq-kpi-sub mono">Input · Cache · Output</span>
+          </div>
+          <div class="uq-kpi-tile">
+            <span class="uq-kpi-label">Cache Hit Rate</span>
+            <span id="uq-kpi-cache-val" class="uq-kpi-value mono">—</span>
+            <span id="uq-kpi-cache-sub" class="uq-kpi-sub mono">Prompt cache read ratio</span>
+          </div>
+          <div class="uq-kpi-tile">
+            <span class="uq-kpi-label">Active Pool Split</span>
+            <span id="uq-kpi-pool-val" class="uq-kpi-value mono">—</span>
+            <span id="uq-kpi-pool-sub" class="uq-kpi-sub mono">Gemini vs Claude &amp; GPT</span>
+          </div>
+          <div class="uq-kpi-tile">
+            <span class="uq-kpi-label">LLM Turns</span>
+            <span id="uq-kpi-turns-val" class="uq-kpi-value mono">—</span>
+            <span id="uq-kpi-turns-sub" class="uq-kpi-sub mono">Across sessions in window</span>
+          </div>
+        </div>
+
+        <section id="uq-crews-section" class="uq-section" aria-labelledby="uq-crews-heading">
+          <div class="uq-section-head">
+            <h3 id="uq-crews-heading" class="uq-section-title">Per-Crew Breakdown</h3>
+            <span id="uq-crews-meta" class="uq-section-meta mono">—</span>
+          </div>
+          <div id="uq-crews-body" class="uq-table-wrap">
+            <div class="empty-state">Loading crew token telemetry…</div>
+          </div>
+        </section>
+
+        <div id="uq-bottom-grid" class="uq-bottom-grid">
+          <section id="uq-models-section" class="uq-section uq-subpanel" aria-labelledby="uq-models-heading">
+            <div class="uq-section-head">
+              <h3 id="uq-models-heading" class="uq-section-title">Per-Model Consumption</h3>
+              <span id="uq-models-meta" class="uq-section-meta mono">—</span>
+            </div>
+            <div id="uq-models-body" class="uq-table-wrap">
+              <div class="empty-state">Loading model breakdown…</div>
+            </div>
+          </section>
+
+          <section id="uq-tickets-section" class="uq-section uq-subpanel" aria-labelledby="uq-tickets-heading">
+            <div class="uq-section-head">
+              <h3 id="uq-tickets-heading" class="uq-section-title">Top Tickets by Tokens</h3>
+              <span id="uq-tickets-meta" class="uq-section-meta mono">—</span>
+            </div>
+            <div id="uq-tickets-body" class="uq-table-wrap">
+              <div class="empty-state">Loading ticket breakdown…</div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>

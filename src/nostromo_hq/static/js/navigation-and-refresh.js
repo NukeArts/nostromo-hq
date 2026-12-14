@@ -564,6 +564,15 @@
         return;
       }
       if (
+        (state && state.usageQuotasModalOpen) ||
+        (typeof usageQuotasUi !== "undefined" && usageQuotasUi && usageQuotasUi.open)
+      ) {
+        if (typeof closeUsageQuotasModal === "function") {
+          closeUsageQuotasModal({ restoreFocus: true });
+        }
+        return;
+      }
+      if (
         (state && state.dependenciesModalOpen) ||
         (typeof depsUi !== "undefined" && depsUi && depsUi.open)
       ) {
@@ -614,6 +623,8 @@
         state.archivedProjectsModalOpen ||
         state.dependenciesModalOpen ||
         (typeof depsUi !== "undefined" && depsUi && depsUi.open) ||
+        state.usageQuotasModalOpen ||
+        (typeof usageQuotasUi !== "undefined" && usageQuotasUi && usageQuotasUi.open) ||
         (typeof secAuditUi !== "undefined" && secAuditUi && secAuditUi.modalOpen) ||
         (typeof refAuditUi !== "undefined" && refAuditUi && refAuditUi.modalOpen) ||
         (state.designStudio && state.designStudio.open))

@@ -14,6 +14,9 @@
     if (typeof bindDependenciesEvents === "function") {
       bindDependenciesEvents();
     }
+    if (typeof bindUsageQuotasEvents === "function") {
+      bindUsageQuotasEvents();
+    }
 
     if (els.projectModalOpenDesignStudio) {
       els.projectModalOpenDesignStudio.addEventListener("click", () => {

@@ -153,6 +153,8 @@
     archivedProjectsHistoryPushed: false,
     dependenciesModalOpen: false,
     dependenciesHistoryPushed: false,
+    usageQuotasModalOpen: false,
+    usageQuotasHistoryPushed: false,
     uberAgent: {
       open: false,
       stateData: null,

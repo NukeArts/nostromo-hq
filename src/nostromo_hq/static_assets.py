@@ -59,6 +59,7 @@ CSS_BUNDLE_ORDER: tuple[str, ...] = (
     "workspace-quality.css",
     "dependencies-cve.css",
     "quality-chain.css",
+    "usage-quotas-modal.css",
 )
 
 # Explicit JS module load order for ``src/nostromo_hq/static/js/``.
@@ -123,6 +124,7 @@ JS_BUNDLE_ORDER: tuple[str, ...] = (
     "dependencies-cve.js",
     "dependencies-cve-render.js",
     "quality-chain.js",
+    "usage-quotas-modal.js",
     "design-studio-events.js",
 )
 

@@ -565,8 +565,17 @@
       const depsOpen = Boolean(
         state.dependenciesModalOpen || (typeof depsUi !== "undefined" && depsUi && depsUi.open)
       );
+      const usageQuotasOpen = Boolean(
+        state.usageQuotasModalOpen ||
+          (typeof usageQuotasUi !== "undefined" && usageQuotasUi && usageQuotasUi.open)
+      );
       const anyOpen = Boolean(
-        state.projectModalOpen || state.bossDialogueModalOpen || secOpen || refOpen || depsOpen
+        state.projectModalOpen ||
+          state.bossDialogueModalOpen ||
+          secOpen ||
+          refOpen ||
+          depsOpen ||
+          usageQuotasOpen
       );
       document.body.classList.toggle("has-open-modal", anyOpen);
     }

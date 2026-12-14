@@ -42,6 +42,7 @@ from nostromo_hq.collectors import (
     collect_ticket_estimates,  # noqa: F401
     collect_tickets_overview,
     collect_timeline,  # noqa: F401
+    collect_usage_quotas,  # noqa: F401
     collect_workloads,
     collect_workspaces,
     delete_project_design_ref,  # noqa: F401
@@ -106,6 +107,7 @@ from nostromo_hq.routes import (
     register_quality_chain_routes,
     register_refactor_audit_routes,
     register_security_audit_routes,
+    register_usage_quotas_routes,
 )
 from nostromo_hq.security import is_allowed_host, is_same_origin_mutation
 from nostromo_hq.static_assets import (
@@ -462,6 +464,11 @@ def create_app(
         facade=facade,
     )
     register_quality_chain_routes(
+        app,
+        settings=resolved_settings,
+        facade=facade,
+    )
+    register_usage_quotas_routes(
         app,
         settings=resolved_settings,
         facade=facade,

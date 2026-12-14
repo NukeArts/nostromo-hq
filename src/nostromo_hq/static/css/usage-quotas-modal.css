@@ -1,0 +1,558 @@
+/* Usage & Quotas Modal (TKT-0219)
+ * Semantic CSS tokens only (zero hardcoded hex/rgb/hsl colors),
+ * strict concentric border radii (12px -> 8px -> 6px -> 4px; no stadium pills),
+ * tabular-nums on all metrics, zero hover CLS, and pure CSS scroll containment.
+ */
+
+.overview-usage-quotas-btn {
+  flex: 0 0 auto;
+  min-height: 28px;
+  padding: 2px 10px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.uq-modal-backdrop {
+  z-index: 1020;
+  overscroll-behavior: contain;
+}
+
+.uq-modal {
+  width: min(1120px, 95vw);
+  max-width: min(1120px, 95vw);
+  height: min(88dvh, 880px);
+  max-height: 92dvh;
+  padding: 0;
+  gap: 0;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.uq-modal-header {
+  flex: 0 0 auto;
+  padding: 10px 16px;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.uq-title-group {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.uq-meta {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.uq-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.uq-header-actions > * {
+  flex: 0 0 auto;
+}
+
+.uq-window-switch {
+  flex: 0 0 auto;
+}
+
+.uq-action-btn {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 0.78rem;
+  border-radius: 6px;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.uq-action-btn:disabled {
+  opacity: 0.72;
+  cursor: wait;
+}
+
+.uq-modal-error {
+  margin: 8px 16px 0;
+  flex: 0 0 auto;
+}
+
+.uq-modal-error.hidden {
+  display: none;
+}
+
+.uq-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background-color: var(--bg-canvas);
+}
+
+.uq-section {
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.uq-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.uq-section-title {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: 0.01em;
+}
+
+.uq-section-meta {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 1. Live Account Quotas (2x2 compact grid) */
+.uq-quota-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.uq-quota-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+  min-width: 0;
+}
+
+.uq-quota-card.is-sev-ok {
+  border-color: var(--border-subtle);
+}
+
+.uq-quota-card.is-sev-warn {
+  border-color: var(--warn-border);
+  background-color: var(--warn-bg);
+}
+
+.uq-quota-card.is-sev-danger {
+  border-color: var(--danger-border);
+  background-color: var(--danger-bg);
+}
+
+.uq-quota-card-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.uq-quota-ident {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.uq-quota-group {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.uq-quota-window {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.uq-quota-pct {
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  flex: 0 0 auto;
+}
+
+.uq-quota-card.is-sev-ok .uq-quota-pct {
+  color: var(--ok-text);
+}
+
+.uq-quota-card.is-sev-warn .uq-quota-pct {
+  color: var(--warn-text);
+}
+
+.uq-quota-card.is-sev-danger .uq-quota-pct {
+  color: var(--danger-text);
+}
+
+.uq-bar-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 4px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+
+.uq-bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 160ms ease;
+}
+
+.uq-bar-fill.is-sev-ok {
+  background-color: var(--ok-text);
+}
+
+.uq-bar-fill.is-sev-warn {
+  background-color: var(--warn-text);
+}
+
+.uq-bar-fill.is-sev-danger {
+  background-color: var(--danger-text);
+}
+
+.uq-quota-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.uq-empty-card {
+  grid-column: 1 / -1;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px dashed var(--border-subtle);
+  background-color: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.uq-empty-card.is-warn {
+  border-color: var(--warn-border);
+  background-color: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+/* 2. Summary KPI Strip */
+.uq-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.uq-kpi-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 58px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-panel);
+  min-width: 0;
+}
+
+.uq-kpi-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.uq-kpi-value {
+  font-size: 1.08rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.uq-kpi-sub {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 3. Per-Crew & Bottom Tables */
+.uq-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 6px;
+}
+
+.uq-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.uq-table th {
+  text-align: left;
+  font-size: 0.71rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+
+.uq-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.uq-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.uq-table tbody tr:hover {
+  background-color: var(--bg-hover);
+}
+
+.uq-table th.is-num,
+.uq-table td.is-num {
+  text-align: right;
+}
+
+.uq-table tr.is-idle-row td {
+  color: var(--text-muted);
+}
+
+.uq-slot-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.uq-slot-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+}
+
+.uq-slot-pill.is-active {
+  border-color: var(--ok-border);
+  background-color: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.uq-slot-pill.is-ide {
+  border-color: var(--neutral-border);
+  background-color: var(--neutral-bg);
+  color: var(--neutral-text);
+}
+
+.uq-status-badge,
+.uq-pool-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  border: 1px solid var(--neutral-border);
+  background-color: var(--neutral-bg);
+  color: var(--neutral-text);
+}
+
+.uq-status-badge.is-live {
+  border-color: var(--ok-border);
+  background-color: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.uq-pool-badge.is-pool-gemini {
+  border-color: var(--info-border);
+  background-color: var(--info-bg);
+  color: var(--info-text);
+}
+
+.uq-pool-badge.is-pool-claude {
+  border-color: var(--meta-border);
+  background-color: var(--meta-bg);
+  color: var(--meta-text);
+}
+
+.uq-pool-badge.is-pool-mixed {
+  border-color: var(--warn-border);
+  background-color: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.uq-share-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 92px;
+}
+
+.uq-share-track {
+  width: 48px;
+  height: 6px;
+  border-radius: 4px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+
+.uq-share-fill {
+  height: 100%;
+  border-radius: 3px;
+  background-color: var(--accent);
+}
+
+.uq-share-fill.is-pool-claude {
+  background-color: var(--meta-accent);
+}
+
+.uq-share-fill.is-pool-mixed {
+  background-color: var(--warn-text);
+}
+
+.uq-share-label {
+  min-width: 38px;
+  text-align: right;
+  font-size: 0.73rem;
+  color: var(--text-secondary);
+}
+
+.uq-total-strong {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.uq-muted-text {
+  color: var(--text-muted);
+}
+
+/* 4. Models & Top Tickets 2-Column Grid */
+.uq-bottom-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.uq-model-name {
+  max-width: 210px;
+  display: inline-block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+.uq-ticket-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--info-border);
+  background-color: var(--info-bg);
+  color: var(--info-text);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.uq-ticket-link:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--accent);
+}
+
+.uq-ticket-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 960px) {
+  .uq-bottom-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .uq-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .overview-active-crews-header-left {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .uq-modal {
+    width: 98vw;
+    max-width: 98vw;
+    height: 92dvh;
+    max-height: 94dvh;
+    border-radius: 10px;
+  }
+
+  .uq-modal-header {
+    padding: 10px 12px;
+  }
+
+  .uq-modal-body {
+    padding: 10px 12px 14px;
+    gap: 10px;
+  }
+
+  .uq-quota-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .uq-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

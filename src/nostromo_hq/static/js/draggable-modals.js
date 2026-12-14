@@ -41,6 +41,11 @@
         closeSelector: "#deps-modal-close",
       },
       {
+        dialogSelector: "#usage-quotas-modal",
+        headerSelector: ".project-modal-header",
+        closeSelector: "#uq-modal-close",
+      },
+      {
         dialogSelector: "#boss-dialogue-modal",
         headerSelector: ".boss-dialogue-modal-header",
         closeSelector: "#boss-dialogue-modal-close",

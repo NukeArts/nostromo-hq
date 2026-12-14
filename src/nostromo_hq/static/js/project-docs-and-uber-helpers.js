@@ -118,6 +118,14 @@
           return;
         }
         if (
+          state.usageQuotasModalOpen &&
+          !evState.__hqUsageQuotasModal &&
+          typeof closeUsageQuotasModal === "function"
+        ) {
+          closeUsageQuotasModal({ restoreFocus: true, fromPopstate: true });
+          return;
+        }
+        if (
           state.dependenciesModalOpen &&
           !evState.__hqDependenciesModal &&
           typeof closeDependenciesModal === "function"
