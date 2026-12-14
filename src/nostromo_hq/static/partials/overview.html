@@ -459,6 +459,13 @@
                 aria-disabled="true"
                 data-tooltip="Clear recently exited workloads"
               >Clear recent</button>
+              <button
+                type="button"
+                id="workloads-inspect-btn"
+                class="btn btn-secondary overview-inspect-btn"
+                hidden
+                data-tooltip="Open the full workload list"
+              >Inspect All (0)</button>
             </div>
             <span id="workloads-status-badge" class="badge badge-neutral">Loading</span>
           </div>
@@ -508,7 +515,16 @@
             <h2 id="panel-containers-title" class="panel-title">Containers (Podman)</h2>
             <span id="containers-meta" class="panel-meta mono">rootless podman</span>
           </div>
-          <span id="containers-status-badge" class="badge badge-neutral">Loading</span>
+          <div class="panel-header-actions">
+            <button
+              type="button"
+              id="containers-inspect-btn"
+              class="btn btn-secondary overview-inspect-btn"
+              hidden
+              data-tooltip="Open the full container list"
+            >Inspect All (0)</button>
+            <span id="containers-status-badge" class="badge badge-neutral">Loading</span>
+          </div>
         </div>
         <div id="containers-body" class="panel-body containers-body">
           <div class="containers-strip containers-strip-idle">

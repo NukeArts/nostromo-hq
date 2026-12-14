@@ -571,8 +571,8 @@ def test_overview_html_css_contrast_and_v26_asset_parity(tmp_path: Path) -> None
     css = css_v26.text
     assert css.count("{") == css.count("}")
     assert ".panel-containers {" in css and "grid-column: span 12;" in css
-    assert "height: 176px;" in css
-    assert "height: 204px;" in css
+    assert "height: 176px;" not in css  # TKT-0265: no fixed-height inner scroller
+    assert "height: 204px;" not in css
     assert "height: 28px;" in css
     assert "max-width: min(320px, calc(100vw - 24px));" in css
 

@@ -75,9 +75,9 @@ def test_static_html_css_wcag_aa_and_cache_busting(tmp_path: Path) -> None:
 
     # Fixed viewport heights and single-column scrolling.
     wl_list = _extract_css_rule_block(css, ".workloads-list")
-    assert "height: 150px;" in wl_list
-    assert "overflow-y: auto;" in wl_list
-    assert "overflow-x: hidden;" in wl_list
+    # TKT-0265: Overview list is content-driven, no inner scroll trap.
+    assert "height: 150px;" not in wl_list
+    assert "overflow-y: auto;" not in wl_list
 
     agent_wl_list = _extract_css_rule_block(css, ".agent-workloads-list")
     assert "height: 120px;" in agent_wl_list
@@ -453,23 +453,23 @@ console.log(JSON.stringify({
         "tooltip": "Click to collapse command",
     }
 
-    # 1 -> 8: 8 live first, 1 exited after
-    assert res["after8Count"] == 9
-    assert res["after8LiveCount"] == 8
-    assert res["after8ExitedCount"] == 1
+    # 1 -> 8: inline list is capped to the top 4 (TKT-0265); buffer still holds all
+    assert res["after8Count"] == 4  # TKT-0265: top-4 inline
+    assert res["after8LiveCount"] == 4
+    assert res["after8ExitedCount"] == 0
     assert res["after8FirstStatus"] == "live"
-    assert res["after8LastStatus"] == "exited"
+    assert res["after8LastStatus"] == "live"
     assert res["scrollPreserved"] == 74
 
     # 8 -> 25 -> 0 burst: capped at 20, live-first eviction
-    assert res["after25Count"] == 20
-    assert res["after25LiveCount"] == 20
-    assert res["after25To0Count"] == 20
-    assert res["after25To0ExitedCount"] == 20
+    assert res["after25Count"] == 4
+    assert res["after25LiveCount"] == 4
+    assert res["after25To0Count"] == 4
+    assert res["after25To0ExitedCount"] == 4
     assert res["clearEnabledWhenExited"] is True
 
     # Exact 60s TTL boundary
-    assert res["countAt59999"] == 20
+    assert res["countAt59999"] == 4
     assert res["badgeAt59999"] == "Exited · 59s ago"
     assert res["countAt60000"] == 0
     assert res["idleAfterExpiry"] is True

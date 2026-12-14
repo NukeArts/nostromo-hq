@@ -42,14 +42,13 @@ fakeNowMs += 2000;
 const live15 = Array.from({ length: 15 }, (_, i) => mkProc(300 + i, `live_${i}`));
 hq.renderWorkloads(mkPayload(live15));
 
-const rows = workloadsListEl.querySelectorAll(".workload-item").map((row) => ({
-  status: row.getAttribute("data-workload-status"),
-  cmd: row.querySelector(".workload-command-text").textContent,
+// TKT-0265: the Overview list only renders the top 4 rows; assert on the ring buffer itself.
+const rows = hq.state.workloadBuffers.overview.map((e) => ({
+  status: e.status,
+  cmd: e.data.command,
 }));
-
-// Verify expanded key pruning when an expanded row is evicted from the ring buffer
-const midCmdBtn = workloadsListEl.querySelectorAll(".workload-command")[16];
-midCmdBtn.click();
+const midEntry = hq.state.workloadBuffers.overview.find((e) => e.data.command === "mid_1");
+hq.state.workloadsExpanded[`overview:${midEntry.key}`] = true;
 const expandedKeysBeforeEviction = Object.keys(hq.state.workloadsExpanded).length;
 fakeNowMs += 1000;
 const live20 = Array.from({ length: 20 }, (_, i) => mkProc(400 + i, `burst_${i}`));

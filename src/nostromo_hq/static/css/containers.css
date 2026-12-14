@@ -47,10 +47,7 @@
 }
 
 .containers-viewport {
-  height: 176px;
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
+  overflow-y: visible;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background-color: var(--bg-input);

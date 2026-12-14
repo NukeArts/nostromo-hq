@@ -263,8 +263,9 @@ def test_keydown_listener_coexistence_with_tab_keyboard_navigation(tmp_path: Pat
     keydown_registrations = re.findall(r'addEventListener\(\s*["\']keydown["\']', js)
     # 1) global R/Esc/Uber shortcut, 2) top-level tab nav, 3) agent switcher nav, 4) workspace card,
     # 5) Uber Agent composer Enter/Shift+Enter, 6) Design Studio ref dropzone Enter/Space.
-    # 7) report modal Esc/focus-trap (registered only while a modal is open).
-    assert len(keydown_registrations) == 7
+    # 7) report modal Esc/focus-trap (registered only while a modal is open),
+    # 8) Overview Inspect All modal Esc/Tab trap (TKT-0265).
+    assert len(keydown_registrations) == 8
 
     bind_events_fn = _extract_js_function_body(js, "bindEvents")
     assert 'document.addEventListener("keydown", handleGlobalKeydown);' in bind_events_fn

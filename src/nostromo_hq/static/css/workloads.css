@@ -50,9 +50,15 @@
 
 .workload-controls {
   display: inline-flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  flex: 0 1 auto;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.workload-controls > * {
   flex: 0 0 auto;
 }
 
@@ -121,12 +127,7 @@
   gap: 6px;
   min-width: 0;
   max-width: 100%;
-  height: 150px;
-  min-height: 150px;
-  max-height: 150px;
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
+  overflow: visible;
   padding: 6px;
   background-color: var(--bg-input);
   border: 1px solid var(--border-subtle);
@@ -142,6 +143,13 @@
   height: 120px;
   min-height: 120px;
   max-height: 120px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
+.overview-workloads-list {
+  min-height: 84px;
 }
 
 .agent-workloads-header {
@@ -176,7 +184,7 @@
 
 .workloads-list > .workload-idle-strip {
   flex: 1 1 auto;
-  height: 100%;
+  min-height: 60px;
   justify-content: center;
   border: none;
   background-color: transparent;

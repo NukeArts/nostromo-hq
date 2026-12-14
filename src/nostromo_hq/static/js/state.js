@@ -117,6 +117,7 @@
     dependenciesModalOpen: false,
     dependenciesHistoryPushed: false,
     usageQuotasModalOpen: false,
+    overviewInspectModalOpen: false,
     usageQuotasHistoryPushed: false,
     uberAgent: {
       open: false,

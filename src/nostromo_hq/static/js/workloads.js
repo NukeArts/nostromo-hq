@@ -308,6 +308,58 @@
     renderOverviewWorkloadsViewport();
   }
 
+  function rankWorkloadEntriesForOverview(entries) {
+    const list = Array.isArray(entries) ? entries : [];
+    const live = (e) => e.status !== "exited";
+    const cpu = (e) => Number((e.data && e.data.cpu_percent) || 0);
+    const mem = (e) => Number((e.data && e.data.mem_percent) || 0);
+    const sorted = list.slice().sort((a, b) => cpu(b) - cpu(a) || mem(b) - mem(a));
+    return overviewInspectOrderRunningFirst(sorted, live);
+  }
+
+  function rankAgentResourcesForOverview(rows) {
+    return (Array.isArray(rows) ? rows : [])
+      .slice()
+      .sort(
+        (a, b) =>
+          Number(b.cpu_percent || 0) - Number(a.cpu_percent || 0) ||
+          Number(b.rss_mib || 0) - Number(a.rss_mib || 0)
+      );
+  }
+
+  function workloadEntryInspectItem(entry, snap) {
+    const data = entry.data || {};
+    const search =
+      entry.kind === "container"
+        ? [data.id, (data.names || []).join(" "), data.image, data.status, "podman"]
+        : [data.pid, data.category, data.command, data.display_label];
+    return {
+      search: search.filter((x) => x !== undefined && x !== null).join(" "),
+      build: () => {
+        const meta = {
+          scope: "overview-inspect",
+          key: entry.key,
+          status: entry.status,
+          exitedAt: entry.exitedAt,
+          nowMs: snap.nowMs,
+        };
+        return entry.kind === "container"
+          ? createWorkloadContainerItem(entry.data, meta)
+          : createWorkloadProcessItem(entry.data, meta);
+      },
+    };
+  }
+
+  function resourceRowInspectItem(res, hostTotalMib) {
+    const search = [res.label, res.crew_id, res.ticket_key, res.project, res.stage].filter(
+      (x) => x !== undefined && x !== null
+    );
+    return {
+      search: search.join(" "),
+      build: () => createAgentResourceRow(res, hostTotalMib),
+    };
+  }
+
   function renderOverviewWorkloadsViewport(nowMs = null) {
     const resolvedNow = typeof nowMs === "number" && Number.isFinite(nowMs) ? nowMs : Date.now();
     const snap = getDisplayedWorkloadSnapshot("overview", resolvedNow);
@@ -335,12 +387,21 @@
         els.workloadsPanel.classList.toggle("is-idle", false);
       }
       if (agentResources.length > 0) {
-        const nodes = agentResources.map((res) => createAgentResourceRow(res, hostTotalMib));
-        replaceNodeChildren(els.workloadsList, ...nodes);
+        const ranked = rankAgentResourcesForOverview(agentResources);
+        const inline = ranked
+          .slice(0, OVERVIEW_INSPECT_INLINE_LIMIT)
+          .map((res) => createAgentResourceRow(res, hostTotalMib));
+        replaceNodeChildren(
+          els.workloadsList,
+          ...inline,
+          createOverviewInspectFooter(ranked.length)
+        );
+        syncOverviewInspect(
+          "workloads",
+          ranked.map((res) => resourceRowInspectItem(res, hostTotalMib))
+        );
       } else {
-        const fallbackNodes = liveRuns.map((run, idx) =>
-          createAgentResourceRow(
-            {
+        const fallbackRows = liveRuns.map((run, idx) => ({
               group_key: `crew:${run.ticket_key || idx}`,
               label: `${run.crew_id || `Crew ${idx + 1}`} · ${run.ticket_key || "—"}`,
               crew_id: run.crew_id || `Crew ${idx + 1}`,
@@ -352,11 +413,19 @@
               mem_percent: 0,
               process_count: 1,
               child_tags: [],
-            },
-            hostTotalMib
-          )
+        }));
+        const fallbackNodes = fallbackRows.slice(0, OVERVIEW_INSPECT_INLINE_LIMIT).map((row) =>
+          createAgentResourceRow(row, hostTotalMib)
         );
-        replaceNodeChildren(els.workloadsList, ...fallbackNodes);
+        replaceNodeChildren(
+          els.workloadsList,
+          ...fallbackNodes,
+          createOverviewInspectFooter(fallbackRows.length)
+        );
+        syncOverviewInspect(
+          "workloads",
+          fallbackRows.map((row) => resourceRowInspectItem(row, hostTotalMib))
+        );
       }
       syncWorkloadControlButtons(
         els.workloadsFreezeBtn,
@@ -376,12 +445,24 @@
       liveRuns.length > 0
         ? `${liveRuns.length} crew${liveRuns.length === 1 ? "" : "s"} active — no pytest/chromium/podman child commands right now`
         : "Idle — no active workloads";
-    renderWorkloadEntriesIntoViewport(els.workloadsList, snap.entries, {
-      scope: "overview",
-      isFrozen: snap.isFrozen,
-      nowMs: snap.nowMs,
-      idleMessage: idleMsg,
-    });
+    const rankedEntries = rankWorkloadEntriesForOverview(snap.entries);
+    renderWorkloadEntriesIntoViewport(
+      els.workloadsList,
+      rankedEntries.slice(0, OVERVIEW_INSPECT_INLINE_LIMIT),
+      {
+        scope: "overview",
+        isFrozen: snap.isFrozen,
+        nowMs: snap.nowMs,
+        idleMessage: idleMsg,
+      }
+    );
+    if (rankedEntries.length > 0) {
+      els.workloadsList.appendChild(createOverviewInspectFooter(rankedEntries.length));
+    }
+    syncOverviewInspect(
+      "workloads",
+      rankedEntries.map((entry) => workloadEntryInspectItem(entry, snap))
+    );
     syncWorkloadControlButtons(
       els.workloadsFreezeBtn,
       els.workloadsClearBtn,

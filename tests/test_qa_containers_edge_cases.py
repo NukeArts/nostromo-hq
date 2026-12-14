@@ -449,9 +449,8 @@ const allStatesPayload = {
   ],
 };
 
-renderContainers(allStatesPayload);
-const rows = containersBody.querySelectorAll(".container-row");
-const pillSummary = rows.map((r) => {
+// TKT-0265: inline list shows at most 4 rows, so render the 9 states in chunks of 4.
+const summarize = (r) => {
   const name = r.querySelector(".container-name").textContent;
   const badges = r.querySelectorAll(".badge");
   return {
@@ -460,7 +459,17 @@ const pillSummary = rows.map((r) => {
     label: badges[0].textContent,
     cls: badges[0].className,
   };
-});
+};
+const pillSummary = [];
+for (let i = 0; i < allStatesPayload.containers.length; i += 4) {
+  renderContainers({
+    ...allStatesPayload,
+    containers: allStatesPayload.containers.slice(i, i + 4),
+  });
+  pillSummary.push(...containersBody.querySelectorAll(".container-row").map(summarize));
+}
+renderContainers(allStatesPayload);
+const rows = containersBody.querySelectorAll(".container-row");
 
 // Open tooltip on first row's image cell, then trigger a live poll rebuild
 const firstImg = rows[0].querySelector(".container-image");
@@ -905,7 +914,7 @@ def test_qa_containers_mobile_css_polish_and_static_cache_control(tmp_path: Path
     css = client.get("/static/styles.css").text
     assert ".container-meta-group .container-ports::before" not in css
     assert ".container-meta-group .container-status::before" not in css
-    assert "height: 204px;" in css
+    assert "height: 204px;" not in css  # TKT-0265
     assert "gap: 3px 12px;" in css
 
     js = client.get("/static/app.js").text

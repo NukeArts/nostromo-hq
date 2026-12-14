@@ -259,10 +259,12 @@
       strip.appendChild(el("span", "containers-strip-text mono", errorText));
       applyCompactContainerTooltip(strip, errorText);
       swapChildren(bodyNode, strip);
+      syncOverviewInspect("containers", [], { disabled: true });
     } else if (snapshot.containers.length === 0) {
       const strip = el("div", "containers-strip containers-strip-idle");
       strip.appendChild(el("span", "containers-strip-text", "No rootless Podman containers running"));
       swapChildren(bodyNode, strip);
+      syncOverviewInspect("containers", []);
     } else {
       const viewport = el("div", "containers-viewport");
       viewport.setAttribute("role", "region");
@@ -279,11 +281,24 @@
 
       const rows = el("div", "containers-rows");
       rows.setAttribute("role", "list");
-      for (const container of snapshot.containers) {
+      const rankedContainers = overviewInspectOrderRunningFirst(
+        snapshot.containers,
+        (container) => String(container.state || "").toLowerCase() === "running"
+      );
+      for (const container of rankedContainers.slice(0, OVERVIEW_INSPECT_INLINE_LIMIT)) {
         rows.appendChild(createContainerRow(container));
       }
       viewport.appendChild(rows);
-      swapChildren(bodyNode, viewport);
+      swapChildren(bodyNode, viewport, createOverviewInspectFooter(rankedContainers.length));
+      syncOverviewInspect(
+        "containers",
+        rankedContainers.map((container) => ({
+          search: [container.name, container.id, container.image, container.state, ...container.ports]
+            .filter(Boolean)
+            .join(" "),
+          build: () => createContainerRow(container),
+        }))
+      );
 
       if (prevListScrollTop > 0) {
         viewport.scrollTop = prevListScrollTop;
