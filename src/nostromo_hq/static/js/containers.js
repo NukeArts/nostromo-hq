@@ -1,3 +1,189 @@
+  function truncateContainerTooltip(text, maxChars = CONTAINER_TOOLTIP_MAX_CHARS) {
+    const cleaned = String(text === null || text === undefined ? "" : text)
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!cleaned) {
+      return "";
+    }
+    if (cleaned.length <= maxChars) {
+      return cleaned;
+    }
+    return `${cleaned.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`;
+  }
+
+  function containerStateMeta(rawState) {
+    const normalized = String(rawState === null || rawState === undefined ? "" : rawState)
+      .trim()
+      .toLowerCase();
+    if (normalized === "running") {
+      return { label: "Running", variant: "ok" };
+    }
+    if (normalized === "paused") {
+      return { label: "Paused", variant: "warn" };
+    }
+    if (normalized === "restarting") {
+      return { label: "Restarting", variant: "warn" };
+    }
+    if (normalized === "dead") {
+      return { label: "Dead", variant: "danger" };
+    }
+    if (normalized === "exited" || normalized === "stopped") {
+      return { label: "Exited", variant: "neutral" };
+    }
+    if (normalized === "created" || normalized === "configured") {
+      return { label: "Created", variant: "neutral" };
+    }
+    if (!normalized) {
+      return { label: "Unknown", variant: "neutral" };
+    }
+    const readable = normalized
+      .replace(/[_-]+/g, " ")
+      .replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+    return { label: readable, variant: "neutral" };
+  }
+
+  function normalizeContainersSnapshot(raw) {
+    if (!raw || typeof raw !== "object") {
+      return {
+        available: false,
+        error: "Rootless Podman status unavailable",
+        running_count: 0,
+        total_count: 0,
+        containers: [],
+      };
+    }
+
+    const available = Boolean(raw.available);
+    const error = raw.error ? String(raw.error).trim() : null;
+    const rawList = Array.isArray(raw.containers) ? raw.containers : [];
+    const normalizedList = [];
+
+    for (const item of rawList) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) {
+        continue;
+      }
+      const id = String(item.id || "").trim();
+      const name = String(item.name || "").trim() || (id ? id.slice(0, 12) : "unnamed");
+      const image = String(item.image || "").trim();
+      const state = String(item.state || "").trim().toLowerCase();
+      const statusText = String(item.status_text || "").trim();
+      const createdAt = String(item.created_at || "").trim();
+      const ports = Array.isArray(item.ports)
+        ? item.ports.map((p) => String(p === null || p === undefined ? "" : p).trim()).filter(Boolean)
+        : [];
+      normalizedList.push({
+        id,
+        name,
+        image,
+        state,
+        status_text: statusText,
+        ports,
+        created_at: createdAt,
+      });
+    }
+
+    normalizedList.sort((a, b) => {
+      const aRun = a.state === "running" ? 0 : 1;
+      const bRun = b.state === "running" ? 0 : 1;
+      if (aRun !== bRun) {
+        return aRun - bRun;
+      }
+      const nameCmp = a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+      if (nameCmp !== 0) {
+        return nameCmp;
+      }
+      return a.id.localeCompare(b.id);
+    });
+
+    const containers = available ? normalizedList : [];
+    const totalCount = containers.length;
+    const runningCount = containers.filter((c) => c.state === "running").length;
+
+    return {
+      available,
+      error,
+      running_count: runningCount,
+      total_count: totalCount,
+      containers,
+    };
+  }
+
+  function applyCompactContainerTooltip(node, rawText) {
+    const tipText = truncateContainerTooltip(rawText, CONTAINER_TOOLTIP_MAX_CHARS);
+    if (!tipText) {
+      return;
+    }
+    node.setAttribute("tabindex", "0");
+    node.setAttribute("data-tooltip-compact", "true");
+    setCustomTooltip(node, tipText);
+  }
+
+  function createContainerRow(container) {
+    const row = el("div", "container-row");
+    row.setAttribute("role", "listitem");
+
+    const nameCell = el("span", "container-cell container-name mono", container.name);
+    const shortId = container.id ? container.id.slice(0, 12) : "";
+    const nameTip =
+      shortId && shortId !== container.name
+        ? `${container.name} (${shortId})`
+        : container.name;
+    applyCompactContainerTooltip(nameCell, nameTip);
+    row.appendChild(nameCell);
+
+    const stateMeta = containerStateMeta(container.state);
+    const stateCell = el("span", "container-cell container-state-cell");
+    stateCell.appendChild(
+      el("span", `badge badge-${stateMeta.variant} container-state-pill`, stateMeta.label)
+    );
+    row.appendChild(stateCell);
+
+    const metaGroup = el("div", "container-meta-group");
+
+    const imageDisplay = container.image || "—";
+    const imageCell = el(
+      "span",
+      `container-cell container-image mono${imageDisplay === "—" ? " container-placeholder" : ""}`,
+      imageDisplay
+    );
+    if (container.image) {
+      applyCompactContainerTooltip(imageCell, container.image);
+    }
+    metaGroup.appendChild(imageCell);
+
+    const portsCell = el("span", "container-cell container-ports mono");
+    if (container.ports.length === 0) {
+      portsCell.appendChild(el("span", "container-placeholder", "—"));
+    } else {
+      const visiblePorts = container.ports.slice(0, CONTAINER_VISIBLE_PORTS_LIMIT).join(", ");
+      portsCell.appendChild(el("span", "container-ports-text", visiblePorts));
+      if (container.ports.length > CONTAINER_VISIBLE_PORTS_LIMIT) {
+        portsCell.appendChild(
+          el("span", "container-ports-more", `+${container.ports.length - CONTAINER_VISIBLE_PORTS_LIMIT}`)
+        );
+      }
+      applyCompactContainerTooltip(portsCell, container.ports.join(", "));
+    }
+    metaGroup.appendChild(portsCell);
+
+    const statusDisplay = container.status_text || "—";
+    const statusCell = el(
+      "span",
+      `container-cell container-status mono${statusDisplay === "—" ? " container-placeholder" : ""}`,
+      statusDisplay
+    );
+    if (container.status_text) {
+      const statusTip = container.created_at
+        ? `${container.status_text} · Created ${container.created_at}`
+        : container.status_text;
+      applyCompactContainerTooltip(statusCell, statusTip);
+    }
+    metaGroup.appendChild(statusCell);
+
+    row.appendChild(metaGroup);
+    return row;
+  }
+
   function renderContainers(rawSnapshot) {
     const snapshot = normalizeContainersSnapshot(rawSnapshot);
     state.latestContainers = snapshot;
@@ -114,623 +300,3 @@
       }
     }
   }
-
-  function agentStatusBadgeMeta(agent) {
-    if (!agent || typeof agent !== "object") {
-      return { label: "Idle", variant: "neutral", isLive: false, title: "" };
-    }
-    if (agent.is_running) {
-      const activeCrews = Array.isArray(agent.active_crews)
-        ? agent.active_crews.filter(
-          (item) =>
-            item &&
-            typeof item === "object" &&
-            typeof item.ticket_key === "string" &&
-            item.ticket_key.trim().length > 0
-        )
-        : [];
-      if (activeCrews.length >= 2) {
-        const title = activeCrews
-          .map((crew) => {
-            const rawStage = crew.stage && String(crew.stage).trim();
-            const stageLabel =
-              rawStage && rawStage.toUpperCase() === "RESEARCH" ? "Research" : rawStage;
-            return [
-              crew.crew_id && String(crew.crew_id).trim(),
-              String(crew.ticket_key).trim(),
-              stageLabel,
-            ]
-              .filter(Boolean)
-              .join(" · ");
-          })
-          .filter(Boolean)
-          .join("\n");
-        return {
-          label: `${activeCrews.length} Running`,
-          variant: "info",
-          isLive: true,
-          title,
-        };
-      }
-
-      const soleCrew = activeCrews.length === 1 ? activeCrews[0] : null;
-      const activeStage = (soleCrew && soleCrew.stage) || agent.active_stage;
-      const normalizedActiveStage =
-        typeof activeStage === "string" ? activeStage.trim().toUpperCase() : "";
-      const activeTicketKey = (soleCrew && soleCrew.ticket_key) || agent.active_ticket_key;
-      const activeCrewId =
-        soleCrew && soleCrew.crew_id ? String(soleCrew.crew_id).trim() : "";
-
-      let label = activeCrewId || "Running";
-      if (soleCrew && soleCrew.cycle !== null && soleCrew.cycle !== undefined) {
-        label = activeCrewId ? `${activeCrewId} · C${soleCrew.cycle}` : `Running · C${soleCrew.cycle}`;
-      } else if (agent.active_cycle !== null && agent.active_cycle !== undefined) {
-        label = activeCrewId ? `${activeCrewId} · C${agent.active_cycle}` : `Running · C${agent.active_cycle}`;
-      } else if (normalizedActiveStage === "RESEARCH") {
-        label = activeCrewId ? `${activeCrewId} · Research` : "Running · Research";
-      } else if (normalizedActiveStage === "BOSS-PLAN") {
-        label = activeCrewId ? `${activeCrewId} · Plan` : "Running · Plan";
-      } else if (normalizedActiveStage === "BOSS-SHIP") {
-        label = activeCrewId ? `${activeCrewId} · Ship` : "Running · Ship";
-      } else if (normalizedActiveStage === "UI-DESIGNER") {
-        label = activeCrewId ? `${activeCrewId} · Design` : "Running · Design";
-      }
-      const displayStage = normalizedActiveStage === "RESEARCH" ? "Research" : activeStage;
-      const title = [activeCrewId, activeTicketKey, displayStage].filter(Boolean).join(" · ");
-      return { label, variant: "info", isLive: true, title };
-    }
-    const runs = Array.isArray(agent.runs) ? agent.runs.filter(Boolean) : [];
-    const fallbackRun =
-      runs[0] || (agent.latest_run && typeof agent.latest_run === "object" ? agent.latest_run : null);
-    const resolvedStatus = agent.latest_status || (fallbackRun ? fallbackRun.status : null);
-    if (resolvedStatus) {
-      return {
-        label: String(resolvedStatus).toUpperCase(),
-        variant: runStatusBadgeVariant(resolvedStatus),
-        isLive: false,
-        title: "",
-      };
-    }
-    return { label: "Idle", variant: "neutral", isLive: false, title: "" };
-  }
-
-  const MAX_MD_BLOCK_DEPTH = 10;
-  const MAX_MD_INLINE_DEPTH = 4;
-  const MD_CLOSING_PUNCT_RE = /^[.,;:!?)}\]]/;
-  const MD_FENCE_OPEN_RE = /^\s{0,3}(\x60{3,})([^\x60]*)$/;
-  const MD_FENCE_CLOSE_RE = /^\s{0,3}(\x60{3,})\s*$/;
-  const MD_HEADING_RE = /^\s{0,3}(#{1,6})(?:\s+(.*)|\s*)$/;
-  const MD_HR_RE = /^\s{0,3}(?:(\*\s*){3,}|(-\s*){3,}|(_\s*){3,})$/;
-  const MD_BLOCKQUOTE_RE = /^\s{0,3}> ?(.*)$/;
-  const MD_UL_ITEM_RE = /^([ \t]*)([-*+])\s+(.*)$/;
-  const MD_OL_ITEM_RE = /^([ \t]*)(\d+)\.\s+(.*)$/;
-  const MD_TASK_ITEM_RE = /^\[([ xX])\](?:\s+(.*)|)$/;
-  const MD_TABLE_SEP_CELL_RE = /^:?-{1,}:?$/;
-
-  function normalizeMarkdownInput(markdownText) {
-    if (markdownText === null || markdownText === undefined) {
-      return "";
-    }
-    return String(markdownText).replace(/\r\n?/g, "\n");
-  }
-
-  const AGENT_REPORT_LABELS = Object.freeze({
-    boss: "Spec",
-    "ui-designer": "Design",
-    dev: "Dev Handoff",
-    qa: "QA Report",
-    "ui-grader": "UI Grade",
-  });
-
-  function getAgentActiveView(role) {
-    return state.agentActiveView && state.agentActiveView[role] === "history"
-      ? "history"
-      : "report";
-  }
-
-  function getAgentReportLabel(agent) {
-    const role = agent && typeof agent.role === "string" ? agent.role : "";
-    if (Object.prototype.hasOwnProperty.call(AGENT_REPORT_LABELS, role)) {
-      return AGENT_REPORT_LABELS[role];
-    }
-    return (agent && agent.artifact_filename) || "Report";
-  }
-
-  function formatAgentLiveContext(agent, activeCount) {
-    const activeCrews =
-      agent && Array.isArray(agent.active_crews)
-        ? agent.active_crews.filter(
-          (item) =>
-            item &&
-            typeof item === "object" &&
-            typeof item.ticket_key === "string" &&
-            item.ticket_key.trim().length > 0
-        )
-        : [];
-    if (activeCrews.length >= 2) {
-      const crewItems = activeCrews
-        .map((crew) => {
-          let stageToken = "";
-          const stageUpper =
-            typeof crew.stage === "string" ? crew.stage.trim().toUpperCase() : "";
-          if (crew.cycle !== null && crew.cycle !== undefined) {
-            stageToken = `C${crew.cycle}`;
-          } else if (stageUpper === "RESEARCH") {
-            stageToken = "Research";
-          } else if (stageUpper === "BOSS-PLAN") {
-            stageToken = "Plan";
-          } else if (stageUpper === "BOSS-SHIP") {
-            stageToken = "Ship";
-          } else if (stageUpper === "UI-DESIGNER") {
-            stageToken = "Design";
-          } else if (crew.stage) {
-            stageToken = String(crew.stage).trim();
-          }
-          return [
-            crew.crew_id && String(crew.crew_id).trim(),
-            String(crew.ticket_key).trim(),
-            stageToken,
-          ]
-            .filter(Boolean)
-            .join(" · ");
-        })
-        .filter(Boolean);
-      if (activeCount > 0) {
-        crewItems.push(`${activeCount} active workload${activeCount === 1 ? "" : "s"}`);
-      }
-      return crewItems.join(" | ");
-    }
-
-    const parts = [];
-    if (activeCrews.length === 1) {
-      const sole = activeCrews[0];
-      if (sole.crew_id && String(sole.crew_id).trim()) {
-        parts.push(String(sole.crew_id).trim());
-      }
-      parts.push(String(sole.ticket_key).trim());
-      const soleStage = sole.stage || agent.active_stage;
-      if (soleStage) {
-        parts.push(
-          String(soleStage).trim().toUpperCase() === "RESEARCH"
-            ? "Research"
-            : String(soleStage)
-        );
-      }
-    } else {
-      if (agent && agent.active_ticket_key) {
-        parts.push(String(agent.active_ticket_key));
-      }
-      if (agent && agent.active_stage) {
-        parts.push(
-          String(agent.active_stage).trim().toUpperCase() === "RESEARCH"
-            ? "Research"
-            : String(agent.active_stage)
-        );
-      }
-    }
-    if (activeCount > 0) {
-      parts.push(`${activeCount} active workload${activeCount === 1 ? "" : "s"}`);
-    }
-    return parts.join(" · ");
-  }
-
-  function getArtifactPreviewMode(role) {
-    return state.artifactPreviewMode[role] === "raw" ? "raw" : "rendered";
-  }
-
-  function measureMarkdownIndent(indentStr) {
-    let width = 0;
-    for (let i = 0; i < indentStr.length; i += 1) {
-      width += indentStr[i] === "\t" ? 2 : 1;
-    }
-    return width;
-  }
-
-  function parseMarkdownListItem(line) {
-    const ulMatch = MD_UL_ITEM_RE.exec(line);
-    if (ulMatch) {
-      return {
-        type: "ul",
-        indent: measureMarkdownIndent(ulMatch[1]),
-        start: 1,
-        content: ulMatch[3],
-      };
-    }
-    const olMatch = MD_OL_ITEM_RE.exec(line);
-    if (olMatch) {
-      const parsedStart = Number.parseInt(olMatch[2], 10);
-      return {
-        type: "ol",
-        indent: measureMarkdownIndent(olMatch[1]),
-        start: Number.isFinite(parsedStart) ? parsedStart : 1,
-        content: olMatch[3],
-      };
-    }
-    return null;
-  }
-
-  function splitMarkdownTableRow(line) {
-    let trimmed = line.trim();
-    if (trimmed.startsWith("|")) {
-      trimmed = trimmed.slice(1);
-    }
-    if (trimmed.endsWith("|")) {
-      let slashCount = 0;
-      for (let k = trimmed.length - 2; k >= 0 && trimmed[k] === "\\"; k -= 1) {
-        slashCount += 1;
-      }
-      if (slashCount % 2 === 0) {
-        trimmed = trimmed.slice(0, -1);
-      }
-    }
-
-    const cells = [];
-    let current = "";
-    let i = 0;
-    while (i < trimmed.length) {
-      const ch = trimmed[i];
-      if (ch === "\\" && i + 1 < trimmed.length && trimmed[i + 1] === "|") {
-        current += "|";
-        i += 2;
-      } else if (ch === "\\" && i + 1 < trimmed.length && trimmed[i + 1] === "\\") {
-        let end = i;
-        while (end < trimmed.length && trimmed[end] === "\\") {
-          end += 1;
-        }
-        const runLen = end - i;
-        if (end < trimmed.length && trimmed[end] === "|") {
-          current += "\\".repeat(Math.floor(runLen / 2));
-          if (runLen % 2 === 1) {
-            current += "|";
-            i = end + 1;
-          } else {
-            i = end;
-          }
-        } else {
-          current += trimmed.slice(i, end);
-          i = end;
-        }
-      } else if (ch === "|") {
-        cells.push(current.trim());
-        current = "";
-        i += 1;
-      } else {
-        current += ch;
-        i += 1;
-      }
-    }
-    cells.push(current.trim());
-    return cells;
-  }
-
-  function parseMarkdownTableAlignments(separatorLine) {
-    if (!separatorLine || !separatorLine.includes("|")) {
-      return null;
-    }
-    const rawCells = splitMarkdownTableRow(separatorLine);
-    if (rawCells.length === 0) {
-      return null;
-    }
-    const alignments = [];
-    for (const cell of rawCells) {
-      if (!MD_TABLE_SEP_CELL_RE.test(cell)) {
-        return null;
-      }
-      const leftColon = cell.startsWith(":");
-      const rightColon = cell.endsWith(":");
-      if (leftColon && rightColon) {
-        alignments.push("center");
-      } else if (rightColon) {
-        alignments.push("right");
-      } else if (leftColon) {
-        alignments.push("left");
-      } else {
-        alignments.push(null);
-      }
-    }
-    return alignments;
-  }
-
-  function isMarkdownTableStart(lines, idx) {
-    if (idx + 1 >= lines.length) {
-      return false;
-    }
-    const headerLine = lines[idx];
-    if (!headerLine || !headerLine.includes("|")) {
-      return false;
-    }
-    return parseMarkdownTableAlignments(lines[idx + 1]) !== null;
-  }
-
-  function isMarkdownBlockBoundary(lines, idx) {
-    const line = lines[idx];
-    if (!line || !line.trim()) {
-      return true;
-    }
-    if (
-      MD_FENCE_OPEN_RE.test(line) ||
-      MD_HEADING_RE.test(line) ||
-      MD_HR_RE.test(line) ||
-      MD_BLOCKQUOTE_RE.test(line) ||
-      parseMarkdownListItem(line) !== null ||
-      isMarkdownTableStart(lines, idx)
-    ) {
-      return true;
-    }
-    return false;
-  }
-
-  function indexBacktickRuns(text) {
-    const runsByLen = new Map();
-    let i = 0;
-    while (i < text.length) {
-      if (text[i] === "`") {
-        let end = i + 1;
-        while (end < text.length && text[end] === "`") {
-          end += 1;
-        }
-        const len = end - i;
-        let list = runsByLen.get(len);
-        if (!list) {
-          list = [];
-          runsByLen.set(len, list);
-        }
-        list.push(i);
-        i = end;
-      } else {
-        i += 1;
-      }
-    }
-    return runsByLen;
-  }
-
-  function findNextBacktickRun(runsByLen, tickLen, minPos) {
-    const positions = runsByLen.get(tickLen);
-    if (!positions || positions.length === 0) {
-      return -1;
-    }
-    let lo = 0;
-    let hi = positions.length - 1;
-    let ans = -1;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      if (positions[mid] >= minPos) {
-        ans = positions[mid];
-        hi = mid - 1;
-      } else {
-        lo = mid + 1;
-      }
-    }
-    return ans;
-  }
-
-  function findClosingBold(text, searchStart, runsByLen) {
-    let pos = searchStart;
-    let unmatchedSingleStar = false;
-
-    while (pos < text.length) {
-      if (text[pos] === "`") {
-        let end = pos + 1;
-        while (end < text.length && text[end] === "`") {
-          end += 1;
-        }
-        const tickLen = end - pos;
-        const closeTick = findNextBacktickRun(runsByLen, tickLen, end);
-        if (closeTick !== -1) {
-          pos = closeTick + tickLen;
-          continue;
-        }
-        pos = end;
-        continue;
-      }
-
-      if (text[pos] === "*") {
-        let runEnd = pos + 1;
-        while (runEnd < text.length && text[runEnd] === "*") {
-          runEnd += 1;
-        }
-        const runLen = runEnd - pos;
-        if (runLen === 1) {
-          const nextChar = pos + 1 < text.length ? text[pos + 1] : "";
-          const prevChar = pos > searchStart ? text[pos - 1] : "";
-          if (!unmatchedSingleStar && nextChar && !/\s/.test(nextChar) && !MD_CLOSING_PUNCT_RE.test(nextChar)) {
-            unmatchedSingleStar = true;
-          } else if (unmatchedSingleStar && prevChar && !/\s/.test(prevChar)) {
-            unmatchedSingleStar = false;
-          }
-          pos = runEnd;
-          continue;
-        }
-        if (runLen >= 2 && runLen <= 3 && pos > searchStart && !/\s/.test(text[pos - 1])) {
-          if (runLen === 3 && unmatchedSingleStar) {
-            return pos + 1;
-          }
-          return pos;
-        }
-        pos = runEnd;
-        continue;
-      }
-
-      pos += 1;
-    }
-
-    return -1;
-  }
-
-  function findClosingItalic(text, searchStart, runsByLen) {
-    let pos = searchStart;
-    while (pos < text.length) {
-      if (text[pos] === "`") {
-        let end = pos + 1;
-        while (end < text.length && text[end] === "`") {
-          end += 1;
-        }
-        const tickLen = end - pos;
-        const closeTick = findNextBacktickRun(runsByLen, tickLen, end);
-        if (closeTick !== -1) {
-          pos = closeTick + tickLen;
-          continue;
-        }
-        pos = end;
-        continue;
-      }
-
-      if (text[pos] === "*") {
-        let runEnd = pos + 1;
-        while (runEnd < text.length && text[runEnd] === "*") {
-          runEnd += 1;
-        }
-        const runLen = runEnd - pos;
-        if (runLen === 1) {
-          if (pos > searchStart && !/\s/.test(text[pos - 1])) {
-            return pos;
-          }
-          pos = runEnd;
-          continue;
-        }
-        if (runLen === 2) {
-          const nextChar = runEnd < text.length ? text[runEnd] : "";
-          if (nextChar && !/\s/.test(nextChar) && nextChar !== "*") {
-            const boldClose = findClosingBold(text, runEnd, runsByLen);
-            if (boldClose !== -1) {
-              pos = boldClose + 2;
-              continue;
-            }
-          }
-        }
-        pos = runEnd;
-        continue;
-      }
-
-      pos += 1;
-    }
-
-    return -1;
-  }
-
-  function classifyMarkdownLinkUrl(rawUrl) {
-    if (typeof rawUrl !== "string") {
-      return null;
-    }
-    if (/[\u0000-\u001F\u007F]/.test(rawUrl)) {
-      return null;
-    }
-    let candidate = rawUrl.trim();
-    if (!candidate) {
-      return null;
-    }
-    if (candidate.startsWith("<") && candidate.endsWith(">")) {
-      candidate = candidate.slice(1, -1).trim();
-      if (!candidate) {
-        return null;
-      }
-    }
-
-    if (/^https?:\/\//i.test(candidate)) {
-      if (/\s/.test(candidate)) {
-        return null;
-      }
-      try {
-        const parsed = new URL(candidate);
-        if (
-          (parsed.protocol === "http:" || parsed.protocol === "https:") &&
-          Boolean(parsed.hostname)
-        ) {
-          return { kind: "external", href: parsed.href };
-        }
-      } catch {
-        return null;
-      }
-      return null;
-    }
-
-    if (/^file:\/\//i.test(candidate)) {
-      const rawPath = candidate.slice(7);
-      if (!rawPath || !rawPath.trim() || /^\/+$/.test(rawPath.trim())) {
-        return null;
-      }
-      let fullPath = rawPath;
-      if (fullPath.includes("%")) {
-        try {
-          const decoded = decodeURIComponent(fullPath);
-          if (!/[\u0000-\u001F\u007F]/.test(decoded)) {
-            fullPath = decoded;
-          }
-        } catch {
-          fullPath = rawPath;
-        }
-      }
-      return { kind: "file", fullPath };
-    }
-
-    return null;
-  }
-
-  function formatFileLinkLabel(label) {
-    const trimmed = label.trim();
-    if (trimmed.length >= 3 && trimmed.startsWith("`") && trimmed.endsWith("`")) {
-      const inner = trimmed.slice(1, -1);
-      if (!inner.includes("`")) {
-        const normalized =
-          inner.length >= 2 &&
-            inner.startsWith(" ") &&
-            inner.endsWith(" ") &&
-            inner.trim().length > 0
-            ? inner.slice(1, -1)
-            : inner;
-        if (normalized.trim().length > 0) {
-          return normalized;
-        }
-      }
-    }
-    return label;
-  }
-
-  function indexMarkdownLinkDelimiters(text, runsByLen) {
-    const bracketMatches = new Map();
-    const parenMatches = new Map();
-    const bracketStack = [];
-    const parenStack = [];
-
-    let pos = 0;
-    while (pos < text.length) {
-      const ch = text[pos];
-      if (ch === "\n") {
-        bracketStack.length = 0;
-        parenStack.length = 0;
-        pos += 1;
-        continue;
-      }
-      if (ch === "`") {
-        let end = pos + 1;
-        while (end < text.length && text[end] === "`") {
-          end += 1;
-        }
-        const tickLen = end - pos;
-        const closeTick = findNextBacktickRun(runsByLen, tickLen, end);
-        if (closeTick !== -1) {
-          pos = closeTick + tickLen;
-          continue;
-        }
-        pos = end;
-        continue;
-      }
-      if (ch === "[") {
-        bracketStack.push(pos);
-      } else if (ch === "]") {
-        if (bracketStack.length > 0) {
-          bracketMatches.set(bracketStack.pop(), pos);
-        }
-      } else if (ch === "(") {
-        parenStack.push(pos);
-      } else if (ch === ")") {
-        if (parenStack.length > 0) {
-          parenMatches.set(parenStack.pop(), pos);
-        }
-      }
-      pos += 1;
-    }
-
-    return { bracketMatches, parenMatches };
-  }
-
