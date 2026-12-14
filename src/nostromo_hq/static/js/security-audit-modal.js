@@ -31,6 +31,10 @@
     fixNowTooltip: "Create ticket, bump to #1, and launch a Crew to fix this finding",
     fixNowBtnClass: "btn-secondary",
     detailsSummaryLabel: "Root Cause, Impact & Remediation Code",
+    extraStartBody: () => (typeof secCrossCheck !== "undefined" ? secCrossCheck.startBody() : {}),
+    onStatus: (data) => {
+      if (typeof secCrossCheck !== "undefined") secCrossCheck.syncStatus(data);
+    },
     dom: {
       chip: "projectModalSecChip",
       runBtn: "projectModalSecRunBtn",
@@ -118,5 +122,6 @@
   }
 
   function bindSecurityAuditEvents() {
+    if (typeof secCrossCheck !== "undefined") secCrossCheck.bind();
     _secAuditController.bindEvents();
   }

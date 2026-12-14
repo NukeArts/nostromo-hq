@@ -42,6 +42,7 @@ def register_quality_chain_routes(
                 trigger=req.trigger,
                 target_severity=req.target_severity,
                 max_rounds=req.max_rounds,
+                cross_check=req.cross_check,
             )
         except QualityChainError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc

@@ -300,6 +300,9 @@
     projectModalOpenDesignStudio: document.getElementById("project-modal-open-design-studio"),
     projectModalSecChip: document.getElementById("project-modal-sec-chip"),
     projectModalSecTicketsToggle: document.getElementById("project-modal-sec-tickets-toggle"),
+    projectModalSecCrossCheckToggle: document.getElementById(
+      "project-modal-sec-cross-check-toggle"
+    ),
     projectModalSecViewBtn: document.getElementById("project-modal-sec-view-btn"),
     projectModalSecRunBtn: document.getElementById("project-modal-sec-run-btn"),
     projectModalSecLoopStrip: document.getElementById("project-modal-sec-loop-strip"),

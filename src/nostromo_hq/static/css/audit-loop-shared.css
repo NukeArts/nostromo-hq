@@ -64,6 +64,22 @@
   font-weight: 600;
 }
 
+/* 3-Model cross-check toggle: non-colour pressed cue, colours via tokens only */
+.project-modal-sec-cross-check {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.project-modal-sec-cross-check.is-active::before {
+  content: "\2713";
+  margin-right: 4px;
+}
+
+.project-modal-sec-toggle:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 /* Shared Audit Loop Strip (.audit-loop-* paired with .sec-loop-* / .ref-loop-*) */
 .audit-loop-strip, .sec-loop-strip, .ref-loop-strip {
   display: flex;

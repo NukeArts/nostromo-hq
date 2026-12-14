@@ -60,6 +60,7 @@ class QualityChainItem(BaseModel):
     finished_at: str | None = None
     last_error: str | None = None
     resume_on_restart: bool = False
+    cross_check: bool = False
 
 
 class QualityChainsPayload(BaseModel):
@@ -78,6 +79,7 @@ class QualityChainStartRequest(BaseModel):
     trigger: QualityChainTrigger = "manual"
     target_severity: QualityChainSeverity = "medium"
     max_rounds: int = Field(default=3, ge=1, le=5)
+    cross_check: bool = Field(default=False, strict=True)
 
 
 class QualityChainOvernightRequest(BaseModel):

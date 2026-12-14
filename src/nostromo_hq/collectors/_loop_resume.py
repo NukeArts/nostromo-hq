@@ -43,6 +43,7 @@ def _default_state(
     target_severity: str = DEFAULT_TARGET_SEVERITY,
     max_rounds: int = DEFAULT_MAX_ROUNDS,
     stop_on_no_progress: bool = True,
+    cross_check: bool = False,
 ) -> dict[str, Any]:
     return {
         "project": project,
@@ -52,6 +53,7 @@ def _default_state(
         "target_severity": target_severity,
         "max_rounds": max_rounds,
         "stop_on_no_progress": stop_on_no_progress,
+        "cross_check": cross_check,
         "history": [],
         "active_ticket_keys": [],
         "stop_requested": False,
@@ -139,6 +141,7 @@ def _sanitize_loaded_state(
     if type(rnum) is int and rnum >= 0:
         base["round"] = rnum
     base["stop_on_no_progress"] = bool(raw.get("stop_on_no_progress", True))
+    base["cross_check"] = raw.get("cross_check") is True
     rphase = str(raw.get("phase") or "idle").strip().lower()
     if rphase in VALID_PHASES:
         base["phase"] = rphase
@@ -197,7 +200,13 @@ def build_resumed_loop_state(proj: str, raw: dict[str, Any]) -> dict[str, Any]:
     )
     round_num = min(max_rounds, _safe_int(raw.get("round"), 1, minimum=1))
     phase = str(raw.get("phase") or "auditing").strip().lower()
-    state = _default_state(proj, sev, max_rounds, bool(raw.get("stop_on_no_progress", True)))
+    state = _default_state(
+        proj,
+        sev,
+        max_rounds,
+        bool(raw.get("stop_on_no_progress", True)),
+        raw.get("cross_check") is True,
+    )
     raw_history = raw.get("history")
     if isinstance(raw_history, list):
         state["history"] = [

@@ -173,6 +173,7 @@ JS_BUNDLE_ORDER: tuple[str, ...] = (
     "audit-modal-shared.js",
     "audit-loop-shared.js",
     "design-studio-modal.js",
+    "security-cross-check.js",
     "security-audit-modal.js",
     "overnight-pool.js",
     "security-audit-loop.js",

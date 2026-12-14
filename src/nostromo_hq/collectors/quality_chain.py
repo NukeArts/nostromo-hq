@@ -66,6 +66,7 @@ class _LoopStageRunSpec:
     loop_mgr: Any
     target_severity: str
     max_rounds: int
+    cross_check: bool = False
 
 
 logger = logging.getLogger(__name__)
@@ -205,6 +206,7 @@ class QualityChainManager:
         trigger: QualityChainTrigger = "manual",
         target_severity: str = DEFAULT_TARGET_SEVERITY,
         max_rounds: int = DEFAULT_MAX_ROUNDS,
+        cross_check: bool = False,
     ) -> QualityChainItem:
         """Start the Refactor -> Security -> CVE chain, or skip immediately if HEAD is clean."""
         project_dir = resolve_project_dir(self._settings.workspace_dir, project_name)
@@ -264,6 +266,7 @@ class QualityChainManager:
                 last_clean_chain_commit=existing.get("last_clean_chain_commit"),
                 target_severity=sev,
                 max_rounds=max_rounds,
+                cross_check=cross_check is True,
                 started_at=now,
                 updated_at=now,
                 finished_at=None,
@@ -500,6 +503,7 @@ class QualityChainManager:
                 target_severity=spec.target_severity,
                 max_rounds=spec.max_rounds,
                 stop_on_no_progress=True,
+                **({"cross_check": True} if spec.cross_check else {}),
             )
             return True
         except Exception as exc:
@@ -743,6 +747,7 @@ class QualityChainManager:
             sev = str(st.get("target_severity") or DEFAULT_TARGET_SEVERITY)
             max_rounds = _safe_int(st.get("max_rounds"), DEFAULT_MAX_ROUNDS, minimum=1)
             trigger = str(st.get("trigger") or "manual")
+            cross_check = st.get("cross_check") is True
 
         try:
             start_idx = STAGE_ORDER.index(start_stage) if start_stage in STAGE_ORDER else 0
@@ -764,6 +769,7 @@ class QualityChainManager:
                             ),
                             target_severity=sev,
                             max_rounds=max_rounds,
+                            cross_check=cross_check and stage_name == "security",
                         )
                     )
                 else:

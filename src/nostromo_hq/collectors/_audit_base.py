@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import re
 import shutil
@@ -15,6 +14,19 @@ from pathlib import Path
 from typing import Any
 
 from nostromo_hq.collectors import workloads as workloads_collector
+from nostromo_hq.collectors._audit_parse import (
+    _ANY_SECTION_HEADING_RE as _ANY_SECTION_HEADING_RE,
+)
+from nostromo_hq.collectors._audit_parse import (
+    _FINDING_HEADING_RE as _FINDING_HEADING_RE,
+)
+from nostromo_hq.collectors._audit_parse import (
+    _META_BULLET_RE as _META_BULLET_RE,
+)
+from nostromo_hq.collectors._audit_parse import (
+    _normalize_match_text,
+    parse_audit_findings,
+)
 from nostromo_hq.collectors.tickets import (
     TicketsServiceError,
     bump_ticket,
@@ -28,21 +40,6 @@ logger = logging.getLogger(__name__)
 
 _PROJECT_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 _MAX_REPORT_BYTES = 131072
-
-_FINDING_HEADING_RE = re.compile(
-    r"^####\s+\[(?P<severity>CRITICAL|HIGH|MEDIUM|LOW|INFORMATIONAL|INFO)\]\s+(?P<title>.+?)\s*$",
-    re.IGNORECASE,
-)
-_ANY_SECTION_HEADING_RE = re.compile(r"^#{2,4}\s+")
-_META_BULLET_RE = re.compile(r"^-\s+\*\*(?P<key>[^*:]+?):?\*\*:?\s*(?P<val>.*)$")
-
-_SEVERITY_ORDER: dict[str, int] = {
-    "critical": 0,
-    "high": 1,
-    "medium": 2,
-    "low": 3,
-    "info": 4,
-}
 
 
 class AuditError(Exception):
@@ -60,6 +57,7 @@ class _AuditRunState:
     started_at: str | None = None
     finished_at: str | None = None
     file_tickets: bool = False
+    cross_check: bool = False
     last_exit_code: int | None = None
     last_error: str | None = None
 
@@ -137,109 +135,6 @@ def resolve_project_dir(
     if not candidate.is_relative_to(root) or candidate == root or not candidate.is_dir():
         raise error_cls(404, f"Project '{cleaned}' not found in workspace.")
     return candidate
-
-
-def _normalize_severity(raw: str) -> str:
-    low = raw.strip().lower()
-    if low == "informational":
-        return "info"
-    if low in _SEVERITY_ORDER:
-        return low
-    return "info"
-
-
-def _normalize_match_text(text: str) -> str:
-    return re.sub(r"\s+", " ", text.replace("`", "").strip().lower())
-
-
-def parse_audit_findings(markdown_text: str) -> tuple[list[dict[str, Any]], dict[str, int]]:
-    """Parse structured `#### [SEVERITY] Title` findings from an audit report."""
-    counts: dict[str, int] = {
-        "critical": 0,
-        "high": 0,
-        "medium": 0,
-        "low": 0,
-        "info": 0,
-        "total": 0,
-    }
-    if not markdown_text.strip():
-        return [], counts
-
-    lines = markdown_text.splitlines()
-    findings: list[dict[str, Any]] = []
-    idx = 0
-    total_lines = len(lines)
-
-    while idx < total_lines:
-        match = _FINDING_HEADING_RE.match(lines[idx])
-        if not match:
-            idx += 1
-            continue
-
-        severity = _normalize_severity(match.group("severity"))
-        title = match.group("title").strip()
-        start_line = idx + 1
-        idx += 1
-
-        body_lines: list[str] = []
-        in_fence = False
-        while idx < total_lines:
-            line = lines[idx]
-            stripped = line.strip()
-            if stripped.startswith("```"):
-                in_fence = not in_fence
-            elif not in_fence and _ANY_SECTION_HEADING_RE.match(line):
-                break
-            body_lines.append(line)
-            idx += 1
-
-        while body_lines and (not body_lines[-1].strip() or body_lines[-1].strip() == "---"):
-            body_lines.pop()
-
-        location = ""
-        category = ""
-        root_cause = ""
-        impact = ""
-        for raw_line in body_lines:
-            meta = _META_BULLET_RE.match(raw_line.strip())
-            if not meta:
-                continue
-            key = meta.group("key").strip().lower()
-            val = meta.group("val").strip()
-            if key == "location" and not location:
-                location = val
-            elif key == "category" and not category:
-                category = val
-            elif key == "root cause" and not root_cause:
-                root_cause = val
-            elif key.startswith("impact") and not impact:
-                impact = val
-
-        order_idx = len(findings) + 1
-        digest = hashlib.sha1(f"{severity}:{_normalize_match_text(title)}".encode()).hexdigest()[:8]
-        finding_id = f"{severity[:1].upper()}{order_idx:02d}-{digest}"
-
-        counts[severity] = counts.get(severity, 0) + 1
-        counts["total"] += 1
-
-        findings.append(
-            {
-                "id": finding_id,
-                "index": order_idx,
-                "severity": severity,
-                "title": title,
-                "location": location,
-                "category": category,
-                "root_cause": root_cause,
-                "impact": impact,
-                "line": start_line,
-                "body_markdown": "\n".join(body_lines).strip(),
-                "existing_ticket_id": None,
-                "existing_ticket_status": None,
-            }
-        )
-
-    return findings, counts
 
 
 def _annotate_findings_with_tickets(
@@ -515,6 +410,7 @@ class _BaseAuditManager:
                 "started_at": run.started_at,
                 "finished_at": run.finished_at,
                 "file_tickets": run.file_tickets,
+                "cross_check": bool(run.cross_check),
                 "last_exit_code": run.last_exit_code,
                 "last_error": run.last_error,
                 "report_exists": report_exists,
@@ -726,7 +622,13 @@ class _BaseAuditManager:
         )
         return self._execute_fix_ticket_batch(project_name, resolved_batch)
 
-    def start_audit(self, project_name: str, *, file_tickets: bool = False) -> dict[str, Any]:
+    def start_audit(
+        self,
+        project_name: str,
+        *,
+        file_tickets: bool = False,
+        cross_check: bool = False,
+    ) -> dict[str, Any]:
         spec = self.AUDIT_SPEC
         project_dir = self._resolve_project(project_name)
         cli_bin = spec.cli_resolver() if self._command_runner is None else spec.cli_name
@@ -743,6 +645,7 @@ class _BaseAuditManager:
                 started_at=_utc_iso(),
                 finished_at=None,
                 file_tickets=bool(file_tickets),
+                cross_check=bool(cross_check),
                 last_exit_code=None,
                 last_error=None,
             )
@@ -751,6 +654,8 @@ class _BaseAuditManager:
         cmd = [cli_bin, str(project_dir)]
         if file_tickets:
             cmd.append("--file-tickets")
+        if cross_check:
+            cmd.append("--cross-check")
 
         thread = threading.Thread(
             target=self._run_worker,

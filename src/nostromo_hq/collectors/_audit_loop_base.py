@@ -272,6 +272,7 @@ class _BaseAuditLoopManager:
         target_severity: str = DEFAULT_TARGET_SEVERITY,
         max_rounds: int = DEFAULT_MAX_ROUNDS,
         stop_on_no_progress: bool = True,
+        cross_check: bool = False,
     ) -> dict[str, Any]:
         cfg = self.LOOP_CONFIG
         project_dir = self._resolve_project(project_name)
@@ -291,7 +292,9 @@ class _BaseAuditLoopManager:
             if existing.get("running") and proj in self._active_tokens:
                 raise cfg.error_cls(409, f"A {cfg.loop_label} is already running for '{proj}'.")
             now, token, stop_ev = _utc_iso(), uuid.uuid4().hex, threading.Event()
-            state = _default_state(proj, sev, rounds, bool(stop_on_no_progress))
+            state = _default_state(
+                proj, sev, rounds, bool(stop_on_no_progress), cross_check is True
+            )
             state.update(running=True, round=1, phase="auditing", started_at=now, updated_at=now)
             self._states[proj] = state
             self._stop_events[proj] = stop_ev
@@ -397,11 +400,19 @@ class _BaseAuditLoopManager:
             if self._active_tokens.get(proj) == token and st is not None:
                 self._finish_locked(proj, st, phase, **kw)
 
+    def _loop_cross_check(self, proj: str) -> bool:
+        """Return True when this loop run requested the Round-1 3-model cross-check."""
+        with self._lock:
+            state = self._states.get(proj) or {}
+            return state.get("cross_check") is True
+
     def _execute_audit(self, proj: str, project_dir: Path, round_num: int) -> tuple[int, str]:
         cfg = self.LOOP_CONFIG
         if self._audit_runner is not None:
             return self._audit_runner(proj, project_dir, round_num)
         extra_args: list[str] = []
+        if round_num == 1 and cfg.audit_noun == "security" and self._loop_cross_check(proj):
+            extra_args.append("--cross-check")
         if round_num >= 2:
             extra_args.extend(["--round", str(round_num)])
             if cfg.audit_noun == "refactor":

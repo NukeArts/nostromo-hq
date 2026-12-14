@@ -15,6 +15,9 @@ All notable changes to `nostromo-hq` are documented in this file.
 ### Changed
 - **Removed inner vertical scroll traps on Agent artifact previews and the Boss crew log (`TKT-0266`):** previews now show a ~18-line / 1,600-character excerpt with a fade over the last lines and a "Showing N of M lines" note and an `Open Full Report` button; the crew log shows the latest 12 lines with a `Full Log` button (now in the log body, not the disclosure header); both open a scroll-contained modal (Esc/backdrop/Close, focus trap, Back-button aware). New `report-modal.js` / `report-modal.css`.
 
+### Added
+- **3-Model Security Cross-Check (`TKT-0270`):** optional `cross_check` boolean on Security Audit, Security Harden Loop and Quality Chain start requests forwards `--cross-check` to `nostromo-security-audit` (Round 1 only for loops/chains); persisted in status payloads (legacy state loads as `false`); new `3-Model` toggle beside `Report only` in the Project Overview security row. Moved audit report parsing into `collectors/_audit_parse.py`.
+
 ## [v0.8.3] — 2026-12-14
 
 ### Fixed

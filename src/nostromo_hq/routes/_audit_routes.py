@@ -25,6 +25,7 @@ class AuditRouteSpec:
     audit_label: str
     loop_label: str
     loop_conflict_label: str
+    supports_cross_check: bool = False
 
 
 def _parse_optional_bool(body: dict[str, Any], field: str, default: bool) -> bool:
@@ -40,13 +41,16 @@ async def parse_audit_start_payload(
     request: Request,
     *,
     invalid_object_detail: str,
-) -> bool:
-    """Read and strictly validate the ``file_tickets`` boolean payload for audit start."""
+) -> tuple[bool, bool]:
+    """Read and strictly validate ``file_tickets`` and ``cross_check`` for audit start."""
     body = await read_bounded_json_object(
         request,
         invalid_object_detail=invalid_object_detail,
     )
-    return _parse_optional_bool(body, "file_tickets", False)
+    return (
+        _parse_optional_bool(body, "file_tickets", False),
+        _parse_optional_bool(body, "cross_check", False),
+    )
 
 
 async def parse_audit_fix_payload(
@@ -87,8 +91,8 @@ async def parse_audit_loop_start_payload(
     request: Request,
     *,
     invalid_object_detail: str,
-) -> tuple[Any, Any, bool]:
-    """Read and strictly validate target_severity, max_rounds, and stop_on_no_progress."""
+) -> tuple[Any, Any, bool, bool]:
+    """Validate target_severity, max_rounds, stop_on_no_progress, and cross_check."""
     body = await read_bounded_json_object(
         request,
         invalid_object_detail=invalid_object_detail,
@@ -101,7 +105,8 @@ async def parse_audit_loop_start_payload(
         if "max_rounds" in body and body["max_rounds"] is not None:
             max_rounds = body["max_rounds"]
     stop_on_no_progress = _parse_optional_bool(body, "stop_on_no_progress", True)
-    return target_severity, max_rounds, stop_on_no_progress
+    cross_check = _parse_optional_bool(body, "cross_check", False)
+    return target_severity, max_rounds, stop_on_no_progress, cross_check
 
 
 def register_audit_route_set(
@@ -127,7 +132,7 @@ def register_audit_route_set(
 
     @app.post(base, name=f"post_project_{spec.slug.replace('-', '_')}")
     async def _post_start(project_name: str, request: Request) -> dict[str, object]:
-        file_tickets = await parse_audit_start_payload(
+        file_tickets, cross_check = await parse_audit_start_payload(
             request,
             invalid_object_detail=f"{spec.audit_label} payload must be a JSON object.",
         )
@@ -137,6 +142,10 @@ def register_audit_route_set(
                 detail=f"A {spec.loop_conflict_label} is already running for '{project_name}'.",
             )
         try:
+            if spec.supports_cross_check:
+                return audit_manager.start_audit(
+                    project_name, file_tickets=file_tickets, cross_check=cross_check
+                )
             return audit_manager.start_audit(project_name, file_tickets=file_tickets)
         except err_cls as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
@@ -185,9 +194,17 @@ def register_audit_route_set(
         name=f"post_project_{spec.slug.replace('-', '_')}_loop_start",
     )
     async def _post_loop_start(project_name: str, request: Request) -> dict[str, object]:
-        target_severity, max_rounds, stop_on_no_progress = await parse_audit_loop_start_payload(
+        (
+            target_severity,
+            max_rounds,
+            stop_on_no_progress,
+            cross_check,
+        ) = await parse_audit_loop_start_payload(
             request,
             invalid_object_detail=f"{spec.loop_label} payload must be a JSON object.",
+        )
+        extra: dict[str, bool] = (
+            {"cross_check": True} if (spec.supports_cross_check and cross_check) else {}
         )
         try:
             return loop_manager.start_loop(
@@ -195,6 +212,7 @@ def register_audit_route_set(
                 target_severity=target_severity,
                 max_rounds=max_rounds,
                 stop_on_no_progress=stop_on_no_progress,
+                **extra,
             )
         except err_cls as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc

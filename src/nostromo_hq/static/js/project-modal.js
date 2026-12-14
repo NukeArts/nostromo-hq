@@ -563,6 +563,7 @@
     hideDarkTooltip();
     state.projectModalOpen = true;
     state.projectModalProject = trimmed;
+    if (typeof secCrossCheck !== "undefined") secCrossCheck.reset();
     state.projectModalData = null;
     state.projectModalError = null;
     state.projectModalTriggerEl = triggerEl || document.activeElement || null;
@@ -629,6 +630,7 @@
 
     state.projectModalOpen = false;
     state.projectModalProject = null;
+    if (typeof secCrossCheck !== "undefined") secCrossCheck.reset();
     if (typeof stopProjectSecurityAuditPoll === "function") {
       stopProjectSecurityAuditPoll();
     }

@@ -155,6 +155,7 @@ def default_chain_state(project: str) -> dict[str, Any]:
         "finished_at": None,
         "last_error": None,
         "resume_on_restart": False,
+        "cross_check": False,
     }
 
 
@@ -209,6 +210,7 @@ def sanitize_chain_state(
     base["stages"] = sanitize_stages(raw.get("stages"))
     base["stop_requested"] = bool(raw.get("stop_requested", False))
     base["resume_on_restart"] = bool(raw.get("resume_on_restart", False))
+    base["cross_check"] = raw.get("cross_check") is True
     for key in ("started_at", "updated_at", "finished_at", "last_error"):
         base[key] = clean_opt_str(raw.get(key))
 
@@ -379,4 +381,5 @@ def chain_state_to_model(state: dict[str, Any], *, head_commit: str | None) -> Q
         finished_at=clean_opt_str(state.get("finished_at"), max_len=64),
         last_error=clean_opt_str(state.get("last_error")),
         resume_on_restart=bool(state.get("resume_on_restart", False)),
+        cross_check=state.get("cross_check") is True,
     )

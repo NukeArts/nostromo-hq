@@ -160,6 +160,7 @@
     if (!data) return;
     const { config, ui, getEl, stopStatusPoll, refreshStatus } = ctx;
     ui.running = Boolean(data.running);
+    if (typeof config.onStatus === "function") config.onStatus(data);
     const total =
       data.severity_counts && typeof data.severity_counts.total === "number"
         ? data.severity_counts.total
@@ -224,7 +225,10 @@
       const resp = await fetch(`/api/projects/${encodeURIComponent(projectName)}/${apiSlug}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ file_tickets: ui.fileTickets }),
+        body: JSON.stringify({
+          file_tickets: ui.fileTickets,
+          ...(typeof config.extraStartBody === "function" ? config.extraStartBody() : {}),
+        }),
       });
       const data = await resp.json().catch(() => null);
       if (!state.projectModalOpen || state.projectModalProject !== projectName) {

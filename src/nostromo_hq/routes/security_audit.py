@@ -18,6 +18,7 @@ _SECURITY_AUDIT_ROUTE_SPEC = AuditRouteSpec(
     audit_label="Security audit",
     loop_label="Security harden loop",
     loop_conflict_label="security harden loop",
+    supports_cross_check=True,
 )
 
 
