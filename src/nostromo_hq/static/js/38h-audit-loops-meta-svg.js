@@ -182,16 +182,16 @@
     return { states, subs, tooltips };
   }
 
-  function _openAuditLoopReportModal(loop) {
+  function _openAuditLoopReportModal(loop, triggerEl = null) {
     if (!loop || !loop.project) {
       return;
     }
     if (String(loop.loop_type || "").toLowerCase() === "refactor") {
-      if (typeof openRefactorAuditModal === "function") {
-        void openRefactorAuditModal(loop.project);
+      if (typeof openProjectRefactorAuditReport === "function") {
+        void openProjectRefactorAuditReport(loop.project, triggerEl);
       }
-    } else if (typeof openSecurityAuditModal === "function") {
-      void openSecurityAuditModal(loop.project);
+    } else if (typeof openProjectSecurityAuditReport === "function") {
+      void openProjectSecurityAuditReport(loop.project, triggerEl);
     }
   }
 
@@ -399,7 +399,7 @@
           liveStartedAt: auditLiveStart,
           livePrefix: "Live · ",
           tooltip: auditTooltip,
-          onClick: () => _openAuditLoopReportModal(loop),
+          onClick: (ev) => _openAuditLoopReportModal(loop, ev && ev.currentTarget ? ev.currentTarget : null),
         })
       );
 

@@ -500,3 +500,11 @@ def test_audit_loops_meta_frontend_des1_to_des8_and_godel_in_node() -> None:
         f"Node harness failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
     )
     assert "ALL_DES_AND_GODEL_OK" in proc.stdout
+
+
+def test_audit_loop_graph_nodes_wire_real_report_modal_handlers() -> None:
+    svg_js = (STATIC_DIR / "js" / "38h-audit-loops-meta-svg.js").read_text(encoding="utf-8")
+    assert "openProjectRefactorAuditReport" in svg_js
+    assert "openProjectSecurityAuditReport" in svg_js
+    assert "openRefactorAuditModal" not in svg_js
+    assert "openSecurityAuditModal" not in svg_js
