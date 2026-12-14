@@ -43,6 +43,11 @@ By default, the server binds to `http://127.0.0.1:8080`.
 
 ## Development
 
+Uber Agent prompt and CLI argument assembly and streamed event handling live in
+`collectors/uber_agent_stream.py`. The chat manager owns session state and the subprocess
+lifecycle. The frontend CSS bundle loads the Uber Agent drawer styles immediately before
+the composer and attachment styles.
+
 ```bash
 uv run ruff check
 uv run ruff format --check

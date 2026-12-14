@@ -4,6 +4,9 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- Moved Uber Agent prompt and stream handling into a focused module and consolidated composer styles in one stylesheet (`TKT-0261`).
+
 ## [v0.8.1] — 2026-12-14
 
 ### Fixed

@@ -75,6 +75,16 @@ def test_source_index_html_on_disk_has_zero_version_query_strings() -> None:
     assert 'src="/static/app.js"' in source_html
 
 
+def test_uber_agent_composer_styles_follow_drawer_styles_in_bundle() -> None:
+    css_dir = app_module.STATIC_DIR / "css"
+    drawer = (css_dir / "uber-agent-drawer.css").read_bytes()
+    composer = (css_dir / "uber-agent-composer.css").read_bytes()
+
+    assert b".uber-composer-dock {" not in drawer
+    assert composer.startswith(b".uber-composer-dock {")
+    assert drawer + composer in materialized_styles_css_path().read_bytes()
+
+
 def test_real_static_assets_serve_exact_sha256_hashes_and_byte_parity(tmp_path: Path) -> None:
     """AC-1 & AC-3: Live GET / injects exact sha256[:8] for real CSS/JS with no-cache & parity."""
     app = app_module.create_app(

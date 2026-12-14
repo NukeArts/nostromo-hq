@@ -325,6 +325,7 @@ def test_uber_agent_parses_real_agy_stream_json_events(tmp_path: Path) -> None:
         settings = DashboardSettings(
             uber_agent_chat_file=tmp_path / "chat.json",
             uber_agent_uploads_dir=tmp_path / "uploads",
+            ide_brain_dir=tmp_path / "ide-brain",
         )
         mgr = UberAgentManager(settings, runner=fake_runner)
         await mgr.start_turn(UberAgentMessageRequest(message="hi"))
