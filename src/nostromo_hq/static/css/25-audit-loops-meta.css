@@ -1,0 +1,739 @@
+/* Autonomous Audit Loops Meta-View (TKT-0140)
+ * Strictly Pragmatic CSS custom properties — zero hard-coded hex colors.
+ * Concentric radii: Panel 12px -> SVG stage frame 8px -> cards/buttons 6px -> badges/chips 4px.
+ */
+
+/* --- Overview Active-Only Live Shortcut Strip --- */
+
+.overview-audit-loops-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 8px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--info-border);
+  background-color: var(--info-bg);
+  color: var(--info-text);
+  min-width: 0;
+}
+
+.overview-audit-loops-strip.hidden {
+  display: none;
+}
+
+.alm-overview-left {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.alm-overview-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--info-text);
+  white-space: nowrap;
+}
+
+.alm-overview-detail {
+  font-size: 0.77rem;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.alm-overview-elapsed {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--info-text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.alm-overview-jump-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--info-border);
+  background-color: var(--bg-panel);
+  color: var(--info-text);
+  font-size: 0.77rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  margin-left: auto;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.alm-overview-jump-btn:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+/* --- Boss Tab Autonomous Audit Loops Panel --- */
+
+.boss-audit-loops-meta {
+  border-radius: 12px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.boss-audit-loops-meta.is-empty,
+.boss-audit-loops-meta.is-collapsed {
+  padding: 9px 14px;
+  gap: 0;
+}
+
+.alm-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-height: 24px;
+  min-width: 0;
+}
+
+.alm-header-left {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.alm-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.alm-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background-color: var(--border-strong);
+}
+
+.alm-live-dot.is-live {
+  background-color: var(--accent);
+}
+
+.alm-title {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.alm-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.alm-toggle-btn:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.alm-body {
+  display: grid;
+  grid-template-columns: minmax(240px, 290px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  min-width: 0;
+}
+
+.alm-body.hidden {
+  display: none;
+}
+
+/* --- Left Column: Single-Target Cross-Project Selector List --- */
+
+.alm-selector-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 196px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 2px;
+  min-width: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.alm-selector-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  min-width: 0;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.alm-selector-card:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+
+.alm-selector-card.is-selected {
+  background-color: var(--info-bg);
+  border-color: var(--accent);
+}
+
+.alm-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.alm-card-project {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.alm-card-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.alm-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--neutral-border);
+  background-color: var(--neutral-bg);
+  color: var(--neutral-text);
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.alm-type-badge.is-security {
+  border-color: var(--border-strong);
+  background-color: var(--bg-panel);
+  color: var(--text-secondary);
+}
+
+.alm-type-badge.is-refactor {
+  border-color: var(--border-strong);
+  background-color: var(--bg-input);
+  color: var(--text-secondary);
+}
+
+.alm-phase-badge.is-running {
+  border-color: var(--info-border);
+  background-color: var(--info-bg);
+  color: var(--info-text);
+}
+
+.alm-phase-badge.is-clean {
+  border-color: var(--ok-border);
+  background-color: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.alm-phase-badge.is-warn {
+  border-color: var(--warn-border);
+  background-color: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.alm-phase-badge.is-danger {
+  border-color: var(--danger-border);
+  background-color: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.alm-card-meta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+.alm-selector-card.is-selected .alm-card-meta {
+  color: var(--text-secondary);
+}
+
+.alm-card-sep {
+  opacity: 0.7;
+}
+
+.alm-card-crew {
+  color: var(--info-text);
+  font-weight: 600;
+}
+
+/* --- Right Column: SVG Bounce Meta-Diagram & Action Bar --- */
+
+.alm-stage-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.alm-svg-frame {
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-input);
+  padding: 6px 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  min-width: 0;
+}
+
+.alm-svg {
+  display: block;
+  width: 100%;
+  max-height: 132px;
+  height: auto;
+  overflow: visible;
+}
+
+.alm-svg-edge-line {
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+}
+
+.alm-svg-edge-line.is-done {
+  stroke: var(--ok-border);
+}
+
+.alm-svg-edge-head {
+  fill: var(--border-strong);
+}
+
+.alm-svg-edge-head.is-done {
+  fill: var(--ok-text);
+}
+
+.alm-svg-node {
+  cursor: default;
+}
+
+.alm-svg-node-box {
+  stroke-width: 1.25;
+  transition: fill 0.14s ease, stroke 0.14s ease;
+}
+
+.alm-svg-node-label {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.alm-svg-node-sub {
+  font-family: var(--font-mono);
+  font-size: 9.8px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* SVG Stage State Tokens (WCAG AA across Dark & Light themes) */
+.alm-svg-node.is-idle .alm-svg-node-box {
+  fill: var(--bg-card);
+  stroke: var(--border-subtle);
+}
+
+.alm-svg-node.is-idle .alm-svg-node-label {
+  fill: var(--text-secondary);
+}
+
+.alm-svg-node.is-idle .alm-svg-node-sub {
+  fill: var(--text-muted);
+}
+
+.alm-svg-node.is-done .alm-svg-node-box {
+  fill: var(--ok-bg);
+  stroke: var(--ok-border);
+}
+
+.alm-svg-node.is-done .alm-svg-node-label,
+.alm-svg-node.is-done .alm-svg-node-sub {
+  fill: var(--ok-text);
+}
+
+.alm-svg-node.is-active .alm-svg-node-box {
+  fill: var(--info-bg);
+  stroke: var(--accent);
+  stroke-width: 1.75;
+}
+
+.alm-svg-node.is-active .alm-svg-node-label,
+.alm-svg-node.is-active .alm-svg-node-sub {
+  fill: var(--info-text);
+}
+
+.alm-svg-node.is-warn .alm-svg-node-box {
+  fill: var(--warn-bg);
+  stroke: var(--warn-border);
+  stroke-width: 1.5;
+}
+
+.alm-svg-node.is-warn .alm-svg-node-label,
+.alm-svg-node.is-warn .alm-svg-node-sub {
+  fill: var(--warn-text);
+}
+
+.alm-svg-node.is-danger .alm-svg-node-box {
+  fill: var(--danger-bg);
+  stroke: var(--danger-border);
+  stroke-width: 1.5;
+}
+
+.alm-svg-node.is-danger .alm-svg-node-label,
+.alm-svg-node.is-danger .alm-svg-node-sub {
+  fill: var(--danger-text);
+}
+
+.alm-svg-node.is-neutral .alm-svg-node-box {
+  fill: var(--neutral-bg);
+  stroke: var(--neutral-border);
+}
+
+.alm-svg-node.is-neutral .alm-svg-node-label,
+.alm-svg-node.is-neutral .alm-svg-node-sub {
+  fill: var(--neutral-text);
+}
+
+/* SVG Curved Throw-Back Bounce Arc */
+.alm-svg-bounce-path {
+  stroke: var(--warn-border);
+  stroke-width: 1.75;
+  stroke-dasharray: 5 3;
+}
+
+.alm-svg-bounce-head {
+  fill: var(--warn-text);
+}
+
+.alm-svg-bounce-pill {
+  fill: var(--warn-bg);
+  stroke: var(--warn-border);
+  stroke-width: 1;
+}
+
+.alm-svg-bounce-label {
+  fill: var(--warn-text);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.alm-svg-bounce.is-active .alm-svg-bounce-path {
+  stroke: var(--accent);
+}
+
+.alm-svg-bounce.is-active .alm-svg-bounce-head {
+  fill: var(--accent);
+}
+
+.alm-svg-bounce.is-active .alm-svg-bounce-pill {
+  fill: var(--info-bg);
+  stroke: var(--info-border);
+}
+
+.alm-svg-bounce.is-active .alm-svg-bounce-label {
+  fill: var(--info-text);
+}
+
+.alm-svg-bounce.is-done .alm-svg-bounce-path {
+  stroke: var(--ok-border);
+}
+
+.alm-svg-bounce.is-done .alm-svg-bounce-head {
+  fill: var(--ok-text);
+}
+
+.alm-svg-bounce.is-done .alm-svg-bounce-pill {
+  fill: var(--ok-bg);
+  stroke: var(--ok-border);
+}
+
+.alm-svg-bounce.is-done .alm-svg-bounce-label {
+  fill: var(--ok-text);
+}
+
+.alm-svg-caption {
+  fill: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Detail Action Bar --- */
+
+.alm-detail-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.alm-detail-info {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.alm-detail-elapsed {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.alm-detail-elapsed.is-live {
+  color: var(--info-text);
+}
+
+.alm-detail-crew {
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--info-border);
+  background-color: var(--info-bg);
+  color: var(--info-text);
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.alm-detail-tickets {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.alm-ticket-chip {
+  border-radius: 4px;
+  min-height: 26px;
+  padding: 2px 8px;
+  font-size: 0.74rem;
+}
+
+.alm-detail-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.alm-report-btn,
+.alm-stop-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 0.77rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.alm-report-btn {
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+}
+
+.alm-report-btn:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+
+.alm-stop-btn {
+  border: 1px solid var(--danger-border);
+  background-color: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.alm-stop-btn:hover:not(:disabled) {
+  border-color: var(--danger-text);
+}
+
+.alm-stop-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* --- Optional Friction / Error Banner --- */
+
+.alm-alert {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--warn-border);
+  background-color: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 0.77rem;
+  line-height: 1.38;
+  min-width: 0;
+}
+
+.alm-alert.is-danger {
+  border-color: var(--danger-border);
+  background-color: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.alm-alert.hidden {
+  display: none;
+}
+
+.alm-alert-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.alm-alert-text.is-clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.alm-alert-more-btn {
+  flex: 0 0 auto;
+  min-height: 24px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-panel);
+  color: var(--text-primary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* --- Focus Visible Outlines --- */
+
+.alm-selector-card:focus-visible,
+.alm-toggle-btn:focus-visible,
+.alm-ticket-chip:focus-visible,
+.alm-report-btn:focus-visible,
+.alm-stop-btn:focus-visible,
+.alm-overview-jump-btn:focus-visible,
+.alm-alert-more-btn:focus-visible,
+.alm-svg-node:focus-visible,
+.alm-svg-bounce:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* --- Mobile Responsive Stack (<= 960px, tested at 390x844) --- */
+
+@media (max-width: 960px) {
+  .alm-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .alm-selector-list {
+    max-height: 180px;
+  }
+
+  .alm-selector-card {
+    min-height: 44px;
+    padding: 9px 10px;
+  }
+
+  .alm-toggle-btn,
+  .alm-report-btn,
+  .alm-stop-btn,
+  .alm-ticket-chip,
+  .alm-overview-jump-btn,
+  .alm-alert-more-btn {
+    min-height: 34px;
+    padding: 5px 11px;
+  }
+
+  .alm-detail-actions {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+
+  .overview-audit-loops-strip {
+    padding: 8px 10px;
+  }
+
+  .alm-overview-jump-btn {
+    margin-left: 0;
+  }
+}

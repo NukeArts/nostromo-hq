@@ -31,6 +31,7 @@ from nostromo_hq.collectors import (
     collect_agent_resources,
     collect_agents,
     collect_app_commit,
+    collect_audit_loops,
     collect_autopilot_status,
     collect_containers,
     collect_ide_live_session,  # noqa: F401
@@ -95,6 +96,7 @@ from nostromo_hq.models import (
     WorkloadsPayload,
 )
 from nostromo_hq.routes import (
+    register_audit_loops_routes,
     register_operations_routes,
     register_project_routes,
     register_refactor_audit_routes,
@@ -418,6 +420,11 @@ def create_app(
         settings=resolved_settings,
         facade=facade,
     )
+    register_audit_loops_routes(
+        app,
+        settings=resolved_settings,
+        facade=facade,
+    )
     register_operations_routes(
         app,
         settings=resolved_settings,
@@ -522,6 +529,12 @@ def create_app(
             crew=crew,
             tickets=tickets,
         )
+        audit_loops = collect_audit_loops(
+            resolved_settings,
+            security_loop_manager=security_audit_loop_manager,
+            refactor_loop_manager=refactor_audit_loop_manager,
+            crew_runs=crew.runs,
+        )
 
         return DashboardPayload(
             generated_at=_now_iso(),
@@ -536,6 +549,7 @@ def create_app(
             autopilot=autopilot,
             power_profile=load_power_profile(resolved_settings),
             containers=containers,
+            audit_loops=audit_loops,
         )
 
     return app

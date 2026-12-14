@@ -65,6 +65,14 @@ from nostromo_hq.models.agents import (
     UberAgentViewContext,
     WorkloadsPayload,
 )
+from nostromo_hq.models.audit_loops import (
+    AuditLoopCrewSlot,
+    AuditLoopHistoryEntry,
+    AuditLoopItem,
+    AuditLoopPhase,
+    AuditLoopsPayload,
+    AuditLoopType,
+)
 from nostromo_hq.models.dashboard import DashboardPayload
 from nostromo_hq.models.ide_mirror import (
     IdeHandoffRequest,
@@ -138,6 +146,12 @@ __all__ = [
     "AgentsPayload",
     "ArchivedProjectItem",
     "ArchivedProjectsResponse",
+    "AuditLoopCrewSlot",
+    "AuditLoopHistoryEntry",
+    "AuditLoopItem",
+    "AuditLoopPhase",
+    "AuditLoopsPayload",
+    "AuditLoopType",
     "AutopilotStatus",
     "AutopilotToggleRequest",
     "CgroupMetrics",

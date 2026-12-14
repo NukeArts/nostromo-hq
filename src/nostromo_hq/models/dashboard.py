@@ -14,6 +14,7 @@ from nostromo_hq.models.agents import (
     TicketsOverviewPayload,
     WorkloadsPayload,
 )
+from nostromo_hq.models.audit_loops import AuditLoopsPayload
 from nostromo_hq.models.metrics import MetricsPayload, PowerProfileState
 from nostromo_hq.models.projects import WorkspacesPayload
 
@@ -36,3 +37,4 @@ class DashboardPayload(BaseModel):
         default_factory=lambda: ContainersSnapshot(available=True)
     )
     services: LocalServicesSnapshot | None = None
+    audit_loops: AuditLoopsPayload = Field(default_factory=AuditLoopsPayload)

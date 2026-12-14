@@ -1,6 +1,7 @@
 """Data collectors for nostromo-hq."""
 
 from nostromo_hq.collectors.agents import collect_agents
+from nostromo_hq.collectors.audit_loops import collect_audit_loops
 from nostromo_hq.collectors.autopilot import (
     AutopilotControlError,
     collect_autopilot_status,
@@ -108,6 +109,7 @@ __all__ = [
     "collect_agents",
     "collect_agent_resources",
     "collect_app_commit",
+    "collect_audit_loops",
     "collect_autopilot_status",
     "collect_containers",
     "collect_ide_live_session",

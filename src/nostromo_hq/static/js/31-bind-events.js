@@ -404,6 +404,9 @@
     if (typeof bindTimelineEvents === "function") {
       bindTimelineEvents();
     }
+    if (typeof bindAuditLoopsMetaEvents === "function") {
+      bindAuditLoopsMetaEvents();
+    }
   }
 
   /* ========================================================================

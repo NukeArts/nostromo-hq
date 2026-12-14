@@ -262,6 +262,7 @@
     const autopilotSeqBeforeFetch = state.autopilotMutationSeq;
     const autopilotBusyBeforeFetch = state.autopilotBusy;
     const crewLaunchSeqBeforeFetch = state.bossCrewLaunchSeq;
+    const auditLoopsSeqBeforeFetch = state.auditLoopsMeta ? state.auditLoopsMeta.stopMutationSeq : 0;
 
     try {
       const response = await fetch(`/api/dashboard${buildTelemetryQuery()}`, {
@@ -324,6 +325,12 @@
       }
       if (ticketsFresh) {
         renderBossTicketsOverview(data.tickets);
+      }
+      if (data.audit_loops && typeof applyAuditLoopsSnapshot === "function") {
+        applyAuditLoopsSnapshot(data.audit_loops, {
+          fromPoll: true,
+          seqBeforeFetch: auditLoopsSeqBeforeFetch,
+        });
       }
       renderFooter(data);
       if (scrollSnap && typeof restoreScrollPositions === "function") {

@@ -73,6 +73,44 @@
         </section>
 
         <section
+          id="boss-audit-loops-meta"
+          class="panel boss-audit-loops-meta is-empty is-collapsed"
+          aria-labelledby="boss-audit-loops-title"
+          aria-live="polite"
+        >
+          <div class="alm-header">
+            <div class="alm-header-left">
+              <span id="boss-audit-loops-dot" class="alm-live-dot" aria-hidden="true"></span>
+              <h2 id="boss-audit-loops-title" class="alm-title">Autonomous Audit Loops</h2>
+              <span id="boss-audit-loops-summary" class="panel-meta mono">No active or recent audit loops</span>
+              <span id="boss-audit-loops-badge" class="badge badge-neutral hidden">0 Active</span>
+            </div>
+            <div class="alm-header-right">
+              <button
+                type="button"
+                id="boss-audit-loops-toggle"
+                class="btn-ghost alm-toggle-btn hidden"
+                aria-expanded="false"
+                aria-controls="boss-audit-loops-body"
+              >Show</button>
+            </div>
+          </div>
+          <div id="boss-audit-loops-body" class="alm-body hidden">
+            <div
+              id="boss-audit-loops-list"
+              class="alm-selector-list"
+              role="group"
+              aria-label="Autonomous audit loops across projects"
+            ></div>
+            <div id="boss-audit-loops-stage" class="alm-stage-col">
+              <div id="boss-audit-loops-svg-frame" class="alm-svg-frame"></div>
+              <div id="boss-audit-loops-detail-bar" class="alm-detail-bar"></div>
+              <div id="boss-audit-loops-alert" class="alm-alert hidden" role="status"></div>
+            </div>
+          </div>
+        </section>
+
+        <section
           id="boss-tickets-panel"
           class="panel boss-tickets-panel"
           aria-labelledby="boss-tickets-title"
