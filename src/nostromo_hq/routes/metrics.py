@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import threading
+import time
+from typing import Any
+
 from fastapi import FastAPI, Response
 
 from nostromo_hq.collectors import (
@@ -23,6 +27,8 @@ from nostromo_hq.models import (
 )
 from nostromo_hq.routes.facade import RouteFacade
 
+_LLM_METRICS_CACHE_TTL_SEC = 45.0
+
 
 def register_metrics_routes(
     app: FastAPI,
@@ -32,6 +38,9 @@ def register_metrics_routes(
 ) -> None:
     """Register host metrics, history/report exports, and power-profile endpoints."""
     metrics_history: MetricsHistoryStore = app.state.metrics_history
+    analytics_cache_lock = threading.Lock()
+    llm_corr_cache: dict[str, tuple[float, Any]] = {}
+    benchmark_cache: dict[tuple[str, str], tuple[float, Any]] = {}
 
     @app.get("/api/metrics", response_model=MetricsPayload)
     def get_metrics() -> MetricsPayload:
@@ -55,24 +64,45 @@ def register_metrics_routes(
     @app.get("/api/metrics/llm-correlation", response_model=LlmCorrelationPayload)
     def get_metrics_llm_correlation(
         window: MetricsHistoryWindow = "24h",
+        refresh: bool = False,
     ) -> LlmCorrelationPayload:
-        return collect_metrics_llm_correlation(
+        now = time.monotonic()
+        if not refresh:
+            with analytics_cache_lock:
+                cached = llm_corr_cache.get(window)
+                if cached is not None and (now - cached[0]) < _LLM_METRICS_CACHE_TTL_SEC:
+                    return cached[1]
+        payload = collect_metrics_llm_correlation(
             settings,
             metrics_history,
             window=window,
         )
+        with analytics_cache_lock:
+            llm_corr_cache[window] = (time.monotonic(), payload)
+        return payload
 
     @app.get("/api/metrics/model-benchmark", response_model=ModelBenchmarkPayload)
     def get_metrics_model_benchmark(
         window: MetricsHistoryWindow = "24h",
         role: ModelBenchmarkRole = "all",
+        refresh: bool = False,
     ) -> ModelBenchmarkPayload:
-        return collect_metrics_model_benchmark(
+        cache_key = (window, role)
+        now = time.monotonic()
+        if not refresh:
+            with analytics_cache_lock:
+                cached = benchmark_cache.get(cache_key)
+                if cached is not None and (now - cached[0]) < _LLM_METRICS_CACHE_TTL_SEC:
+                    return cached[1]
+        payload = collect_metrics_model_benchmark(
             settings,
             metrics_history,
             window=window,
             role=role,
         )
+        with analytics_cache_lock:
+            benchmark_cache[cache_key] = (time.monotonic(), payload)
+        return payload
 
     @app.get("/api/metrics/report.csv")
     def download_metrics_report_csv(

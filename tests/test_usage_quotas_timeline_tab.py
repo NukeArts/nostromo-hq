@@ -141,8 +141,8 @@ async function fetch(url) {{
       json: async () => ({{
         resolution_sec: 300,
         points: [
-          {{ ts: "2026-12-15T18:00:00Z", cpu_temp_c: 55 }},
-          {{ ts: "2026-12-15T18:05:00Z", cpu_temp_c: 62 }},
+          {{ ts: 1797281785.1, cpu_temp_c: 55.2, load_1m: 1.4 }},
+          {{ ts: 1797282085.1, cpu_temp_c: 62.5, load_1m: 2.1 }},
         ],
       }}),
     }};
@@ -169,6 +169,16 @@ async function fetch(url) {{
   assert.equal(llmBuildCount, 1);
   assert.equal(benchBuildCount, 1);
 
+  // Switching away and back within the 60s TTL must hit cache (zero new network fetches)
+  elsMap["uq-tab-quotas"].click();
+  elsMap["uq-tab-timeline"].click();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(fetchedUrls.length, 3);
+  assert.equal(llmBuildCount, 2);
+
+  // Numeric Unix epoch seconds format cleanly for the hover inspector
+  assert.match(_formatUqInspectorTimestamp(1797281785.1), /^\\d{{2}}-\\d{{2}} \\d{{2}}:\\d{{2}}$/);
+
   elsMap["uq-open-health-report-btn"].click();
   assert.equal(closedCount, 1);
   assert.equal(openedReport, true);
@@ -180,3 +190,80 @@ async function fetch(url) {{
     )
     assert proc.returncode == 0, f"Node test failed:\n{proc.stderr}\n{proc.stdout}"
     assert "NODE_UQ_TIMELINE_OK" in proc.stdout
+
+
+def test_backend_metrics_analytics_routes_cache_and_refresh_bypass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi.testclient import TestClient
+
+    from nostromo_hq.app import create_app
+    from nostromo_hq.config import DashboardSettings
+    from nostromo_hq.models import LlmCorrelationPayload, ModelBenchmarkPayload
+    from nostromo_hq.routes import metrics as metrics_route_mod
+
+    corr_calls = 0
+    bench_calls = 0
+
+    def fake_corr(_settings, _history, *, window: str = "24h") -> LlmCorrelationPayload:
+        nonlocal corr_calls
+        corr_calls += 1
+        return LlmCorrelationPayload(
+            window=window,
+            resolution_sec=300,
+            start_ts=1700000000.0,
+            end_ts=1700003600.0,
+            total_turns=corr_calls,
+            total_tokens=100 * corr_calls,
+            total_output_tokens=20 * corr_calls,
+            buckets=[],
+            models=[],
+        )
+
+    def fake_bench(
+        _settings, _history, *, window: str = "24h", role: str = "all"
+    ) -> ModelBenchmarkPayload:
+        nonlocal bench_calls
+        bench_calls += 1
+        return ModelBenchmarkPayload(
+            window=window,
+            role=role,
+            start_ts=1700000000.0,
+            end_ts=1700003600.0,
+            total_stage_runs=bench_calls,
+            models=[],
+        )
+
+    monkeypatch.setattr(metrics_route_mod, "collect_metrics_llm_correlation", fake_corr)
+    monkeypatch.setattr(metrics_route_mod, "collect_metrics_model_benchmark", fake_bench)
+
+    settings = DashboardSettings(
+        workspace_root=tmp_path,
+        metrics_history_db_path=tmp_path / "metrics.db",
+    )
+    client = TestClient(create_app(settings))
+
+    # First call computes; second hits 45s TTL cache; refresh=true bypasses cache
+    assert client.get("/api/metrics/llm-correlation?window=24h").json()["total_turns"] == 1
+    assert client.get("/api/metrics/llm-correlation?window=24h").json()["total_turns"] == 1
+    assert (
+        client.get("/api/metrics/llm-correlation?window=24h&refresh=true").json()["total_turns"]
+        == 2
+    )
+    assert corr_calls == 2
+
+    assert (
+        client.get("/api/metrics/model-benchmark?window=24h&role=all").json()["total_stage_runs"]
+        == 1
+    )
+    assert (
+        client.get("/api/metrics/model-benchmark?window=24h&role=all").json()["total_stage_runs"]
+        == 1
+    )
+    assert (
+        client.get("/api/metrics/model-benchmark?window=24h&role=all&refresh=true").json()[
+            "total_stage_runs"
+        ]
+        == 2
+    )
+    assert bench_calls == 2
