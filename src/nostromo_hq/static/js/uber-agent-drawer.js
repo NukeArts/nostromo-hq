@@ -171,14 +171,6 @@
         for (const file of files) void uploadUberAttachment(file);
       });
     }
-    if (els.uberAgentCaptureBtn) {
-      els.uberAgentCaptureBtn.addEventListener("click", () => {
-        if (typeof handleUberScreenCapture === "function") {
-          void handleUberScreenCapture();
-        }
-      });
-    }
-
     if (els.uberAgentInput) {
       els.uberAgentInput.addEventListener("input", () => {
         autoResizeUberInput();
@@ -214,6 +206,19 @@
     }
 
     if (els.uberAgentComposerForm) {
+      els.uberAgentComposerForm.addEventListener("dragover", (event) => {
+        if (event.dataTransfer?.types.includes("Files")) {
+          event.preventDefault();
+        }
+      });
+      els.uberAgentComposerForm.addEventListener("drop", (event) => {
+        const files = event.dataTransfer?.files;
+        if (!files?.length) return;
+        event.preventDefault();
+        for (const file of files) {
+          if (file.type.startsWith("image/")) void uploadUberAttachment(file);
+        }
+      });
       els.uberAgentComposerForm.addEventListener("submit", (event) => {
         if (event && typeof event.preventDefault === "function") event.preventDefault();
         void handleUberAgentSend();

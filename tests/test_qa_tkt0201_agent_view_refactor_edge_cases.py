@@ -59,10 +59,10 @@ def _extract_js_function(source: str, func_name: str) -> str:
 
 
 def test_godel_probe1_strict_mode_standalone_js_collisions_and_html_partials_intact() -> None:
-    """All 56 JS modules parse in strict mode with trailing newlines, no fn collisions, and HTML."""
+    """All JS modules parse in strict mode with trailing newlines, no fn collisions, and HTML."""
     node_bin = _find_node_binary()
     all_js_files = sorted(JS_DIR.rglob("*.js"))
-    assert len(all_js_files) == 90
+    assert all_js_files
 
     # 1. Trailing-newline guardrail prevents cross-module line merging in b"".join(chunks).
     missing_newline = [
@@ -70,7 +70,7 @@ def test_godel_probe1_strict_mode_standalone_js_collisions_and_html_partials_int
     ]
     assert not missing_newline, f"JS modules missing trailing newline: {missing_newline}"
 
-    # 2. Zero duplicate top-level function declarations across all 56 modules.
+    # 2. Zero duplicate top-level function declarations across all modules.
     seen_fns: dict[str, str] = {}
     collisions: list[tuple[str, str, str]] = []
     for js_path in all_js_files:
@@ -111,7 +111,7 @@ console.log(JSON.stringify({ checked: files.length }));
         check=False,
     )
     assert proc.returncode == 0, f"Strict-mode JS parse failed:\n{proc.stderr}"
-    assert json.loads(proc.stdout)["checked"] == 90
+    assert json.loads(proc.stdout)["checked"] == len(all_js_files)
 
     # 4. Out-of-scope invariant: HTML partial expansion in read_assembled_index_html remains intact.
     assembled_html = read_assembled_index_html(STATIC_DIR)

@@ -448,7 +448,6 @@
     uberAgentAttachmentsPreview: document.getElementById("uber-agent-attachments-preview"),
     uberAgentInput: document.getElementById("uber-agent-input"),
     uberAgentAttachBtn: document.getElementById("uber-agent-attach-btn"),
-    uberAgentCaptureBtn: document.getElementById("uber-agent-capture-btn"),
     uberAgentContextBtn: document.getElementById("uber-agent-context-btn"),
     uberAgentContextLabel: document.getElementById("uber-agent-context-label"),
     uberAgentSubmitBtn: document.getElementById("uber-agent-submit-btn"),

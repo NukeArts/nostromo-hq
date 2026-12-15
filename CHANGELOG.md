@@ -4,6 +4,12 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.13.2] — 2026-12-15
+
+### Removed
+
+- Removed the Capture Current Screen camera button from Uber Chat. Attach screenshots through the image picker, by pasting, or by dropping image files onto the composer (TKT-0319).
+
 ## [v0.13.1] — 2026-12-15
 
 ### Changed

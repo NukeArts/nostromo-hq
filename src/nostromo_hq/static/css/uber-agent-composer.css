@@ -165,43 +165,6 @@
   cursor: not-allowed;
 }
 
-.uber-capture-btn.is-capturing:disabled {
-  opacity: 0.9;
-  cursor: progress;
-}
-
-.uber-capture-spinner {
-  display: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  border: 2px solid var(--border-strong);
-  border-top-color: var(--accent);
-  box-sizing: border-box;
-  animation: uberCaptureSpin 0.75s linear infinite;
-}
-
-.uber-capture-btn.is-capturing .uber-capture-icon {
-  display: none;
-}
-
-.uber-capture-btn.is-capturing .uber-capture-spinner {
-  display: inline-block;
-}
-
-@keyframes uberCaptureSpin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .uber-capture-spinner {
-    animation: none;
-    opacity: 0.75;
-  }
-}
-
 .uber-context-pill {
   display: inline-flex;
   align-items: center;

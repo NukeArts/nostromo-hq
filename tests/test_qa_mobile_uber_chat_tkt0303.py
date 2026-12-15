@@ -235,7 +235,7 @@ def test_mobile_header_and_composer_targets_keep_geometry_on_hover(
         "uber-agent-close-btn",
     ]
     assert set(header_buttons) <= before.keys()
-    assert "uber-agent-capture-btn" in before
+    assert "uber-agent-attach-btn" in before
     for previous, following in zip(header_buttons, header_buttons[1:], strict=False):
         assert before[following]["x"] - (before[previous]["x"] + before[previous]["width"]) >= 5
 
