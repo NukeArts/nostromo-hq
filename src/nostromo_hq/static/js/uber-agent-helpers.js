@@ -246,6 +246,7 @@
     );
     const hasAttachments = state.uberAgent.pendingAttachments.length > 0;
     const isUploading = state.uberAgent.uploadingCount > 0;
+    const isCapturing = Boolean(state.uberAgent.capturing);
 
     const isResetting = Boolean(state.uberAgent.resetting);
 
@@ -274,6 +275,15 @@
       els.uberAgentFileInput.disabled = Boolean(state.uberAgent.sending);
     }
 
+    if (els.uberAgentCaptureBtn) {
+      const captureDisabled = Boolean(state.uberAgent.sending) || isCapturing;
+      els.uberAgentCaptureBtn.disabled = captureDisabled;
+      els.uberAgentCaptureBtn.classList.toggle("is-capturing", isCapturing);
+      els.uberAgentCaptureBtn.classList.toggle("is-disabled", captureDisabled);
+      els.uberAgentCaptureBtn.setAttribute("aria-busy", String(isCapturing));
+      els.uberAgentCaptureBtn.setAttribute("aria-disabled", String(captureDisabled));
+    }
+
     if (els.uberAgentSubmitBtn && els.uberAgentSubmitIcon) {
       if (isRunning) {
         els.uberAgentSubmitBtn.classList.add("is-stop");
@@ -285,7 +295,7 @@
         els.uberAgentSubmitBtn.classList.remove("is-stop");
         els.uberAgentSubmitBtn.type = "submit";
         els.uberAgentSubmitBtn.disabled =
-          state.uberAgent.sending || isUploading || (!hasDraft && !hasAttachments);
+          state.uberAgent.sending || isUploading || isCapturing || (!hasDraft && !hasAttachments);
         els.uberAgentSubmitIcon.textContent = "→";
         setCustomTooltip(els.uberAgentSubmitBtn, "Send (Enter)", "Send message");
       }

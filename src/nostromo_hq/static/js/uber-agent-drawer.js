@@ -155,6 +155,13 @@
         for (const file of files) void uploadUberAttachment(file);
       });
     }
+    if (els.uberAgentCaptureBtn) {
+      els.uberAgentCaptureBtn.addEventListener("click", () => {
+        if (typeof handleUberScreenCapture === "function") {
+          void handleUberScreenCapture();
+        }
+      });
+    }
 
     if (els.uberAgentInput) {
       els.uberAgentInput.addEventListener("input", () => {

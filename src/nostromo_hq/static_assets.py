@@ -168,6 +168,7 @@ JS_BUNDLE_ORDER: tuple[str, ...] = (
     "uber-agent-helpers.js",
     "uber-agent-ide-sync.js",
     "uber-agent-messages.js",
+    "uber-agent-screen-capture.js",
     "uber-agent-drawer.js",
     "uber-agent-swipe-open.js",
     "activity-timeline-helpers.js",

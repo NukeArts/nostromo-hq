@@ -62,7 +62,7 @@ def test_godel_probe1_strict_mode_standalone_js_collisions_and_html_partials_int
     """All 56 JS modules parse in strict mode with trailing newlines, no fn collisions, and HTML."""
     node_bin = _find_node_binary()
     all_js_files = sorted(JS_DIR.rglob("*.js"))
-    assert len(all_js_files) == 87
+    assert len(all_js_files) == 88
 
     # 1. Trailing-newline guardrail prevents cross-module line merging in b"".join(chunks).
     missing_newline = [
@@ -111,7 +111,7 @@ console.log(JSON.stringify({ checked: files.length }));
         check=False,
     )
     assert proc.returncode == 0, f"Strict-mode JS parse failed:\n{proc.stderr}"
-    assert json.loads(proc.stdout)["checked"] == 87
+    assert json.loads(proc.stdout)["checked"] == 88
 
     # 4. Out-of-scope invariant: HTML partial expansion in read_assembled_index_html remains intact.
     assembled_html = read_assembled_index_html(STATIC_DIR)

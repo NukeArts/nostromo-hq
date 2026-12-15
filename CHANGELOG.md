@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.11.0] — 2026-12-15
+
+### Added
+- **1-Tap Capture Current Screen in Uber Chat Composer (`TKT-0305`):** Added a camera icon button (`#uber-agent-capture-btn`) beside Attach Screenshot in the Uber Chat composer backed by a self-hosted, CSP-safe SVG-`foreignObject` + `<canvas>` rasterizer (`uber-agent-screen-capture.js`) that captures the live visible viewport behind the drawer (preserving `<canvas>` charts, Dark/Light theme tokens, and scroll offset while excluding the drawer/tooltips and stripping XML-illegal control characters), uploads PNGs via `POST /api/uber-agent/upload`, and prevents double-taps with an in-place spinner and draft-preserving error banner.
+
 ## [v0.10.1] — 2026-12-15
 
 ### Fixed

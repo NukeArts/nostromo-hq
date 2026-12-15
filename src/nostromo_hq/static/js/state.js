@@ -132,6 +132,7 @@
       elapsedTimerId: null,
       pendingAttachments: [],
       uploadingCount: 0,
+      capturing: false,
       sending: false,
       stopping: false,
       resetting: false,
