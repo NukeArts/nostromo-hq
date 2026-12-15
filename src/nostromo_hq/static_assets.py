@@ -344,15 +344,6 @@ def _assemble_bundle(
             chunks = [p.read_bytes() for p in parts]
             payload = b'(() => {\n  "use strict";\n\n' + b"".join(chunks) + b"})();\n"
             digest = _hash_bytes(payload)
-        elif not wrap_iife and len(parts) == 1 and parts[0].name == fallback_name:
-            import sys
-
-            app_mod = sys.modules.get("nostromo_hq.app")
-            payload = parts[0].read_bytes()
-            if app_mod is not None and hasattr(app_mod, "_hash_file_bytes"):
-                digest = app_mod._hash_file_bytes(parts[0])
-            else:
-                digest = _hash_bytes(payload)
         else:
             chunks = [p.read_bytes() for p in parts]
             payload = b"".join(chunks)

@@ -41,11 +41,13 @@ from nostromo_hq.collectors.crew_parsing import (
     _parse_port,
     _parse_positive_int,
     _parse_stage_timings,
-    _read_log_for_parsing,
     _sanitize_failure_reason,
     _sanitize_friction_summary,
     extract_latest_runtime_from_log,
     parse_crew_log,
+)
+from nostromo_hq.collectors.crew_parsing import (
+    _read_log_for_parsing as _parse_read_log,
 )
 from nostromo_hq.collectors.crew_proc import (
     _infer_project_from_worktree,
@@ -92,6 +94,16 @@ __all__ = [
     "parse_crew_log",
     "resolve_crew_bin",
 ]
+
+
+def _read_log_for_parsing(log_path: Path) -> str:
+    """Stream crew log using this module's limit constants (preserving test monkeypatching)."""
+    return _parse_read_log(
+        log_path,
+        max_log_bytes=MAX_PARSE_LOG_BYTES,
+        tail_fallback_bytes=_PARSE_TAIL_FALLBACK_BYTES,
+        max_line_bytes=MAX_PARSE_LINE_BYTES,
+    )
 
 
 @dataclass(frozen=True, slots=True)

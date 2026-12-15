@@ -3,6 +3,10 @@
 All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
+
+### Changed
+- **Static Asset & Crew Parsing Cleanup (`TKT-0313`):** Removed dead legacy static asset hashing symbols from `app.py` and replaced fragile `sys.modules` back-references in `static_assets.py` and `crew_parsing.py` with direct hashing and explicit limit injection.
+
 ## [v0.13.0] — 2026-12-15
 
 ### Added
