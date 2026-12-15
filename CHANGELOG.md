@@ -3,6 +3,14 @@
 All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
+## [v0.13.0] — 2026-12-15
+
+### Added
+- **Uber Chat Session List & Switcher (`TKT-0304`):** Added persistent Uber Chat archives and a responsive in-drawer Chats sheet for browsing, switching, and deleting sessions, plus selecting or auto-following Antigravity IDE conversations.
+
+### Fixed
+- Hardened chat deletion and switching around storage failures and active turns; cleared stale IDE links and enabled Chats sheet Back dismissal (TKT-0304).
+
 
 ## [v0.12.3] — 2026-12-15
 
