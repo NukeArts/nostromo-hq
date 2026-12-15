@@ -4,9 +4,16 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.13.1] — 2026-12-15
+
 ### Changed
 - **Static Asset & Crew Parsing Cleanup (`TKT-0313`):** Removed dead legacy static asset hashing symbols from `app.py` and replaced fragile `sys.modules` back-references in `static_assets.py` and `crew_parsing.py` with direct hashing and explicit limit injection.
 - **Collector Error Consolidation (`TKT-0314`):** Added shared `CollectorError` base class across collector domain exceptions, registered a unified FastAPI exception handler to remove repetitive route `HTTPException` translation boilerplate, and narrowed broad `except Exception` handlers in quality chain, audit routes, and Uber Agent stop cleanup.
+
+### Fixed
+
+- The mobile Activity Timeline opens each range at the live edge. Now returns to that edge at every zoom level and clears the history highlight (TKT-0315).
+- The Activity Timeline returns to live when resizing removes horizontal overflow. Range selection moves to live immediately, including when the request fails (TKT-0315).
 
 ## [v0.13.0] — 2026-12-15
 

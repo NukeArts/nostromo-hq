@@ -191,6 +191,19 @@
     return { row, spanCount };
   }
 
+  function setTimelineScrollLeft(scrollLeft) {
+    const scroller = els.timelineScroller;
+    scroller.scrollLeft = scrollLeft;
+    state.timeline.savedScrollLeft = scroller.scrollLeft;
+  }
+
+  function scrollTimelineToLive() {
+    if (els.timelineScroller) {
+      setTimelineScrollLeft(getTimelineMaxScrollLeft());
+    }
+    updateTimelineNowButtonState();
+  }
+
   function renderActivityTimeline(payload, options = {}) {
     if (!payload || !els.timelineScroller || !els.timelineAxisTrack || !els.timelineLanesBody) {
       return;
@@ -295,24 +308,14 @@
       els.timelineEmptyOverlay.classList.toggle("hidden", totalCrewSpans > 0);
     }
 
-    const maxScroll = Math.max(0, totalCanvasWidthPx - (scroller.clientWidth || 0));
-    state.timeline.programmaticScroll = true;
-    try {
-      if (typeof options.targetScrollLeft === "number" && Number.isFinite(options.targetScrollLeft)) {
-        const clamped = Math.max(0, Math.min(maxScroll, options.targetScrollLeft));
-        scroller.scrollLeft = clamped;
-        state.timeline.savedScrollLeft = clamped;
-      } else if (state.timeline.pinnedToLive) {
-        const rightEdge = state.timeline.zoom > 1 ? maxScroll : 0;
-        scroller.scrollLeft = rightEdge;
-        state.timeline.savedScrollLeft = rightEdge;
-      } else if (preserveScroll) {
-        const clamped = Math.max(0, Math.min(maxScroll, prevScrollLeft));
-        scroller.scrollLeft = clamped;
-        state.timeline.savedScrollLeft = clamped;
-      }
-    } finally {
-      state.timeline.programmaticScroll = false;
+    const maxScroll = getTimelineMaxScrollLeft();
+    if (maxScroll === 0) state.timeline.pinnedToLive = true;
+    if (state.timeline.pinnedToLive) {
+      setTimelineScrollLeft(maxScroll);
+    } else if (Number.isFinite(options.targetScrollLeft)) {
+      setTimelineScrollLeft(Math.max(0, Math.min(maxScroll, options.targetScrollLeft)));
+    } else if (preserveScroll) {
+      setTimelineScrollLeft(Math.max(0, Math.min(maxScroll, prevScrollLeft)));
     }
     updateTimelineNowButtonState();
   }
@@ -334,8 +337,6 @@
     let targetScrollLeft;
     if (state.timeline.pinnedToLive && anchorViewportX === null) {
       state.timeline.zoom = clampedZoom;
-      const newTrackW = computeTimelineTrackWidthPx();
-      targetScrollLeft = clampedZoom > 1 ? Math.max(0, railW + newTrackW - clientW) : 0;
     } else {
       const visibleTrackW = Math.max(1, clientW - railW);
       const anchorInTrackViewport =
@@ -351,7 +352,6 @@
       targetScrollLeft = Math.round(ratio * newTrackW - anchorInTrackViewport);
       const newMaxScroll = Math.max(0, railW + newTrackW - clientW);
       if (clampedZoom <= 1.01) {
-        targetScrollLeft = 0;
         state.timeline.pinnedToLive = true;
       } else {
         targetScrollLeft = Math.max(0, Math.min(newMaxScroll, targetScrollLeft));
@@ -400,7 +400,8 @@
     };
 
     scroller.addEventListener("scroll", () => {
-      if (!state.timeline.programmaticScroll) syncScrollHistoryState();
+      // Scroll events arrive after the write. Only a change from the saved position needs syncing.
+      if (scroller.scrollLeft !== state.timeline.savedScrollLeft) syncScrollHistoryState();
     });
 
     scroller.addEventListener(
@@ -483,13 +484,14 @@
           const nextHours = Number(btn.dataset && btn.dataset.timelineHours);
           if (!Number.isFinite(nextHours) || nextHours < 1 || nextHours > 168) return;
           const wasZoomed = Math.abs((state.timeline.zoom || 1) - 1) > 0.001;
-          const sameRange = state.timeline.rangeHours === nextHours;
           state.timeline.rangeHours = nextHours;
           state.timeline.zoom = 1;
           state.timeline.pinnedToLive = true;
           syncTimelineRangeButtons();
-          if (wasZoomed && sameRange && state.timeline.data) {
+          if (wasZoomed && state.timeline.data) {
             renderActivityTimeline(state.timeline.data, { preserveScroll: false });
+          } else {
+            scrollTimelineToLive();
           }
           void fetchTimeline({ preserveScroll: false });
         });
@@ -509,17 +511,7 @@
     if (els.timelineSnapNow) {
       els.timelineSnapNow.addEventListener("click", () => {
         state.timeline.pinnedToLive = true;
-        if (els.timelineScroller) {
-          const maxScroll = getTimelineMaxScrollLeft();
-          state.timeline.programmaticScroll = true;
-          try {
-            els.timelineScroller.scrollLeft = state.timeline.zoom > 1 ? maxScroll : 0;
-            state.timeline.savedScrollLeft = els.timelineScroller.scrollLeft;
-          } finally {
-            state.timeline.programmaticScroll = false;
-          }
-        }
-        updateTimelineNowButtonState();
+        scrollTimelineToLive();
         void fetchTimeline({ silent: true, preserveScroll: false });
       });
     }

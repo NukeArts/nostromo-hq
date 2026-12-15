@@ -176,7 +176,6 @@
       dragStartX: 0,
       dragStartScrollLeft: 0,
       dragMoved: false,
-      programmaticScroll: false,
     },
     filters: {
       project: "",

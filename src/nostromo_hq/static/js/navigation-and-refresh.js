@@ -167,17 +167,9 @@
         } else if (scrollerW > 0) {
           const maxScroll = getTimelineMaxScrollLeft();
           const nextLeft = state.timeline.pinnedToLive
-            ? state.timeline.zoom > 1
-              ? maxScroll
-              : 0
+            ? maxScroll
             : Math.max(0, Math.min(maxScroll, state.timeline.savedScrollLeft || 0));
-          state.timeline.programmaticScroll = true;
-          try {
-            els.timelineScroller.scrollLeft = nextLeft;
-            state.timeline.savedScrollLeft = nextLeft;
-          } finally {
-            state.timeline.programmaticScroll = false;
-          }
+          setTimelineScrollLeft(nextLeft);
           updateTimelineNowButtonState();
         }
       }
