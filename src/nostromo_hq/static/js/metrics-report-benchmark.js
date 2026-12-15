@@ -301,11 +301,17 @@
     windowKey,
     benchmarkPayload = null,
     benchmarkError = false,
+    sectionId = "metrics-benchmark-section",
+    isWindowStale = null,
   }) {
     const activeRole = state.metricsBenchmarkRole || "all";
     const section = el("section", "metrics-bench-section");
-    section.id = "metrics-benchmark-section";
+    if (sectionId) section.id = sectionId;
     section.setAttribute("aria-label", "Model Performance Scorecard");
+    const checkStaleWindow =
+      typeof isWindowStale === "function"
+        ? isWindowStale
+        : () => Boolean(state.metricsReportWindow && state.metricsReportWindow !== windowKey);
 
     const card = el("div", "metrics-bench-card");
     const header = el("div", "metrics-bench-header");
@@ -355,29 +361,20 @@
             cache: "no-store",
           }
         );
-        if (
-          reqSeq !== state.metricsBenchmarkRequestSeq ||
-          (state.metricsReportWindow && state.metricsReportWindow !== windowKey)
-        ) {
+        if (reqSeq !== state.metricsBenchmarkRequestSeq || checkStaleWindow()) {
           return;
         }
         if (!resp.ok) {
           _benchmarkRenderBody(bodyEl, subEl, null, true, windowKey, nextRole);
         } else {
           const data = await resp.json();
-          if (
-            reqSeq !== state.metricsBenchmarkRequestSeq ||
-            (state.metricsReportWindow && state.metricsReportWindow !== windowKey)
-          ) {
+          if (reqSeq !== state.metricsBenchmarkRequestSeq || checkStaleWindow()) {
             return;
           }
           _benchmarkRenderBody(bodyEl, subEl, data, false, windowKey, nextRole);
         }
       } catch (_err) {
-        if (
-          reqSeq !== state.metricsBenchmarkRequestSeq ||
-          (state.metricsReportWindow && state.metricsReportWindow !== windowKey)
-        ) {
+        if (reqSeq !== state.metricsBenchmarkRequestSeq || checkStaleWindow()) {
           return;
         }
         _benchmarkRenderBody(bodyEl, subEl, null, true, windowKey, nextRole);

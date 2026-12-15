@@ -635,9 +635,10 @@
     llmError,
     setHoverIndex,
     chartControllers,
+    sectionId = "metrics-llm-section",
   }) {
     const container = el("div", "metrics-llm-section");
-    container.id = "metrics-llm-section";
+    if (sectionId) container.id = sectionId;
 
     if (llmError && !llmPayload) {
       container.appendChild(

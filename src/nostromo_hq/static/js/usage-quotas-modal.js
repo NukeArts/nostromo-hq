@@ -674,6 +674,7 @@
     if (typeof dom.modal.focus === "function") {
       dom.modal.focus();
     }
+    if (typeof syncUsageQuotasTimelineOnWindowChange === "function") syncUsageQuotasTimelineOnWindowChange(usageQuotasUi.window);
     void fetchUsageQuotas({ windowName: usageQuotasUi.window, refreshQuota: false });
   }
 
@@ -762,10 +763,12 @@
           const w = btn.getAttribute("data-uq-window");
           if (w === "6h" || w === "24h" || w === "7d") {
             void fetchUsageQuotas({ windowName: w, refreshQuota: false });
+            if (typeof syncUsageQuotasTimelineOnWindowChange === "function") syncUsageQuotasTimelineOnWindowChange(w);
           }
         });
       }
     }
+    if (typeof bindUsageQuotasTimelineEvents === "function") bindUsageQuotasTimelineEvents();
     if (typeof setTimeout === "function") {
       setTimeout(() => {
         if (!usageQuotasUi.open && !usageQuotasUi.data && !usageQuotasUi.loading) {

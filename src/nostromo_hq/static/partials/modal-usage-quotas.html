@@ -59,9 +59,38 @@
         </div>
       </div>
 
+      <div class="uq-tab-bar" role="group" aria-label="Usage and model analytics views">
+        <div class="uq-tab-group">
+          <button
+            type="button"
+            id="uq-tab-quotas"
+            class="uq-tab-btn is-active"
+            aria-pressed="true"
+            aria-controls="uq-panel-quotas"
+            data-uq-tab="quotas"
+          >Quotas &amp; Breakdown</button>
+          <button
+            type="button"
+            id="uq-tab-timeline"
+            class="uq-tab-btn"
+            aria-pressed="false"
+            aria-controls="uq-panel-timeline"
+            data-uq-tab="timeline"
+            data-tooltip="Multicolor LLM activity &amp; active models over time + per-model benchmarks"
+          >Model Timeline &amp; Benchmarks</button>
+        </div>
+        <button
+          type="button"
+          id="uq-open-health-report-btn"
+          class="btn-ghost uq-health-jump-btn"
+          data-tooltip="Open full Host Health, CPU/Temp, LLM correlation &amp; CSV export modal"
+        >Host Health &amp; CSV ↗</button>
+      </div>
+
       <div id="uq-modal-error" class="alert-banner alert-danger uq-modal-error hidden" role="alert"></div>
 
       <div id="uq-modal-body" class="uq-modal-body" role="region" aria-label="Usage and quotas details">
+        <div id="uq-panel-quotas" class="uq-tab-panel" aria-labelledby="uq-tab-quotas">
         <section id="uq-quota-section" class="uq-section" aria-labelledby="uq-quota-heading">
           <div class="uq-section-head">
             <h3 id="uq-quota-heading" class="uq-section-title">Live Account Quotas</h3>
@@ -125,6 +154,21 @@
               <div class="empty-state">Loading ticket breakdown…</div>
             </div>
           </section>
+        </div>
+        </div>
+
+        <div
+          id="uq-panel-timeline"
+          class="uq-tab-panel hidden"
+          aria-labelledby="uq-tab-timeline"
+          aria-hidden="true"
+        >
+          <div id="uq-timeline-inspector" class="metrics-charts-inspector uq-timeline-inspector mono">
+            Hover or drag across any column to inspect exact model, token, and host readings
+          </div>
+          <div id="uq-timeline-charts-host" class="uq-timeline-charts-host">
+            <div class="empty-state">Loading model timeline &amp; benchmarks…</div>
+          </div>
         </div>
       </div>
     </div>

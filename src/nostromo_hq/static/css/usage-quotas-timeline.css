@@ -1,0 +1,109 @@
+/* Tabs & Model Timeline view inside the Usage & Quotas modal */
+
+.uq-tab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  flex: 0 0 auto;
+}
+
+.uq-tab-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+}
+
+.uq-tab-btn {
+  appearance: none;
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.uq-tab-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.uq-tab-btn.is-active {
+  color: var(--accent-ink);
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+
+.uq-tab-btn.is-active:hover {
+  color: var(--accent-ink);
+  background: var(--accent-strong-hover);
+}
+
+.uq-health-jump-btn {
+  flex: 0 0 auto;
+  font-size: 0.74rem;
+  padding: 5px 10px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.uq-tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.uq-tab-panel.hidden {
+  display: none;
+}
+
+.uq-timeline-inspector {
+  height: 32px;
+  min-height: 32px;
+  max-height: 32px;
+  line-height: 30px;
+  padding: 0 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  font-size: 0.74rem;
+}
+
+.uq-timeline-inspector.is-active {
+  color: var(--text-primary);
+  border-color: var(--accent);
+}
+
+.uq-timeline-charts-host {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+@media (max-width: 640px) {
+  .uq-tab-bar {
+    padding: 8px 12px;
+  }
+
+  .uq-tab-btn,
+  .uq-health-jump-btn {
+    min-height: 34px;
+  }
+}

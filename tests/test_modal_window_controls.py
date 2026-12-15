@@ -41,7 +41,7 @@ def test_history_report_button_label_and_style() -> None:
     html = (materialized_index_html_path()).read_text(encoding="utf-8")
     assert 'id="metrics-report-btn"' in html
     assert "btn-secondary metrics-report-btn" in html
-    assert ">History Report</button>" in html
+    assert ">Health &amp; LLM Report</button>" in html
 
 
 def test_clean_project_doc_markdown_strips_auto_comments_and_rel_links() -> None:
