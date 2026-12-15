@@ -660,7 +660,7 @@ class UberSessionSwitchRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    stop_running: bool = False
+    stop_running: StrictBool = False
 
 
 class UberIdeSyncSelectRequest(BaseModel):

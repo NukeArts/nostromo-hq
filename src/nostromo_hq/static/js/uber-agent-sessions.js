@@ -30,8 +30,8 @@
     }
   }
 
-  function openUberSessionsSheet() {
-    if (!els.uberSessionsSheet) {
+  function openUberSessionsSheet({ fromPopstate = false } = {}) {
+    if (!els.uberSessionsSheet || state.uberAgent.sessionsOpen) {
       return;
     }
     hideDarkTooltip();
@@ -39,17 +39,20 @@
     setUberSessionsSwitchConfirm(null);
     setUberSessionsError(null);
     state.uberAgent.sessionsOpen = true;
+    const historyState = window.history.state;
+    if (!fromPopstate && historyState?.__uberAgentDrawer && !historyState.__uberAgentSessions) {
+      pushModalHistoryEntry("__uberAgentSessions");
+    }
+
+    els.uberSessionsBackdrop?.classList.remove("hidden");
+    for (const child of els.uberAgentDrawer.children) {
+      if (child !== els.uberSessionsSheet) child.inert = true;
+    }
 
     els.uberSessionsSheet.classList.remove("hidden");
     els.uberSessionsSheet.setAttribute("aria-hidden", "false");
     if (els.uberSessionsBtn) {
       els.uberSessionsBtn.setAttribute("aria-expanded", "true");
-    }
-    if (els.uberThreadWrap) {
-      els.uberThreadWrap.setAttribute("aria-hidden", "true");
-    }
-    if (els.uberComposerDock) {
-      els.uberComposerDock.setAttribute("aria-hidden", "true");
     }
 
     renderUberSessionsList();
@@ -59,12 +62,23 @@
     }
   }
 
-  function closeUberSessionsSheet({ restoreFocus = true } = {}) {
+  function closeUberSessionsSheet({ restoreFocus = true, fromPopstate = false } = {}) {
     if (!state.uberAgent.sessionsOpen && (!els.uberSessionsSheet || els.uberSessionsSheet.classList.contains("hidden"))) {
+      return;
+    }
+    if (!fromPopstate && window.history.state?.__uberAgentSessions) {
+      if (state.uberAgent.sessionsDismissFocus !== null) return;
+      state.uberAgent.sessionsDismissFocus = restoreFocus;
+      window.history.back();
       return;
     }
     hideDarkTooltip();
     state.uberAgent.sessionsOpen = false;
+    state.uberAgent.sessionsDismissFocus = null;
+    els.uberSessionsBackdrop?.classList.add("hidden");
+    for (const child of els.uberAgentDrawer.children) {
+      if (child !== els.uberSessionsSheet) child.inert = false;
+    }
     setUberSessionsSwitchConfirm(null);
     if (els.uberSessionsSheet) {
       els.uberSessionsSheet.classList.add("hidden");
@@ -72,12 +86,6 @@
     }
     if (els.uberSessionsBtn) {
       els.uberSessionsBtn.setAttribute("aria-expanded", "false");
-    }
-    if (els.uberThreadWrap) {
-      els.uberThreadWrap.removeAttribute("aria-hidden");
-    }
-    if (els.uberComposerDock) {
-      els.uberComposerDock.removeAttribute("aria-hidden");
     }
     if (restoreFocus && els.uberSessionsBtn && typeof els.uberSessionsBtn.focus === "function") {
       els.uberSessionsBtn.focus();
@@ -439,7 +447,22 @@
     }
   }
 
+  function trapUberSessionsFocus(event) {
+    const buttons = Array.from(els.uberSessionsSheet.querySelectorAll("button:not(:disabled)"))
+      .filter((button) => button.getClientRects().length > 0);
+    const first = buttons[0];
+    const last = buttons[buttons.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
   function bindUberSessionsEvents() {
+    els.uberSessionsBackdrop?.addEventListener("click", () => closeUberSessionsSheet());
     if (els.uberSessionsBtn) {
       els.uberSessionsBtn.addEventListener("click", () => {
         if (state.uberAgent.sessionsOpen) {

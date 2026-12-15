@@ -377,7 +377,7 @@
 
   .uber-context-pill {
     flex: 0 1 auto;
-    min-width: 0;
+    min-width: 36px;
     min-height: 36px;
     max-width: 195px;
   }

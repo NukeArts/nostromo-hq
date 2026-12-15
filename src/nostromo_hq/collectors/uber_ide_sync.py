@@ -119,12 +119,31 @@ def list_recent_ide_sessions(
 
 
 def _mark_ide_unavailable(state: UberAgentState) -> bool:
-    """Reset IDE live status and activity ticker to unavailable; return True if mutated."""
+    """Mark the IDE unavailable and discard metadata for a conflicting pin."""
     changed = state.ide_live_status != "unavailable" or state.ide_activity_ticker is not None
-    if changed:
-        state.ide_live_status = "unavailable"
-        state.ide_activity_ticker = None
+    state.ide_live_status = "unavailable"
+    state.ide_activity_ticker = None
+    if state.ide_pinned_conversation_id not in (None, state.ide_linked_conversation_id):
+        changed |= any(
+            field is not None
+            for field in (
+                state.ide_linked_conversation_id,
+                state.ide_linked_title,
+                state.last_ide_synced_msg_id,
+            )
+        )
+        state.ide_linked_conversation_id = None
+        state.ide_linked_title = None
+        state.last_ide_synced_msg_id = None
     return changed
+
+
+def apply_session_ide_preferences(current: UberAgentState, target: UberAgentState) -> None:
+    """Carry the global IDE selection across chats and keep compatible sync metadata."""
+    target.ide_auto_sync = current.ide_auto_sync
+    target.ide_pinned_conversation_id = current.ide_pinned_conversation_id
+    if target.ide_pinned_conversation_id not in (None, target.ide_linked_conversation_id):
+        _mark_ide_unavailable(target)
 
 
 def _reconcile_ide_session_metadata(
@@ -181,6 +200,7 @@ def preserve_ide_watermark_on_reset(
         strict_preferred=bool(pinned_id),
     )
     if selected is None:
+        _mark_ide_unavailable(state)
         return None
 
     cid, transcript_path, st = selected
@@ -243,7 +263,7 @@ def sync_ide_transcript_into_state(
         strict_preferred=strict_preferred,
     )
     if selected is None:
-        return (_mark_ide_unavailable(state), last_stat)
+        return (_mark_ide_unavailable(state), None)
 
     cid, transcript_path, st = selected
     stat_sig = (cid, st.st_mtime_ns, st.st_size)

@@ -52,23 +52,25 @@ from nostromo_hq.collectors.uber_handoff import (
     filter_ide_delta_payload,
 )
 from nostromo_hq.collectors.uber_ide_sync import (
+    apply_session_ide_preferences,
     build_pending_ide_delta_context,
     list_recent_ide_sessions,
     preserve_ide_watermark_on_reset,
     sync_ide_transcript_into_state,
 )
 from nostromo_hq.collectors.uber_sessions import (
-    build_switched_session_state,
-    delete_active_session_and_fallback,
     delete_session_file,
     derive_session_title,
     ensure_session_id,
+    find_session_fallback,
     generate_session_id,
     is_non_empty_session,
     list_saved_sessions,
     load_chat_file_state,
+    load_session_state,
     resolve_sessions_dir,
     save_session_snapshot,
+    stage_active_session_delete,
     validate_session_id,
 )
 from nostromo_hq.config import (
@@ -118,6 +120,7 @@ class UberAgentManager:
         self._turn_timeout_seconds = turn_timeout_seconds
         self._lock = threading.Lock()
         self._active_task: asyncio.Task[None] | None = None
+        self._switch_target: str | None = None
         self._stop_event: asyncio.Event | None = None
         self._active_process: asyncio.subprocess.Process | None = None
         self._last_cli_transcript_stat: tuple[int, int] | None = None
@@ -148,7 +151,9 @@ class UberAgentManager:
             self._persist_state_unlocked(loaded)
         return loaded
 
-    def _persist_state_unlocked(self, state_obj: UberAgentState) -> None:
+    def _persist_state_unlocked(
+        self, state_obj: UberAgentState, *, require_active_write: bool = False
+    ) -> None:
         """Atomically write UberAgentState JSON to disk and sync non-empty session snapshot."""
         ensure_session_id(state_obj)
         if state_obj.messages:
@@ -162,6 +167,8 @@ class UberAgentManager:
             _atomic_write_bytes(self.chat_file, serialized)
         except OSError as exc:
             logger.error("Failed to persist Uber Agent state to %s: %s", self.chat_file, exc)
+            if require_active_write:
+                raise UberAgentError(500, "Could not save the active Uber Chat.") from exc
         if is_non_empty_session(state_obj):
             try:
                 save_session_snapshot(self.sessions_dir, state_obj)
@@ -294,9 +301,8 @@ class UberAgentManager:
         now_iso = _now_iso()
 
         with self._lock:
-            if self._state.status == "running" or (
-                self._active_task is not None and not self._active_task.done()
-            ):
+            self._ensure_no_switch_unlocked()
+            if self._is_running_unlocked():
                 raise UberAgentError(409, "Uber Agent is already running a turn.")
             ensure_terminal_not_active(self.chat_file, self._state.conversation_id)
 
@@ -633,31 +639,31 @@ class UberAgentManager:
             self._active_task is not None and not self._active_task.done()
         )
 
+    def _ensure_no_switch_unlocked(self) -> None:
+        if self._switch_target is not None:
+            raise UberAgentError(409, "Uber Agent is switching chats.")
+
     def reset(self) -> UberAgentState:
         """Archive non-empty active session and start a fresh chat (409 if a turn is running)."""
         with self._lock:
+            self._ensure_no_switch_unlocked()
             if self._is_running_unlocked():
                 raise UberAgentError(
                     409,
                     "Cannot start a new chat while Uber Agent is running. Stop the turn first.",
                 )
-            if is_non_empty_session(self._state):
-                save_session_snapshot(self.sessions_dir, self._state)
-            fresh_state = UberAgentState(
-                active_session_id=generate_session_id(),
-                ide_auto_sync=self._state.ide_auto_sync,
-                ide_pinned_conversation_id=self._state.ide_pinned_conversation_id,
-                updated_at=_now_iso(),
-            )
-            self._last_cli_transcript_stat = None
-            self._last_ide_transcript_stat = preserve_ide_watermark_on_reset(
-                fresh_state,
-                previous_state=self._state,
-                brain_dir=self._settings.ide_brain_dir,
-            )
-            self._state = fresh_state
-            self._persist_state_unlocked(self._state)
-            return self._state.model_copy(deep=True)
+            save_session_snapshot(self.sessions_dir, self._state)
+            return self._start_fresh_session_unlocked()
+
+    def _start_fresh_session_unlocked(self) -> UberAgentState:
+        fresh = UberAgentState(active_session_id=generate_session_id(), updated_at=_now_iso())
+        apply_session_ide_preferences(self._state, fresh)
+        ide_stat = preserve_ide_watermark_on_reset(
+            fresh,
+            previous_state=self._state,
+            brain_dir=self._settings.ide_brain_dir,
+        )
+        return self._activate_session_unlocked(fresh, ide_stat=ide_stat)
 
     def list_sessions(self) -> UberSessionsPayload:
         """Return saved Uber Chat sessions and recent Antigravity IDE conversations."""
@@ -684,59 +690,74 @@ class UberAgentManager:
         """Save current session and switch to ``session_id`` (409 if running)."""
         sid = validate_session_id(session_id)
         with self._lock:
-            is_running = self._is_running_unlocked()
-            if is_running and not stop_running:
-                raise UberAgentError(
-                    409,
-                    "Cannot switch chats while Uber Agent is running. Stop the turn first.",
-                )
-        if is_running and stop_running:
-            await self.stop_turn()
-
-        with self._lock:
-            if self._is_running_unlocked():
+            self._ensure_no_switch_unlocked()
+            running = self._is_running_unlocked()
+            if running and not stop_running:
                 raise UberAgentError(
                     409,
                     "Cannot switch chats while Uber Agent is running. Stop the turn first.",
                 )
             if self._state.active_session_id == sid:
                 return self._state.model_copy(deep=True)
-            self._state = build_switched_session_state(self.sessions_dir, self._state, sid)
-            self._last_cli_transcript_stat = None
-            self._last_ide_transcript_stat = None
-            self._persist_state_unlocked(self._state)
-            return self._state.model_copy(deep=True)
+            target = load_session_state(self.sessions_dir, sid)
+            if not running:
+                return self._finish_switch_unlocked(target)
+            self._switch_target = sid
+
+        try:
+            await self.stop_turn()
+            with self._lock:
+                if self._is_running_unlocked():
+                    raise UberAgentError(409, "Uber Agent is still stopping the active turn.")
+                return self._finish_switch_unlocked(target)
+        finally:
+            with self._lock:
+                self._switch_target = None
+
+    def _finish_switch_unlocked(self, target: UberAgentState) -> UberAgentState:
+        save_session_snapshot(self.sessions_dir, self._state)
+        apply_session_ide_preferences(self._state, target)
+        return self._activate_session_unlocked(target)
+
+    def _activate_session_unlocked(
+        self, target: UberAgentState, *, ide_stat: tuple[str, int, int] | None = None
+    ) -> UberAgentState:
+        self._persist_state_unlocked(target, require_active_write=True)
+        self._state = target
+        self._last_cli_transcript_stat = None
+        self._last_ide_transcript_stat = ide_stat
+        return target.model_copy(deep=True)
 
     def delete_session(self, session_id: str) -> UberAgentState:
-        """Delete a saved Uber Chat session (409 only if deleting the currently running session)."""
+        """Delete a saved chat, replacing the active chat durably when needed."""
         sid = validate_session_id(session_id)
         with self._lock:
-            if sid == self._state.active_session_id:
-                if self._is_running_unlocked():
-                    raise UberAgentError(
-                        409,
-                        "Cannot delete the active session while Uber Agent is running.",
-                    )
-                next_state, is_fresh = delete_active_session_and_fallback(
-                    self.sessions_dir, self._state, sid
-                )
-                self._last_cli_transcript_stat = None
-                self._last_ide_transcript_stat = (
-                    preserve_ide_watermark_on_reset(
-                        next_state,
-                        previous_state=self._state,
-                        brain_dir=self._settings.ide_brain_dir,
-                    )
-                    if is_fresh
-                    else None
-                )
-                self._state = next_state
-                self._persist_state_unlocked(self._state)
-                return self._state.model_copy(deep=True)
-
-            if not delete_session_file(self.sessions_dir, sid):
-                raise UberAgentError(404, "Saved chat session not found.")
+            try:
+                if sid == self._state.active_session_id:
+                    self._ensure_no_switch_unlocked()
+                    if self._is_running_unlocked():
+                        raise UberAgentError(
+                            409, "Cannot delete the active session while Uber Agent is running."
+                        )
+                    return self._delete_active_session_unlocked(sid)
+                if sid == self._switch_target:
+                    raise UberAgentError(409, "Uber Agent is switching to this chat.")
+                if not delete_session_file(self.sessions_dir, sid):
+                    raise UberAgentError(404, "Saved chat session not found.")
+            except OSError as exc:
+                logger.exception("Failed to delete Uber Chat")
+                raise UberAgentError(500, "Could not delete the Uber Chat.") from exc
             return self._state.model_copy(deep=True)
+
+    def _delete_active_session_unlocked(self, sid: str) -> UberAgentState:
+        with stage_active_session_delete(self.sessions_dir, sid) as archived:
+            if not archived and not is_non_empty_session(self._state):
+                raise UberAgentError(404, "Saved chat session not found.")
+            target = find_session_fallback(self.sessions_dir)
+            if target is None:
+                return self._start_fresh_session_unlocked()
+            apply_session_ide_preferences(self._state, target)
+            return self._activate_session_unlocked(target)
 
     def select_ide_session(self, conversation_id: str | None) -> UberAgentState:
         """Pin a specific Antigravity IDE conversation or pass None to auto-follow latest."""

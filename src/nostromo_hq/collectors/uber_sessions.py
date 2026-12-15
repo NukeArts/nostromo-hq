@@ -9,6 +9,7 @@ import os
 import re
 import stat
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
 
 from nostromo_hq.collectors.uber_agent_io import (
@@ -216,8 +217,6 @@ def save_session_snapshot(sessions_dir: Path, state: UberAgentState) -> str | No
     if not state.updated_at:
         state.updated_at = _now_iso()
 
-    resolved_dir = _ensure_safe_sessions_dir(sessions_dir, create=True)
-    target = _safe_session_path(resolved_dir, sid, must_exist=False)
     serialized = json.dumps(
         state.model_dump(mode="json"),
         ensure_ascii=False,
@@ -225,7 +224,13 @@ def save_session_snapshot(sessions_dir: Path, state: UberAgentState) -> str | No
     ).encode("utf-8")
     if len(serialized) > MAX_STATE_FILE_BYTES:
         raise UberAgentError(413, "Session state exceeds maximum persisted size.")
-    _atomic_write_json_0600(target, serialized)
+    try:
+        resolved_dir = _ensure_safe_sessions_dir(sessions_dir, create=True)
+        target = _safe_session_path(resolved_dir, sid)
+        _atomic_write_json_0600(target, serialized)
+    except OSError as exc:
+        logger.exception("Failed to save Uber Chat archive")
+        raise UberAgentError(500, "Could not save the Uber Chat archive.") from exc
     return sid
 
 
@@ -269,28 +274,36 @@ def load_session_state(sessions_dir: Path, session_id: str) -> UberAgentState:
 
 def delete_session_file(sessions_dir: Path, session_id: str) -> bool:
     """Delete a saved session JSON file; return True if removed, False if absent."""
-    sid = validate_session_id(session_id)
-    if sessions_dir.is_symlink():
-        raise UberAgentError(500, "Session storage directory is a symbolic link.")
-    if not sessions_dir.exists():
-        return False
-    if not sessions_dir.is_dir():
-        raise UberAgentError(500, "Session storage path is not a directory.")
-
-    candidate = sessions_dir / f"{sid}.json"
-    if candidate.is_symlink():
-        raise UberAgentError(400, "Symlinks are not permitted in session storage.")
-    if not candidate.exists():
-        return False
-    resolved_dir = sessions_dir.resolve(strict=True)
-    resolved = candidate.resolve(strict=True)
-    if resolved.parent != resolved_dir:
-        raise UberAgentError(400, "Invalid session_id.")
     try:
-        resolved.unlink()
+        _safe_session_path(sessions_dir, session_id).unlink()
     except FileNotFoundError:
         return False
     return True
+
+
+@contextlib.contextmanager
+def stage_active_session_delete(sessions_dir: Path, session_id: str) -> Iterator[bool]:
+    """Hide the archive until the replacement active chat has been persisted."""
+    path = _safe_session_path(sessions_dir, session_id)
+    staged = path.with_name(f".{path.name}.deleting.{uuid.uuid4().hex}")
+    try:
+        if path.exists() and not path.is_file():
+            raise UberAgentError(400, "Saved session path is not a regular file.")
+        path.rename(staged)
+    except FileNotFoundError:
+        yield False
+        return
+
+    try:
+        yield True
+    except BaseException:
+        staged.rename(path)
+        raise
+    else:
+        try:
+            staged.unlink()
+        except OSError:
+            logger.exception("Failed to remove staged Uber Chat archive %s", staged)
 
 
 def _build_session_summary(
@@ -381,50 +394,15 @@ def resolve_sessions_dir(
     return chat_file.parent / "uber-agent-sessions"
 
 
-def build_switched_session_state(
-    sessions_dir: Path,
-    current_state: UberAgentState,
-    target_session_id: str,
-) -> UberAgentState:
-    """Load ``target_session_id``, archive ``current_state`` if non-empty, and return target."""
-    sid = validate_session_id(target_session_id)
-    if current_state.active_session_id == sid:
-        return current_state
-    target = load_session_state(sessions_dir, sid)
-    if is_non_empty_session(current_state):
-        save_session_snapshot(sessions_dir, current_state)
-    target.ide_auto_sync = current_state.ide_auto_sync
-    target.ide_pinned_conversation_id = current_state.ide_pinned_conversation_id
-    return target
-
-
-def delete_active_session_and_fallback(
-    sessions_dir: Path,
-    current_state: UberAgentState,
-    session_id: str,
-) -> tuple[UberAgentState, bool]:
-    """Delete active ``session_id`` and return ``(next_state, is_fresh_empty)``."""
-    existed = delete_session_file(sessions_dir, session_id)
-    if not existed and not is_non_empty_session(current_state):
-        raise UberAgentError(404, "Saved chat session not found.")
-    remaining = list_saved_sessions(sessions_dir, UberAgentState(active_session_id=None))
+def find_session_fallback(sessions_dir: Path) -> UberAgentState | None:
+    """Load the newest remaining saved session, if available."""
+    remaining = list_saved_sessions(sessions_dir, UberAgentState())
     for summary in remaining:
-        if summary.session_id == session_id:
-            continue
         try:
-            fallback = load_session_state(sessions_dir, summary.session_id)
+            return load_session_state(sessions_dir, summary.session_id)
         except UberAgentError:
             continue
-        fallback.ide_auto_sync = current_state.ide_auto_sync
-        fallback.ide_pinned_conversation_id = current_state.ide_pinned_conversation_id
-        return (fallback, False)
-    fresh = UberAgentState(
-        active_session_id=generate_session_id(),
-        ide_auto_sync=current_state.ide_auto_sync,
-        ide_pinned_conversation_id=current_state.ide_pinned_conversation_id,
-        updated_at=_now_iso(),
-    )
-    return (fresh, True)
+    return None
 
 
 def list_saved_sessions(

@@ -10,7 +10,7 @@
     hideDarkTooltip();
     closeUberLightbox({ restoreFocus: false });
     if (typeof closeUberSessionsSheet === "function") {
-      closeUberSessionsSheet({ restoreFocus: false });
+      closeUberSessionsSheet({ restoreFocus: false, fromPopstate: true });
     }
     setUberResetConfirmOpen(false);
     state.uberAgent.open = false;
@@ -61,7 +61,11 @@
         if (!shouldPreserveNavigation && typeof window.history.back === "function") {
           state.uberAgent.ignoringPopstate = true;
           try {
-            window.history.back();
+            if (window.history.state?.__uberAgentSessions) {
+              window.history.go(-2);
+            } else {
+              window.history.back();
+            }
           } catch (_backErr) {
             state.uberAgent.ignoringPopstate = false;
           }
@@ -73,6 +77,7 @@
         ) {
           const cleaned = { ...window.history.state };
           delete cleaned.__uberAgentDrawer;
+          delete cleaned.__uberAgentSessions;
           try {
             window.history.replaceState(Object.keys(cleaned).length > 0 ? cleaned : null, "");
           } catch (_replaceErr) {
@@ -145,8 +150,16 @@
       }
       return;
     }
-    if (state.uberAgent.open && !(event && event.state && event.state.__uberAgentDrawer)) {
+    if (!state.uberAgent.open) return;
+    if (!event.state?.__uberAgentDrawer) {
       closeUberAgentDrawer({ restoreFocus: true, fromPopstate: true });
+    } else if (event.state.__uberAgentSessions) {
+      openUberSessionsSheet({ fromPopstate: true });
+    } else if (state.uberAgent.sessionsOpen) {
+      closeUberSessionsSheet({
+        restoreFocus: state.uberAgent.sessionsDismissFocus ?? true,
+        fromPopstate: true,
+      });
     }
   }
 
@@ -273,7 +286,7 @@
           swipeIgnored = true;
           return;
         }
-        if (swipeDragging && els.uberAgentDrawer.style) {
+        if (swipeDragging && !state.uberAgent.sessionsOpen && els.uberAgentDrawer.style) {
           els.uberAgentDrawer.style.transform = `translateX(${Math.max(0, dx)}px)`;
         }
       },
@@ -290,7 +303,13 @@
         const shouldDismiss =
           swipeLastDx >= 72 && Math.abs(swipeLastDx) > Math.abs(swipeLastDy) * 1.6;
         resetSwipe();
-        if (shouldDismiss) closeUberAgentDrawer({ restoreFocus: true });
+        if (shouldDismiss) {
+          if (state.uberAgent.sessionsOpen) {
+            closeUberSessionsSheet();
+          } else {
+            closeUberAgentDrawer({ restoreFocus: true });
+          }
+        }
       },
       { passive: true }
     );

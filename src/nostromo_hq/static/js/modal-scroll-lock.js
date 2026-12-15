@@ -1,5 +1,5 @@
   const MODAL_BACKDROP_SELECTOR =
-    ".project-modal-backdrop, .boss-dialogue-modal-backdrop, .ds-backdrop, .board-lightbox, .uber-lightbox, .report-modal-backdrop";
+    ".project-modal-backdrop, .boss-dialogue-modal-backdrop, .ds-backdrop, .board-lightbox, .uber-lightbox, .uber-sessions-backdrop, .report-modal-backdrop";
 
   const MODAL_FOCUSABLE_SELECTOR =
     "button, input, select, textarea, [href], [tabindex]:not([tabindex='-1'])";

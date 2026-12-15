@@ -156,6 +156,7 @@
       lightboxTriggerEl: null,
       fetchInFlight: false,
       sessionsOpen: false,
+      sessionsDismissFocus: null,
       sessionsLoading: false,
       sessionsBusy: false,
       sessionsData: null,

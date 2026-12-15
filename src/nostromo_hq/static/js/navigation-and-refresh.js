@@ -530,6 +530,11 @@
       return;
     }
 
+    if (event?.key === "Tab" && state.uberAgent.sessionsOpen) {
+      trapUberSessionsFocus(event);
+      return;
+    }
+
     if (event && event.key === "Escape") {
       hideDarkTooltip();
       if (typeof closeOvernightPopoverIfOpen === "function" && closeOvernightPopoverIfOpen()) {

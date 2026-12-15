@@ -1,3 +1,4 @@
+  <div id="uber-sessions-backdrop" class="uber-sessions-backdrop hidden" aria-hidden="true"></div>
   <aside
     id="uber-agent-drawer"
     class="uber-drawer hidden"
@@ -236,12 +237,13 @@
     <section
       id="uber-agent-sessions-sheet"
       class="uber-sessions-sheet hidden"
-      role="region"
-      aria-label="Saved chats and IDE sessions"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="uber-sessions-title"
       aria-hidden="true"
     >
       <header class="uber-sessions-header">
-        <h2 class="uber-sessions-title">Chats</h2>
+        <h2 id="uber-sessions-title" class="uber-sessions-title">Chats</h2>
         <div class="uber-sessions-header-actions">
           <button
             type="button"

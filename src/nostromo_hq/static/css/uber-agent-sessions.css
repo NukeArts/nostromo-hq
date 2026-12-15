@@ -43,6 +43,14 @@
   outline-offset: 2px;
 }
 
+.uber-sessions-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1049;
+  background-color: color-mix(in srgb, var(--lightbox-backdrop) 35%, transparent);
+  overscroll-behavior: contain;
+}
+
 .uber-sessions-sheet {
   position: absolute;
   inset: 0;
@@ -56,7 +64,7 @@
 
 .uber-sessions-header {
   flex: 0 0 auto;
-  min-height: 42px;
+  min-height: 46px;
   padding: 0 8px 0 14px;
   display: flex;
   align-items: center;
@@ -84,7 +92,8 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 28px;
+  min-width: 36px;
+  min-height: 36px;
   padding: 0 10px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
@@ -96,6 +105,12 @@
   white-space: nowrap;
   cursor: pointer;
   transition: filter 0.15s ease, opacity 0.15s ease;
+}
+
+#uber-sessions-close-btn {
+  flex: 0 0 36px;
+  min-width: 36px;
+  height: 36px;
 }
 
 .uber-sessions-new-btn:hover:not(:disabled) {
@@ -418,7 +433,7 @@
   }
 
   .uber-drawer-header-actions {
-    gap: 4px;
+    gap: 5px;
   }
 
   .uber-sessions-trigger-btn {
@@ -438,7 +453,6 @@
   }
 
   .uber-sessions-new-btn {
-    min-height: 36px;
     padding: 0 12px;
   }
 
