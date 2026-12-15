@@ -75,6 +75,8 @@
     metricsReportWindow: "24h",
     metricsLlmMetricMode: "tokens",
     metricsLlmOverlayMode: "cpu",
+    metricsBenchmarkRole: "all",
+    metricsBenchmarkRequestSeq: 0,
     metricsReportRequestSeq: 0,
     metricsHistory: null,
     latestMetrics: null,

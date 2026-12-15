@@ -343,3 +343,42 @@ class LlmCorrelationPayload(BaseModel):
     total_output_tokens: int = 0
     buckets: list[LlmCorrelationBucket] = Field(default_factory=list)
     models: list[LlmCorrelationModelSummary] = Field(default_factory=list)
+
+
+ModelBenchmarkRole = Literal["all", "dev", "qa", "ui"]
+ModelBenchmarkProvider = Literal["gemini", "openai", "claude"]
+
+
+class ModelBenchmarkEntry(BaseModel):
+    """Per-model performance scorecard row derived from crew timeline, tokens, and host metrics."""
+
+    model: str
+    provider: ModelBenchmarkProvider
+    stage_runs: int = 0
+    stage_success_pct: float = 0.0
+    first_pass_pct: float | None = None
+    distinct_tickets: int = 0
+    first_pass_tickets: int = 0
+    median_duration_sec: float = 0.0
+    turns: int = 0
+    total_tokens: int = 0
+    cache_hit_pct: float = 0.0
+    avg_tokens_per_turn: float = 0.0
+    avg_cpu_pct: float | None = None
+    peak_temp_c: float | None = None
+    low_sample: bool = True
+    top_performer: bool = False
+    composite_score: float | None = None
+
+
+class ModelBenchmarkPayload(BaseModel):
+    """Response model for GET /api/metrics/model-benchmark (TKT-0307)."""
+
+    window: MetricsHistoryWindow
+    role: ModelBenchmarkRole = "all"
+    start_ts: float
+    end_ts: float
+    total_stage_runs: int = 0
+    attributed_stage_runs: int = 0
+    fallback_attributed_runs: int = 0
+    models: list[ModelBenchmarkEntry] = Field(default_factory=list)

@@ -1,11 +1,13 @@
   async function fetchMetricsReport(windowKey = null) {
     const win = windowKey || state.metricsReportWindow || "24h";
+    const benchRole = state.metricsBenchmarkRole || "all";
     state.metricsReportWindow = win;
     const reqSeq = (state.metricsReportRequestSeq = (state.metricsReportRequestSeq || 0) + 1);
+    state.metricsBenchmarkRequestSeq = (state.metricsBenchmarkRequestSeq || 0) + 1;
     syncMetricsReportWindowButtons(win);
     setNotice(els.metricsReportError, null);
     try {
-      const [reportResp, historyResp, llmResp] = await Promise.all([
+      const [reportResp, historyResp, llmResp, benchResp] = await Promise.all([
         fetch(`/api/metrics/report?window=${encodeURIComponent(win)}`, {
           headers: { Accept: "application/json" },
           cache: "no-store",
@@ -18,18 +20,26 @@
           headers: { Accept: "application/json" },
           cache: "no-store",
         }).catch(() => null),
+        fetch(
+          `/api/metrics/model-benchmark?window=${encodeURIComponent(win)}&role=${encodeURIComponent(benchRole)}`,
+          {
+            headers: { Accept: "application/json" },
+            cache: "no-store",
+          }
+        ).catch(() => null),
       ]);
       if (reqSeq !== state.metricsReportRequestSeq) return;
       if (!reportResp.ok) {
         throw new Error(`Failed to load report (HTTP ${reportResp.status})`);
       }
-      const [data, historyData, llmData] = await Promise.all([
+      const [data, historyData, llmData, benchData] = await Promise.all([
         reportResp.json(),
         historyResp && historyResp.ok ? historyResp.json() : null,
         llmResp && llmResp.ok ? llmResp.json().catch(() => null) : null,
+        benchResp && benchResp.ok ? benchResp.json().catch(() => null) : null,
       ]);
       if (reqSeq !== state.metricsReportRequestSeq) return;
-      renderMetricsReport(data, historyData, llmData, llmData === null);
+      renderMetricsReport(data, historyData, llmData, llmData === null, benchData, benchData === null);
     } catch (err) {
       if (reqSeq !== state.metricsReportRequestSeq) return;
       setNotice(

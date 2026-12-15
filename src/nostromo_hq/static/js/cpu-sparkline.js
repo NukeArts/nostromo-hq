@@ -603,7 +603,7 @@
   }
 
   function buildMetricsReportChartsSection(
-    points, windowKey, llmPayload = null, llmError = false, historyResolutionSec = null
+    points, windowKey, llmPayload = null, llmError = false, historyResolutionSec = null, bench = null
   ) {
     const validPoints = Array.isArray(points)
       ? points.filter((p) => p && typeof p.ts === "number" && Number.isFinite(p.ts))
@@ -650,6 +650,9 @@
         section.appendChild(llmBuilt.container);
       }
     }
+    if (typeof appendMetricsModelBenchmark === "function" && bench) {
+      appendMetricsModelBenchmark(section, windowKey, bench.payload, bench.error);
+    }
 
     for (const cfg of METRICS_REPORT_CHART_CONFIGS) {
       grid.appendChild(
@@ -661,7 +664,9 @@
     return section;
   }
 
-  function renderMetricsReport(report, historyPayload = null, llmPayload = null, llmError = false) {
+  function renderMetricsReport(
+    report, historyPayload = null, llmPayload = null, llmError = false, benchmarkPayload = null, benchmarkError = false
+  ) {
     if (!els.metricsReportBody) return;
     clearNode(els.metricsReportBody);
     if (els.metricsReportMeta) {
@@ -730,15 +735,14 @@
 
     const historyPoints =
       historyPayload && Array.isArray(historyPayload.points) ? historyPayload.points : [];
+    const benchOpt = { payload: benchmarkPayload, error: benchmarkError };
     const chartsSection = buildMetricsReportChartsSection(
-      historyPoints,
-      report.window || "24h",
-      llmPayload,
-      llmError,
-      historyPayload?.resolution_sec
+      historyPoints, report.window || "24h", llmPayload, llmError, historyPayload?.resolution_sec, benchOpt
     );
     if (chartsSection) {
       els.metricsReportBody.appendChild(chartsSection);
+    } else if (typeof appendMetricsModelBenchmark === "function") {
+      appendMetricsModelBenchmark(els.metricsReportBody, report.window || "24h", benchmarkPayload, benchmarkError);
     }
 
     const buckets = Array.isArray(report.buckets) ? report.buckets : [];

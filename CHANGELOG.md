@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.12.0] — 2026-12-15
+
+### Added
+- **Health History Report Per-Model Performance Scorecard (`TKT-0307`):** Added `GET /api/metrics/model-benchmark?window=<15m|1h|6h|24h|7d>&role=<all|dev|qa|ui>` (`collectors/metrics_model_benchmark.py`) comparing Gemini, OpenAI Codex, and Claude models on stage success %, first-pass % (excluding `DEV-C2`/`DEV-C3` bounces), median duration, token efficiency (with non-double-counted transcript/Codex fallback attribution), and host CPU/thermal footprint, plus a responsive desktop table / mobile card scorecard with `All | Dev | QA | UI` role filter and honest `Top Performer` (`n >= 3`) / `Low sample` (`n < 3`) badges inside the Health History Report modal (`metrics-report-benchmark.js`, `metrics-report-benchmark.css`).
+
 ## [v0.11.0] — 2026-12-15
 
 ### Added

@@ -466,3 +466,35 @@ class MetricsHistoryStore:
             iso = datetime.fromtimestamp(float(r[0])).astimezone().isoformat(timespec="seconds")
             writer.writerow([iso, *r[1:]])
         return buf.getvalue()
+
+    def query_raw_cpu_temp(
+        self,
+        start_ts: float,
+        end_ts: float,
+    ) -> list[tuple[float, float | None, float | None]]:
+        """Return raw (ts, load_1m, cpu_temp_c) samples within [start_ts, end_ts] ordered by ts."""
+        if end_ts < start_ts:
+            return []
+        with self._lock:
+            try:
+                with self._connect_unlocked() as conn:
+                    rows = conn.execute(
+                        """
+                        SELECT ts, load_1m, cpu_temp_c
+                        FROM metrics_samples
+                        WHERE ts >= ? AND ts <= ?
+                        ORDER BY ts ASC
+                        """,
+                        (float(start_ts), float(end_ts)),
+                    ).fetchall()
+            except sqlite3.Error as exc:
+                logger.warning("Failed to query raw cpu/temp samples: %s", exc)
+                return []
+        return [
+            (
+                float(r[0]),
+                float(r[1]) if r[1] is not None else None,
+                float(r[2]) if r[2] is not None else None,
+            )
+            for r in rows
+        ]

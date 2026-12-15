@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from fastapi import FastAPI, Response
 
-from nostromo_hq.collectors import MetricsHistoryStore, collect_metrics_llm_correlation
+from nostromo_hq.collectors import (
+    MetricsHistoryStore,
+    collect_metrics_llm_correlation,
+    collect_metrics_model_benchmark,
+)
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import (
     LlmCorrelationPayload,
@@ -12,6 +16,8 @@ from nostromo_hq.models import (
     MetricsHistoryReport,
     MetricsHistoryWindow,
     MetricsPayload,
+    ModelBenchmarkPayload,
+    ModelBenchmarkRole,
     PowerProfileState,
     PowerProfileUpdate,
 )
@@ -54,6 +60,18 @@ def register_metrics_routes(
             settings,
             metrics_history,
             window=window,
+        )
+
+    @app.get("/api/metrics/model-benchmark", response_model=ModelBenchmarkPayload)
+    def get_metrics_model_benchmark(
+        window: MetricsHistoryWindow = "24h",
+        role: ModelBenchmarkRole = "all",
+    ) -> ModelBenchmarkPayload:
+        return collect_metrics_model_benchmark(
+            settings,
+            metrics_history,
+            window=window,
+            role=role,
         )
 
     @app.get("/api/metrics/report.csv")
