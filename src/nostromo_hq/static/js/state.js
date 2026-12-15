@@ -155,6 +155,12 @@
       lightboxOpen: false,
       lightboxTriggerEl: null,
       fetchInFlight: false,
+      sessionsOpen: false,
+      sessionsLoading: false,
+      sessionsBusy: false,
+      sessionsData: null,
+      sessionsError: null,
+      pendingSwitchSessionId: null,
     },
     timeline: {
       rangeHours: 24,

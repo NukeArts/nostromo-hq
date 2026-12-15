@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import signal
+import stat
 import uuid
 from collections.abc import AsyncIterator, Callable
 from datetime import datetime
@@ -28,6 +29,8 @@ from nostromo_hq.models import (
 logger = logging.getLogger(__name__)
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MiB
+MAX_UPLOADS_FILES = 200
+MAX_UPLOADS_TOTAL_BYTES = 100 * 1024 * 1024
 MAX_STATE_FILE_BYTES = 10 * 1024 * 1024  # 10 MiB safety cap on persisted JSON
 MAX_NDJSON_LINE_BYTES = 4 * 1024 * 1024  # 4 MiB safety cap per stream line
 MAX_STEPS_PER_TURN = 50
@@ -146,6 +149,49 @@ def parse_upload_request_bytes(
         raise UberAgentError(400, "Missing uploaded image file.")
 
     return (body, _sanitize_original_filename(filename_header))
+
+
+def _prune_uploads_dir(
+    uploads_dir: Path,
+    incoming_bytes: int,
+    *,
+    max_files: int = MAX_UPLOADS_FILES,
+    max_total_bytes: int = MAX_UPLOADS_TOTAL_BYTES,
+) -> None:
+    """Make room for an upload using the oldest inspectable regular files first."""
+    if uploads_dir.is_symlink():
+        raise UberAgentError(500, "Upload storage directory is a symbolic link.")
+    try:
+        children = list(uploads_dir.iterdir())
+    except FileNotFoundError:
+        return
+
+    entries: list[tuple[int, Path, int]] = []
+    for child in children:
+        try:
+            info = child.lstat()
+        except OSError:
+            continue
+        if stat.S_ISREG(info.st_mode):
+            entries.append((info.st_mtime_ns, child, info.st_size))
+
+    file_count = len(entries) + 1
+    total_bytes = sum(size for _, _, size in entries) + incoming_bytes
+    for _, child, size in sorted(entries):
+        if file_count <= max_files and total_bytes <= max_total_bytes:
+            break
+        try:
+            child.unlink()
+        except FileNotFoundError:
+            pass
+        except OSError as exc:
+            logger.warning("Failed to evict Uber Agent upload %s: %s", child, exc)
+            continue
+        file_count -= 1
+        total_bytes -= size
+
+    if file_count > max_files or total_bytes > max_total_bytes:
+        raise UberAgentError(507, "Unable to free enough upload storage.")
 
 
 def _atomic_write_bytes(path: Path, data: bytes) -> None:
@@ -301,6 +347,59 @@ async def _drain_stream_bounded(
                 del buf[:overflow]
             buf.extend(chunk)
     return bytes(buf)
+
+
+async def run_agy_subprocess_stream(
+    argv: list[str],
+    stop_event: asyncio.Event,
+    *,
+    on_process: Callable[[asyncio.subprocess.Process | None], None],
+) -> AsyncIterator[str]:
+    """Execute agy asynchronously via create_subprocess_exec and stream NDJSON lines."""
+    proc = await asyncio.create_subprocess_exec(
+        *argv,
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        start_new_session=True,
+    )
+    on_process(proc)
+
+    stderr_task: asyncio.Task[bytes] | None = None
+    if proc.stderr is not None:
+        stderr_task = asyncio.create_task(_drain_stream_bounded(proc.stderr))
+
+    try:
+        if proc.stdout is not None:
+            async for line in _read_stream_lines(proc.stdout, stop_event):
+                yield line
+
+        if stop_event.is_set():
+            await _terminate_process_group(proc)
+            return
+
+        returncode = await proc.wait()
+        stderr_bytes = b""
+        if stderr_task is not None:
+            with contextlib.suppress(Exception):
+                stderr_bytes = await asyncio.wait_for(stderr_task, timeout=1.0)
+        if returncode != 0 and not stop_event.is_set():
+            stderr_clean = _sanitize_inline_text(
+                stderr_bytes.decode("utf-8", errors="replace"),
+                max_len=240,
+            )
+            raise _SubprocessExitError(returncode, stderr_clean)
+    except asyncio.CancelledError:
+        await _terminate_process_group(proc)
+        raise
+    finally:
+        if stderr_task is not None and not stderr_task.done():
+            stderr_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await stderr_task
+        if proc.returncode is None:
+            await _terminate_process_group(proc)
+        on_process(None)
 
 
 def _extract_error_text(raw_err: Any, fallback: str) -> str:

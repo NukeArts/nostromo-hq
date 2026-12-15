@@ -592,6 +592,8 @@ class UberAgentMessageRequest(BaseModel):
 class UberAgentState(BaseModel):
     """Full persisted & live state returned by Uber Agent endpoints."""
 
+    active_session_id: str | None = None
+    title: str | None = None
     conversation_id: str | None = None
     status: UberAgentStatus = "idle"
     activity_ticker: str | None = None
@@ -607,6 +609,7 @@ class UberAgentState(BaseModel):
     last_synced_to_ide_conv_id: str | None = None
     last_cli_transcript_msg_id: str | None = None
     ide_auto_sync: bool = True
+    ide_pinned_conversation_id: str | None = None
     ide_linked_conversation_id: str | None = None
     ide_linked_title: str | None = None
     ide_live_status: Literal["idle", "running", "unavailable"] = "unavailable"
@@ -617,6 +620,61 @@ class UberAgentState(BaseModel):
     terminal_pid: int | None = None
     error: str | None = None
     updated_at: str | None = None
+
+
+class UberSessionSummary(BaseModel):
+    """Summary row for a saved Uber Chat session."""
+
+    session_id: str
+    conversation_id: str | None = None
+    title: str
+    preview: str = ""
+    message_count: int = Field(default=0, ge=0)
+    updated_at: str | None = None
+    is_active: bool = False
+    status: UberAgentStatus = "idle"
+
+
+class UberIdeSessionItem(BaseModel):
+    """Summary row for a recent Antigravity IDE conversation in the Chats switcher."""
+
+    conversation_id: str
+    title: str
+    updated_at: str | None = None
+    live_status: Literal["idle", "running", "unavailable"] = "idle"
+    is_linked: bool = False
+
+
+class UberSessionsPayload(BaseModel):
+    """Response model for GET /api/uber-agent/sessions."""
+
+    active_session_id: str | None = None
+    ide_pinned_conversation_id: str | None = None
+    ide_auto_sync: bool = True
+    sessions: list[UberSessionSummary] = Field(default_factory=list)
+    ide_sessions: list[UberIdeSessionItem] = Field(default_factory=list)
+
+
+class UberSessionSwitchRequest(BaseModel):
+    """Request payload for POST /api/uber-agent/sessions/{session_id}/switch."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    stop_running: bool = False
+
+
+class UberIdeSyncSelectRequest(BaseModel):
+    """Request payload for POST /api/uber-agent/ide-sync/select."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    conversation_id: str | None = Field(default=None, max_length=128)
+
+    @model_validator(mode="after")
+    def _validate_conversation_id(self) -> UberIdeSyncSelectRequest:
+        if self.conversation_id is not None and not self.conversation_id.strip():
+            raise ValueError("conversation_id must be a non-empty string or null")
+        return self
 
 
 class UberIdeSyncNotifyRequest(BaseModel):

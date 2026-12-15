@@ -16,6 +16,9 @@ from nostromo_hq.models import (
     UberAgentState,
     UberIdeAutoSyncToggleRequest,
     UberIdeSyncNotifyRequest,
+    UberIdeSyncSelectRequest,
+    UberSessionsPayload,
+    UberSessionSwitchRequest,
     UberToIdeHandoffPayload,
     UberToIdeSyncAckRequest,
 )
@@ -128,4 +131,47 @@ def register_uber_agent_routes(app: FastAPI) -> None:
         try:
             return uber_agent_manager.set_ide_auto_sync(payload.enabled)
         except UberAgentError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.get("/api/uber-agent/sessions", response_model=UberSessionsPayload)
+    def get_uber_agent_sessions() -> UberSessionsPayload:
+        try:
+            return uber_agent_manager.list_sessions()
+        except UberAgentError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.post(
+        "/api/uber-agent/sessions/{session_id}/switch",
+        response_model=UberAgentState,
+    )
+    async def post_uber_agent_session_switch(
+        session_id: str,
+        payload: UberSessionSwitchRequest | None = None,
+    ) -> UberAgentState:
+        stop_running = payload.stop_running if payload is not None else False
+        try:
+            return await uber_agent_manager.switch_session(
+                session_id,
+                stop_running=stop_running,
+            )
+        except UberAgentError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.delete(
+        "/api/uber-agent/sessions/{session_id}",
+        response_model=UberAgentState,
+    )
+    def delete_uber_agent_session(session_id: str) -> UberAgentState:
+        try:
+            return uber_agent_manager.delete_session(session_id)
+        except UberAgentError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.post("/api/uber-agent/ide-sync/select", response_model=UberAgentState)
+    def post_uber_agent_ide_sync_select(
+        payload: UberIdeSyncSelectRequest,
+    ) -> UberAgentState:
+        try:
+            return uber_agent_manager.select_ide_session(payload.conversation_id)
+        except (UberAgentError, IdeMirrorError) as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc

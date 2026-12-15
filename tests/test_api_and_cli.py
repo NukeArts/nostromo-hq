@@ -270,6 +270,8 @@ def test_read_only_routes_only(tmp_path: Path) -> None:
         "/api/projects/{project}/quality-chain/start",
         "/api/projects/{project}/quality-chain/stop",
         "/api/quality-chains/run-overnight",
+        "/api/uber-agent/sessions/{session_id}/switch",
+        "/api/uber-agent/ide-sync/select",
     }
     allowed_patch_paths = {
         "/api/tickets/{ticket_id}/status",
@@ -282,6 +284,7 @@ def test_read_only_routes_only(tmp_path: Path) -> None:
         "/api/tickets/{ticket_id}/overnight",
         "/api/projects/{project_name}/archive",
         "/api/projects/{project_name}/design/refs/{filename:path}",
+        "/api/uber-agent/sessions/{session_id}",
     }
 
     for route in app.routes:

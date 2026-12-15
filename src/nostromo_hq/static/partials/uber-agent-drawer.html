@@ -14,6 +14,25 @@
       <div class="uber-drawer-header-actions">
         <button
           type="button"
+          id="uber-agent-sessions-btn"
+          class="uber-sessions-trigger-btn"
+          aria-expanded="false"
+          aria-controls="uber-agent-sessions-sheet"
+          aria-label="Browse chats"
+          data-tooltip="Switch Uber or IDE chat"
+        >
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path
+              d="M2.5 4h11M2.5 8h11M2.5 12h7.5"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+          </svg>
+          <span>Chats</span>
+        </button>
+        <button
+          type="button"
           id="uber-agent-ide-sync-btn"
           class="uber-ide-sync-btn is-enabled"
           aria-pressed="true"
@@ -213,6 +232,87 @@
         </div>
       </form>
     </div>
+
+    <section
+      id="uber-agent-sessions-sheet"
+      class="uber-sessions-sheet hidden"
+      role="region"
+      aria-label="Saved chats and IDE sessions"
+      aria-hidden="true"
+    >
+      <header class="uber-sessions-header">
+        <h2 class="uber-sessions-title">Chats</h2>
+        <div class="uber-sessions-header-actions">
+          <button
+            type="button"
+            id="uber-sessions-new-chat-btn"
+            class="uber-sessions-new-btn"
+            aria-label="Start new chat"
+          >+ New Chat</button>
+          <button
+            type="button"
+            id="uber-sessions-close-btn"
+            class="uber-header-icon-btn"
+            aria-label="Close chats"
+            data-tooltip="Close chats (Esc)"
+          >
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path
+                d="M4 4l8 8M12 4l-8 8"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+              />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div
+        id="uber-sessions-switch-confirm"
+        class="uber-sessions-confirm hidden"
+        role="group"
+        aria-label="Confirm stopping active turn to switch chat"
+      >
+        <span id="uber-sessions-switch-confirm-text" class="uber-sessions-confirm-text">
+          Stop active turn &amp; switch chat?
+        </span>
+        <div class="uber-sessions-confirm-actions">
+          <button
+            type="button"
+            id="uber-sessions-switch-confirm-btn"
+            class="uber-reset-confirm-btn"
+          >Stop &amp; Switch</button>
+          <button
+            type="button"
+            id="uber-sessions-switch-cancel-btn"
+            class="uber-reset-cancel-btn"
+          >Cancel</button>
+        </div>
+      </div>
+
+      <div id="uber-sessions-error" class="uber-sessions-error hidden" role="alert">
+        <span id="uber-sessions-error-text" class="uber-sessions-error-text"></span>
+        <button
+          type="button"
+          id="uber-sessions-error-dismiss"
+          class="uber-sessions-error-dismiss"
+          aria-label="Dismiss chats error"
+          data-tooltip="Dismiss"
+        >×</button>
+      </div>
+
+      <div id="uber-sessions-body" class="uber-sessions-body">
+        <div class="uber-sessions-section">
+          <h3 class="uber-sessions-section-heading">Uber Chats</h3>
+          <div id="uber-sessions-uber-list" class="uber-sessions-list"></div>
+        </div>
+        <div class="uber-sessions-section">
+          <h3 class="uber-sessions-section-heading">IDE Chats</h3>
+          <div id="uber-sessions-ide-list" class="uber-sessions-list"></div>
+        </div>
+      </div>
+    </section>
   </aside>
 
   <div

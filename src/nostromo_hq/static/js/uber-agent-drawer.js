@@ -9,6 +9,9 @@
 
     hideDarkTooltip();
     closeUberLightbox({ restoreFocus: false });
+    if (typeof closeUberSessionsSheet === "function") {
+      closeUberSessionsSheet({ restoreFocus: false });
+    }
     setUberResetConfirmOpen(false);
     state.uberAgent.open = false;
     if (typeof syncUberPollingTimers === "function") {
@@ -362,6 +365,9 @@
     }
 
     bindUberPopstateAndSwipeEvents();
+    if (typeof bindUberSessionsEvents === "function") {
+      bindUberSessionsEvents();
+    }
     updateUberContextPill();
     updateUberComposerControls();
   }

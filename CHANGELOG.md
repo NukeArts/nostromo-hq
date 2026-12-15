@@ -4,6 +4,9 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Uber Chat Session List & Switcher (`TKT-0304`):** Added multi-session persistence under `~/.local/share/nostromo-hq/uber-agent-sessions/` (`collectors/uber_sessions.py`, atomic `0600` JSON writes, strict ID validation, symlink/corrupt/oversized guards, and automatic archival on **New Chat**), REST endpoints (`GET /api/uber-agent/sessions`, `POST /api/uber-agent/sessions/{session_id}/switch`, `DELETE /api/uber-agent/sessions/{session_id}`, and `POST /api/uber-agent/ide-sync/select` with pin isolation against competing IDE notify hooks), and a responsive in-drawer **Chats** sheet (`uber-agent-sessions.js`, `uber-agent-sessions.css`) for browsing, switching, deleting Uber Chats, and pinning or auto-following Antigravity IDE conversations on mobile (`390px`) and desktop.
+
 ## [v0.12.1] — 2026-12-15
 
 ### Fixed

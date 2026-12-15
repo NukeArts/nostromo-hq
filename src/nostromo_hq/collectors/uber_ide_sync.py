@@ -9,11 +9,13 @@ from pathlib import Path
 
 from nostromo_hq.collectors.ide_mirror import (
     HEAD_SNIPPET_BYTES,
+    QUICK_STATUS_TAIL_BYTES,
     TAIL_READ_BYTES,
     IdeMirrorError,
     _collapse_inline,
     _derive_session_snippet,
     _determine_live_status,
+    _format_utc_iso,
     _parse_transcript_events,
     _read_tail_events,
     _safe_transcript_path,
@@ -25,7 +27,7 @@ from nostromo_hq.collectors.uber_sync_common import (
     merge_transcript_turns_into_state,
     pack_turn_blocks_utf8,
 )
-from nostromo_hq.models import UberAgentMessage, UberAgentState
+from nostromo_hq.models import UberAgentMessage, UberAgentState, UberIdeSessionItem
 
 logger = logging.getLogger(__name__)
 
@@ -52,8 +54,9 @@ def select_active_interactive_ide_session(
     brain_dir: Path,
     *,
     preferred_conv_id: str | None = None,
+    strict_preferred: bool = False,
 ) -> tuple[str, Path, os.stat_result] | None:
-    """Return the newest interactive Antigravity IDE session in brain_dir (auto-follow)."""
+    """Return the newest interactive Antigravity IDE session in brain_dir (or pinned session)."""
     if preferred_conv_id:
         try:
             cid = validate_conversation_id(preferred_conv_id)
@@ -61,7 +64,8 @@ def select_active_interactive_ide_session(
             st = path.stat()
             return (cid, path, st)
         except (IdeMirrorError, OSError):
-            pass
+            if strict_preferred:
+                return None
 
     scanned = _scan_ide_sessions(brain_dir)
     if not scanned:
@@ -73,6 +77,45 @@ def select_active_interactive_ide_session(
 
     # Fallback for minimal/synthetic transcripts in tests that omit USER_EXPLICIT wrappers.
     return scanned[0]
+
+
+def list_recent_ide_sessions(
+    brain_dir: Path,
+    *,
+    linked_conv_id: str | None = None,
+    limit: int = 10,
+) -> list[UberIdeSessionItem]:
+    """Return recent interactive Antigravity IDE conversations for the Chats switcher."""
+    scanned = _scan_ide_sessions(brain_dir)
+    if not scanned:
+        return []
+
+    interactive = [item for item in scanned if is_interactive_ide_transcript(item[1])]
+    candidates = interactive if interactive else scanned
+    now_utc = datetime.now(UTC)
+    items: list[UberIdeSessionItem] = []
+
+    for cid, transcript_path, st in candidates[: max(1, limit)]:
+        events = _read_tail_events(transcript_path, max_bytes=QUICK_STATUS_TAIL_BYTES)
+        parsed, last_step_label = _parse_transcript_events(events)
+        mtime_utc = datetime.fromtimestamp(st.st_mtime, tz=UTC)
+        live_status, _ticker, updated_iso = _determine_live_status(
+            events,
+            mtime_utc=mtime_utc,
+            now_utc=now_utc,
+            last_step_label=last_step_label,
+        )
+        title = _derive_session_snippet(transcript_path, parsed, cid)
+        items.append(
+            UberIdeSessionItem(
+                conversation_id=cid,
+                title=title,
+                updated_at=updated_iso or _format_utc_iso(mtime_utc),
+                live_status=live_status,
+                is_linked=(cid == linked_conv_id),
+            )
+        )
+    return items
 
 
 def _mark_ide_unavailable(state: UberAgentState) -> bool:
@@ -126,11 +169,17 @@ def preserve_ide_watermark_on_reset(
         return None
 
     # Keep the last known boundary if the IDE transcript is temporarily unreadable.
+    state.ide_pinned_conversation_id = previous_state.ide_pinned_conversation_id
     state.ide_linked_conversation_id = previous_state.ide_linked_conversation_id
     state.ide_linked_title = previous_state.ide_linked_title
     state.last_ide_synced_msg_id = previous_state.last_ide_synced_msg_id
 
-    selected = select_active_interactive_ide_session(brain_dir)
+    pinned_id = state.ide_pinned_conversation_id
+    selected = select_active_interactive_ide_session(
+        brain_dir,
+        preferred_conv_id=pinned_id,
+        strict_preferred=bool(pinned_id),
+    )
     if selected is None:
         return None
 
@@ -179,9 +228,19 @@ def sync_ide_transcript_into_state(
     if not state.ide_auto_sync:
         return (_mark_ide_unavailable(state), last_stat)
 
+    pinned_id = state.ide_pinned_conversation_id
+    if pinned_id:
+        # Pinned IDE session resists hijacking by competing IDE notify hooks.
+        effective_preferred: str | None = pinned_id
+        strict_preferred = True
+    else:
+        effective_preferred = preferred_conv_id
+        strict_preferred = False
+
     selected = select_active_interactive_ide_session(
         brain_dir,
-        preferred_conv_id=preferred_conv_id,
+        preferred_conv_id=effective_preferred,
+        strict_preferred=strict_preferred,
     )
     if selected is None:
         return (_mark_ide_unavailable(state), last_stat)

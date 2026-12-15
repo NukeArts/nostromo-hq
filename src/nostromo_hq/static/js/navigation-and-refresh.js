@@ -544,6 +544,10 @@
         return;
       }
       if (state && state.uberAgent && state.uberAgent.open) {
+        if (state.uberAgent.sessionsOpen && typeof closeUberSessionsSheet === "function") {
+          closeUberSessionsSheet({ restoreFocus: true });
+          return;
+        }
         if (state.uberAgent.resetConfirmOpen) {
           setUberResetConfirmOpen(false, { restoreFocus: true });
           return;

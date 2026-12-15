@@ -6,7 +6,6 @@ import asyncio
 import contextlib
 import json
 import logging
-import stat
 import threading
 import time
 import uuid
@@ -16,30 +15,30 @@ from typing import Any
 
 from nostromo_hq.collectors.ide_mirror import (
     IdeMirrorError,
+    _safe_transcript_path,
     build_ide_handoff_snapshot,
     collect_ide_live_session,
+    validate_conversation_id,
 )
 from nostromo_hq.collectors.uber_agent_io import (
     _MEDIA_TYPE_BY_EXT,
     _UPLOAD_FILENAME_RE,
     DEFAULT_TURN_TIMEOUT_SECONDS,
     MAX_ERROR_CHARS,
-    MAX_STATE_FILE_BYTES,
     MAX_TICKER_CHARS,
     MAX_UPLOAD_BYTES,
     UberAgentError,
     UberAgentRunner,
     _atomic_write_bytes,
-    _drain_stream_bounded,
     _now_iso,
-    _read_stream_lines,
+    _prune_uploads_dir,
     _resolve_agy_binary,
     _sanitize_inline_text,
     _sanitize_original_filename,
-    _SubprocessExitError,
     _terminate_process_group,
     detect_image_format,
     parse_upload_request_bytes,
+    run_agy_subprocess_stream,
 )
 from nostromo_hq.collectors.uber_agent_stream import apply_ndjson_event, build_argv, build_prompt
 from nostromo_hq.collectors.uber_cli_sync import (
@@ -54,15 +53,35 @@ from nostromo_hq.collectors.uber_handoff import (
 )
 from nostromo_hq.collectors.uber_ide_sync import (
     build_pending_ide_delta_context,
+    list_recent_ide_sessions,
     preserve_ide_watermark_on_reset,
     sync_ide_transcript_into_state,
 )
-from nostromo_hq.config import DashboardSettings
+from nostromo_hq.collectors.uber_sessions import (
+    build_switched_session_state,
+    delete_active_session_and_fallback,
+    delete_session_file,
+    derive_session_title,
+    ensure_session_id,
+    generate_session_id,
+    is_non_empty_session,
+    list_saved_sessions,
+    load_chat_file_state,
+    resolve_sessions_dir,
+    save_session_snapshot,
+    validate_session_id,
+)
+from nostromo_hq.config import (
+    DEFAULT_UBER_AGENT_CHAT_FILE,
+    DEFAULT_UBER_AGENT_SESSIONS_DIR,
+    DashboardSettings,
+)
 from nostromo_hq.models import (
     UberAgentAttachment,
     UberAgentMessage,
     UberAgentMessageRequest,
     UberAgentState,
+    UberSessionsPayload,
     UberToIdeHandoffPayload,
 )
 
@@ -74,49 +93,14 @@ MAX_UPLOADS_TOTAL_BYTES = 100 * 1024 * 1024
 __all__ = [
     "MAX_TICKER_CHARS",
     "MAX_UPLOAD_BYTES",
+    "MAX_UPLOADS_FILES",
+    "MAX_UPLOADS_TOTAL_BYTES",
     "UberAgentError",
     "UberAgentManager",
     "UberAgentRunner",
     "detect_image_format",
     "parse_upload_request_bytes",
 ]
-
-
-def _prune_uploads_dir(uploads_dir: Path, incoming_bytes: int) -> None:
-    """Make room for an upload using the oldest inspectable regular files first."""
-    if uploads_dir.is_symlink():
-        raise UberAgentError(500, "Upload storage directory is a symbolic link.")
-    try:
-        children = list(uploads_dir.iterdir())
-    except FileNotFoundError:
-        return
-
-    entries: list[tuple[int, Path, int]] = []
-    for child in children:
-        try:
-            info = child.lstat()
-        except OSError:
-            continue
-        if stat.S_ISREG(info.st_mode):
-            entries.append((info.st_mtime_ns, child, info.st_size))
-
-    file_count = len(entries) + 1
-    total_bytes = sum(size for _, _, size in entries) + incoming_bytes
-    for _, child, size in sorted(entries):
-        if file_count <= MAX_UPLOADS_FILES and total_bytes <= MAX_UPLOADS_TOTAL_BYTES:
-            break
-        try:
-            child.unlink()
-        except FileNotFoundError:
-            pass
-        except OSError as exc:
-            logger.warning("Failed to evict Uber Agent upload %s: %s", child, exc)
-            continue
-        file_count -= 1
-        total_bytes -= size
-
-    if file_count > MAX_UPLOADS_FILES or total_bytes > MAX_UPLOADS_TOTAL_BYTES:
-        raise UberAgentError(507, "Unable to free enough upload storage.")
 
 
 class UberAgentManager:
@@ -145,54 +129,30 @@ class UberAgentManager:
         return self._settings.uber_agent_chat_file
 
     @property
+    def sessions_dir(self) -> Path:
+        return resolve_sessions_dir(
+            self.chat_file,
+            self._settings.uber_agent_sessions_dir,
+            default_chat_file=DEFAULT_UBER_AGENT_CHAT_FILE,
+            default_sessions_dir=DEFAULT_UBER_AGENT_SESSIONS_DIR,
+        )
+
+    @property
     def uploads_dir(self) -> Path:
         return self._settings.uber_agent_uploads_dir
 
     def _load_state_from_disk(self) -> UberAgentState:
         """Load persisted chat state safely, reconciling stale running states after restart."""
-        path = self.chat_file
-        if not path.is_file():
-            return UberAgentState()
-        try:
-            size = path.stat().st_size
-            if size > MAX_STATE_FILE_BYTES:
-                logger.warning(
-                    "Uber Agent chat state %s exceeds %d bytes; starting fresh.",
-                    path,
-                    MAX_STATE_FILE_BYTES,
-                )
-                return UberAgentState()
-            raw = json.loads(path.read_text(encoding="utf-8"))
-            loaded = UberAgentState.model_validate(raw)
-        except Exception as exc:
-            logger.warning("Failed to load Uber Agent state from %s: %s", path, exc)
-            return UberAgentState()
-
-        if loaded.status == "running":
-            # Reconcile an interrupted in-flight turn from a previous server process.
-            if loaded.partial_reply.strip() or loaded.active_steps:
-                loaded.messages.append(
-                    UberAgentMessage(
-                        id=uuid.uuid4().hex,
-                        role="assistant",
-                        content=loaded.partial_reply,
-                        timestamp=_now_iso(),
-                        steps=list(loaded.active_steps),
-                        interrupted=True,
-                    )
-                )
-            loaded.status = "idle"
-            loaded.activity_ticker = None
-            loaded.started_at = None
-            loaded.partial_reply = ""
-            loaded.active_steps = []
-            loaded.updated_at = _now_iso()
+        loaded, needs_persist = load_chat_file_state(self.chat_file)
+        if needs_persist:
             self._persist_state_unlocked(loaded)
-
         return loaded
 
     def _persist_state_unlocked(self, state_obj: UberAgentState) -> None:
-        """Atomically write UberAgentState JSON to disk (caller holds self._lock)."""
+        """Atomically write UberAgentState JSON to disk and sync non-empty session snapshot."""
+        ensure_session_id(state_obj)
+        if state_obj.messages:
+            state_obj.title = derive_session_title(state_obj.messages)
         try:
             serialized = json.dumps(
                 state_obj.model_dump(mode="json"),
@@ -202,6 +162,11 @@ class UberAgentManager:
             _atomic_write_bytes(self.chat_file, serialized)
         except OSError as exc:
             logger.error("Failed to persist Uber Agent state to %s: %s", self.chat_file, exc)
+        if is_non_empty_session(state_obj):
+            try:
+                save_session_snapshot(self.sessions_dir, state_obj)
+            except (UberAgentError, OSError) as exc:
+                logger.warning("Failed to persist Uber session snapshot: %s", exc)
 
     def get_state(self) -> UberAgentState:
         """Return a deep copy of the current live & persisted state (synced with CLI & IDE)."""
@@ -240,7 +205,12 @@ class UberAgentManager:
         filename = f"{uuid.uuid4().hex}{ext}"
         target = self.uploads_dir / filename
         with self._lock:
-            _prune_uploads_dir(target.parent, len(data))
+            _prune_uploads_dir(
+                target.parent,
+                len(data),
+                max_files=MAX_UPLOADS_FILES,
+                max_total_bytes=MAX_UPLOADS_TOTAL_BYTES,
+            )
             _atomic_write_bytes(target, data)
         return UberAgentAttachment(
             filename=filename,
@@ -287,53 +257,13 @@ class UberAgentManager:
         stop_event: asyncio.Event,
     ) -> AsyncIterator[str]:
         """Execute agy asynchronously via create_subprocess_exec and stream NDJSON lines."""
-        proc = await asyncio.create_subprocess_exec(
-            *argv,
-            stdin=asyncio.subprocess.DEVNULL,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            start_new_session=True,
-        )
-        with self._lock:
-            self._active_process = proc
 
-        stderr_task: asyncio.Task[bytes] | None = None
-        if proc.stderr is not None:
-            stderr_task = asyncio.create_task(_drain_stream_bounded(proc.stderr))
-
-        try:
-            if proc.stdout is not None:
-                async for line in _read_stream_lines(proc.stdout, stop_event):
-                    yield line
-
-            if stop_event.is_set():
-                await _terminate_process_group(proc)
-                return
-
-            returncode = await proc.wait()
-            stderr_bytes = b""
-            if stderr_task is not None:
-                with contextlib.suppress(Exception):
-                    stderr_bytes = await asyncio.wait_for(stderr_task, timeout=1.0)
-            if returncode != 0 and not stop_event.is_set():
-                stderr_clean = _sanitize_inline_text(
-                    stderr_bytes.decode("utf-8", errors="replace"),
-                    max_len=240,
-                )
-                raise _SubprocessExitError(returncode, stderr_clean)
-        except asyncio.CancelledError:
-            await _terminate_process_group(proc)
-            raise
-        finally:
-            if stderr_task is not None and not stderr_task.done():
-                stderr_task.cancel()
-                with contextlib.suppress(asyncio.CancelledError, Exception):
-                    await stderr_task
-            if proc.returncode is None:
-                await _terminate_process_group(proc)
+        def _set_proc(proc: asyncio.subprocess.Process | None) -> None:
             with self._lock:
-                if self._active_process is proc:
-                    self._active_process = None
+                self._active_process = proc
+
+        async for line in run_agy_subprocess_stream(argv, stop_event, on_process=_set_proc):
+            yield line
 
     async def start_turn(self, request: UberAgentMessageRequest) -> UberAgentState:
         """Validate inputs, enforce single-flight lock, and start an async agy turn."""
@@ -698,19 +628,25 @@ class UberAgentManager:
             self._persist_state_unlocked(self._state)
             return self._state.model_copy(deep=True)
 
+    def _is_running_unlocked(self) -> bool:
+        return self._state.status == "running" or (
+            self._active_task is not None and not self._active_task.done()
+        )
+
     def reset(self) -> UberAgentState:
-        """Reset conversation_id and persisted message history (409 if a turn is running)."""
+        """Archive non-empty active session and start a fresh chat (409 if a turn is running)."""
         with self._lock:
-            if self._state.status == "running" or (
-                self._active_task is not None and not self._active_task.done()
-            ):
+            if self._is_running_unlocked():
                 raise UberAgentError(
                     409,
                     "Cannot start a new chat while Uber Agent is running. Stop the turn first.",
                 )
-            keep_auto_sync = self._state.ide_auto_sync
+            if is_non_empty_session(self._state):
+                save_session_snapshot(self.sessions_dir, self._state)
             fresh_state = UberAgentState(
-                ide_auto_sync=keep_auto_sync,
+                active_session_id=generate_session_id(),
+                ide_auto_sync=self._state.ide_auto_sync,
+                ide_pinned_conversation_id=self._state.ide_pinned_conversation_id,
                 updated_at=_now_iso(),
             )
             self._last_cli_transcript_stat = None
@@ -720,6 +656,111 @@ class UberAgentManager:
                 brain_dir=self._settings.ide_brain_dir,
             )
             self._state = fresh_state
+            self._persist_state_unlocked(self._state)
+            return self._state.model_copy(deep=True)
+
+    def list_sessions(self) -> UberSessionsPayload:
+        """Return saved Uber Chat sessions and recent Antigravity IDE conversations."""
+        snapshot = self.get_state()
+        sessions = list_saved_sessions(self.sessions_dir, snapshot)
+        ide_sessions = list_recent_ide_sessions(
+            self._settings.ide_brain_dir,
+            linked_conv_id=snapshot.ide_linked_conversation_id if snapshot.ide_auto_sync else None,
+        )
+        return UberSessionsPayload(
+            active_session_id=snapshot.active_session_id,
+            ide_pinned_conversation_id=snapshot.ide_pinned_conversation_id,
+            ide_auto_sync=snapshot.ide_auto_sync,
+            sessions=sessions,
+            ide_sessions=ide_sessions,
+        )
+
+    async def switch_session(
+        self,
+        session_id: str,
+        *,
+        stop_running: bool = False,
+    ) -> UberAgentState:
+        """Save current session and switch to ``session_id`` (409 if running)."""
+        sid = validate_session_id(session_id)
+        with self._lock:
+            is_running = self._is_running_unlocked()
+            if is_running and not stop_running:
+                raise UberAgentError(
+                    409,
+                    "Cannot switch chats while Uber Agent is running. Stop the turn first.",
+                )
+        if is_running and stop_running:
+            await self.stop_turn()
+
+        with self._lock:
+            if self._is_running_unlocked():
+                raise UberAgentError(
+                    409,
+                    "Cannot switch chats while Uber Agent is running. Stop the turn first.",
+                )
+            if self._state.active_session_id == sid:
+                return self._state.model_copy(deep=True)
+            self._state = build_switched_session_state(self.sessions_dir, self._state, sid)
+            self._last_cli_transcript_stat = None
+            self._last_ide_transcript_stat = None
+            self._persist_state_unlocked(self._state)
+            return self._state.model_copy(deep=True)
+
+    def delete_session(self, session_id: str) -> UberAgentState:
+        """Delete a saved Uber Chat session (409 only if deleting the currently running session)."""
+        sid = validate_session_id(session_id)
+        with self._lock:
+            if sid == self._state.active_session_id:
+                if self._is_running_unlocked():
+                    raise UberAgentError(
+                        409,
+                        "Cannot delete the active session while Uber Agent is running.",
+                    )
+                next_state, is_fresh = delete_active_session_and_fallback(
+                    self.sessions_dir, self._state, sid
+                )
+                self._last_cli_transcript_stat = None
+                self._last_ide_transcript_stat = (
+                    preserve_ide_watermark_on_reset(
+                        next_state,
+                        previous_state=self._state,
+                        brain_dir=self._settings.ide_brain_dir,
+                    )
+                    if is_fresh
+                    else None
+                )
+                self._state = next_state
+                self._persist_state_unlocked(self._state)
+                return self._state.model_copy(deep=True)
+
+            if not delete_session_file(self.sessions_dir, sid):
+                raise UberAgentError(404, "Saved chat session not found.")
+            return self._state.model_copy(deep=True)
+
+    def select_ide_session(self, conversation_id: str | None) -> UberAgentState:
+        """Pin a specific Antigravity IDE conversation or pass None to auto-follow latest."""
+        validated_cid: str | None = None
+        if conversation_id is not None:
+            validated_cid = validate_conversation_id(conversation_id)
+            _safe_transcript_path(self._settings.ide_brain_dir, validated_cid)
+
+        with self._lock:
+            self._state.ide_auto_sync = True
+            self._state.ide_pinned_conversation_id = validated_cid
+            if (
+                validated_cid is not None
+                and self._state.ide_linked_conversation_id != validated_cid
+            ):
+                self._state.last_ide_synced_msg_id = None
+            self._last_ide_transcript_stat = None
+            sync_ide_transcript_into_state(
+                self._state,
+                brain_dir=self._settings.ide_brain_dir,
+                last_stat=None,
+                preferred_conv_id=validated_cid,
+            )
+            self._state.updated_at = _now_iso()
             self._persist_state_unlocked(self._state)
             return self._state.model_copy(deep=True)
 
