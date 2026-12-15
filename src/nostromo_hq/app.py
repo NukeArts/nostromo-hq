@@ -22,6 +22,7 @@ from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
+from nostromo_hq.auth_routes import register_auth_routes
 from nostromo_hq.collectors import (
     DEFAULT_DESIGN_CHAT_TIMEOUT_SECONDS,
     CrewManager,
@@ -77,7 +78,13 @@ from nostromo_hq.routes import (
     register_usage_quotas_routes,
     register_workspaces_routes,
 )
-from nostromo_hq.security import is_allowed_host, is_same_origin_mutation
+from nostromo_hq.security import (
+    is_allowed_host,
+    is_authorized_request,
+    is_loopback_host,
+    is_same_origin_mutation,
+    normalize_auth_token,
+)
 from nostromo_hq.static_assets import (
     get_bundled_css,
     get_bundled_js,
@@ -103,6 +110,7 @@ __all__ = [
     "collect_workloads",
     "collect_workspaces",
     "create_app",
+    "enforce_bind_security",
     "load_power_profile",
     "remove_ticket_overnight",
     "save_power_profile",
@@ -374,10 +382,35 @@ def _build_lifespan(
     return _lifespan
 
 
+def enforce_bind_security(settings: DashboardSettings) -> None:
+    """Refuse non-loopback binds without auth_token unless allow_insecure_bind is enabled."""
+    if is_loopback_host(settings.host):
+        return
+    if normalize_auth_token(settings.auth_token) is not None:
+        return
+    if settings.allow_insecure_bind:
+        logger.warning(
+            "SECURITY WARNING: Binding nostromo-hq to non-loopback host %r without "
+            "NOSTROMO_HQ_AUTH_TOKEN because NOSTROMO_HQ_ALLOW_INSECURE_BIND is enabled. "
+            "Do not expose an unauthenticated control plane to untrusted networks.",
+            settings.host,
+        )
+        return
+    logger.error(
+        "Refusing to start nostromo-hq on non-loopback host %r without "
+        "NOSTROMO_HQ_AUTH_TOKEN. Set NOSTROMO_HQ_AUTH_TOKEN (recommended), bind to a "
+        "loopback address (127.0.0.1, ::1, localhost), or set "
+        "NOSTROMO_HQ_ALLOW_INSECURE_BIND=1 for an explicit dev-only override.",
+        settings.host,
+    )
+    raise SystemExit(2)
+
+
 def _configure_middleware(app: FastAPI, settings: DashboardSettings) -> None:
-    """Attach GZip compression, Host/same-origin guards, and security response headers."""
+    """Attach GZip compression, Host/same-origin/auth guards, and security response headers."""
     csp_header = _build_content_security_policy(STATIC_DIR)
     extra_allowed_hosts = frozenset(settings.allowed_hosts)
+    expected_auth_token = normalize_auth_token(settings.auth_token)
 
     def _apply_response_headers(response: Response, path: str) -> Response:
         if path == "/" or path.startswith("/static/"):
@@ -413,6 +446,15 @@ def _configure_middleware(app: FastAPI, settings: DashboardSettings) -> None:
                 Response(
                     status_code=status.HTTP_403_FORBIDDEN,
                     content="Cross-origin state-changing request rejected.",
+                ),
+                path,
+            )
+        if not is_authorized_request(request, expected_auth_token):
+            return _apply_response_headers(
+                Response(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    content="Authentication required.",
+                    headers={"WWW-Authenticate": "Bearer"},
                 ),
                 path,
             )
@@ -478,6 +520,7 @@ def create_app(
 ) -> FastAPI:
     """Create and configure the nostromo-hq FastAPI application."""
     resolved_settings = settings or DashboardSettings.from_env()
+    enforce_bind_security(resolved_settings)
     enable_docs = os.getenv("NOSTROMO_HQ_ENABLE_DOCS", "").strip().lower() in {"1", "true", "yes"}
     app = FastAPI(
         title="nostromo-hq",
@@ -495,6 +538,7 @@ def create_app(
 
     facade: RouteFacade = AppModuleFacade(sys.modules[__name__])
     _register_static_and_health_routes(app, resolved_settings, facade)
+    register_auth_routes(app, settings=resolved_settings)
     register_metrics_routes(app, settings=resolved_settings, facade=facade)
     register_workspaces_routes(app, settings=resolved_settings, facade=facade)
     register_design_studio_routes(

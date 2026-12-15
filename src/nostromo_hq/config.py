@@ -7,9 +7,9 @@ import logging
 import os
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
-from nostromo_hq.security import parse_allowed_hosts
+from nostromo_hq.security import normalize_auth_token, parse_allowed_hosts
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +77,14 @@ def _env_optional_str(name: str) -> str | None:
         return None
     cleaned = raw.strip()
     return cleaned or None
+
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    """Read a boolean environment flag ('1', 'true', 'yes', 'on' -> True)."""
+    raw = _env_optional_str(name)
+    if raw is None:
+        return default
+    return raw.lower() in {"1", "true", "yes", "on"}
 
 
 def _env_path(name: str, default: Path) -> Path:
@@ -168,7 +176,19 @@ class DashboardSettings(BaseModel):
     cve_report_file: Path = Field(default_factory=lambda: DEFAULT_CVE_REPORT_FILE)
     cve_watch_config_file: Path = Field(default_factory=lambda: DEFAULT_CVE_WATCH_CONFIG_FILE)
     allowed_hosts: tuple[str, ...] = ()
+    auth_token: str | None = Field(default=None, repr=False)
+    allow_insecure_bind: bool = False
+    uber_agent_skip_permissions: bool = False
     subprocess_timeout: float = Field(default=DEFAULT_SUBPROCESS_TIMEOUT, gt=0.0, le=5.0)
+
+    @field_validator("auth_token", mode="before")
+    @classmethod
+    def _normalize_auth_token_field(cls, value: object) -> str | None:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            return normalize_auth_token(value)
+        return str(value).strip() or None
 
     @classmethod
     def from_env(
@@ -240,4 +260,10 @@ class DashboardSettings(BaseModel):
                 "NOSTROMO_HQ_CVE_WATCH_CONFIG_FILE", DEFAULT_CVE_WATCH_CONFIG_FILE
             ),
             allowed_hosts=parse_allowed_hosts(os.environ.get("NOSTROMO_HQ_ALLOWED_HOSTS")),
+            auth_token=_env_optional_str("NOSTROMO_HQ_AUTH_TOKEN"),
+            allow_insecure_bind=_env_bool("NOSTROMO_HQ_ALLOW_INSECURE_BIND", default=False),
+            uber_agent_skip_permissions=_env_bool(
+                "NOSTROMO_HQ_UBER_AGENT_SKIP_PERMISSIONS",
+                default=False,
+            ),
         )

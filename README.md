@@ -1,6 +1,6 @@
 # nostromo-hq
 
-<!-- AUTO:VERSION --> **Current Version:** `v0.12.0` <!-- /AUTO:VERSION -->
+<!-- AUTO:VERSION --> **Current Version:** `v0.12.1` <!-- /AUTO:VERSION -->
 
 Lightweight, read-only local operational dashboard for the `nostromo` host and agent ecosystem.
 
@@ -50,6 +50,9 @@ By default, the server binds to `http://127.0.0.1:8080`.
 | — | `NOSTROMO_HQ_REFACTOR_LOOPS_DIR` | `~/.local/share/nostromo-hq/refactor-loops` |
 | — | `NOSTROMO_HQ_WORKLOAD_USER` | current OS user |
 | — | `NOSTROMO_HQ_ALLOWED_HOSTS` | empty (comma-separated extra allowed `Host` names, e.g. Tailscale `*.ts.net` MagicDNS; default mDNS is pinned to `<hostname>.local`) |
+| — | `NOSTROMO_HQ_AUTH_TOKEN` | unset (opt-in bearer/session token; required for non-loopback binds; empty/whitespace treated as unset) |
+| — | `NOSTROMO_HQ_ALLOW_INSECURE_BIND` | `0` (dev-only override allowing non-loopback bind without `NOSTROMO_HQ_AUTH_TOKEN`; logs a loud warning) |
+| — | `NOSTROMO_HQ_UBER_AGENT_SKIP_PERMISSIONS` | `0` (opt-in to pass `--dangerously-skip-permissions` to Uber Agent `agy` runs) |
 
 Set `NOSTROMO_HQ_ENABLE_DOCS` to `1`, `true`, or `yes` before starting the server to
 enable Swagger UI at `/api/docs` and the OpenAPI schema at `/openapi.json`. The setting
@@ -59,6 +62,15 @@ Swagger UI loads its JavaScript and stylesheet from jsDelivr.
 Uber Agent keeps up to 200 image uploads and 100 MiB of upload data. When a new image
 needs space, the server removes the oldest uploads first. Images removed this way are
 no longer available from chat history.
+
+### Authentication & Security
+
+- Browser sign-in accepts Unicode access tokens through both the login form and JSON. New sessions store an ASCII value derived from the token with HMAC-SHA256. Existing cookies continue to work until the configured token changes.
+- **Bearer & Session Cookie Auth:** Set `NOSTROMO_HQ_AUTH_TOKEN` (see `.env.example` and `deploy/systemd/nostromo-hq.service` using `NOSTROMO_HQ_AUTH_TOKEN=__REPLACE_ME__`) to protect all HQ routes in the HTTP middleware. Requests authenticate with either `Authorization: Bearer <token>` (case-insensitive scheme) or the `nostromo_hq_session` `HttpOnly; SameSite=Strict` cookie (also `Secure` over HTTPS). Token comparison uses constant-time `hmac.compare_digest` over UTF-8 bytes, and tokens are never logged or echoed.
+- **Session Endpoints & Public Routes:** `POST /api/auth/session` (JSON `{"token": "..."}` returning `204`/`401`, or form submission from the minimal `GET /login` page) sets the session cookie; `DELETE /api/auth/session` clears it. `/api/health`, `/favicon.ico`, `/static/*`, `GET /login`, and `POST`/`DELETE /api/auth/session` remain reachable without credentials; invalid `Host` headers (`421`) and cross-origin mutations (`403`) are still rejected first.
+- **Non-Loopback Bind Guard:** Starting `nostromo-hq` on a non-loopback address (anything other than `127.0.0.1`, `::1`, or `localhost`) without `NOSTROMO_HQ_AUTH_TOKEN` exits non-zero unless `NOSTROMO_HQ_ALLOW_INSECURE_BIND=1` is explicitly set (which logs a security warning).
+- **Uber Agent Permissions Opt-In:** `agy` is invoked without `--dangerously-skip-permissions` by default. Set `NOSTROMO_HQ_UBER_AGENT_SKIP_PERMISSIONS=1` only in trusted environments where unattended tool execution is desired.
+- **Local Companion Workflows:** Outbound HQ collectors (`host-pulse`, `nostromo-tickets`, crew runner subprocesses) are unaffected when `NOSTROMO_HQ_AUTH_TOKEN` is enabled. Any local script or skill calling HQ endpoints over loopback (for example `/sync-uber` hitting `/api/uber-agent/handoff-to-ide`) must send `Authorization: Bearer $NOSTROMO_HQ_AUTH_TOKEN` once a token is configured.
 
 ## Development
 

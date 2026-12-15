@@ -4,6 +4,12 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.12.1] — 2026-12-15
+
+### Fixed
+- Fixed browser sign-in with Unicode access tokens, including Japanese text (TKT-0309).
+- **Opt-In Control-Plane Auth, Non-Loopback Bind Guard & Gated `agy` Skip-Permissions (`TKT-0309`):** Added constant-time `Authorization: Bearer` / `nostromo_hq_session` `HttpOnly; SameSite=Strict` cookie authentication (`NOSTROMO_HQ_AUTH_TOKEN`) enforced in the HTTP middleware across all non-exempt HQ routes (with `POST`/`DELETE /api/auth/session` and minimal `GET /login` form in `auth_routes.py`), refused startup on non-loopback bind hosts without a token unless `NOSTROMO_HQ_ALLOW_INSECURE_BIND` is set, gated `--dangerously-skip-permissions` in `build_argv` behind `NOSTROMO_HQ_UBER_AGENT_SKIP_PERMISSIONS`, documented configuration in `README.md`, `.env.example`, and `deploy/systemd/nostromo-hq.service`, and added regression coverage in `tests/test_security_auth.py`.
+
 ## [v0.12.0] — 2026-12-15
 
 ### Added

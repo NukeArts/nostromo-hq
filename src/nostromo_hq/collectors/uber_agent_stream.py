@@ -52,7 +52,13 @@ def build_prompt(
     return "\n\n".join(sections)
 
 
-def build_argv(agy_bin: str, prompt: str, conversation_id: str | None) -> list[str]:
+def build_argv(
+    agy_bin: str,
+    prompt: str,
+    conversation_id: str | None,
+    *,
+    skip_permissions: bool = False,
+) -> list[str]:
     """Construct the agy CLI arguments for the selected executable."""
     argv = [
         agy_bin,
@@ -60,10 +66,10 @@ def build_argv(agy_bin: str, prompt: str, conversation_id: str | None) -> list[s
         prompt,
         "--output-format",
         "stream-json",
-        "--dangerously-skip-permissions",
-        "--print-timeout",
-        DEFAULT_PRINT_TIMEOUT,
     ]
+    if skip_permissions:
+        argv.append("--dangerously-skip-permissions")
+    argv.extend(["--print-timeout", DEFAULT_PRINT_TIMEOUT])
     if conversation_id:
         argv.extend(["--conversation", conversation_id])
     return argv

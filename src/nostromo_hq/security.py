@@ -1,7 +1,8 @@
-"""HTTP Host-header DNS-rebinding and same-origin CSRF guards for nostromo-hq."""
+"""HTTP Host-header DNS-rebinding, same-origin CSRF, and token-auth guards for nostromo-hq."""
 
 from __future__ import annotations
 
+import hmac
 import ipaddress
 import os
 import re
@@ -13,6 +14,11 @@ from fastapi import Request
 
 UNSAFE_HTTP_METHODS: frozenset[str] = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _SAFE_FETCH_SITES: frozenset[str] = frozenset({"same-origin", "none"})
+SESSION_COOKIE_NAME: str = "nostromo_hq_session"
+_AUTH_EXEMPT_READ_PATHS: frozenset[str] = frozenset({"/api/health", "/favicon.ico", "/login"})
+_AUTH_EXEMPT_SESSION_PATHS: frozenset[str] = frozenset({"/api/auth/session"})
+_SAFE_READ_METHODS: frozenset[str] = frozenset({"GET", "HEAD"})
+_SESSION_EXEMPT_METHODS: frozenset[str] = frozenset({"POST", "DELETE"})
 _LOCAL_HOSTNAME: str = socket.gethostname().strip().lower().rstrip(".")
 _TAILSCALE_CGNAT_NETWORK: ipaddress.IPv4Network = ipaddress.IPv4Network("100.64.0.0/10")
 _FORBIDDEN_HOST_CHARS_RE = re.compile(r"[\x00-\x20\x7f@/?#\\]")
@@ -154,3 +160,111 @@ def is_same_origin_mutation(request: Request) -> bool:
 
     referer = (request.headers.get("referer") or "").strip()
     return not referer or _url_matches_request_host(referer, req_host)
+
+
+def normalize_auth_token(token: str | None) -> str | None:
+    """Return a stripped non-empty auth token or None if unset/whitespace-only."""
+    if not isinstance(token, str):
+        return None
+    cleaned = token.strip()
+    return cleaned or None
+
+
+def tokens_match(candidate: str | None, expected_token: str | None) -> bool:
+    """Compare a candidate token against expected_token in constant time (UTF-8 safe)."""
+    expected = normalize_auth_token(expected_token)
+    if expected is None or not isinstance(candidate, str) or not candidate:
+        return False
+    return hmac.compare_digest(candidate.encode("utf-8"), expected.encode("utf-8"))
+
+
+def session_cookie_value(token: str) -> str:
+    """Derive a fixed-size ASCII cookie from the normalized UTF-8 token."""
+    return hmac.digest(token.encode("utf-8"), b"nostromo_hq_session:v1", "sha256").hex()
+
+
+def _has_suspicious_path_encoding(request: Request) -> bool:
+    """Detect path traversal, duplicate slashes, backslashes, or encoded separators."""
+    path = request.url.path
+    if "//" in path or "\\" in path:
+        return True
+    if any(seg in {".", ".."} for seg in path.split("/")):
+        return True
+
+    raw_path = request.scope.get("raw_path")
+    if isinstance(raw_path, bytes) and raw_path:
+        raw_text = raw_path.decode("latin-1").lower()
+        if (
+            "//" in raw_text
+            or "\\" in raw_text
+            or "%2e" in raw_text
+            or "%2f" in raw_text
+            or "%5c" in raw_text
+        ):
+            return True
+        if any(seg in {".", ".."} for seg in raw_text.split("/")):
+            return True
+    return False
+
+
+def is_auth_exempt_request(request: Request) -> bool:
+    """Return True if the request targets an explicitly public endpoint."""
+    if _has_suspicious_path_encoding(request):
+        return False
+    path = request.url.path
+    method = request.method.upper()
+    if path in _AUTH_EXEMPT_READ_PATHS:
+        return method in _SAFE_READ_METHODS
+    if path.startswith("/static/") and len(path) > len("/static/"):
+        return method in _SAFE_READ_METHODS
+    if path in _AUTH_EXEMPT_SESSION_PATHS:
+        return method in _SESSION_EXEMPT_METHODS
+    return False
+
+
+def is_authorized_request(request: Request, expected_token: str | None) -> bool:
+    """Authorize requests via Bearer header or session cookie when expected_token is set."""
+    expected = normalize_auth_token(expected_token)
+    if expected is None:
+        return True
+    if is_auth_exempt_request(request):
+        return True
+
+    auth_headers = request.headers.getlist("authorization")
+    if len(auth_headers) > 1:
+        return False
+    if len(auth_headers) == 1:
+        parts = auth_headers[0].strip().split(None, 1)
+        if len(parts) == 2 and parts[0].lower() == "bearer":
+            return tokens_match(parts[1].strip(), expected)
+        return False
+
+    cookie = request.cookies.get(SESSION_COOKIE_NAME)
+    if not cookie:
+        return False
+    # Keep existing sessions that stored the token itself working across upgrades.
+    return tokens_match(cookie, session_cookie_value(expected)) or tokens_match(cookie, expected)
+
+
+def is_https_request(request: Request) -> bool:
+    """Return True if the request arrived over HTTPS (direct or via X-Forwarded-Proto)."""
+    if request.url.scheme.lower() == "https":
+        return True
+    forwarded_proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    return forwarded_proto == "https"
+
+
+def is_loopback_host(host: str) -> bool:
+    """Return True if host is a loopback bind address (localhost, 127.0.0.0/8, or ::1)."""
+    cleaned = (host or "").strip().lower()
+    if not cleaned:
+        return False
+    if cleaned.startswith("[") and cleaned.endswith("]"):
+        cleaned = cleaned[1:-1]
+    if cleaned.rstrip(".") == "localhost":
+        return True
+    try:
+        ip = ipaddress.ip_address(cleaned)
+    except ValueError:
+        return False
+    return bool(ip.is_loopback)

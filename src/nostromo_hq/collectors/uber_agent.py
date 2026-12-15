@@ -274,7 +274,12 @@ class UberAgentManager:
         agy_bin = self._settings.agy_bin if self._runner is not None else None
         if agy_bin is None:
             agy_bin = "agy" if self._runner is not None else _resolve_agy_binary(self._settings)
-        return build_argv(agy_bin, prompt, conversation_id)
+        return build_argv(
+            agy_bin,
+            prompt,
+            conversation_id,
+            skip_permissions=self._settings.uber_agent_skip_permissions,
+        )
 
     async def _default_subprocess_runner(
         self,

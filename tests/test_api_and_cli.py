@@ -227,6 +227,7 @@ def test_read_only_routes_only(tmp_path: Path) -> None:
     app = create_app(DashboardSettings(workspace_dir=tmp_path))
     disallowed = {"POST", "PUT", "PATCH", "DELETE"}
     allowed_post_paths = {
+        "/api/auth/session",
         "/api/services/{service_name}/{action}",
         "/api/tickets/{ticket_id}/dialogue",
         "/api/tickets/{ticket_id}/start-crew",
@@ -277,6 +278,7 @@ def test_read_only_routes_only(tmp_path: Path) -> None:
         "/api/projects/{project_name}/design/brand",
     }
     allowed_delete_paths = {
+        "/api/auth/session",
         "/api/tickets/{ticket_id}/overnight",
         "/api/projects/{project_name}/archive",
         "/api/projects/{project_name}/design/refs/{filename:path}",

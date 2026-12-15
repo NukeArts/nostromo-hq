@@ -169,7 +169,7 @@ def test_multi_turn_streaming_preamble_context_and_persistence(tmp_path: Path) -
         # Verify Turn 1 argv & preamble
         argv1 = recorded_argvs[0]
         assert "--output-format" in argv1 and "stream-json" in argv1
-        assert "--dangerously-skip-permissions" in argv1
+        assert "--dangerously-skip-permissions" not in argv1
         assert "--print-timeout" in argv1 and "300s" in argv1
         assert "--conversation" not in argv1
         prompt1 = argv1[argv1.index("-p") + 1]

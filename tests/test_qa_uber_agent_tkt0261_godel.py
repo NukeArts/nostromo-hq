@@ -83,6 +83,17 @@ def test_godel_build_prompt_and_argv_boundaries(tmp_path: Path) -> None:
         "--help",
         "--output-format",
         "stream-json",
+        "--print-timeout",
+        DEFAULT_PRINT_TIMEOUT,
+    ]
+    assert "--dangerously-skip-permissions" not in argv_no_conv
+    argv_skip = build_argv("agy", "--help", None, skip_permissions=True)
+    assert argv_skip == [
+        "agy",
+        "-p",
+        "--help",
+        "--output-format",
+        "stream-json",
         "--dangerously-skip-permissions",
         "--print-timeout",
         DEFAULT_PRINT_TIMEOUT,

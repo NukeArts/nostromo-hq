@@ -1,0 +1,163 @@
+"""Authentication session routes and minimal server-rendered login form."""
+
+from __future__ import annotations
+
+import json
+from urllib.parse import parse_qs
+
+from fastapi import FastAPI, Request, Response, status
+from fastapi.responses import HTMLResponse, RedirectResponse
+
+from nostromo_hq.config import DashboardSettings
+from nostromo_hq.security import (
+    SESSION_COOKIE_NAME,
+    is_https_request,
+    normalize_auth_token,
+    session_cookie_value,
+    tokens_match,
+)
+
+_MAX_AUTH_BODY_BYTES = 8192
+
+_LOGIN_PAGE_HTML = """<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>nostromo-hq — Sign In</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #0f1115; color: #e6edf3;
+           display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 1rem; }
+    main { width: 100%; max-width: 360px; background: #161b22; border: 1px solid #30363d;
+           border-radius: 10px; padding: 1.5rem; box-sizing: border-box; }
+    h1 { font-size: 1.15rem; margin: 0 0 0.75rem; }
+    p { font-size: 0.9rem; color: #8b949e; margin: 0 0 1rem; }
+    label { display: block; font-size: 0.85rem; margin-bottom: 0.35rem; }
+    input[type="password"] { width: 100%; box-sizing: border-box; padding: 0.55rem 0.7rem;
+           border-radius: 6px; border: 1px solid #30363d; background: #0d1117; color: #e6edf3;
+           margin-bottom: 1rem; font-size: 0.95rem; }
+    button { width: 100%; padding: 0.6rem 0.9rem; border-radius: 6px; border: 0;
+             background: #238636; color: #ffffff; font-weight: 600; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>nostromo-hq</h1>
+    <p>Enter the configured access token to start a browser session.</p>
+    <form method="post" action="/api/auth/session">
+      <label for="token">Access token</label>
+      <input id="token" name="token" type="password"
+             autocomplete="current-password" required autofocus>
+      <button type="submit">Sign in</button>
+    </form>
+  </main>
+</body>
+</html>
+"""
+
+
+def _extract_submitted_token(raw_body: bytes, content_type: str) -> tuple[str | None, bool]:
+    """Parse a submitted token from JSON or form-encoded payload.
+
+    Returns ``(token, is_form_submission)`` without ever raising on malformed input.
+    """
+    media_type = content_type.split(";", 1)[0].strip().lower()
+    is_form = media_type == "application/x-www-form-urlencoded"
+    if not raw_body:
+        return (None, is_form)
+    try:
+        decoded = raw_body.decode("utf-8")
+    except UnicodeDecodeError:
+        return (None, is_form)
+
+    if is_form:
+        parsed = parse_qs(decoded, keep_blank_values=True)
+        values = parsed.get("token")
+        return (values[0] if values else None, True)
+
+    try:
+        payload = json.loads(decoded)
+    except json.JSONDecodeError:
+        return (None, False)
+    if not isinstance(payload, dict):
+        return (None, False)
+    token = payload.get("token")
+    return (token if isinstance(token, str) else None, False)
+
+
+def register_auth_routes(app: FastAPI, *, settings: DashboardSettings) -> None:
+    """Register browser session cookie endpoints and the minimal /login form."""
+
+    @app.get("/login", include_in_schema=False)
+    def get_login_form() -> HTMLResponse:
+        return HTMLResponse(content=_LOGIN_PAGE_HTML, headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/auth/session", status_code=status.HTTP_204_NO_CONTENT)
+    async def create_auth_session(request: Request) -> Response:
+        expected = normalize_auth_token(settings.auth_token)
+        if expected is None:
+            return Response(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                content="Authentication is not configured.",
+                headers={"Cache-Control": "no-store"},
+            )
+
+        raw_body = await request.body()
+        if len(raw_body) > _MAX_AUTH_BODY_BYTES:
+            return Response(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                content="Authentication payload too large.",
+                headers={"Cache-Control": "no-store"},
+            )
+
+        candidate, is_form = _extract_submitted_token(
+            raw_body,
+            request.headers.get("content-type", ""),
+        )
+        if not tokens_match(candidate, expected):
+            return Response(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                content="Invalid authentication token.",
+                headers={
+                    "WWW-Authenticate": "Bearer",
+                    "Cache-Control": "no-store",
+                },
+            )
+
+        response: Response
+        if is_form:
+            response = RedirectResponse(
+                url="/",
+                status_code=status.HTTP_303_SEE_OTHER,
+                headers={"Cache-Control": "no-store"},
+            )
+        else:
+            response = Response(
+                status_code=status.HTTP_204_NO_CONTENT,
+                headers={"Cache-Control": "no-store"},
+            )
+
+        response.set_cookie(
+            key=SESSION_COOKIE_NAME,
+            value=session_cookie_value(expected),
+            httponly=True,
+            samesite="strict",
+            secure=is_https_request(request),
+            path="/",
+        )
+        return response
+
+    @app.delete("/api/auth/session", status_code=status.HTTP_204_NO_CONTENT)
+    def delete_auth_session(request: Request) -> Response:
+        response = Response(
+            status_code=status.HTTP_204_NO_CONTENT,
+            headers={"Cache-Control": "no-store"},
+        )
+        response.delete_cookie(
+            key=SESSION_COOKIE_NAME,
+            path="/",
+            httponly=True,
+            samesite="strict",
+            secure=is_https_request(request),
+        )
+        return response

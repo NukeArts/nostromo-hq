@@ -1,0 +1,21 @@
+[Unit]
+Description=Nostromo HQ Operational Dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Store real secrets ONLY in ~/.config/nostromo/hq.env (chmod 600), NEVER in Git.
+# Required when binding to a non-loopback host (e.g. --host 0.0.0.0):
+#   NOSTROMO_HQ_AUTH_TOKEN=__REPLACE_ME__
+# Optional Uber Agent elevated permission opt-in (disabled by default):
+#   NOSTROMO_HQ_UBER_AGENT_SKIP_PERMISSIONS=0
+EnvironmentFile=-%h/.config/nostromo/hq.env
+ExecStart=%h/.local/bin/nostromo-hq --host 127.0.0.1 --port 8080
+Restart=on-failure
+RestartSec=3
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
