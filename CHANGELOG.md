@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.10.1] — 2026-12-15
+
+### Fixed
+- **Bounded Concurrent `agy` Subprocess Spawning in Design Studio Chat (`TKT-0312`):** Enforced a global concurrency limit (`MAX_CONCURRENT_DESIGN_CHATS = 2`) via `_DESIGN_CHAT_SEMAPHORE` in `src/nostromo_hq/collectors/design_studio_chat.py` (`run_design_chat`), failing fast with HTTP `429 Too Many Requests` when saturated while guaranteeing slot release on completion, timeout, error, or cancellation; added deterministic regression tests in `tests/test_design_studio_chat_concurrency.py`.
+
 ## [v0.10.0] — 2026-12-15
 
 ### Added

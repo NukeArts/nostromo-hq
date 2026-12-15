@@ -39,6 +39,9 @@ from nostromo_hq.models import (
 
 logger = logging.getLogger(__name__)
 
+MAX_CONCURRENT_DESIGN_CHATS = 2
+_DESIGN_CHAT_SEMAPHORE = asyncio.Semaphore(MAX_CONCURRENT_DESIGN_CHATS)
+
 
 def _validate_example_urls(urls: list[str]) -> list[str]:
     """Validate user-supplied inspiration URLs strictly as http(s) metadata (never fetched)."""
@@ -554,33 +557,40 @@ async def run_design_chat(
         f"{timeout_int}s",
     ]
 
-    try:
-        if runner is not None:
-            result = runner(argv, project_dir, timeout_seconds)
-            raw_output = (
-                await asyncio.wait_for(result, timeout=timeout_seconds)
-                if inspect.isawaitable(result)
-                else str(result)
-            )
-        else:
-            raw_output = await _default_design_chat_subprocess_runner(
-                argv,
-                project_dir,
-                timeout_seconds,
-            )
-    except (TimeoutError, subprocess.TimeoutExpired) as exc:
+    if _DESIGN_CHAT_SEMAPHORE.locked():
         raise DesignStudioError(
-            504,
-            "UI Designer consultation timed out. Retry or continue editing your draft brief.",
-        ) from exc
-    except DesignStudioError:
-        raise
-    except Exception as exc:
-        logger.warning("Design Studio chat error for %s: %s", safe_name, exc)
-        raise DesignStudioError(
-            502,
-            _sanitize_inline_text(str(exc), max_len=260) or "UI Designer consultation failed.",
-        ) from exc
+            429,
+            "Too many concurrent UI Designer consultations; try again shortly.",
+        )
+
+    async with _DESIGN_CHAT_SEMAPHORE:
+        try:
+            if runner is not None:
+                result = runner(argv, project_dir, timeout_seconds)
+                raw_output = (
+                    await asyncio.wait_for(result, timeout=timeout_seconds)
+                    if inspect.isawaitable(result)
+                    else str(result)
+                )
+            else:
+                raw_output = await _default_design_chat_subprocess_runner(
+                    argv,
+                    project_dir,
+                    timeout_seconds,
+                )
+        except (TimeoutError, subprocess.TimeoutExpired) as exc:
+            raise DesignStudioError(
+                504,
+                "UI Designer consultation timed out. Retry or continue editing your draft brief.",
+            ) from exc
+        except DesignStudioError:
+            raise
+        except Exception as exc:
+            logger.warning("Design Studio chat error for %s: %s", safe_name, exc)
+            raise DesignStudioError(
+                502,
+                _sanitize_inline_text(str(exc), max_len=260) or "UI Designer consultation failed.",
+            ) from exc
 
     return _parse_design_chat_output(
         raw_output,
