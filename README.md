@@ -1,6 +1,6 @@
 # nostromo-hq
 
-<!-- AUTO:VERSION --> **Current Version:** `v0.12.2` <!-- /AUTO:VERSION -->
+<!-- AUTO:VERSION --> **Current Version:** `v0.12.3` <!-- /AUTO:VERSION -->
 
 Lightweight, read-only local operational dashboard for the `nostromo` host and agent ecosystem.
 

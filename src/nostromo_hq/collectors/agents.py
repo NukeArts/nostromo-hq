@@ -9,6 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from nostromo_hq.collectors._file_io import read_bounded_bytes
 from nostromo_hq.collectors.crew import CrewManager, _crew_slot_sort_key
 from nostromo_hq.collectors.telemetry import MAX_LIMIT, collect_telemetry
 from nostromo_hq.collectors.workloads import collect_workloads
@@ -39,6 +40,7 @@ logger = logging.getLogger(__name__)
 MAX_AGENT_RUNS = 50
 MAX_PREVIEW_LINES = 160
 MAX_PREVIEW_CHARS = 8000
+MAX_PREVIEW_READ_BYTES = 64 * 1024
 
 
 @dataclass(frozen=True)
@@ -177,7 +179,9 @@ def _read_board_artifact(
         stat = resolved.stat()
         updated_at = _format_mtime_iso(stat.st_mtime)
         size_bytes = stat.st_size
-        raw_text = resolved.read_text(encoding="utf-8")
+        raw_bytes, byte_truncated = read_bounded_bytes(resolved, MAX_PREVIEW_READ_BYTES)
+        decode_errors = "replace" if byte_truncated else "strict"
+        raw_text = raw_bytes.decode("utf-8", errors=decode_errors)
     except (OSError, UnicodeDecodeError) as exc:
         message = f"Failed to read {relative_path} in {project_name}: {exc}"
         logger.warning("%s", message)
@@ -190,6 +194,8 @@ def _read_board_artifact(
         )
 
     preview, line_count, truncated = _truncate_preview(raw_text)
+    if byte_truncated:
+        truncated = True
     return AgentArtifact(
         project=project_name,
         filename=filename,

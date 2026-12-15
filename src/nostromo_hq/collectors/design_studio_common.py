@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+from nostromo_hq.collectors._file_io import read_bounded_text
 from nostromo_hq.collectors.workspaces import (
     ProjectOverviewError,
     _resolve_project_dir,
@@ -331,8 +332,7 @@ def summarize_project_design(project_dir: Path) -> tuple[DesignMode, DesignTheme
         resolved_brand = brand_file.resolve()
         if not resolved_brand.is_relative_to(design_dir.resolve()):
             return ("pragmatic", "dark")
-        raw = resolved_brand.read_bytes()[:MAX_BRAND_FILE_BYTES]
-        text = raw.decode("utf-8", errors="replace")
+        text, _ = read_bounded_text(resolved_brand, MAX_BRAND_FILE_BYTES)
         mode, default_theme, _switch = _parse_brand_metadata(text)
         return (mode, default_theme)
     except OSError as exc:

@@ -10,6 +10,7 @@ from email.policy import default as default_email_policy
 from pathlib import Path
 from urllib.parse import unquote
 
+from nostromo_hq.collectors._file_io import read_bounded_text
 from nostromo_hq.collectors.design_studio_chat import run_design_chat
 from nostromo_hq.collectors.design_studio_common import (
     _ALLOWED_DECLARED_MIMES,
@@ -108,8 +109,7 @@ def get_project_design(settings: DashboardSettings, project_name: str) -> Projec
             project_dir.resolve()
         ):
             raise DesignStudioError(400, "Invalid .design/BRAND.md scope.")
-        raw = resolved_brand.read_bytes()[:MAX_BRAND_FILE_BYTES]
-        markdown = raw.decode("utf-8", errors="replace")
+        markdown, _ = read_bounded_text(resolved_brand, MAX_BRAND_FILE_BYTES)
     except DesignStudioError:
         raise
     except OSError as exc:

@@ -9,9 +9,13 @@ import os
 import sys
 from typing import Any
 from urllib.error import URLError
-from urllib.request import Request, urlopen
+from urllib.request import Request
 
-from nostromo_hq.collectors.cve_http import HTTP_TIMEOUT_SECONDS, sanitize_https_url
+from nostromo_hq.collectors.cve_http import (
+    HTTP_TIMEOUT_SECONDS,
+    safe_https_urlopen,
+    sanitize_https_url,
+)
 from nostromo_hq.collectors.cve_researcher import CveResearcherManager
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models.cve_researcher import CveFinding, CveResearcherStatusPayload
@@ -81,7 +85,7 @@ def send_ntfy_cve_alert(
         },
         method="POST",
     )
-    open_fn = opener or urlopen
+    open_fn = opener or safe_https_urlopen
     try:
         with open_fn(req, timeout=min(HTTP_TIMEOUT_SECONDS, 10.0)):
             return True

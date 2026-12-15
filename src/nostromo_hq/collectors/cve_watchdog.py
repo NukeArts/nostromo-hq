@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from nostromo_hq.collectors._file_io import atomic_write_bytes, atomic_write_text
 from nostromo_hq.collectors.autopilot import (
     _format_epoch_us,
     _parse_show_output,
@@ -89,9 +90,7 @@ def save_alerted_cve_ids(settings: DashboardSettings, ids: set[str]) -> None:
         encoded = json.dumps(payload, indent=2).encode("utf-8")
         if len(encoded) > MAX_REPORT_BYTES:
             encoded = json.dumps({"ids": sorted(ids)[:500]}).encode("utf-8")
-        tmp = path.with_suffix(".tmp")
-        tmp.write_bytes(encoded)
-        tmp.replace(path)
+        atomic_write_bytes(path, encoded)
     except OSError as exc:
         logger.debug("Failed to persist alerted CVE IDs: %s", exc)
 
@@ -186,15 +185,11 @@ def persist_cve_report(
         trimmed.report_bytes = len(encoded)
         encoded = _serialize(trimmed)
 
-    tmp = report_path.with_suffix(".tmp")
-    tmp.write_bytes(encoded)
-    tmp.replace(report_path)
+    atomic_write_bytes(report_path, encoded)
 
     md_path = _markdown_report_path(settings)
     md_bytes = render_cve_markdown_summary(trimmed).encode("utf-8")[:max_report_bytes]
-    md_tmp = md_path.with_suffix(".md.tmp")
-    md_tmp.write_bytes(md_bytes)
-    md_tmp.replace(md_path)
+    atomic_write_bytes(md_path, md_bytes)
     return len(encoded)
 
 
@@ -255,9 +250,7 @@ def save_watchdog_config(settings: DashboardSettings, config: dict[str, Any]) ->
     path = settings.cve_watch_config_file.expanduser()
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
-        tmp.replace(path)
+        atomic_write_text(path, json.dumps(config, indent=2) + "\n")
     except OSError as exc:
         logger.debug("Failed to save CVE watchdog config: %s", exc)
 

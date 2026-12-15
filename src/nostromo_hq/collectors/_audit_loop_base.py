@@ -22,6 +22,7 @@ from nostromo_hq.collectors._audit_base import (
     parse_audit_findings,
     resolve_project_dir,
 )
+from nostromo_hq.collectors._file_io import read_bounded_text
 from nostromo_hq.collectors._loop_resume import (
     ACTIVE_TICKET_STATUSES,
     DEFAULT_MAX_ROUNDS,
@@ -445,7 +446,8 @@ class _BaseAuditLoopManager:
             raise cfg.error_cls(
                 400, f"{cfg.audit_noun.capitalize()} audit report path escapes project directory."
             )
-        return resolved.read_bytes()[:_MAX_REPORT_BYTES].decode("utf-8", errors="replace")
+        text, _ = read_bounded_text(resolved, _MAX_REPORT_BYTES)
+        return text
 
     def _dispatch_fixes(self, proj: str, sev: str, finding_ids: list[str]) -> list[str]:
         if self._fix_dispatcher is not None:

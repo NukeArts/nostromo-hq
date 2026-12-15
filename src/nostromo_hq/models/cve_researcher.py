@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -127,7 +127,7 @@ class CveScanRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     trigger: CveScanTrigger = "manual"
-    project: str | None = None
+    project: str | None = Field(default=None, max_length=128)
     force_refresh: bool = False
 
 
@@ -136,8 +136,11 @@ class CveTicketCreateRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    finding_ids: list[str] = Field(default_factory=list)
-    project: str | None = None
+    finding_ids: list[Annotated[str, Field(min_length=1, max_length=128)]] = Field(
+        default_factory=list,
+        max_length=200,
+    )
+    project: str | None = Field(default=None, max_length=128)
     overnight: bool = False
 
 
@@ -180,7 +183,10 @@ class DriftRemediateRequest(BaseModel):
     package: str = Field(min_length=1, max_length=180)
     ecosystem: DependencyEcosystem
     target_version: str | None = Field(default=None, max_length=120)
-    projects: list[str] = Field(default_factory=list)
+    projects: list[Annotated[str, Field(min_length=1, max_length=128)]] = Field(
+        default_factory=list,
+        max_length=200,
+    )
     overnight: bool = False
 
 

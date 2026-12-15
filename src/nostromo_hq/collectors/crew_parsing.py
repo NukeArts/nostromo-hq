@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from nostromo_hq.collectors._file_io import read_tail_text
 from nostromo_hq.collectors.crew_log_parser import (
     _CANONICAL_ROLE_ORDER,
     _CMD_MAX_CYCLES_RE,
@@ -264,11 +265,11 @@ def _crew_slot_sort_key(crew_id: str | None) -> int:
 
 
 def _read_log_tail(log_path: Path) -> str:
-    """Read the last lines of a crew run log file safely."""
+    """Read the last lines of a crew run log file safely via a bounded EOF seek."""
     if not log_path.is_file():
         return ""
     try:
-        text = log_path.read_text(encoding="utf-8", errors="replace")
+        text = read_tail_text(log_path, MAX_LOG_TAIL_CHARS * 4 + 4096)
     except OSError as exc:
         logger.warning("Failed to read crew log %s: %s", log_path, exc)
         return ""

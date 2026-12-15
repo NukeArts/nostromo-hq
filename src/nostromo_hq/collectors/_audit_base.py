@@ -27,6 +27,7 @@ from nostromo_hq.collectors._audit_parse import (
     _normalize_match_text,
     parse_audit_findings,
 )
+from nostromo_hq.collectors._file_io import read_bounded_text
 from nostromo_hq.collectors.tickets import (
     TicketsServiceError,
     bump_ticket,
@@ -395,9 +396,7 @@ class _BaseAuditManager:
                         .isoformat()
                         .replace("+00:00", "Z")
                     )
-                    raw_text = resolved.read_bytes()[:_MAX_REPORT_BYTES].decode(
-                        "utf-8", errors="replace"
-                    )
+                    raw_text, _ = read_bounded_text(resolved, _MAX_REPORT_BYTES)
                     _, severity_counts = parse_audit_findings(raw_text)
             except OSError:
                 pass
@@ -442,7 +441,7 @@ class _BaseAuditManager:
             raise err_cls(404, f"{spec.audit_noun.capitalize()} audit report path is invalid.")
         try:
             stat = resolved.stat()
-            content = resolved.read_bytes()[:_MAX_REPORT_BYTES].decode("utf-8", errors="replace")
+            content, _ = read_bounded_text(resolved, _MAX_REPORT_BYTES)
         except OSError as exc:
             raise err_cls(500, f"Unable to read {spec.audit_noun} report: {exc}") from exc
 

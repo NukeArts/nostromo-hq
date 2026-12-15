@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from nostromo_hq.collectors._file_io import atomic_write_text
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import OvernightPoolState, OvernightPoolUpdate
 
@@ -19,7 +20,7 @@ DEFAULT_OVERNIGHT_START = "01:00"
 DEFAULT_OVERNIGHT_END = "10:00"
 DEFAULT_ACTIVITY_DEFER_MINUTES = 15
 _HHMM_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
-_CONFIG_LOCK = threading.Lock()
+_CONFIG_LOCK = threading.RLock()
 _DEFAULT_BRAIN_DIR = Path.home() / ".gemini" / "antigravity" / "brain"
 
 
@@ -141,10 +142,8 @@ def _read_raw_config(path: Path) -> dict[str, Any]:
 
 
 def _write_raw_config(path: Path, cfg: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    with _CONFIG_LOCK:
+        atomic_write_text(path, json.dumps(cfg, indent=2) + "\n")
 
 
 def _build_state(

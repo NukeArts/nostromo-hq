@@ -4,19 +4,22 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import ipaddress
 import json
 import logging
 import os
 import re
+import socket
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.parse import urljoin, urlparse
+from urllib.request import HTTPRedirectHandler, OpenerDirector, Request, build_opener
 
+from nostromo_hq.collectors._file_io import atomic_write_bytes
 from nostromo_hq.models.cve_researcher import CveSourceCitation
 
 logger = logging.getLogger(__name__)
@@ -214,6 +217,95 @@ def _validate_content_type(content_type_header: str | None) -> None:
         )
 
 
+def _is_disallowed_ip(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """Return True for loopback, private, link-local, multicast, reserved, or unspecified IPs."""
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
+    return (
+        not addr.is_global
+        or addr.is_private
+        or addr.is_loopback
+        or addr.is_link_local
+        or addr.is_multicast
+        or addr.is_reserved
+        or addr.is_unspecified
+    )
+
+
+def validate_public_https_url(
+    raw_url: str | None,
+    *,
+    resolve_dns: bool = True,
+) -> tuple[str, str]:
+    """Validate that raw_url is strict https:// targeting a public IP/host, or raise URLError."""
+    sanitized = sanitize_https_url(raw_url)
+    if sanitized is None:
+        raise URLError(f"Refusing unsafe non-HTTPS redirect target: {raw_url!r}")
+    url, host = sanitized
+    bare_host = host.rstrip(".")
+    if bare_host == "localhost" or bare_host.endswith((".localhost", ".local", ".internal")):
+        raise URLError(f"Refusing redirect to local/internal host: {host!r}")
+
+    ip_candidate = bare_host.strip("[]")
+    try:
+        ip_obj = ipaddress.ip_address(ip_candidate)
+    except ValueError:
+        ip_obj = None
+
+    if ip_obj is not None:
+        if _is_disallowed_ip(ip_obj):
+            raise URLError(f"Refusing redirect to non-public IP address: {host!r}")
+        return url, host
+
+    if resolve_dns:
+        parsed = urlparse(url)
+        port = parsed.port or 443
+        try:
+            infos = socket.getaddrinfo(bare_host, port, type=socket.SOCK_STREAM)
+        except socket.gaierror as exc:
+            raise URLError(f"DNS resolution failed for redirect host {bare_host!r}: {exc}") from exc
+        if not infos:
+            raise URLError(f"No DNS records for redirect host {bare_host!r}")
+        for _family, _socktype, _proto, _canonname, sockaddr in infos:
+            ip_str = str(sockaddr[0]).split("%", 1)[0]
+            resolved_ip = ipaddress.ip_address(ip_str)
+            if _is_disallowed_ip(resolved_ip):
+                raise URLError(
+                    f"Refusing redirect host {bare_host!r} resolving to non-public IP {ip_str}"
+                )
+    return url, host
+
+
+class SafeHttpsRedirectHandler(HTTPRedirectHandler):
+    """HTTPRedirectHandler that blocks 3xx redirects to non-HTTPS or non-public targets."""
+
+    def redirect_request(
+        self,
+        req: Request,
+        fp: Any,
+        code: int,
+        msg: str,
+        headers: Any,
+        newurl: str,
+    ) -> Request | None:
+        resolved_url = urljoin(req.full_url, newurl)
+        validate_public_https_url(resolved_url)
+        return super().redirect_request(req, fp, code, msg, headers, resolved_url)
+
+
+def build_safe_https_opener() -> OpenerDirector:
+    """Build a urllib OpenerDirector enforcing SafeHttpsRedirectHandler."""
+    return build_opener(SafeHttpsRedirectHandler())
+
+
+_SAFE_HTTPS_OPENER = build_safe_https_opener()
+
+
+def safe_https_urlopen(req: Request, *, timeout: float = HTTP_TIMEOUT_SECONDS) -> Any:
+    """Open an HTTPS request using the redirect-validating default opener."""
+    return _SAFE_HTTPS_OPENER.open(req, timeout=timeout)
+
+
 HttpOpener = Callable[..., Any]
 
 
@@ -243,7 +335,7 @@ def bounded_http_json_detailed(
         headers["Content-Type"] = "application/json"
 
     req = Request(url, data=data_bytes, headers=headers, method=method)
-    open_fn = opener or urlopen
+    open_fn = opener or safe_https_urlopen
     started = time.monotonic()
 
     try:
@@ -424,9 +516,7 @@ class DiskCveCache:
             if self._dir.is_symlink():
                 return False
             target = self._entry_path(key)
-            tmp = target.with_suffix(".tmp")
-            tmp.write_bytes(encoded)
-            tmp.replace(target)
+            atomic_write_bytes(target, encoded)
         except OSError as exc:
             logger.debug("Failed to write CVE cache entry %s: %s", key, exc)
             return False

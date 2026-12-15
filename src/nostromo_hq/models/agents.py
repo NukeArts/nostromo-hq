@@ -345,7 +345,7 @@ class TicketDialogueMessageCreate(BaseModel):
     """Request payload for posting a Boss <-> Author reasoning dialogue message."""
 
     role: Literal["boss", "user"] = "boss"
-    content: str
+    content: str = Field(min_length=1, max_length=20000)
 
     @field_validator("content")
     @classmethod

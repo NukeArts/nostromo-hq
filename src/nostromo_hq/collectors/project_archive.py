@@ -65,9 +65,21 @@ def validate_project_name(project_name: str) -> str:
     return cleaned
 
 
+def _reject_symlink_root(root: Path, label: str) -> Path:
+    """Expand a root path and reject it if the root itself is a symlink."""
+    expanded = root.expanduser()
+    if expanded.is_symlink():
+        raise ProjectArchiveError(400, f"Refusing symlinked {label} directory.")
+    return expanded
+
+
 def _ensure_contained(root: Path, child_name: str) -> Path:
-    resolved_root = root.expanduser().resolve()
-    candidate = (resolved_root / child_name).resolve()
+    expanded_root = _reject_symlink_root(root, "root")
+    resolved_root = expanded_root.resolve()
+    raw_candidate = resolved_root / child_name
+    if raw_candidate.is_symlink():
+        raise ProjectArchiveError(400, f"Refusing symlinked path for {child_name!r}")
+    candidate = raw_candidate.resolve()
     if candidate == resolved_root or not candidate.is_relative_to(resolved_root):
         raise ProjectArchiveError(400, f"Path escapes allowed directory for {child_name!r}")
     return candidate
@@ -154,6 +166,16 @@ def _atomic_write_json(path: Path, payload: dict[str, object]) -> None:
                 tmp.unlink()
 
 
+def _ensure_not_protected(settings: DashboardSettings, project_name: str, action: str) -> None:
+    """Raise 403 if project_name matches a protected core Nostromo project."""
+    if is_protected_project(settings, project_name):
+        raise ProjectArchiveError(
+            403,
+            f"Project '{project_name}' is protected core Nostromo infrastructure "
+            f"and cannot be {action}.",
+        )
+
+
 def is_protected_project(settings: DashboardSettings, project_name: str) -> bool:
     """Return True when project_name is a core protected Nostromo project."""
     return project_name.strip().lower() in {p.lower() for p in settings.protected_projects}
@@ -162,7 +184,7 @@ def is_protected_project(settings: DashboardSettings, project_name: str) -> bool
 def list_archived_projects(settings: DashboardSettings) -> ArchivedProjectsResponse:
     """List all archived workspace projects under settings.archive_dir."""
     archive_root = settings.archive_dir.expanduser()
-    if not archive_root.is_dir():
+    if archive_root.is_symlink() or not archive_root.is_dir():
         return ArchivedProjectsResponse(projects=[], total=0)
 
     resolved_root = archive_root.resolve()
@@ -173,7 +195,7 @@ def list_archived_projects(settings: DashboardSettings) -> ArchivedProjectsRespo
         return ArchivedProjectsResponse(projects=[], total=0)
 
     for entry in children:
-        if not entry.is_dir() or entry.name.startswith("."):
+        if entry.is_symlink() or not entry.is_dir() or entry.name.startswith("."):
             continue
         try:
             resolved = entry.resolve()
@@ -183,7 +205,7 @@ def list_archived_projects(settings: DashboardSettings) -> ArchivedProjectsRespo
             continue
 
         manifest_path = resolved / "archive.json"
-        if manifest_path.is_file():
+        if not manifest_path.is_symlink() and manifest_path.is_file():
             try:
                 raw = json.loads(manifest_path.read_text(encoding="utf-8"))
                 items.append(ArchivedProjectItem.model_validate(raw))
@@ -232,12 +254,14 @@ def archive_project(
                 )
 
     repo_src = _ensure_contained(settings.workspace_dir, name)
+    _ensure_not_protected(settings, repo_src.name, "archived")
     if not repo_src.is_dir():
         raise ProjectArchiveError(404, f"Active workspace project '{name}' not found.")
 
-    archive_root = settings.archive_dir.expanduser()
+    archive_root = _reject_symlink_root(settings.archive_dir, "archive")
     archive_root.mkdir(parents=True, exist_ok=True)
     archive_dest = _ensure_contained(archive_root, name)
+    _ensure_not_protected(settings, archive_dest.name, "archived")
     if archive_dest.exists():
         raise ProjectArchiveError(
             409,
@@ -250,7 +274,7 @@ def archive_project(
     # 1. Stop, disable, and back up user systemd unit if present
     had_service = False
     unit_name = f"{name}.service"
-    systemd_dir = settings.systemd_user_dir.expanduser()
+    systemd_dir = _reject_symlink_root(settings.systemd_user_dir, "systemd user")
     if systemd_dir.is_dir():
         unit_path = _ensure_contained(systemd_dir, unit_name)
         if unit_path.is_file():
@@ -265,7 +289,7 @@ def archive_project(
             had_service = True
 
     # 2. Remove stale git worktrees under worktree_root/<name> if present
-    worktree_root = settings.worktree_root.expanduser()
+    worktree_root = _reject_symlink_root(settings.worktree_root, "worktree")
     if worktree_root.is_dir():
         wt_path = _ensure_contained(worktree_root, name)
         if wt_path.exists():
@@ -276,7 +300,7 @@ def archive_project(
 
     # 4. Move optional local data directory if distinct from core dirs
     had_data_dir = False
-    data_root = settings.data_root.expanduser()
+    data_root = _reject_symlink_root(settings.data_root, "data")
     if name.lower() not in _CORE_DATA_DIRS and data_root.is_dir():
         data_src = _ensure_contained(data_root, name)
         if data_src.is_dir() and data_src != archive_dest and data_src != repo_src:
@@ -317,12 +341,16 @@ def restore_project(
 ) -> ProjectArchiveActionResponse:
     """Restore an archived workspace project back to workspace_dir (Archived -> Active)."""
     name = validate_project_name(project_name)
-    archive_root = settings.archive_dir.expanduser()
+    _ensure_not_protected(settings, name, "restored over")
+    archive_root = _reject_symlink_root(settings.archive_dir, "archive")
     archive_src = _ensure_contained(archive_root, name)
+    _ensure_not_protected(settings, archive_src.name, "restored over")
     if not archive_src.is_dir():
         raise ProjectArchiveError(404, f"Archived project '{name}' not found.")
 
-    repo_dest = _ensure_contained(settings.workspace_dir, name)
+    workspace_root = _reject_symlink_root(settings.workspace_dir, "workspace")
+    repo_dest = _ensure_contained(workspace_root, name)
+    _ensure_not_protected(settings, repo_dest.name, "restored over")
     if repo_dest.exists():
         raise ProjectArchiveError(
             409,
@@ -330,26 +358,41 @@ def restore_project(
         )
 
     repo_src = archive_src / "repo"
+    if repo_src.is_symlink():
+        raise ProjectArchiveError(400, f"Refusing symlinked repo directory in archive '{name}'.")
     if not repo_src.is_dir():
         raise ProjectArchiveError(500, f"Archived project '{name}' is missing its repo directory.")
 
-    settings.workspace_dir.expanduser().mkdir(parents=True, exist_ok=True)
+    data_src = archive_src / "data"
+    if data_src.is_symlink():
+        raise ProjectArchiveError(400, f"Refusing symlinked data directory in archive '{name}'.")
+    data_dest: Path | None = None
+    if data_src.is_dir():
+        data_root = _reject_symlink_root(settings.data_root, "data")
+        data_dest = _ensure_contained(data_root, name)
+
+    unit_name = f"{name}.service"
+    svc_dir = archive_src / "service"
+    if svc_dir.is_symlink():
+        raise ProjectArchiveError(400, f"Refusing symlinked service directory in archive '{name}'.")
+    svc_src = svc_dir / unit_name
+    if svc_src.is_symlink():
+        raise ProjectArchiveError(400, f"Refusing symlinked service unit in archive '{name}'.")
+    unit_dest: Path | None = None
+    if svc_src.is_file():
+        systemd_dir = _reject_symlink_root(settings.systemd_user_dir, "systemd user")
+        unit_dest = _ensure_contained(systemd_dir, unit_name)
+
+    workspace_root.mkdir(parents=True, exist_ok=True)
     shutil.move(str(repo_src), str(repo_dest))
 
-    data_src = archive_src / "data"
-    if data_src.is_dir():
-        data_root = settings.data_root.expanduser()
-        data_root.mkdir(parents=True, exist_ok=True)
-        data_dest = _ensure_contained(data_root, name)
+    if data_dest is not None:
+        data_dest.parent.mkdir(parents=True, exist_ok=True)
         if not data_dest.exists():
             shutil.move(str(data_src), str(data_dest))
 
-    unit_name = f"{name}.service"
-    svc_src = archive_src / "service" / unit_name
-    if svc_src.is_file():
-        systemd_dir = settings.systemd_user_dir.expanduser()
-        systemd_dir.mkdir(parents=True, exist_ok=True)
-        unit_dest = _ensure_contained(systemd_dir, unit_name)
+    if unit_dest is not None:
+        unit_dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(svc_src, unit_dest)
         _run_systemctl(["daemon-reload"], settings.subprocess_timeout, systemctl_runner)
         if restart_service:
@@ -384,8 +427,9 @@ def permanently_delete_archived_project(
             f"Confirmation name must match '{name}' exactly.",
         )
 
-    archive_root = settings.archive_dir.expanduser()
+    archive_root = _reject_symlink_root(settings.archive_dir, "archive")
     archive_target = _ensure_contained(archive_root, name)
+    _ensure_not_protected(settings, archive_target.name, "deleted")
     if not archive_target.is_dir():
         raise ProjectArchiveError(
             404,
@@ -394,7 +438,7 @@ def permanently_delete_archived_project(
 
     shutil.rmtree(archive_target)
 
-    worktree_root = settings.worktree_root.expanduser()
+    worktree_root = _reject_symlink_root(settings.worktree_root, "worktree")
     if worktree_root.is_dir():
         wt_path = _ensure_contained(worktree_root, name)
         if wt_path.exists():

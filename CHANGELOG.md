@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.12.3] — 2026-12-15
+
+### Fixed
+- **Security Hardening Batch (`TKT-0291`):** Hardened `project_archive.py` against symlinked roots/entries and protected-project aliases (`L01-775e415c`), replaced whole-file reads before truncation with bounded prefix/EOF-tail reads via `_file_io.py` across audit, design studio, board artifact, and crew log collectors (`L02-4d3cefb6`), switched CVE/overnight persistence to unique temp files with atomic `os.replace`, guarded `overnight_pool._write_raw_config` with a reentrant lock, added `max_length` bounds on ticket dialogue and CVE list Pydantic request models (`L03-0dc7f049`), and added `SafeHttpsRedirectHandler` to reject unsafe/non-public 3xx redirects by default in `cve_http.py` and `cve_watch.py` (`L04-cd508a7b`).
+
 ## [v0.12.2] — 2026-12-15
 
 ### Fixed
