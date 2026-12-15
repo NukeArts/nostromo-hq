@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from nostromo_hq import app as app_module
+from nostromo_hq import static_assets as static_assets_module
 from nostromo_hq.config import DashboardSettings
 from tests._static_bundle import (
     materialized_app_js_path,
@@ -42,7 +43,7 @@ def _make_isolated_static_client(
         (static_dir / "app.js").write_bytes(js_bytes)
 
     monkeypatch.setattr(app_module, "STATIC_DIR", static_dir)
-    app_module._ASSET_HASH_CACHE.clear()
+    static_assets_module.clear_static_asset_cache()
     app = app_module.create_app(
         DashboardSettings(
             workspace_dir=tmp_path / "workspaces",
@@ -140,14 +141,14 @@ def test_isolated_fixture_injects_exact_hashes_and_caches_by_mtime_and_size(
         js_bytes=js_bytes,
     )
 
-    hash_calls: list[Path] = []
-    real_hash_fn = app_module._hash_file_bytes
+    hash_calls: list[bytes] = []
+    real_hash_fn = static_assets_module._hash_bytes
 
-    def spy_hash(path: Path) -> str:
-        hash_calls.append(path)
-        return real_hash_fn(path)
+    def spy_hash(data: bytes) -> str:
+        hash_calls.append(data)
+        return real_hash_fn(data)
 
-    monkeypatch.setattr(app_module, "_hash_file_bytes", spy_hash)
+    monkeypatch.setattr(static_assets_module, "_hash_bytes", spy_hash)
 
     expected_css = _sha256_prefix(css_bytes)
     expected_js = _sha256_prefix(js_bytes)
@@ -313,14 +314,14 @@ def test_concurrent_root_requests_return_consistent_hashes_and_hash_once(
         js_bytes=js_bytes,
     )
 
-    hash_calls: list[Path] = []
-    real_hash_fn = app_module._hash_file_bytes
+    hash_calls: list[bytes] = []
+    real_hash_fn = static_assets_module._hash_bytes
 
-    def spy_hash(path: Path) -> str:
-        hash_calls.append(path)
-        return real_hash_fn(path)
+    def spy_hash(data: bytes) -> str:
+        hash_calls.append(data)
+        return real_hash_fn(data)
 
-    monkeypatch.setattr(app_module, "_hash_file_bytes", spy_hash)
+    monkeypatch.setattr(static_assets_module, "_hash_bytes", spy_hash)
 
     def fetch_root(_idx: int) -> tuple[int, str, str | None]:
         r = client.get("/")

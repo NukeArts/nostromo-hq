@@ -10,7 +10,6 @@ import logging
 import os
 import re
 import sys
-import threading
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import datetime
@@ -120,13 +119,6 @@ __all__ = [
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
-_ASSET_HASH_LENGTH = 8
-_ASSET_HASH_LOCK = threading.Lock()
-_ASSET_HASH_CACHE: dict[Path, tuple[int, int, str]] = {}
-_STATIC_ASSET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("styles.css", re.compile(r"/static/styles\.css(?:\?v=[^\"'\s>]+)?")),
-    ("app.js", re.compile(r"/static/app\.js(?:\?v=[^\"'\s>]+)?")),
-)
 _INLINE_SCRIPT_RE = re.compile(r"<script>(.*?)</script>", re.DOTALL)
 _SWAGGER_DIST = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5"
 _SWAGGER_JS = f"{_SWAGGER_DIST}/swagger-ui-bundle.js"
@@ -231,37 +223,6 @@ async def _swagger_ui_html(request: Request) -> HTMLResponse:
         "form-action 'self'"
     )
     return response
-
-
-def _hash_file_bytes(path: Path) -> str:
-    """Compute a deterministic 8-char lowercase SHA-256 digest for a static asset."""
-    return hashlib.sha256(path.read_bytes()).hexdigest()[:_ASSET_HASH_LENGTH]
-
-
-def _get_static_asset_hash(asset_path: Path) -> str | None:
-    """Return cached 8-char SHA-256 hash for asset_path, keyed by (path, mtime_ns, size)."""
-    cache_key = asset_path.resolve()
-    with _ASSET_HASH_LOCK:
-        try:
-            stat_result = asset_path.stat()
-        except OSError:
-            _ASSET_HASH_CACHE.pop(cache_key, None)
-            return None
-
-        mtime_ns = stat_result.st_mtime_ns
-        size = stat_result.st_size
-        cached = _ASSET_HASH_CACHE.get(cache_key)
-        if cached is not None and cached[0] == mtime_ns and cached[1] == size:
-            return cached[2]
-
-        try:
-            digest = _hash_file_bytes(asset_path)
-        except OSError:
-            _ASSET_HASH_CACHE.pop(cache_key, None)
-            return None
-
-        _ASSET_HASH_CACHE[cache_key] = (mtime_ns, size, digest)
-        return digest
 
 
 def _render_index_html(static_dir: Path, *, max_crew_slots: int | None = None) -> str:

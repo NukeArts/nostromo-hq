@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from nostromo_hq import app as app_module
+from nostromo_hq import static_assets as static_assets_module
 from nostromo_hq.config import DashboardSettings
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -27,7 +28,7 @@ def _make_client(
     static_dir: Path,
 ) -> TestClient:
     monkeypatch.setattr(app_module, "STATIC_DIR", static_dir)
-    app_module._ASSET_HASH_CACHE.clear()
+    static_assets_module.clear_static_asset_cache()
     app = app_module.create_app(
         DashboardSettings(
             workspace_dir=tmp_path / "workspaces",
@@ -86,11 +87,13 @@ def test_qa_directory_broken_symlink_and_symlink_loop_strip_legacy_query_gracefu
     assert "?v=" not in resp.text
 
     # Symlink loop must also return None instead of raising 500
-    loop_a = tmp_path / "loop_a.css"
-    loop_b = tmp_path / "loop_b.css"
+    loop_dir = tmp_path / "loop_static"
+    loop_dir.mkdir()
+    loop_a = loop_dir / "styles.css"
+    loop_b = loop_dir / "loop_b.css"
     loop_a.symlink_to(loop_b)
     loop_b.symlink_to(loop_a)
-    assert app_module._get_static_asset_hash(loop_a) is None
+    assert static_assets_module.get_bundled_css(loop_dir) is None
 
 
 def test_qa_cache_key_isolates_distinct_paths_and_symlink_retargets_with_same_stat(
@@ -98,7 +101,7 @@ def test_qa_cache_key_isolates_distinct_paths_and_symlink_retargets_with_same_st
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """GÖDEL-3: Identical (mtime_ns, size) across paths or repointed symlinks never collide."""
-    app_module._ASSET_HASH_CACHE.clear()
+    static_assets_module.clear_static_asset_cache()
 
     dir_a = tmp_path / "a"
     dir_b = tmp_path / "b"
@@ -113,8 +116,10 @@ def test_qa_cache_key_isolates_distinct_paths_and_symlink_retargets_with_same_st
     assert css_a.stat().st_size == css_b.stat().st_size
     assert css_a.stat().st_mtime_ns == css_b.stat().st_mtime_ns
 
-    assert app_module._get_static_asset_hash(css_a) == _sha8(b"body{color:#111;}")
-    assert app_module._get_static_asset_hash(css_b) == _sha8(b"body{color:#999;}")
+    bundled_a = static_assets_module.get_bundled_css(dir_a)
+    bundled_b = static_assets_module.get_bundled_css(dir_b)
+    assert bundled_a is not None and bundled_a[1] == _sha8(b"body{color:#111;}")
+    assert bundled_b is not None and bundled_b[1] == _sha8(b"body{color:#999;}")
 
     # Symlink repointing from css_a -> css_b with identical (mtime_ns, size)
     sym_dir = tmp_path / "sym"

@@ -110,13 +110,6 @@ __all__ = [
 ]
 
 
-def _effective_limit(name: str, default: int) -> int:
-    import sys
-
-    mod = sys.modules.get("nostromo_hq.collectors.crew")
-    return getattr(mod, name, default) if mod is not None else default
-
-
 MAX_TRACKED_RUNS = 25
 MAX_CONCURRENT_CREWS = 2
 CREW_SLOT_NAMES: tuple[str, ...] = (
@@ -321,7 +314,13 @@ def _scan_log_stream(
                 matched_lines.append(decoded)
 
 
-def _read_log_for_parsing(log_path: Path) -> str:
+def _read_log_for_parsing(
+    log_path: Path,
+    *,
+    max_log_bytes: int | None = None,
+    tail_fallback_bytes: int | None = None,
+    max_line_bytes: int | None = None,
+) -> str:
     """Stream crew log line-by-line up to MAX_PARSE_LOG_BYTES, retaining recognized events."""
     if not log_path.is_file():
         return ""
@@ -329,36 +328,38 @@ def _read_log_for_parsing(log_path: Path) -> str:
     matched_lines: list[str] = []
     try:
         size = log_path.stat().st_size
-        max_log_bytes = _effective_limit("MAX_PARSE_LOG_BYTES", MAX_PARSE_LOG_BYTES)
-        tail_fallback = _effective_limit("_PARSE_TAIL_FALLBACK_BYTES", _PARSE_TAIL_FALLBACK_BYTES)
-        max_line_bytes = _effective_limit("MAX_PARSE_LINE_BYTES", MAX_PARSE_LINE_BYTES)
+        effective_max_log = MAX_PARSE_LOG_BYTES if max_log_bytes is None else max_log_bytes
+        effective_tail_fallback = (
+            _PARSE_TAIL_FALLBACK_BYTES if tail_fallback_bytes is None else tail_fallback_bytes
+        )
+        effective_max_line = MAX_PARSE_LINE_BYTES if max_line_bytes is None else max_line_bytes
         with log_path.open("rb") as handle:
-            if size <= max_log_bytes:
+            if size <= effective_max_log:
                 _scan_log_stream(
                     handle,
-                    max_log_bytes,
+                    effective_max_log,
                     matched_lines,
-                    max_line_bytes=max_line_bytes,
+                    max_line_bytes=effective_max_line,
                 )
             else:
-                head_budget = max_log_bytes - tail_fallback
+                head_budget = effective_max_log - effective_tail_fallback
                 _scan_log_stream(
                     handle,
                     head_budget,
                     matched_lines,
-                    max_line_bytes=max_line_bytes,
+                    max_line_bytes=effective_max_line,
                 )
-                tail_start = max(head_budget, size - tail_fallback)
+                tail_start = max(head_budget, size - effective_tail_fallback)
                 handle.seek(tail_start)
                 while True:
-                    discard = handle.readline(max_line_bytes)
+                    discard = handle.readline(effective_max_line)
                     if not discard or discard.endswith(b"\n"):
                         break
                 _scan_log_stream(
                     handle,
-                    tail_fallback,
+                    effective_tail_fallback,
                     matched_lines,
-                    max_line_bytes=max_line_bytes,
+                    max_line_bytes=effective_max_line,
                 )
     except OSError as exc:
         logger.warning("Failed to read crew log for parsing %s: %s", log_path, exc)
