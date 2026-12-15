@@ -19,7 +19,7 @@ def test_multiline_manifest_only_changes_existing_intertag_whitespace() -> None:
     """Several partials open containers closed in later files. Compare all markup."""
     index = (STATIC / "index.html").read_text(encoding="utf-8")
     directives = re.findall(r"^ +<!-- @include (partials/[^ ]+) -->\n", index, re.MULTILINE)
-    assert len(directives) == 10
+    assert len(directives) == 11
     compact = index
     for target in directives:
         content = (STATIC / target).read_text(encoding="utf-8")

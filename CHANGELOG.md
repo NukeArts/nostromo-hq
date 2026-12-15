@@ -4,15 +4,20 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.15.0] — 2026-12-15
+
+### Added
+- **Top-Bar Nostromo Guide & Live Info Sheets (`TKT-0321`):** Added a top-bar **Guide** button (`#header-info-guide-btn`) opening the **Nostromo Guide** modal with **Quick TL;DR** cards and a searchable **Info Sheets** viewer (printable A4 Architecture sheets + live allowlisted Playbook, Role Workflow, and Workspace README Markdown reader) backed by read-only `/api/info-guide` endpoints.
+
+### Fixed
+- Made every Info Sheet reachable on phones, preserved reader scroll when an older request finishes, hid empty Architecture galleries, and fixed browser history when closing from a mobile sheet (TKT-0321).
+
 ## [v0.14.0] — 2026-12-15
 
 ### Added
 - **Dedicated Phone-Friendly Agent Specs Page (`TKT-0322`):** Added a standalone `/agent-specs` page, top-bar **Agent Specs** button, and read-only allowlisted `/api/info-guide/specs` API serving all 12 live agent specifications (`GEMINI.md` + 11 `workflows/*.md` files) in factory order with 2-column mobile touch buttons, hash deep-linking, DOM-only Markdown rendering, `A+`/`A−` reading size toggle, and Dark/Light theme sync.
 
 ## [v0.13.3] — 2026-12-15
-
-### Added
-
 
 ### Added
 - **Auto-Link Bare `http(s)` URLs in Uber Chat & Markdown Views (`TKT-0320`):** Added `consumeBareUrl()` and shared `buildExternalMarkdownAnchor()` in `markdown.js` to autolink bare `http://` and `https://` URLs as `<a class="md-link" target="_blank" rel="noopener noreferrer">` validated through `classifyMarkdownLinkUrl()`, preserving balanced parens/brackets, trimming trailing sentence punctuation, and skipping inline/fenced code, nested links, and unsafe schemes.

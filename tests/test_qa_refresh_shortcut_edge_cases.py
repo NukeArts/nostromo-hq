@@ -169,6 +169,7 @@ def test_html_unique_ids_complete_form_inventory_and_no_shortcut_collisions(
         "ds-custom-restyle-switch",
         "uber-agent-file-input",
         "deps-search-input",
+        "ig-sheets-search",
     }
     assert parser.form_control_ids["select"] == {
         "refresh-interval",

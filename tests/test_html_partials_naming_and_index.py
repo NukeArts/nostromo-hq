@@ -34,6 +34,7 @@ EXPECTED_PARTIAL_ORDER: tuple[str, ...] = (
     "modal-refactor-audit.html",
     "modal-dependencies.html",
     "modal-usage-quotas.html",
+    "modals-info-guide.html",
     "uber-agent-drawer.html",
 )
 

@@ -1,4 +1,4 @@
-"""FastAPI routes for the read-only Info Guide agent specs API and /agent-specs page."""
+"""FastAPI routes for Nostromo Guide (TL;DR + Info Sheets) and /agent-specs."""
 
 from __future__ import annotations
 
@@ -12,8 +12,13 @@ from fastapi.responses import HTMLResponse
 from nostromo_hq.collectors.info_guide import (
     AgentSpecItem,
     AgentSpecsPayload,
+    InfoGuidePayload,
+    InfoSheetDetail,
     collect_agent_spec,
     collect_agent_specs,
+    collect_info_guide,
+    collect_info_sheet_detail,
+    is_valid_sheet_id,
     is_valid_spec_id,
 )
 from nostromo_hq.config import DashboardSettings
@@ -53,7 +58,7 @@ def register_info_guide_routes(
     settings: DashboardSettings,
     static_dir: Path,
 ) -> None:
-    """Register /agent-specs standalone page and read-only /api/info-guide/specs endpoints."""
+    """Register /agent-specs standalone page and strictly read-only /api/info-guide endpoints."""
 
     @app.get("/agent-specs", include_in_schema=False)
     def serve_agent_specs_page() -> HTMLResponse:
@@ -65,6 +70,25 @@ def register_info_guide_routes(
                 detail="Agent specs page not found.",
             ) from exc
         return HTMLResponse(content=html)
+
+    @app.get("/api/info-guide", response_model=InfoGuidePayload)
+    def get_info_guide() -> InfoGuidePayload:
+        return collect_info_guide(settings)
+
+    @app.get("/api/info-guide/sheets/{sheet_id:path}", response_model=InfoSheetDetail)
+    def get_info_guide_sheet(sheet_id: str) -> InfoSheetDetail:
+        if not is_valid_sheet_id(sheet_id):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid info sheet ID.",
+            )
+        detail = collect_info_sheet_detail(settings, sheet_id)
+        if detail is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Info sheet not found.",
+            )
+        return detail
 
     @app.get("/api/info-guide/specs", response_model=AgentSpecsPayload)
     def get_info_guide_specs() -> AgentSpecsPayload:

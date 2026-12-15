@@ -1021,9 +1021,9 @@ def test_godel_probe5_combined_delimiter_torture_and_extended_static_security_in
     # Extended static security invariant: every <a> construction and .href assignment in app.js
     # is strictly allowlisted (Markdown external links + TKT-0053 Open App / safe download links).
     anchor_creations = re.findall(r'(?:createElement|el)\s*\(\s*["\']a["\']', js)
-    assert len(anchor_creations) == 2, f"Expected 2 gated <a> creations, found {anchor_creations}"
+    assert len(anchor_creations) == 3, f"Expected 3 gated <a> creations, found {anchor_creations}"
     href_assignments = re.findall(r"\.\s*href\s*=", js)
-    assert len(href_assignments) == 3, f"Unexpected .href assignments: {href_assignments}"
+    assert len(href_assignments) == 4, f"Unexpected .href assignments: {href_assignments}"
     assert "isSafeHttpUrl(liveUrl)" in js
     assert "isSafeProjectDownloadUrl(item.download_url)" in js
     assert "eval(" not in js

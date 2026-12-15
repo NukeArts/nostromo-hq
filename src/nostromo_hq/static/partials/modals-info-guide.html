@@ -1,0 +1,179 @@
+  <div
+    id="info-guide-backdrop"
+    class="project-modal-backdrop ig-modal-backdrop hidden"
+    aria-hidden="true"
+  >
+    <div
+      id="info-guide-modal"
+      class="project-modal ig-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ig-modal-title"
+      tabindex="-1"
+    >
+      <div class="project-modal-header ig-modal-header">
+        <div class="project-modal-title-group ig-title-group">
+          <h2 id="ig-modal-title" class="project-modal-title">Nostromo Guide</h2>
+          <span id="ig-modal-meta" class="panel-meta mono ig-meta">Quick reference</span>
+        </div>
+
+        <div class="project-modal-header-actions ig-header-actions">
+          <div
+            id="ig-tab-switch"
+            class="ig-tab-switch"
+            role="group"
+            aria-label="Nostromo Guide views"
+          >
+            <button
+              type="button"
+              id="ig-tab-tldr"
+              class="ig-tab-btn is-active"
+              aria-pressed="true"
+              aria-controls="ig-panel-tldr"
+              data-ig-tab="tldr"
+            >Quick TL;DR</button>
+            <button
+              type="button"
+              id="ig-tab-sheets"
+              class="ig-tab-btn"
+              aria-pressed="false"
+              aria-controls="ig-panel-sheets"
+              data-ig-tab="sheets"
+            >Info Sheets</button>
+          </div>
+
+          <button
+            type="button"
+            id="ig-modal-close"
+            class="btn-icon-ghost project-modal-close-btn"
+            aria-label="Close Nostromo Guide"
+            data-tooltip="Close (Esc)"
+          >×</button>
+        </div>
+      </div>
+
+      <div id="ig-modal-error" class="alert-banner alert-danger ig-modal-error hidden" role="alert"></div>
+
+      <div id="ig-modal-body" class="ig-modal-body">
+        <section
+          id="ig-panel-tldr"
+          class="ig-tab-panel ig-tldr-panel"
+          role="region"
+          aria-labelledby="ig-tab-tldr"
+        >
+          <div id="ig-tldr-grid" class="ig-tldr-grid" aria-live="polite">
+            <div class="ig-empty-state">Loading Nostromo Guide…</div>
+          </div>
+        </section>
+
+        <section
+          id="ig-panel-sheets"
+          class="ig-tab-panel ig-sheets-panel hidden"
+          role="region"
+          aria-labelledby="ig-tab-sheets"
+          data-ig-mobile-view="list"
+        >
+          <div id="ig-arch-section" class="ig-arch-section hidden" aria-labelledby="ig-arch-heading">
+            <div class="ig-section-head">
+              <h3 id="ig-arch-heading" class="ig-section-title">Architecture Sheets (A4)</h3>
+              <span id="ig-arch-count" class="ig-section-meta mono"></span>
+            </div>
+            <div id="ig-arch-grid" class="ig-arch-grid"></div>
+          </div>
+
+          <div id="ig-sheets-toolbar" class="ig-sheets-toolbar">
+            <div
+              id="ig-category-filters"
+              class="ig-category-filters"
+              role="group"
+              aria-label="Filter info sheets by category"
+            >
+              <button
+                type="button"
+                class="ig-cat-btn is-active"
+                data-ig-category="all"
+                aria-pressed="true"
+              >All</button>
+              <button
+                type="button"
+                class="ig-cat-btn"
+                data-ig-category="playbook"
+                aria-pressed="false"
+              >Playbook</button>
+              <button
+                type="button"
+                class="ig-cat-btn"
+                data-ig-category="roles"
+                aria-pressed="false"
+              >Roles</button>
+              <button
+                type="button"
+                class="ig-cat-btn"
+                data-ig-category="projects"
+                aria-pressed="false"
+              >Projects</button>
+            </div>
+
+            <div class="ig-search-wrap">
+              <input
+                type="search"
+                id="ig-sheets-search"
+                class="ig-search-input"
+                placeholder="Search info sheets…"
+                aria-label="Search info sheets"
+                autocomplete="off"
+                spellcheck="false"
+              >
+              <button
+                type="button"
+                id="ig-search-clear-btn"
+                class="btn-ghost ig-search-clear-btn hidden"
+                aria-label="Clear info sheets search"
+              >Clear</button>
+            </div>
+          </div>
+
+          <div id="ig-sheets-workspace" class="ig-sheets-workspace">
+            <div
+              id="ig-sheets-list-pane"
+              class="ig-sheets-list-pane"
+              role="region"
+              aria-label="Info sheets list"
+            >
+              <div id="ig-sheets-list" class="ig-sheets-list" aria-live="polite">
+                <div class="ig-empty-state">Loading info sheets…</div>
+              </div>
+            </div>
+
+            <div
+              id="ig-sheets-reader-pane"
+              class="ig-sheets-reader-pane"
+              role="region"
+              aria-label="Info sheet reader"
+            >
+              <div id="ig-mobile-back-bar" class="ig-mobile-back-bar">
+                <button
+                  type="button"
+                  id="ig-mobile-back-btn"
+                  class="btn-ghost ig-mobile-back-btn"
+                  aria-label="Back to info sheets list"
+                >← Back to sheets</button>
+              </div>
+
+              <div id="ig-reader-header" class="ig-reader-header hidden">
+                <div class="ig-reader-title-row">
+                  <h3 id="ig-reader-title" class="ig-reader-title"></h3>
+                  <span id="ig-reader-category" class="ig-category-chip"></span>
+                </div>
+                <p id="ig-reader-meta" class="ig-reader-meta mono"></p>
+              </div>
+
+              <div id="ig-reader-content" class="ig-reader-content md-preview">
+                <div class="ig-empty-state">Select an info sheet to read.</div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>

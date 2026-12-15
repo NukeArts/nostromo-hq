@@ -407,6 +407,9 @@
       ],
       [state.projectModalOpen, "__hqProjectModal", (options) => closeProjectOverviewModal(options)],
     ];
+    if (typeof handleInfoGuidePopstate === "function" && handleInfoGuidePopstate(evState)) {
+      return;
+    }
     for (const [isOpen, historyKey, close] of overlays) {
       if (isOpen && !evState[historyKey] && close) {
         close({ restoreFocus: true, fromPopstate: true });

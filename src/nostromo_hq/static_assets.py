@@ -102,6 +102,7 @@ CSS_BUNDLE_ORDER: tuple[str, ...] = (
     "quality-chain.css",
     "usage-quotas-modal.css",
     "overview-inspect-modal.css",
+    "info-guide-modal.css",
 )
 
 # Standalone page stylesheets served directly by their own HTML pages (excluded from styles.css).
@@ -200,6 +201,7 @@ JS_BUNDLE_ORDER: tuple[str, ...] = (
     "dependencies-cve-render.js",
     "quality-chain.js",
     "usage-quotas-modal.js",
+    "info-guide-modal.js",
     "design-studio-events.js",
 )
 

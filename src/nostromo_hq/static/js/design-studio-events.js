@@ -231,6 +231,7 @@
     if (typeof bindRefactorAuditLoopEvents === "function") bindRefactorAuditLoopEvents();
     if (typeof bindDependenciesEvents === "function") bindDependenciesEvents();
     if (typeof bindUsageQuotasEvents === "function") bindUsageQuotasEvents();
+    if (typeof bindInfoGuideEvents === "function") bindInfoGuideEvents();
 
     _bindDesignStudioModalChromeEvents();
     _bindDesignStudioInspirationEvents();

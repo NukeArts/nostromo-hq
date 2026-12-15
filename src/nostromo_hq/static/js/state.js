@@ -121,8 +121,10 @@
     dependenciesModalOpen: false,
     dependenciesHistoryPushed: false,
     usageQuotasModalOpen: false,
+    infoGuideModalOpen: false,
     overviewInspectModalOpen: false,
     usageQuotasHistoryPushed: false,
+    infoGuideHistoryPushed: false,
     uberAgent: {
       open: false,
       stateData: null,

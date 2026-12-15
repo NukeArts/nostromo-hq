@@ -6,6 +6,7 @@
     { dialogSelector: "#ref-audit-modal", headerSelector: ".project-modal-header", closeSelector: "#ref-audit-close" },
     { dialogSelector: "#dependencies-modal", headerSelector: ".project-modal-header", closeSelector: "#deps-modal-close" },
     { dialogSelector: "#usage-quotas-modal", headerSelector: ".project-modal-header", closeSelector: "#uq-modal-close" },
+    { dialogSelector: "#info-guide-modal", headerSelector: ".project-modal-header", closeSelector: "#ig-modal-close" },
     { dialogSelector: "#boss-dialogue-modal", headerSelector: ".boss-dialogue-modal-header", closeSelector: "#boss-dialogue-modal-close" },
     { dialogSelector: "#board-screenshot-lightbox .board-lightbox-dialog", headerSelector: ".board-lightbox-header", closeSelector: "#board-lightbox-close" },
   ];

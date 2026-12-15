@@ -57,6 +57,16 @@
           usageQuotasOpen = false;
         }
       }
+      let infoGuideOpen = Boolean(hasState && state.infoGuideModalOpen);
+      if (!infoGuideOpen) {
+        try {
+          infoGuideOpen = Boolean(
+            typeof infoGuideUi !== "undefined" && infoGuideUi && infoGuideUi.open
+          );
+        } catch (_err) {
+          infoGuideOpen = false;
+        }
+      }
       let reportModalOpen = false;
       try {
         reportModalOpen = Boolean(
@@ -79,6 +89,7 @@
           refOpen ||
           depsOpen ||
           usageQuotasOpen ||
+          infoGuideOpen ||
           reportModalOpen
       );
     }
@@ -172,7 +183,7 @@
 
   function popModalHistoryEntry(
     flagKey,
-    { fromPopstate = false, preserveNavigation = false } = {}
+    { fromPopstate = false, preserveNavigation = false, steps = 1 } = {}
   ) {
     if (fromPopstate || typeof window === "undefined" || !window.history) {
       return false;
@@ -183,12 +194,19 @@
     } catch (_err) {
       hasState = false;
     }
-    if (!preserveNavigation && typeof window.history.back === "function") {
+    const history = window.history;
+    const canTraverse =
+      steps === 1 ? typeof history.back === "function" : typeof history.go === "function";
+    if (!preserveNavigation && canTraverse) {
       if (hasState) {
         state.ignoringOverlayPopstate = true;
       }
       try {
-        window.history.back();
+        if (steps === 1) {
+          history.back();
+        } else {
+          history.go(-steps);
+        }
         return true;
       } catch (_backErr) {
         if (hasState) {
