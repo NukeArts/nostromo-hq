@@ -14,6 +14,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from nostromo_hq.collectors._errors import CollectorError
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_TIMELINE_HOURS = 24
@@ -38,13 +40,8 @@ _TRANSCRIPT_CACHE: dict[Path, tuple[int, int, _ParsedTranscript]] = {}
 _NET_COUNTERS_LOCK = threading.Lock()
 
 
-class TimelineQueryError(Exception):
+class TimelineQueryError(CollectorError):
     """Raised when timeline query parameters are invalid or inverted."""
-
-    def __init__(self, status_code: int, detail: str) -> None:
-        super().__init__(detail)
-        self.status_code = status_code
-        self.detail = detail
 
 
 @dataclass(frozen=True)

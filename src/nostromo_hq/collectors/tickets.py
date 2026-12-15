@@ -16,6 +16,7 @@ from urllib.request import Request, urlopen
 
 from pydantic import ValidationError
 
+from nostromo_hq.collectors._errors import CollectorError
 from nostromo_hq.collectors.ticket_estimator import (
     attach_estimate_to_ticket,
     attach_estimates_to_tickets,
@@ -59,13 +60,8 @@ def invalidate_tickets_overview_cache(base_url: str | None = None) -> None:
             _OVERVIEW_CACHE.pop(key, None)
 
 
-class TicketsServiceError(RuntimeError):
+class TicketsServiceError(CollectorError, RuntimeError):
     """Raised when a ticket detail or dialogue request fails against nostromo-tickets."""
-
-    def __init__(self, status_code: int, detail: str) -> None:
-        super().__init__(detail)
-        self.status_code = status_code
-        self.detail = detail
 
 
 def _extract_error_detail(raw_body: bytes, fallback: str) -> str:

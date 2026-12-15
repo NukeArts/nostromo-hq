@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+from nostromo_hq.collectors._errors import CollectorError
 from nostromo_hq.collectors._file_io import read_bounded_text
 from nostromo_hq.collectors.workspaces import (
     ProjectOverviewError,
@@ -156,13 +157,8 @@ MOOD_PRESET_DEFAULTS: dict[str, dict[str, Any]] = {
 DesignChatRunner = Callable[[list[str], Path, float], Awaitable[str] | str]
 
 
-class DesignStudioError(Exception):
+class DesignStudioError(CollectorError):
     """Domain error mapped cleanly to HTTP responses in FastAPI routes."""
-
-    def __init__(self, status_code: int, detail: str) -> None:
-        super().__init__(detail)
-        self.status_code = status_code
-        self.detail = detail
 
 
 def _resolve_safe_project(workspace_dir: Path, project_name: str) -> tuple[str, Path]:

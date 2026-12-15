@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 
 from nostromo_hq.collectors._audit_base import AuditError
+from nostromo_hq.collectors.tickets import TicketsServiceError
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.routes.facade import RouteFacade
 from nostromo_hq.routes.http_utils import read_bounded_json_object
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -120,15 +124,11 @@ def register_audit_route_set(
     crew_manager = app.state.crew_manager
     audit_manager = getattr(app.state, spec.manager_state_attr)
     loop_manager = getattr(app.state, spec.loop_manager_state_attr)
-    err_cls = spec.error_cls
     base = f"/api/projects/{{project_name}}/{spec.slug}"
 
     @app.get(base, name=f"get_project_{spec.slug.replace('-', '_')}_status")
     def _get_status(project_name: str) -> dict[str, object]:
-        try:
-            return audit_manager.get_status(project_name)
-        except err_cls as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        return audit_manager.get_status(project_name)
 
     @app.post(base, name=f"post_project_{spec.slug.replace('-', '_')}")
     async def _post_start(project_name: str, request: Request) -> dict[str, object]:
@@ -141,14 +141,11 @@ def register_audit_route_set(
                 status_code=409,
                 detail=f"A {spec.loop_conflict_label} is already running for '{project_name}'.",
             )
-        try:
-            if spec.supports_cross_check:
-                return audit_manager.start_audit(
-                    project_name, file_tickets=file_tickets, cross_check=cross_check
-                )
-            return audit_manager.start_audit(project_name, file_tickets=file_tickets)
-        except err_cls as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        if spec.supports_cross_check:
+            return audit_manager.start_audit(
+                project_name, file_tickets=file_tickets, cross_check=cross_check
+            )
+        return audit_manager.start_audit(project_name, file_tickets=file_tickets)
 
     @app.get(f"{base}/report", name=f"get_project_{spec.slug.replace('-', '_')}_report")
     def _get_report(project_name: str) -> dict[str, object]:
@@ -157,12 +154,10 @@ def register_audit_route_set(
             overview = facade.collect_tickets_overview(settings)
             if overview.status == "ok":
                 existing_tickets = list(overview.tickets)
-        except Exception:
+        except (TicketsServiceError, OSError, ValueError, RuntimeError) as exc:
+            logger.debug("Skipping ticket lookup for %s report: %s", project_name, exc)
             existing_tickets = []
-        try:
-            return audit_manager.get_report(project_name, existing_tickets=existing_tickets)
-        except err_cls as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        return audit_manager.get_report(project_name, existing_tickets=existing_tickets)
 
     @app.post(f"{base}/fix", name=f"post_project_{spec.slug.replace('-', '_')}_fix")
     async def _post_fix(project_name: str, request: Request) -> dict[str, object]:
@@ -170,24 +165,18 @@ def register_audit_route_set(
             request,
             invalid_object_detail=f"{spec.audit_label} fix payload must be a JSON object.",
         )
-        try:
-            return audit_manager.create_fix_tickets(
-                project_name,
-                finding_ids=finding_ids,
-                all_high_plus=all_high_plus,
-                scope=scope,
-                start_crew=start_crew,
-                crew_manager=crew_manager,
-            )
-        except err_cls as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        return audit_manager.create_fix_tickets(
+            project_name,
+            finding_ids=finding_ids,
+            all_high_plus=all_high_plus,
+            scope=scope,
+            start_crew=start_crew,
+            crew_manager=crew_manager,
+        )
 
     @app.get(f"{base}/loop", name=f"get_project_{spec.slug.replace('-', '_')}_loop")
     def _get_loop(project_name: str) -> dict[str, object]:
-        try:
-            return loop_manager.get_status(project_name)
-        except err_cls as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        return loop_manager.get_status(project_name)
 
     @app.post(
         f"{base}{spec.loop_start_suffix}",
@@ -206,20 +195,14 @@ def register_audit_route_set(
         extra: dict[str, bool] = (
             {"cross_check": True} if (spec.supports_cross_check and cross_check) else {}
         )
-        try:
-            return loop_manager.start_loop(
-                project_name,
-                target_severity=target_severity,
-                max_rounds=max_rounds,
-                stop_on_no_progress=stop_on_no_progress,
-                **extra,
-            )
-        except err_cls as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        return loop_manager.start_loop(
+            project_name,
+            target_severity=target_severity,
+            max_rounds=max_rounds,
+            stop_on_no_progress=stop_on_no_progress,
+            **extra,
+        )
 
     @app.post(f"{base}/loop/stop", name=f"post_project_{spec.slug.replace('-', '_')}_loop_stop")
     def _post_loop_stop(project_name: str) -> dict[str, object]:
-        try:
-            return loop_manager.stop_loop(project_name)
-        except err_cls as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        return loop_manager.stop_loop(project_name)

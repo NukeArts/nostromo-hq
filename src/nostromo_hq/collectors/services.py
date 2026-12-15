@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 from typing import Literal
 
+from nostromo_hq.collectors._errors import CollectorError
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import LocalServiceInfo, LocalServicesSnapshot
 
@@ -24,13 +25,12 @@ ServiceAction = Literal["start", "stop", "restart"]
 _ACTIONS: frozenset[str] = frozenset({"start", "stop", "restart"})
 
 
-class ServiceControlError(Exception):
+class ServiceControlError(CollectorError):
     """Raised when a service control request is rejected or fails."""
 
     def __init__(self, message: str, status_code: int = 400) -> None:
-        super().__init__(message)
+        super().__init__(status_code, message)
         self.message = message
-        self.status_code = status_code
 
 
 def _discover_user_service_units(systemd_user_dir: Path) -> list[str]:

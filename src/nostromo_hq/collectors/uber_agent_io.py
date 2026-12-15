@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
+from nostromo_hq.collectors._errors import CollectorError
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import (
     UberAgentStep,
@@ -65,13 +66,8 @@ TURN_1_PREAMBLE = (
 UberAgentRunner = Callable[[list[str], asyncio.Event], AsyncIterator[str | bytes]]
 
 
-class UberAgentError(Exception):
+class UberAgentError(CollectorError):
     """Domain error mapped cleanly to HTTP responses in FastAPI routes."""
-
-    def __init__(self, status_code: int, detail: str) -> None:
-        super().__init__(detail)
-        self.status_code = status_code
-        self.detail = detail
 
 
 def _now_iso() -> str:

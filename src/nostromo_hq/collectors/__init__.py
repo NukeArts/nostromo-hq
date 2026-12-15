@@ -1,5 +1,6 @@
 """Data collectors for nostromo-hq."""
 
+from nostromo_hq.collectors._errors import CollectorError
 from nostromo_hq.collectors.agents import collect_agents
 from nostromo_hq.collectors.audit_loops import collect_audit_loops
 from nostromo_hq.collectors.autopilot import (
@@ -104,6 +105,7 @@ from nostromo_hq.collectors.workspaces import (
 
 __all__ = [
     "AutopilotControlError",
+    "CollectorError",
     "CrewManager",
     "CveResearcherError",
     "CveResearcherManager",

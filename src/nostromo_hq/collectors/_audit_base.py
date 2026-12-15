@@ -27,6 +27,7 @@ from nostromo_hq.collectors._audit_parse import (
     _normalize_match_text,
     parse_audit_findings,
 )
+from nostromo_hq.collectors._errors import CollectorError
 from nostromo_hq.collectors._file_io import read_bounded_text
 from nostromo_hq.collectors.tickets import (
     TicketsServiceError,
@@ -43,13 +44,8 @@ _PROJECT_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 _MAX_REPORT_BYTES = 131072
 
 
-class AuditError(Exception):
+class AuditError(CollectorError):
     """Structured error raised for invalid project names, conflicts, or missing runner."""
-
-    def __init__(self, status_code: int, detail: str) -> None:
-        super().__init__(detail)
-        self.status_code = status_code
-        self.detail = detail
 
 
 @dataclass

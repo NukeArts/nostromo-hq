@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Query
 
-from nostromo_hq.collectors import TimelineQueryError, collect_timeline
+from nostromo_hq.collectors import collect_timeline
 from nostromo_hq.collectors.services import (
-    ServiceControlError,
     collect_local_services,
     control_local_service,
 )
@@ -61,16 +60,13 @@ def register_crew_and_timeline_routes(
             description="Optional ISO-8601 window end timestamp",
         ),
     ) -> TimelinePayload:
-        try:
-            return collect_timeline(
-                settings,
-                hours=hours,
-                start=start,
-                end=end,
-                standalone_runs=list_standalone_runs(),
-            )
-        except TimelineQueryError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        return collect_timeline(
+            settings,
+            hours=hours,
+            start=start,
+            end=end,
+            standalone_runs=list_standalone_runs(),
+        )
 
     @app.get("/api/agents", response_model=AgentsPayload)
     def get_agents() -> AgentsPayload:
@@ -106,7 +102,4 @@ def register_crew_and_timeline_routes(
 
     @app.post("/api/services/{service_name}/{action}")
     def control_service(service_name: str, action: str) -> dict[str, object]:
-        try:
-            return control_local_service(settings, service_name, action)
-        except ServiceControlError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+        return control_local_service(settings, service_name, action)

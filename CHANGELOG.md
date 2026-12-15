@@ -3,6 +3,10 @@
 All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
+
+### Changed
+- **Collector Error Consolidation (`TKT-0314`):** Added shared `CollectorError` base class across collector domain exceptions, registered a unified FastAPI exception handler to remove repetitive route `HTTPException` translation boilerplate, and narrowed broad `except Exception` handlers in quality chain, audit routes, and Uber Agent stop cleanup.
+
 ## [v0.13.0] — 2026-12-15
 
 ### Added
