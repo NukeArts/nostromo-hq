@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b1017">
+  <script>
+    (function () {
+      try {
+        var params = new URLSearchParams(window.location.search || "");
+        var qTheme = params.get("theme");
+        var qTextSize = params.get("textSize");
+        var dirtyUrl = false;
+        if (qTheme === "light" || qTheme === "dark") {
+          window.localStorage.setItem("nostromo-hq-theme", qTheme);
+          params.delete("theme");
+          dirtyUrl = true;
+        }
+        if (qTextSize === "large" || qTextSize === "normal") {
+          window.localStorage.setItem("nostromo-hq-text-size", qTextSize);
+          params.delete("textSize");
+          dirtyUrl = true;
+        }
+        if (dirtyUrl && window.history && typeof window.history.replaceState === "function") {
+          var qs = params.toString();
+          var clean = window.location.pathname + (qs ? "?" + qs : "") + (window.location.hash || "");
+          window.history.replaceState(null, "", clean);
+        }
+        var savedTheme = window.localStorage.getItem("nostromo-hq-theme");
+        var theme = savedTheme === "light" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", theme);
+        var cs = document.querySelector('meta[name="color-scheme"]');
+        if (cs) cs.setAttribute("content", theme);
+        var tc = document.querySelector('meta[name="theme-color"]');
+        if (tc) tc.setAttribute("content", theme === "light" ? "#f5f7fb" : "#0b1017");
+        var savedTextSize = window.localStorage.getItem("nostromo-hq-text-size");
+        if (savedTextSize === "large") {
+          document.documentElement.setAttribute("data-text-size", "large");
+        }
+      } catch (_err) {}
+    })();
+  </script>
+  <title>Nostromo Agent Specs — nostromo-hq</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b1017'/%3E%3Cpath d='M7 22V10h3.2l6.6 8.3V10H20v12h-3.1l-6.7-8.4V22H7zm15.2 0v-4.2H25V22h-2.8z' fill='%2358b8ff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/flow-markdown-prose.css">
+  <link rel="stylesheet" href="/static/css/agent-specs-page.css">
+</head>
+<body class="agent-specs-page" id="agent-specs-page" data-standalone="agent-specs">
+  <div class="agent-specs-shell">
+    <header class="agent-specs-topbar" role="banner">
+      <div class="agent-specs-brand-group">
+        <a
+          id="agent-specs-back-link"
+          class="agent-specs-btn agent-specs-back-link"
+          href="/"
+          aria-label="Back to nostromo-hq dashboard"
+        >← HQ</a>
+        <h1 class="agent-specs-title">Nostromo Agent Specs</h1>
+      </div>
+
+      <div class="agent-specs-topbar-controls" role="region" aria-label="Reader display controls">
+        <button
+          type="button"
+          id="agent-specs-text-size-btn"
+          class="agent-specs-btn agent-specs-text-size-btn"
+          aria-pressed="false"
+          aria-label="Use larger reading text size"
+        >A+</button>
+
+        <button
+          type="button"
+          id="agent-specs-theme-btn"
+          class="agent-specs-btn agent-specs-icon-btn"
+          aria-pressed="false"
+          aria-label="Switch to light theme"
+        >
+          <svg
+            id="agent-specs-icon-sun"
+            class="theme-svg"
+            viewBox="0 0 20 20"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="10" cy="10" r="3.5"></circle>
+            <line x1="10" y1="2.2" x2="10" y2="4.1"></line>
+            <line x1="10" y1="15.9" x2="10" y2="17.8"></line>
+            <line x1="2.2" y1="10" x2="4.1" y2="10"></line>
+            <line x1="15.9" y1="10" x2="17.8" y2="10"></line>
+            <line x1="4.5" y1="4.5" x2="5.8" y2="5.8"></line>
+            <line x1="14.2" y1="14.2" x2="15.5" y2="15.5"></line>
+            <line x1="15.5" y1="4.5" x2="14.2" y2="5.8"></line>
+            <line x1="5.8" y1="14.2" x2="4.5" y2="15.5"></line>
+          </svg>
+          <svg
+            id="agent-specs-icon-moon"
+            class="theme-svg hidden"
+            viewBox="0 0 20 20"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M16.2 12.1A6.5 6.5 0 0 1 7.9 3.8a6.6 6.6 0 1 0 8.3 8.3z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <nav class="agent-specs-nav" aria-label="Agent specifications">
+      <div
+        id="agent-specs-strip"
+        class="agent-specs-strip"
+        role="group"
+        aria-label="Select an agent specification"
+      ></div>
+    </nav>
+
+    <main class="agent-specs-main" role="main">
+      <div id="agent-specs-error" class="agent-specs-error hidden" role="alert"></div>
+
+      <article id="agent-specs-reader" class="agent-specs-reader" aria-live="polite">
+        <header class="agent-specs-reader-header">
+          <div class="agent-specs-reader-title-row">
+            <span
+              id="agent-specs-reader-dot"
+              class="agent-specs-role-dot"
+              data-role-color="global"
+              aria-hidden="true"
+            ></span>
+            <h2 id="agent-specs-reader-title" class="agent-specs-reader-title">Loading…</h2>
+            <code id="agent-specs-reader-source" class="agent-specs-source-chip mono"></code>
+          </div>
+          <p id="agent-specs-reader-tldr" class="agent-specs-reader-tldr"></p>
+        </header>
+
+        <div id="agent-specs-reader-body" class="agent-specs-reader-body md-prose">
+          <p class="md-empty">Loading live agent specifications…</p>
+        </div>
+      </article>
+    </main>
+  </div>
+
+  <script src="/static/js/markdown-parser.js" defer></script>
+  <script src="/static/js/markdown.js" defer></script>
+  <script src="/static/js/agent-specs-page.js" defer></script>
+</body>
+</html>

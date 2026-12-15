@@ -12,6 +12,7 @@
     themeIconMoon: document.getElementById("theme-icon-moon"),
     refreshBtn: document.getElementById("refresh-btn"),
     ticketsNavBtn: document.getElementById("tickets-nav-btn"),
+    agentSpecsNavBtn: document.getElementById("agent-specs-nav-btn"),
     bossOpenTicketsBtn: document.getElementById("boss-open-tickets-btn"),
     projectModalVersionBadge: document.getElementById("project-modal-version-badge"),
     projectModalDocsSection: document.getElementById("project-modal-docs-section"),

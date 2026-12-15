@@ -9,6 +9,8 @@ from pathlib import Path
 from nostromo_hq.static_assets import (
     CSS_BUNDLE_ORDER,
     JS_BUNDLE_ORDER,
+    STANDALONE_CSS_MODULES,
+    STANDALONE_JS_MODULES,
     read_bundled_js,
 )
 from tests._test_helpers import find_node_binary
@@ -204,8 +206,12 @@ def test_godel_manifest_bijection_and_cascade_ordering_invariants() -> None:
     assert len(CSS_BUNDLE_ORDER) == len(set(CSS_BUNDLE_ORDER))
     assert len(JS_BUNDLE_ORDER) == len(set(JS_BUNDLE_ORDER))
 
-    css_disk = sorted(p.name for p in CSS_DIR.glob("*.css"))
-    js_disk = sorted(p.relative_to(JS_DIR).as_posix() for p in JS_DIR.rglob("*.js"))
+    css_disk = sorted(p.name for p in CSS_DIR.glob("*.css") if p.name not in STANDALONE_CSS_MODULES)
+    js_disk = sorted(
+        p.relative_to(JS_DIR).as_posix()
+        for p in JS_DIR.rglob("*.js")
+        if p.relative_to(JS_DIR).as_posix() not in STANDALONE_JS_MODULES
+    )
     assert sorted(CSS_BUNDLE_ORDER) == css_disk
     assert sorted(JS_BUNDLE_ORDER) == js_disk
 

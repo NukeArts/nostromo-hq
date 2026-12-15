@@ -104,6 +104,9 @@ CSS_BUNDLE_ORDER: tuple[str, ...] = (
     "overview-inspect-modal.css",
 )
 
+# Standalone page stylesheets served directly by their own HTML pages (excluded from styles.css).
+STANDALONE_CSS_MODULES: frozenset[str] = frozenset({"agent-specs-page.css"})
+
 # Explicit JS module load order for ``src/nostromo_hq/static/js/``.
 # Modules listed here are concatenated first inside the bundle IIFE in this exact
 # sequence; any unlisted ``*.js`` files (e.g. in isolated test fixtures) are
@@ -200,6 +203,9 @@ JS_BUNDLE_ORDER: tuple[str, ...] = (
     "design-studio-events.js",
 )
 
+# Standalone page scripts served directly by their own HTML pages (excluded from app.js).
+STANDALONE_JS_MODULES: frozenset[str] = frozenset({"agent-specs-page.js"})
+
 
 def _hash_bytes(data: bytes) -> str:
     """Compute a deterministic 8-char lowercase SHA-256 digest."""
@@ -294,6 +300,7 @@ def _assemble_bundle(
     wrap_iife: bool = False,
     manifest_order: tuple[str, ...] | None = None,
     allow_nested: bool | None = None,
+    excluded_names: frozenset[str] = frozenset(),
 ) -> tuple[bytes, str] | None:
     """Assemble and cache a modular static bundle (or fall back to a single file)."""
     resolved_dir = static_dir.resolve()
@@ -301,6 +308,8 @@ def _assemble_bundle(
     nested_allowed = (kind == "js") if allow_nested is None else allow_nested
     if subdir.is_dir() and not subdir.is_symlink():
         by_rel = _discover_bundle_files(resolved_dir, subdir, suffix, allow_nested=nested_allowed)
+        if excluded_names:
+            by_rel = {rel: path for rel, path in by_rel.items() if rel not in excluded_names}
         if manifest_order:
             ordered: list[Path] = []
             seen: set[str] = set()
@@ -363,6 +372,7 @@ def get_bundled_js(static_dir: Path) -> tuple[bytes, str] | None:
         wrap_iife=True,
         manifest_order=JS_BUNDLE_ORDER,
         allow_nested=True,
+        excluded_names=STANDALONE_JS_MODULES,
     )
 
 
@@ -377,6 +387,7 @@ def get_bundled_css(static_dir: Path) -> tuple[bytes, str] | None:
         wrap_iife=False,
         manifest_order=CSS_BUNDLE_ORDER,
         allow_nested=False,
+        excluded_names=STANDALONE_CSS_MODULES,
     )
 
 

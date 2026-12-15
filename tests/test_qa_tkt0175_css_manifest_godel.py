@@ -15,6 +15,7 @@ from nostromo_hq import app as app_module
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.static_assets import (
     CSS_BUNDLE_ORDER,
+    STANDALONE_CSS_MODULES,
     _assemble_bundle,
     clear_static_asset_cache,
     get_bundled_css,
@@ -45,7 +46,11 @@ def test_godel_probe1_direct_git_main_tree_byte_parity_and_alphabetical_divergen
 
     # Alphabetical sorting of semantic filenames MUST diverge from CSS_BUNDLE_ORDER
     # (proves manifest_order actively preserves cascade order rather than matching alpha order).
-    alpha_names = sorted(p.name for p in CSS_DIR.iterdir() if p.is_file() and p.suffix == ".css")
+    alpha_names = sorted(
+        p.name
+        for p in CSS_DIR.iterdir()
+        if p.is_file() and p.suffix == ".css" and p.name not in STANDALONE_CSS_MODULES
+    )
     assert tuple(alpha_names) != CSS_BUNDLE_ORDER
     alpha_bytes = b"".join((CSS_DIR / name).read_bytes() for name in alpha_names)
     assert hashlib.sha256(alpha_bytes).hexdigest() != head_sha64

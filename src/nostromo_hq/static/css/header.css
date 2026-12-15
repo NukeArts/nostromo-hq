@@ -127,6 +127,12 @@
   display: none;
 }
 
+.agent-specs-nav-trigger {
+  text-decoration: none;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .live-refresh-pill {
   display: inline-flex;
   align-items: center;

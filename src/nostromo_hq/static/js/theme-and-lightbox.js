@@ -277,6 +277,15 @@
         openTicketInTracker("", { newTab });
       });
     }
+    if (els.agentSpecsNavBtn) {
+      els.agentSpecsNavBtn.addEventListener("click", (event) => {
+        if (event && typeof event.preventDefault === "function") {
+          event.preventDefault();
+        }
+        const newTab = Boolean(event && (event.ctrlKey || event.metaKey || event.shiftKey));
+        openAgentSpecsPage({ newTab });
+      });
+    }
     if (els.bossOpenTicketsBtn) {
       els.bossOpenTicketsBtn.addEventListener("click", (event) => {
         const key = els.bossOpenTicketsBtn.dataset ? els.bossOpenTicketsBtn.dataset.ticketKey : "";

@@ -15,6 +15,7 @@ from nostromo_hq import static_assets
 from nostromo_hq.app import create_app
 from nostromo_hq.static_assets import (
     JS_BUNDLE_ORDER,
+    STANDALONE_JS_MODULES,
     _assemble_bundle,
     clear_static_asset_cache,
     get_bundled_js,
@@ -39,7 +40,9 @@ def test_js_bundle_order_manifest_bidirectional_parity() -> None:
     disk_files = sorted(
         p.relative_to(JS_DIR).as_posix()
         for p in JS_DIR.rglob("*.js")
-        if p.is_file() and not p.is_symlink()
+        if p.is_file()
+        and not p.is_symlink()
+        and p.relative_to(JS_DIR).as_posix() not in STANDALONE_JS_MODULES
     )
     assert len(JS_BUNDLE_ORDER) == len(set(JS_BUNDLE_ORDER)), "Duplicate entries in JS_BUNDLE_ORDER"
     assert JS_BUNDLE_ORDER.index("modal-scroll-lock.js") + 1 == JS_BUNDLE_ORDER.index(

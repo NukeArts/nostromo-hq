@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from nostromo_hq.static_assets import CSS_BUNDLE_ORDER, JS_BUNDLE_ORDER
+from nostromo_hq.static_assets import (
+    CSS_BUNDLE_ORDER,
+    JS_BUNDLE_ORDER,
+    STANDALONE_CSS_MODULES,
+)
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "src" / "nostromo_hq" / "static"
 JS_DIR = STATIC_DIR / "js"
@@ -68,7 +72,7 @@ def test_stranded_js_slices_are_gone_from_original_hosts() -> None:
 
 
 def test_no_compound_and_css_modules_and_manifest_parity() -> None:
-    disk = sorted(p.name for p in CSS_DIR.glob("*.css"))
+    disk = sorted(p.name for p in CSS_DIR.glob("*.css") if p.name not in STANDALONE_CSS_MODULES)
     assert sorted(CSS_BUNDLE_ORDER) == disk
     compound = [n for n in disk if "-and-" in n]
     assert compound == [], f"compound grab-bag stylesheets remain: {compound}"

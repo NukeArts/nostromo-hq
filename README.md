@@ -1,6 +1,6 @@
 # nostromo-hq
 
-<!-- AUTO:VERSION --> **Current Version:** `v0.13.3` <!-- /AUTO:VERSION -->
+<!-- AUTO:VERSION --> **Current Version:** `v0.14.0` <!-- /AUTO:VERSION -->
 
 Lightweight, read-only local operational dashboard for the `nostromo` host and agent ecosystem.
 
@@ -8,6 +8,7 @@ Lightweight, read-only local operational dashboard for the `nostromo` host and a
 
 - **Active Crews & Activity Timeline** — live crew cards in Overview and Boss show the current stage, elapsed time, and full model and effort labels on desktop and mobile. The compact ManicTime-style zoomable/pannable horizontal Activity Timeline (`GET /api/timeline`) shows System busy/idle gaps, color-coded per-crew stage bars, Cloud AI vs. Local compute split (read-only cached `transcript.jsonl` parsing), non-loopback network RX/TX transfer (`/proc/net/dev`), micro-tooltips, and click-to-jump to tickets in the Boss tab. Selecting a range moves to the live edge immediately, and **Now** returns there after panning into history at any zoom level. Widening the viewport until the timeline fits also returns it to live.
 - **Usage & Quotas** — open from Quotas in the mobile top bar or from Active Crews on desktop to see provider headroom and per-crew token usage.
+- **Phone-Friendly Agent Specs (`/agent-specs`)** — standalone, read-only Markdown reader linked from the top-bar **Agent Specs** button (`GET /agent-specs`, `GET /api/info-guide/specs`, `GET /api/info-guide/specs/{spec_id}`) serving all 12 allowlisted live agent specifications (`~/.gemini/GEMINI.md` and `~/.gemini/workflows/*.md`) in factory order with 2-column mobile touch buttons, hash deep-linking (`#boss`, `#lab-test`, etc.), `A+`/`A−` reading size toggle, and Dark/Light theme sync.
 - **Host & Cgroup Metrics** — live CPU, memory, root disk, and cgroup v2 limits via `host-pulse --format json`, plus a 7-day Health Metrics Historical Report modal (`GET /api/metrics/report`, `GET /api/metrics/history`, `GET /api/metrics/llm-correlation`, `GET /api/metrics/model-benchmark`). The **LLM Activity vs. Local Spikes** and **Active Models Timeline** charts use the same time buckets as the recorded host samples, followed by the **Model Performance Scorecard** comparing Gemini, OpenAI Codex, and Claude outcomes across `All`, `Dev`, `QA`, and `UI` roles. The modal scrolls through both the charts and the period table.
 - **Workspace Projects & External Libraries Inventory (SBOM)** — scans `~/workspace/*` for Git branch, clean/dirty state (with inline color-coded unified git diffs, Stash, and 2-step Discard), last commit, `.agent-board/` files, design mode badges (`Pragmatic · Dark`, `Pragmatic · Light`, or `Custom`), on-demand Security Audits (optional `cross_check` 3-model Gemini + Claude + Codex run with Adjudicator via the `3-Model` toggle) plus bounded autonomous **Security Harden Loops** (`/api/projects/{project}/security-audit/loop` and `/loop/stop`), on-demand **Refactor Audits** (`.agent-board/REFACTOR_AUDIT.md`) plus bounded autonomous **Refactor Until Clean** loops (`Audit → Fix → Re-Audit → Clean`) with a Dev ↔ QA style **WORKFLOW** node graph (`/api/projects/{project}/refactor-audit`, `/report`, `/fix`, `/loop`, `/loop/start`, `/loop/stop`), and a read-only polyglot **External Libraries & Supply-Chain Inventory** modal (`GET /api/dependencies`, `GET /api/dependencies/export?format=cyclonedx|csv`) covering PyPI, npm, Go, crates.io, Maven/Gradle, Containers, and HTML CDN references with cross-project version-drift detection and 1-click CycloneDX 1.5 JSON / RFC-4180 CSV SBOM downloads.
 - **Project Design Studio Wizard** — viewport-bounded modal accessible from `#ui-designer`, every Workspace Project card, and the Project Overview modal to switch between Pragmatic Dark/Light defaults or author a custom `.design/BRAND.md` with reference screenshots (`.design/refs/`), read-only UI Designer chat consultation, live Brand Brief preview, and optional restyle ticket creation (`/api/projects/{project}/design`, `/refs`, `/chat`, `/brand`).
@@ -46,6 +47,7 @@ By default, the server binds to `http://127.0.0.1:8080`.
 | — | `NOSTROMO_HQ_CREW_TIMELINE_FILE` | `~/.local/share/nostromo-hq/crew-timeline.jsonl` |
 | — | `NOSTROMO_HQ_TRANSCRIPTS_DIR` | `~/.gemini/antigravity-cli/brain` |
 | — | `NOSTROMO_HQ_IDE_BRAIN_DIR` | `~/.gemini/antigravity/brain` |
+| — | `NOSTROMO_HQ_GEMINI_DIR` | `~/.gemini` |
 | — | `NOSTROMO_HQ_PROC_NET_DEV_FILE` | `/proc/net/dev` |
 | — | `NOSTROMO_HQ_NET_COUNTERS_FILE` | `~/.local/share/nostromo-hq/net-counters.jsonl` |
 | — | `NOSTROMO_HQ_SECURITY_LOOPS_DIR` | `~/.local/share/nostromo-hq/security-loops` |

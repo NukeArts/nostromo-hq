@@ -68,6 +68,7 @@ from nostromo_hq.routes import (
     register_dashboard_routes,
     register_dependencies_routes,
     register_design_studio_routes,
+    register_info_guide_routes,
     register_metrics_routes,
     register_project_git_routes,
     register_quality_chain_routes,
@@ -375,7 +376,7 @@ def _configure_middleware(app: FastAPI, settings: DashboardSettings) -> None:
     expected_auth_token = normalize_auth_token(settings.auth_token)
 
     def _apply_response_headers(response: Response, path: str) -> Response:
-        if path == "/" or path.startswith("/static/"):
+        if path in {"/", "/agent-specs"} or path.startswith("/static/"):
             response.headers["Cache-Control"] = "no-cache"
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
@@ -525,5 +526,6 @@ def create_app(
     register_dependencies_routes(app, settings=resolved_settings)
     register_quality_chain_routes(app)
     register_usage_quotas_routes(app, settings=resolved_settings)
+    register_info_guide_routes(app, settings=resolved_settings, static_dir=STATIC_DIR)
     register_dashboard_routes(app, settings=resolved_settings, facade=facade)
     return app

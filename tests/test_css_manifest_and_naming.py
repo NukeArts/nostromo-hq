@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from nostromo_hq.app import create_app
 from nostromo_hq.static_assets import (
     CSS_BUNDLE_ORDER,
+    STANDALONE_CSS_MODULES,
     clear_static_asset_cache,
     get_bundled_css,
     render_index_html,
@@ -29,7 +30,11 @@ _STALE_NUMBERED_CSS_RE = re.compile(r"\b\d{2}-[a-zA-Z0-9_-]+\.css\b")
 
 def test_css_bundle_order_manifest_bidirectional_parity() -> None:
     """CSS_BUNDLE_ORDER and static/css/*.css must have exact 1:1 parity with no duplicates."""
-    disk_files = sorted(p.name for p in CSS_DIR.iterdir() if p.is_file() and p.suffix == ".css")
+    disk_files = sorted(
+        p.name
+        for p in CSS_DIR.iterdir()
+        if p.is_file() and p.suffix == ".css" and p.name not in STANDALONE_CSS_MODULES
+    )
     assert len(CSS_BUNDLE_ORDER) == len(set(CSS_BUNDLE_ORDER)), (
         "Duplicate entries in CSS_BUNDLE_ORDER"
     )

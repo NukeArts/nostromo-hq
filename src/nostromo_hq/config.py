@@ -26,6 +26,7 @@ DEFAULT_CREW_TIMELINE_PATH = (
 )
 DEFAULT_TRANSCRIPTS_DIR = Path.home() / ".gemini" / "antigravity-cli" / "brain"
 DEFAULT_IDE_BRAIN_DIR = Path.home() / ".gemini" / "antigravity" / "brain"
+DEFAULT_GEMINI_DIR = Path.home() / ".gemini"
 DEFAULT_CODEX_SESSIONS_DIR = Path.home() / ".codex" / "sessions"
 DEFAULT_PROC_NET_DEV_PATH = Path("/proc/net/dev")
 DEFAULT_NET_COUNTERS_PATH = Path.home() / ".local" / "share" / "nostromo-hq" / "net-counters.jsonl"
@@ -153,6 +154,7 @@ class DashboardSettings(BaseModel):
     runs_jsonl_path: Path | None = None
     transcripts_dir: Path = Field(default_factory=lambda: DEFAULT_TRANSCRIPTS_DIR)
     ide_brain_dir: Path = Field(default_factory=lambda: DEFAULT_IDE_BRAIN_DIR)
+    gemini_dir: Path = Field(default_factory=lambda: DEFAULT_GEMINI_DIR)
     codex_sessions_dir: Path = Field(default_factory=lambda: DEFAULT_CODEX_SESSIONS_DIR)
     proc_net_dev_path: Path = Field(default_factory=lambda: DEFAULT_PROC_NET_DEV_PATH)
     net_counters_path: Path = Field(default_factory=lambda: DEFAULT_NET_COUNTERS_PATH)
@@ -227,6 +229,7 @@ class DashboardSettings(BaseModel):
             ),
             transcripts_dir=_env_path("NOSTROMO_HQ_TRANSCRIPTS_DIR", DEFAULT_TRANSCRIPTS_DIR),
             ide_brain_dir=_env_path("NOSTROMO_HQ_IDE_BRAIN_DIR", DEFAULT_IDE_BRAIN_DIR),
+            gemini_dir=_env_path("NOSTROMO_HQ_GEMINI_DIR", DEFAULT_GEMINI_DIR),
             codex_sessions_dir=_env_path(
                 "NOSTROMO_HQ_CODEX_SESSIONS_DIR", DEFAULT_CODEX_SESSIONS_DIR
             ),

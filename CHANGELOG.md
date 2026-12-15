@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.14.0] — 2026-12-15
+
+### Added
+- **Dedicated Phone-Friendly Agent Specs Page (`TKT-0322`):** Added a standalone `/agent-specs` page, top-bar **Agent Specs** button, and read-only allowlisted `/api/info-guide/specs` API serving all 12 live agent specifications (`GEMINI.md` + 11 `workflows/*.md` files) in factory order with 2-column mobile touch buttons, hash deep-linking, DOM-only Markdown rendering, `A+`/`A−` reading size toggle, and Dark/Light theme sync.
+
 ## [v0.13.3] — 2026-12-15
 
 ### Added

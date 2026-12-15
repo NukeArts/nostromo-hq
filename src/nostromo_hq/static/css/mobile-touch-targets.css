@@ -47,7 +47,8 @@
     height: auto;
   }
 
-  .tickets-nav-trigger {
+  .tickets-nav-trigger,
+  .agent-specs-nav-trigger {
     min-height: 36px;
     height: auto;
   }

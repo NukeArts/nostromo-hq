@@ -9,6 +9,7 @@ from nostromo_hq.routes.dashboard import register_dashboard_routes
 from nostromo_hq.routes.dependencies import register_dependencies_routes
 from nostromo_hq.routes.design_studio import register_design_studio_routes
 from nostromo_hq.routes.facade import AppModuleFacade, RouteFacade
+from nostromo_hq.routes.info_guide import register_info_guide_routes
 from nostromo_hq.routes.metrics import register_metrics_routes
 from nostromo_hq.routes.operations import register_operations_routes
 from nostromo_hq.routes.project_git import register_project_git_routes
@@ -30,6 +31,7 @@ __all__ = [
     "register_dashboard_routes",
     "register_dependencies_routes",
     "register_design_studio_routes",
+    "register_info_guide_routes",
     "register_metrics_routes",
     "register_operations_routes",
     "register_project_git_routes",
