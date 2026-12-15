@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 from fastapi import Body, FastAPI, HTTPException, Query, Response
 
-from nostromo_hq.collectors.cve_researcher import CveResearcherError, CveResearcherManager
+from nostromo_hq.collectors.cve_researcher import CveResearcherManager
 from nostromo_hq.collectors.cve_watchdog import remediate_version_drift
 from nostromo_hq.collectors.dependencies import (
     DependenciesError,
@@ -59,8 +59,6 @@ def _handle_get_dependencies(
 ) -> DependenciesPayload:
     try:
         payload = collect_dependencies(settings, project=project)
-    except DependenciesError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -103,8 +101,6 @@ def _handle_export_dependencies_sbom(
             drift_only=drift_only,
             query=query,
         )
-    except DependenciesError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -137,14 +133,11 @@ def _handle_start_cve_scan(
     req = payload or CveScanRequest()
     cleaned_project = _validate_optional_project(req.project)
     cve_mgr = _get_cve_manager(app, settings)
-    try:
-        return cve_mgr.start_scan(
-            trigger=req.trigger,
-            project=cleaned_project,
-            force_refresh=req.force_refresh,
-        )
-    except CveResearcherError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    return cve_mgr.start_scan(
+        trigger=req.trigger,
+        project=cleaned_project,
+        force_refresh=req.force_refresh,
+    )
 
 
 def _handle_create_cve_tickets(
@@ -166,10 +159,7 @@ def _handle_remediate_drift(
     settings: DashboardSettings,
     payload: DriftRemediateRequest,
 ) -> DriftRemediateResponse:
-    try:
-        return remediate_version_drift(settings, payload)
-    except DependenciesError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    return remediate_version_drift(settings, payload)
 
 
 def register_dependencies_routes(

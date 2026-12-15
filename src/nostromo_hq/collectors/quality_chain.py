@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from nostromo_hq.collectors._errors import CollectorError
 from nostromo_hq.collectors._loop_resume import (
     DEFAULT_MAX_ROUNDS,
     DEFAULT_TARGET_SEVERITY,
@@ -427,13 +428,13 @@ class QualityChainManager:
                 else:
                     started.append(proj)
                     running_count += 1
-            except QualityChainError as exc:
-                if exc.status_code == 409:
+            except (QualityChainError, OSError, ValueError, RuntimeError) as exc:
+                if isinstance(exc, QualityChainError) and exc.status_code == 409:
                     skipped_busy.append(proj)
                 else:
-                    errors[proj] = exc.detail
-            except Exception as exc:  # pragma: no cover - defensive
-                errors[proj] = str(exc)[:240]
+                    if not isinstance(exc, QualityChainError):
+                        logger.warning("Overnight chain start failed for %s: %s", proj, exc)
+                    errors[proj] = str(exc)[:240]
 
         return QualityChainOvernightResponse(
             started=started,
@@ -497,13 +498,13 @@ class QualityChainManager:
                 **({"cross_check": True} if spec.cross_check else {}),
             )
             return True
-        except Exception as exc:
-            if getattr(exc, "status_code", None) == 409:
+        except (CollectorError, OSError, ValueError, RuntimeError) as exc:
+            if isinstance(exc, CollectorError) and exc.status_code == 409:
                 return True
-            msg = getattr(exc, "detail", None) or str(exc) or f"{spec.stage_name} start failed."
-            self._mark_stage_failed_and_finalize(
-                spec.proj, spec.token, spec.stage_name, str(msg)[:240]
-            )
+            if not isinstance(exc, CollectorError):
+                logger.warning("Stage %s failed for %s: %s", spec.stage_name, spec.proj, exc)
+            msg = str(exc) or f"{spec.stage_name} start failed."
+            self._mark_stage_failed_and_finalize(spec.proj, spec.token, spec.stage_name, msg[:240])
             return False
 
     def _complete_clean_loop_stage(
@@ -642,12 +643,14 @@ class QualityChainManager:
                     continue
                 report = self._cve_mgr.run_scan_sync(trigger=cve_trigger, project=proj)
                 break
-            except Exception as exc:
-                if getattr(exc, "status_code", None) == 409:
+            except (CollectorError, OSError, ValueError, RuntimeError) as exc:
+                if isinstance(exc, CollectorError) and exc.status_code == 409:
                     stop_ev.wait(timeout=self._poll_interval_sec)
                     continue
-                msg = getattr(exc, "detail", None) or str(exc) or "CVE scan failed."
-                self._mark_stage_failed_and_finalize(proj, token, "cve", str(msg)[:240])
+                if not isinstance(exc, CollectorError):
+                    logger.warning("Quality chain CVE scan failed for %s: %s", proj, exc)
+                msg = str(exc) or "CVE scan failed."
+                self._mark_stage_failed_and_finalize(proj, token, "cve", msg[:240])
                 return False
 
         if stop_ev.is_set() or report is None:

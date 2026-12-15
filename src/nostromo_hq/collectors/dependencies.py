@@ -10,6 +10,7 @@ from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
+from nostromo_hq.collectors._errors import CollectorError
 from nostromo_hq.collectors.dependencies_parsers import (
     ECOSYSTEM_ORDER,
     RawDependency,
@@ -101,13 +102,8 @@ _LOCKFILE_MANIFEST_NAMES = frozenset(
 )
 
 
-class DependenciesError(Exception):
+class DependenciesError(CollectorError):
     """Raised when a dependency scan or export query parameter is invalid or missing."""
-
-    def __init__(self, status_code: int, detail: str) -> None:
-        super().__init__(detail)
-        self.status_code = status_code
-        self.detail = detail
 
 
 def _now_iso() -> str:

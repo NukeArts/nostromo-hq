@@ -15,6 +15,7 @@ from pathlib import Path
 from types import ModuleType
 from urllib.parse import quote
 
+from nostromo_hq.collectors._errors import CollectorError
 from nostromo_hq.models import (
     CrewRunsPayload,
     ProjectActiveCrew,
@@ -27,13 +28,8 @@ from nostromo_hq.models import (
 logger = logging.getLogger(__name__)
 
 
-class ProjectOverviewError(Exception):
+class ProjectOverviewError(CollectorError):
     """Raised when a project overview or download request is invalid or missing."""
-
-    def __init__(self, status_code: int, detail: str) -> None:
-        super().__init__(detail)
-        self.status_code = status_code
-        self.detail = detail
 
 
 def _get_ws_mod() -> ModuleType:

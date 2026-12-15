@@ -5,7 +5,6 @@ from __future__ import annotations
 from fastapi import FastAPI, HTTPException, status
 
 from nostromo_hq.collectors import (
-    AutopilotControlError,
     OvernightPoolError,
     load_overnight_pool_state,
     record_overnight_user_activity,
@@ -49,10 +48,7 @@ def register_autopilot_routes(
 
     @app.post("/api/autopilot", response_model=AutopilotStatus)
     def update_autopilot(payload: AutopilotToggleRequest) -> AutopilotStatus:
-        try:
-            return set_autopilot_enabled(settings, payload.enabled)
-        except AutopilotControlError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        return set_autopilot_enabled(settings, payload.enabled)
 
     @app.post(
         "/api/autopilot/trigger",
@@ -60,10 +56,7 @@ def register_autopilot_routes(
         status_code=status.HTTP_202_ACCEPTED,
     )
     def trigger_autopilot() -> AutopilotStatus:
-        try:
-            return trigger_autopilot_sweep(settings)
-        except AutopilotControlError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        return trigger_autopilot_sweep(settings)
 
     @app.get("/api/autopilot/overnight", response_model=OvernightPoolState)
     def get_overnight_pool() -> OvernightPoolState:

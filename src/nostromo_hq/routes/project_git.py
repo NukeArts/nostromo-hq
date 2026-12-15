@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 
 from nostromo_hq.collectors import (
     CrewManager,
-    ProjectOverviewError,
     get_project_git_diff,
     run_project_git_action,
 )
@@ -36,10 +35,7 @@ def register_project_git_routes(
         response_model=ProjectGitDiffResponse,
     )
     def api_project_git_diff(project_name: str) -> ProjectGitDiffResponse:
-        try:
-            return get_project_git_diff(settings, project_name)
-        except ProjectOverviewError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        return get_project_git_diff(settings, project_name)
 
     @app.post(
         "/api/projects/{project_name}/git/stash",
@@ -47,10 +43,7 @@ def register_project_git_routes(
     )
     def api_project_git_stash(project_name: str) -> ProjectGitActionResponse:
         active = _active_crew_projects(crew_manager)
-        try:
-            return run_project_git_action(settings, project_name, "stash", active_projects=active)
-        except ProjectOverviewError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        return run_project_git_action(settings, project_name, "stash", active_projects=active)
 
     @app.post(
         "/api/projects/{project_name}/git/discard",
@@ -58,7 +51,4 @@ def register_project_git_routes(
     )
     def api_project_git_discard(project_name: str) -> ProjectGitActionResponse:
         active = _active_crew_projects(crew_manager)
-        try:
-            return run_project_git_action(settings, project_name, "discard", active_projects=active)
-        except ProjectOverviewError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        return run_project_git_action(settings, project_name, "discard", active_projects=active)

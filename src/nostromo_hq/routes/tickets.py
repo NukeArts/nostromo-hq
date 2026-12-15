@@ -54,7 +54,7 @@ def register_tickets_routes(
 
     @app.get("/api/tickets/{ticket_id}", response_model=TicketDetailProxy)
     def get_ticket_detail(ticket_id: str) -> TicketDetailProxy:
-        return _call_tickets_action(lambda: fetch_ticket_detail(settings, ticket_id))
+        return fetch_ticket_detail(settings, ticket_id)
 
     @app.post(
         "/api/tickets/{ticket_id}/dialogue",
@@ -65,28 +65,28 @@ def register_tickets_routes(
         ticket_id: str,
         payload: TicketDialogueMessageCreate,
     ) -> TicketContextEntry:
-        return _call_tickets_action(lambda: post_ticket_dialogue(settings, ticket_id, payload))
+        return post_ticket_dialogue(settings, ticket_id, payload)
 
     @app.patch("/api/tickets/{ticket_id}/status", response_model=TicketDetailProxy)
     def patch_ticket_status(ticket_id: str, payload: TicketStatusUpdate) -> TicketDetailProxy:
-        return _call_tickets_action(lambda: update_ticket_status(settings, ticket_id, payload))
+        return update_ticket_status(settings, ticket_id, payload)
 
     @app.post("/api/tickets/{ticket_id}/bump", response_model=TicketDetailProxy)
     def post_ticket_bump(ticket_id: str) -> TicketDetailProxy:
-        return _call_tickets_action(lambda: facade.bump_ticket(settings, ticket_id))
+        return facade.bump_ticket(settings, ticket_id)
 
     @app.post("/api/tickets/{ticket_id}/unbump", response_model=TicketDetailProxy)
     def post_ticket_unbump(ticket_id: str) -> TicketDetailProxy:
-        return _call_tickets_action(lambda: facade.unbump_ticket(settings, ticket_id))
+        return facade.unbump_ticket(settings, ticket_id)
 
     @app.post("/api/tickets/{ticket_id}/overnight", response_model=TicketDetailProxy)
     def post_ticket_overnight(ticket_id: str) -> TicketDetailProxy:
-        return _call_tickets_action(lambda: facade.set_ticket_overnight(settings, ticket_id))
+        return facade.set_ticket_overnight(settings, ticket_id)
 
     @app.delete("/api/tickets/{ticket_id}/overnight", response_model=TicketDetailProxy)
     @app.post("/api/tickets/{ticket_id}/overnight/remove", response_model=TicketDetailProxy)
     def remove_ticket_from_overnight(ticket_id: str) -> TicketDetailProxy:
-        return _call_tickets_action(lambda: facade.remove_ticket_overnight(settings, ticket_id))
+        return facade.remove_ticket_overnight(settings, ticket_id)
 
     @app.post(
         "/api/tickets/{ticket_id}/start-crew",
@@ -97,6 +97,4 @@ def register_tickets_routes(
         ticket_id: str,
         payload: CrewStartRequest | None = None,
     ) -> CrewRunInfo:
-        return _call_tickets_action(
-            lambda: crew_manager.start_for_ticket(ticket_id, payload or CrewStartRequest())
-        )
+        return crew_manager.start_for_ticket(ticket_id, payload or CrewStartRequest())

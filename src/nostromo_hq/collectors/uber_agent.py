@@ -505,10 +505,10 @@ class UberAgentManager:
                 await asyncio.wait_for(asyncio.shield(active_task), timeout=3.0)
             except TimeoutError:
                 active_task.cancel()
-                with contextlib.suppress(asyncio.CancelledError, Exception):
+                with contextlib.suppress(asyncio.CancelledError, OSError, RuntimeError):
                     await active_task
-            except Exception:
-                pass
+            except (asyncio.CancelledError, OSError, RuntimeError) as exc:
+                logger.debug("Active Uber Agent task ended during stop: %s", exc)
 
         return self.get_state()
 

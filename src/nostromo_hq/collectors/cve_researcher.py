@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import quote
 
+from nostromo_hq.collectors._errors import CollectorError
 from nostromo_hq.collectors.cve_http import (
     HTTP_TIMEOUT_SECONDS,
     MAX_CACHE_BYTES,
@@ -69,13 +70,8 @@ MAX_VULN_DETAIL_LOOKUPS = 150
 MAX_VISITED_SOURCES = 40
 
 
-class CveResearcherError(Exception):
+class CveResearcherError(CollectorError):
     """Structured error for CVE researcher API routes."""
-
-    def __init__(self, status_code: int, detail: str) -> None:
-        super().__init__(detail)
-        self.status_code = status_code
-        self.detail = detail
 
 
 def _now_iso() -> str:

@@ -14,6 +14,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
+from nostromo_hq.collectors._errors import CollectorError
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import (
     ArchivedProjectItem,
@@ -37,13 +38,8 @@ _CORE_DATA_DIRS = frozenset(
 )
 
 
-class ProjectArchiveError(RuntimeError):
+class ProjectArchiveError(CollectorError, RuntimeError):
     """Structured error raised by workspace archive lifecycle operations."""
-
-    def __init__(self, status_code: int, detail: str) -> None:
-        super().__init__(detail)
-        self.status_code = status_code
-        self.detail = detail
 
 
 def _now_iso() -> str:

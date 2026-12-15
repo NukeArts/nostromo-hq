@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
+from nostromo_hq.collectors._errors import CollectorError
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import (
     IdeLiveMessage,
@@ -66,13 +67,8 @@ _TEXT_ARG_KEYS: tuple[str, ...] = (
 )
 
 
-class IdeMirrorError(Exception):
+class IdeMirrorError(CollectorError):
     """Structured error raised for invalid IDE conversation requests or missing sessions."""
-
-    def __init__(self, status_code: int, detail: str) -> None:
-        super().__init__(detail)
-        self.status_code = status_code
-        self.detail = detail
 
 
 def validate_conversation_id(conversation_id: str) -> str:

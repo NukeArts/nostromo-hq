@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from nostromo_hq.collectors._errors import CollectorError
 from nostromo_hq.collectors._loop_resume import (
     DEFAULT_MAX_ROUNDS,
     DEFAULT_TARGET_SEVERITY,
@@ -47,13 +48,8 @@ VALID_TRIGGERS: frozenset[str] = frozenset({"manual", "overnight", "post_ship"})
 _COMMIT_SHA_RE = re.compile(r"^[0-9a-fA-F]{7,64}$")
 
 
-class QualityChainError(Exception):
+class QualityChainError(CollectorError):
     """Structured error raised by QualityChainManager for FastAPI routes."""
-
-    def __init__(self, status_code: int, detail: str) -> None:
-        super().__init__(detail)
-        self.status_code = status_code
-        self.detail = detail
 
 
 def is_valid_project_name(name: str) -> bool:

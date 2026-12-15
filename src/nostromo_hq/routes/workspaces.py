@@ -9,8 +9,6 @@ from fastapi import FastAPI, HTTPException, Response
 from fastapi.responses import FileResponse
 
 from nostromo_hq.collectors import (
-    ProjectArchiveError,
-    ProjectOverviewError,
     archive_project,
     collect_project_overview,
     list_archived_projects,
@@ -94,10 +92,7 @@ def _build_project_download_response(
     project_name: str,
     artifact_id: str,
 ) -> Response:
-    try:
-        resolved = resolve_project_download(settings, project_name, artifact_id)
-    except ProjectOverviewError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    resolved = resolve_project_download(settings, project_name, artifact_id)
 
     safe_filename = sanitize_download_filename(resolved.filename)
     headers = {
@@ -147,45 +142,33 @@ def register_workspaces_routes(
 
     @app.post("/api/projects/{project_name}/archive", response_model=ProjectArchiveActionResponse)
     def post_archive_project(project_name: str) -> ProjectArchiveActionResponse:
-        try:
-            return archive_project(settings, project_name, crew_loader=crew_manager.list_runs)
-        except ProjectArchiveError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        return archive_project(settings, project_name, crew_loader=crew_manager.list_runs)
 
     @app.post("/api/projects/{project_name}/restore", response_model=ProjectArchiveActionResponse)
     def post_restore_project(
         project_name: str,
         payload: ProjectRestoreRequest | None = None,
     ) -> ProjectArchiveActionResponse:
-        try:
-            req = payload or ProjectRestoreRequest()
-            return restore_project(settings, project_name, restart_service=req.restart_service)
-        except ProjectArchiveError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        req = payload or ProjectRestoreRequest()
+        return restore_project(settings, project_name, restart_service=req.restart_service)
 
     @app.delete("/api/projects/{project_name}/archive", response_model=ProjectArchiveActionResponse)
     def delete_archived_project(
         project_name: str,
         payload: ProjectPermanentDeleteRequest,
     ) -> ProjectArchiveActionResponse:
-        try:
-            return permanently_delete_archived_project(
-                settings, project_name, confirm_name=payload.confirm_name
-            )
-        except ProjectArchiveError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        return permanently_delete_archived_project(
+            settings, project_name, confirm_name=payload.confirm_name
+        )
 
     @app.get("/api/projects/{project_name}", response_model=ProjectOverview)
     def get_project_overview(project_name: str) -> ProjectOverview:
-        try:
-            return collect_project_overview(
-                settings,
-                project_name,
-                tickets_loader=lambda: facade.collect_tickets_overview(settings),
-                crew_loader=crew_manager.list_runs,
-            )
-        except ProjectOverviewError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        return collect_project_overview(
+            settings,
+            project_name,
+            tickets_loader=lambda: facade.collect_tickets_overview(settings),
+            crew_loader=crew_manager.list_runs,
+        )
 
     @app.get("/api/projects/{project_name}/download/{artifact_id:path}")
     def download_project_artifact(project_name: str, artifact_id: str) -> Response:

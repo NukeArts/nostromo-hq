@@ -18,12 +18,13 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from nostromo_hq.auth_routes import register_auth_routes
 from nostromo_hq.collectors import (
     DEFAULT_DESIGN_CHAT_TIMEOUT_SECONDS,
+    CollectorError,
     CrewManager,
     DesignChatRunner,
     MetricsHistoryStore,
@@ -494,6 +495,11 @@ def create_app(
     )
     if enable_docs:
         app.add_route("/api/docs", _swagger_ui_html, include_in_schema=False)
+
+    @app.exception_handler(CollectorError)
+    async def _handle_collector_error(_request: Request, exc: CollectorError) -> JSONResponse:
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+
     _wire_managers(app, resolved_settings, uber_agent_runner=uber_agent_runner)
     _configure_middleware(app, resolved_settings)
 
