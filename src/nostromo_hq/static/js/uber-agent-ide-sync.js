@@ -37,6 +37,7 @@
     const enabled = current ? current.ide_auto_sync !== false : true;
     const ideStatus = (current && current.ide_live_status) || "unavailable";
     const isLive = enabled && ideStatus === "running";
+    const pinnedId = (current && current.ide_pinned_conversation_id) || "";
     const linkedTitle = (current && current.ide_linked_title) || "";
     const linkedId = (current && current.ide_linked_conversation_id) || "";
     btn.classList.toggle("is-enabled", enabled);
@@ -44,16 +45,24 @@
     btn.classList.toggle("is-live", isLive);
     btn.setAttribute("aria-pressed", enabled ? "true" : "false");
     if (label) {
-      label.textContent = !enabled ? "IDE · Off" : isLive ? "IDE · Live" : "IDE · Auto";
+      label.textContent = !enabled
+        ? "IDE · Off"
+        : isLive
+          ? "IDE · Live"
+          : pinnedId
+            ? "IDE · Pin"
+            : "IDE · Auto";
     }
     const sessionDetail = linkedTitle
       ? linkedTitle
       : linkedId
         ? `session ${linkedId.slice(0, 8)}`
         : "no active session";
-    const tip = enabled
-      ? `Auto-following IDE chat (${sessionDetail}) · Click to pause`
-      : "IDE auto-sync paused · Click to resume shared chat";
+    const tip = !enabled
+      ? "IDE auto-sync paused · Click to resume shared chat"
+      : pinnedId
+        ? `Pinned to IDE chat (${sessionDetail}) · Click to pause`
+        : `Auto-following IDE chat (${sessionDetail}) · Click to pause`;
     setCustomTooltip(btn, tip, "Toggle automatic IDE chat sync");
   }
 

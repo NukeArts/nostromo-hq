@@ -33,6 +33,9 @@ DEFAULT_AUTOPILOT_STATE_DIR = Path.home() / ".local" / "share" / "nostromo-autop
 DEFAULT_UBER_AGENT_CHAT_FILE = (
     Path.home() / ".local" / "share" / "nostromo-hq" / "uber-agent-chat.json"
 )
+DEFAULT_UBER_AGENT_SESSIONS_DIR = (
+    Path.home() / ".local" / "share" / "nostromo-hq" / "uber-agent-sessions"
+)
 DEFAULT_UBER_AGENT_UPLOADS_DIR = Path.home() / ".local" / "share" / "nostromo-hq" / "uber-uploads"
 DEFAULT_SYSFS_ROOT = Path("/sys")
 DEFAULT_PROCFS_ROOT = Path("/proc")
@@ -155,6 +158,7 @@ class DashboardSettings(BaseModel):
     net_counters_path: Path = Field(default_factory=lambda: DEFAULT_NET_COUNTERS_PATH)
     autopilot_state_dir: Path = Field(default_factory=lambda: DEFAULT_AUTOPILOT_STATE_DIR)
     uber_agent_chat_file: Path = Field(default_factory=lambda: DEFAULT_UBER_AGENT_CHAT_FILE)
+    uber_agent_sessions_dir: Path | None = None
     uber_agent_uploads_dir: Path = Field(default_factory=lambda: DEFAULT_UBER_AGENT_UPLOADS_DIR)
     agy_bin: str | None = None
     sysfs_root: Path = Field(default_factory=lambda: DEFAULT_SYSFS_ROOT)
@@ -233,6 +237,12 @@ class DashboardSettings(BaseModel):
             ),
             uber_agent_chat_file=_env_path(
                 "NOSTROMO_HQ_UBER_AGENT_CHAT_FILE", DEFAULT_UBER_AGENT_CHAT_FILE
+            ),
+            uber_agent_sessions_dir=(
+                Path(raw_sessions_dir).expanduser()
+                if (raw_sessions_dir := _env_optional_str("NOSTROMO_HQ_UBER_AGENT_SESSIONS_DIR"))
+                is not None
+                else None
             ),
             uber_agent_uploads_dir=_env_path(
                 "NOSTROMO_HQ_UBER_AGENT_UPLOADS_DIR", DEFAULT_UBER_AGENT_UPLOADS_DIR

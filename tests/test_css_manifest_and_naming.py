@@ -33,7 +33,7 @@ def test_css_bundle_order_manifest_bidirectional_parity() -> None:
     assert len(CSS_BUNDLE_ORDER) == len(set(CSS_BUNDLE_ORDER)), (
         "Duplicate entries in CSS_BUNDLE_ORDER"
     )
-    assert len(CSS_BUNDLE_ORDER) == 72
+    assert len(CSS_BUNDLE_ORDER) == 73
     assert CSS_BUNDLE_ORDER.index("audit-loop-shared.css") < CSS_BUNDLE_ORDER.index(
         "security-audit-loop.css"
     )
