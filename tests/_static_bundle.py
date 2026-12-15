@@ -125,9 +125,11 @@ def extract_agent_view_bundle(js: str, extractor: Callable[[str, str], str]) -> 
 
 
 INLINE_MARKDOWN_JS_FUNCTIONS: tuple[str, ...] = (
+    "buildExternalMarkdownAnchor",
     "consumeInlineCodeSpan",
     "consumeInlineMarkdownLink",
     "consumeInlineEmphasis",
+    "consumeBareUrl",
     "renderInlineMarkdown",
 )
 

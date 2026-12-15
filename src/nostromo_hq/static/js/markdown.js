@@ -105,6 +105,19 @@
     };
   }
 
+  function buildExternalMarkdownAnchor(href, content) {
+    const linkEl = el("a", "md-link");
+    linkEl.href = href;
+    linkEl.target = "_blank";
+    linkEl.rel = "noopener noreferrer";
+    if (typeof content === "string") {
+      linkEl.textContent = content;
+    } else if (content) {
+      linkEl.appendChild(content);
+    }
+    return linkEl;
+  }
+
   function consumeInlineCodeSpan(text, startIndex, runsByLen) {
     let runEnd = startIndex + 1;
     while (runEnd < text.length && text[runEnd] === "`") {
@@ -137,17 +150,17 @@
     }
     const classified = classifyMarkdownLinkUrl(parsedLink.rawUrl);
     if (!classified) {
-      return null;
+      return {
+        plainText: text.slice(startIndex, parsedLink.endIndex),
+        nextIndex: parsedLink.endIndex,
+      };
     }
     if (classified.kind === "external") {
-      const linkEl = el("a", "md-link");
-      linkEl.href = classified.href;
-      linkEl.target = "_blank";
-      linkEl.rel = "noopener noreferrer";
-      linkEl.appendChild(
-        renderInlineMarkdown(parsedLink.label, depth + 1, { insideLink: true })
-      );
-      return { node: linkEl, nextIndex: parsedLink.endIndex };
+      const labelFrag = renderInlineMarkdown(parsedLink.label, depth + 1, { insideLink: true });
+      return {
+        node: buildExternalMarkdownAnchor(classified.href, labelFrag),
+        nextIndex: parsedLink.endIndex,
+      };
     }
     if (classified.kind === "file") {
       const chipEl = el("code", "md-inline-code md-file-link");
@@ -207,6 +220,106 @@
     return { plainText: text.slice(startIndex, runEnd), nextIndex: runEnd };
   }
 
+  function consumeBareUrl(text, startIndex, runsByLen) {
+    if (startIndex > 0) {
+      const prev = text[startIndex - 1];
+      if (!/[\s(\[<:\-]/.test(prev)) {
+        return null;
+      }
+      if (prev === "(" && startIndex >= 2 && text[startIndex - 2] === "]") {
+        return null;
+      }
+      if (
+        prev === ":" &&
+        /\b(?:blob|view-source|java[s]cript|data|vbscript|about|file|ftp|ws|wss|chrome|mailto|tel):$/i.test(
+          text.slice(Math.max(0, startIndex - 24), startIndex)
+        )
+      ) {
+        return null;
+      }
+    }
+    const schemeMatch = /^https?:\/\//i.exec(text.slice(startIndex, startIndex + 8));
+    if (!schemeMatch) {
+      return null;
+    }
+
+    const schemeLen = schemeMatch[0].length;
+    let end = startIndex + schemeLen;
+    let parenDepth = 0;
+    let bracketDepth = 0;
+
+    while (end < text.length) {
+      const ch = text[end];
+      if (/[\s<>\x22\x27\x60\u0000-\u001F\u007F]/.test(ch)) {
+        break;
+      }
+      if (ch === "(") {
+        parenDepth += 1;
+      } else if (ch === ")") {
+        if (parenDepth === 0) {
+          break;
+        }
+        parenDepth -= 1;
+      } else if (ch === "[") {
+        bracketDepth += 1;
+      } else if (ch === "]") {
+        if (bracketDepth === 0) {
+          break;
+        }
+        bracketDepth -= 1;
+      } else if (ch === "*") {
+        const isBold =
+          end + 1 < text.length &&
+          text[end + 1] === "*" &&
+          end + 2 < text.length &&
+          !/\s/.test(text[end + 2]) &&
+          findClosingBold(text, end + 2, runsByLen) !== -1;
+        const isItalic =
+          !isBold &&
+          end + 1 < text.length &&
+          text[end + 1] !== "*" &&
+          !/\s/.test(text[end + 1]) &&
+          !MD_CLOSING_PUNCT_RE.test(text[end + 1]) &&
+          findClosingItalic(text, end + 1, runsByLen) !== -1;
+        if (isBold || isItalic) {
+          break;
+        }
+      }
+      end += 1;
+    }
+
+    let candidate = text.slice(startIndex, end);
+    while (candidate.length > schemeLen) {
+      const last = candidate[candidate.length - 1];
+      if (
+        last === "." ||
+        last === "," ||
+        last === ";" ||
+        last === "!" ||
+        last === "?" ||
+        last === ":"
+      ) {
+        candidate = candidate.slice(0, -1);
+        continue;
+      }
+      break;
+    }
+
+    if (candidate.length <= schemeLen || /^https?:\/\/[.]+(?:[/:?#]|$)/i.test(candidate)) {
+      return null;
+    }
+
+    const classified = classifyMarkdownLinkUrl(candidate);
+    if (!classified || classified.kind !== "external") {
+      return null;
+    }
+
+    return {
+      node: buildExternalMarkdownAnchor(classified.href, candidate),
+      nextIndex: startIndex + candidate.length,
+    };
+  }
+
   function renderInlineMarkdown(text, depth = 0, options = {}) {
     const fragment = document.createDocumentFragment();
     if (!text) return fragment;
@@ -238,6 +351,8 @@
         consumed = consumeInlineCodeSpan(text, i, runsByLen);
       } else if (ch === "[" && !insideLink && linkIndex !== null) {
         consumed = consumeInlineMarkdownLink(text, i, runsByLen, linkIndex, depth);
+      } else if ((ch === "h" || ch === "H") && !insideLink) {
+        consumed = consumeBareUrl(text, i, runsByLen);
       } else if (ch === "*") {
         consumed = consumeInlineEmphasis(text, i, runsByLen, depth, options, emphasisState);
       }

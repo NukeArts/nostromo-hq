@@ -4,6 +4,14 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.13.3] — 2026-12-15
+
+### Added
+
+
+### Added
+- **Auto-Link Bare `http(s)` URLs in Uber Chat & Markdown Views (`TKT-0320`):** Added `consumeBareUrl()` and shared `buildExternalMarkdownAnchor()` in `markdown.js` to autolink bare `http://` and `https://` URLs as `<a class="md-link" target="_blank" rel="noopener noreferrer">` validated through `classifyMarkdownLinkUrl()`, preserving balanced parens/brackets, trimming trailing sentence punctuation, and skipping inline/fenced code, nested links, and unsafe schemes.
+
 ## [v0.13.2] — 2026-12-15
 
 ### Removed
