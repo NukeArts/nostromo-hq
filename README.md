@@ -1,12 +1,12 @@
 # nostromo-hq
 
-<!-- AUTO:VERSION --> **Current Version:** `v0.12.1` <!-- /AUTO:VERSION -->
+<!-- AUTO:VERSION --> **Current Version:** `v0.12.2` <!-- /AUTO:VERSION -->
 
 Lightweight, read-only local operational dashboard for the `nostromo` host and agent ecosystem.
 
 ## Features
 
-- **Active Crews & Activity Timeline** — live 2-slot crew monitor plus a compact ManicTime-style zoomable/pannable horizontal Activity Timeline (`GET /api/timeline`) showing System busy/idle gaps, color-coded per-crew stage bars, Cloud AI vs. Local compute split (read-only cached `transcript.jsonl` parsing), non-loopback network RX/TX transfer (`/proc/net/dev`), micro-tooltips, and click-to-jump to tickets in the Boss tab.
+- **Active Crews & Activity Timeline** — live crew cards in Overview and Boss show the current stage, elapsed time, and full model and effort labels on desktop and mobile. The compact ManicTime-style zoomable/pannable horizontal Activity Timeline (`GET /api/timeline`) shows System busy/idle gaps, color-coded per-crew stage bars, Cloud AI vs. Local compute split (read-only cached `transcript.jsonl` parsing), non-loopback network RX/TX transfer (`/proc/net/dev`), micro-tooltips, and click-to-jump to tickets in the Boss tab.
 - **Usage & Quotas** — open from Quotas in the mobile top bar or from Active Crews on desktop to see provider headroom and per-crew token usage.
 - **Host & Cgroup Metrics** — live CPU, memory, root disk, and cgroup v2 limits via `host-pulse --format json`, plus a 7-day Health Metrics Historical Report modal (`GET /api/metrics/report`, `GET /api/metrics/history`, `GET /api/metrics/llm-correlation`, `GET /api/metrics/model-benchmark`). The **LLM Activity vs. Local Spikes** and **Active Models Timeline** charts use the same time buckets as the recorded host samples, followed by the **Model Performance Scorecard** comparing Gemini, OpenAI Codex, and Claude outcomes across `All`, `Dev`, `QA`, and `UI` roles. The modal scrolls through both the charts and the period table.
 - **Workspace Projects & External Libraries Inventory (SBOM)** — scans `~/workspace/*` for Git branch, clean/dirty state (with inline color-coded unified git diffs, Stash, and 2-step Discard), last commit, `.agent-board/` files, design mode badges (`Pragmatic · Dark`, `Pragmatic · Light`, or `Custom`), on-demand Security Audits (optional `cross_check` 3-model Gemini + Claude + Codex run with Adjudicator via the `3-Model` toggle) plus bounded autonomous **Security Harden Loops** (`/api/projects/{project}/security-audit/loop` and `/loop/stop`), on-demand **Refactor Audits** (`.agent-board/REFACTOR_AUDIT.md`) plus bounded autonomous **Refactor Until Clean** loops (`Audit → Fix → Re-Audit → Clean`) with a Dev ↔ QA style **WORKFLOW** node graph (`/api/projects/{project}/refactor-audit`, `/report`, `/fix`, `/loop`, `/loop/start`, `/loop/stop`), and a read-only polyglot **External Libraries & Supply-Chain Inventory** modal (`GET /api/dependencies`, `GET /api/dependencies/export?format=cyclonedx|csv`) covering PyPI, npm, Go, crates.io, Maven/Gradle, Containers, and HTML CDN references with cross-project version-drift detection and 1-click CycloneDX 1.5 JSON / RFC-4180 CSV SBOM downloads.
@@ -83,4 +83,15 @@ the composer and attachment styles.
 uv run ruff check
 uv run ruff format --check
 uv run pytest
+```
+
+For browser acceptance testing, install Playwright's Chromium and make sure Chromium
+can measure real text. On Debian, the `fonts-dejavu-core` and `fonts-dejavu-mono`
+packages provide suitable fonts. On a minimal Linux runner without system Fontconfig
+configuration, place the DejaVu Sans and DejaVu Sans Mono fonts in
+`${XDG_DATA_HOME:-$HOME/.local/share}/fonts` to use the test launcher's fallback.
+
+```bash
+uv run --with playwright playwright install chromium
+uv run --with playwright pytest -rs tests/test_qa_mobile_crew_slot_tkt0308.py
 ```

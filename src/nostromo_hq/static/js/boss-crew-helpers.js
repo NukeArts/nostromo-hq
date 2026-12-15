@@ -551,15 +551,12 @@
     return parts.join(" · ");
   }
 
-  function formatCrewEffortLabel(effort, { compact = false } = {}) {
+  function formatCrewEffortLabel(effort) {
     if (!effort || typeof effort !== "string") return "";
     const norm = effort.trim().toLowerCase();
     if (!norm) return "";
-    if (norm === "medium") return compact ? "med" : "Medium";
-    if (norm === "low") return compact ? "low" : "Low";
-    if (norm === "high") return compact ? "high" : "High";
-    if (norm === "xhigh") return compact ? "xhigh" : "XHigh";
-    return compact ? norm : norm.charAt(0).toUpperCase() + norm.slice(1);
+    if (norm === "xhigh") return "XHigh";
+    return norm.charAt(0).toUpperCase() + norm.slice(1);
   }
 
   function formatCrewFastTrackLabel(fastTrack, { compact = false } = {}) {
@@ -582,14 +579,9 @@
 
   function formatCrewRuntimeBadge(run) {
     if (!run) return "";
-    const rawModel = typeof run.active_model === "string" ? run.active_model.trim() : "";
-    const rawEffort = typeof run.active_effort === "string" ? run.active_effort.trim().toLowerCase() : "";
-    let modelPart = rawModel;
-    if (modelPart && rawEffort && modelPart.toLowerCase().endsWith(`-${rawEffort}`)) {
-      modelPart = modelPart.slice(0, -(rawEffort.length + 1));
-    }
-    const leadPart = modelPart || formatCrewEngineLabel(run.active_engine);
-    const effortPart = formatCrewEffortLabel(run.active_effort, { compact: true });
+    const model = typeof run.active_model === "string" ? run.active_model.trim() : "";
+    const effortPart = typeof run.active_effort === "string" ? run.active_effort.trim().toLowerCase() : "";
+    const leadPart = model || formatCrewEngineLabel(run.active_engine);
     const fastPart = formatCrewFastTrackLabel(run.fast_track, { compact: true });
     return [leadPart, effortPart, fastPart].filter(Boolean).join(" · ");
   }
@@ -602,7 +594,7 @@
     if (typeof run.active_model === "string" && run.active_model.trim()) {
       parts.push(`Model: ${run.active_model.trim()}`);
     }
-    const eff = formatCrewEffortLabel(run.active_effort, { compact: false });
+    const eff = formatCrewEffortLabel(run.active_effort);
     if (eff) parts.push(`Effort: ${eff}`);
     const pipe = formatCrewFastTrackLabel(run.fast_track, { compact: false });
     if (pipe) parts.push(`Pipeline: ${pipe}`);

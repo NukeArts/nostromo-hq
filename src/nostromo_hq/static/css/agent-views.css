@@ -68,6 +68,11 @@
   min-width: 0;
 }
 
+.boss-active-crews-grid,
+.overview-active-crews-grid {
+  container: active-crew-grid / inline-size;
+}
+
 .boss-active-crews-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -125,6 +130,10 @@
   min-width: 0;
   flex: 1 1 auto;
   overflow: hidden;
+}
+
+.crew-slot-ident > .badge {
+  flex: 0 0 auto;
 }
 
 .crew-slot-key {
@@ -214,6 +223,52 @@
   border-color: var(--ok-border);
   background-color: var(--ok-bg);
   color: var(--ok-text);
+}
+
+/* Keep wrapping until both columns can fit a stage, two clocks, and long runtime text. */
+@container active-crew-grid (max-width: 1060px) {
+  .crew-slot-card.overview-crew-slot-card {
+    height: auto;
+    min-height: 82px;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .crew-slot-foot,
+  .overview-crew-slot-card .crew-slot-foot {
+    height: auto;
+    min-height: 18px;
+    overflow: visible;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    row-gap: 4px;
+    column-gap: 8px;
+  }
+
+  .crew-slot-stage,
+  .overview-crew-slot-card .crew-slot-foot > .crew-slot-stage {
+    flex: 0 1 auto;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  .crew-slot-elapsed,
+  .overview-crew-slot-card .crew-slot-foot > .crew-slot-elapsed {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .crew-slot-runtime,
+  .overview-crew-slot-card .crew-slot-foot > .crew-slot-runtime {
+    flex: 0 1 auto;
+    max-width: 100%;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 .crew-slot-card-idle {

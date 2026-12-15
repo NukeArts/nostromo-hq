@@ -443,7 +443,7 @@ def test_html_css_v16_cache_fixed_height_wcag_aa_and_hygiene(tmp_path: Path) -> 
         ".overview-crew-slot-card",
         ".overview-idle-slots-line",
         "height: 82px;",
-        "height: 80px;",
+        "height: auto;",
         ".agent-live-context-sep",
     ):
         assert token in css

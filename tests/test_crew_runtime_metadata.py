@@ -224,7 +224,7 @@ const rtNode = codexNodes.find((n) => n.className.includes("crew-slot-runtime"))
 assert(rtNode, "Expected .crew-slot-runtime span");
 assert.strictEqual(rtNode.tagName, "SPAN");
 assert(rtNode.className.includes("is-engine-codex"));
-assert.strictEqual(rtNode.textContent, "gpt-6.3-astra · med · fast-2");
+assert.strictEqual(rtNode.textContent, "gpt-6.3-astra · medium · fast-2");
 
 const tip = codexCard.getAttribute("data-tooltip") || "";
 assert(tip.includes("Engine: Codex"), `Missing Engine in tooltip: ${tip}`);
@@ -232,14 +232,14 @@ assert(tip.includes("Model: gpt-6.3-astra"), `Missing Model in tooltip: ${tip}`)
 assert(tip.includes("Effort: Medium"), `Missing Effort in tooltip: ${tip}`);
 assert(tip.includes("Pipeline: Fast-2"), `Missing Pipeline in tooltip: ${tip}`);
 
-// 2. AGY Gemini run deduplicates trailing "-low" effort suffix
+// 2. AGY Gemini run keeps the complete model identifier and effort.
 const gemBadge = ctx.formatCrewRuntimeBadge({
   active_engine: "agy",
   active_model: "gemini-4-neon-low",
   active_effort: "low",
   fast_track: "fast_3",
 });
-assert.strictEqual(gemBadge, "gemini-4-neon · low · fast-3");
+assert.strictEqual(gemBadge, "gemini-4-neon-low · low · fast-3");
 
 // 3. Claude run omits "full" in compact badge but includes Pipeline: Full in tooltip
 const claudeBadge = ctx.formatCrewRuntimeBadge({
@@ -248,7 +248,7 @@ const claudeBadge = ctx.formatCrewRuntimeBadge({
   active_effort: "medium",
   fast_track: "full",
 });
-assert.strictEqual(claudeBadge, "claude-sonnet-5-5 · med");
+assert.strictEqual(claudeBadge, "claude-sonnet-5-5-medium · medium");
 const claudeTip = ctx.formatCrewRuntimeTooltipLine({
   active_engine: "agy",
   active_model: "claude-sonnet-5-5-medium",

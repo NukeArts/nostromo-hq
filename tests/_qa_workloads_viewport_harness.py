@@ -6,6 +6,7 @@ import json
 import os
 import socket
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -59,23 +60,24 @@ def _find_free_port() -> int:
 def _launch_chromium(playwright_obj: Any, tmp_path: Path) -> Any:
     launch_args = ["--no-sandbox", "--disable-dev-shm-usage"]
     launch_env: dict[str, str] | None = None
-    if not Path("/etc/fonts/fonts.conf").is_file() and not os.environ.get("FONTCONFIG_FILE"):
-        font_dir: Path | None = None
-        cache_uv = Path.home() / ".cache" / "uv"
-        if cache_uv.is_dir():
-            for ttf in cache_uv.glob("**/playwright/**/*.ttf"):
-                if ttf.is_file():
-                    font_dir = ttf.parent
-                    break
+    if (
+        sys.platform == "linux"
+        and not Path("/etc/fonts/fonts.conf").is_file()
+        and not any(os.environ.get(name) for name in ("FONTCONFIG_FILE", "FONTCONFIG_PATH"))
+    ):
         fc_path = tmp_path / "fonts.conf"
-        fc_cache = tmp_path / "fc-cache"
-        dir_entry = f"  <dir>{font_dir}</dir>\n" if font_dir else ""
         fc_path.write_text(
             '<?xml version="1.0"?>\n'
             '<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">\n'
             "<fontconfig>\n"
-            f"{dir_entry}"
-            f"  <cachedir>{fc_cache}</cachedir>\n"
+            "  <dir>/usr/share/fonts</dir>\n"
+            "  <dir>/usr/local/share/fonts</dir>\n"
+            '  <dir prefix="xdg">fonts</dir>\n'
+            '  <cachedir prefix="xdg">fontconfig</cachedir>\n'
+            "  <alias><family>sans-serif</family>"
+            "<prefer><family>DejaVu Sans</family></prefer></alias>\n"
+            "  <alias><family>monospace</family>"
+            "<prefer><family>DejaVu Sans Mono</family></prefer></alias>\n"
             "</fontconfig>\n",
             encoding="utf-8",
         )
@@ -99,6 +101,17 @@ def _launch_chromium(playwright_obj: Any, tmp_path: Path) -> Any:
                             env=launch_env,
                         )
         raise
+
+
+def _require_chromium_glyphs(page: Any) -> None:
+    page.evaluate("document.fonts.ready")
+    glyph_width = page.evaluate(
+        "document.createElement('canvas').getContext('2d').measureText('MMMM').width"
+    )
+    assert glyph_width >= 10, (
+        "Chromium cannot measure text glyphs. Install a usable font such as DejaVu Sans "
+        "and DejaVu Sans Mono in a system or XDG font directory (see README Development)."
+    )
 
 
 def _build_payload(

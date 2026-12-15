@@ -171,9 +171,10 @@
     flex: initial;
     width: 100%;
     min-width: 0;
-    height: 82px;
+    height: auto;
     min-height: 82px;
-    max-height: 82px;
+    max-height: none;
+    overflow: visible;
     padding: 7px 11px;
     gap: 3px;
   }
@@ -343,14 +344,26 @@
   }
 
   .crew-slot-card.overview-crew-slot-card {
-    height: 80px;
-    min-height: 80px;
-    max-height: 80px;
-    padding: 6px 10px;
+    height: auto;
+    min-height: 76px;
+    max-height: none;
+    overflow: visible;
+    padding: 7px 10px;
+    gap: 3px;
+  }
+}
+
+@media (max-width: 640px) {
+  .crew-slot-card.overview-crew-slot-card {
+    min-height: 44px;
   }
 
-  .crew-slot-card.overview-crew-slot-card {
-    gap: 3px;
+  .crew-slot-card.overview-crew-slot-card .crew-slot-env {
+    display: none;
+  }
+
+  .crew-slot-elapsed {
+    margin-left: auto;
   }
 }
 

@@ -4,6 +4,12 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.12.2] — 2026-12-15
+
+### Fixed
+- Active Crew Slot cards in Overview and Boss show complete model names and effort labels. Footers wrap when the card grid is narrow, keeping runtime, stage, and elapsed time visible on phones and tablets (TKT-0308).
+- Crew Slot browser checks find user-installed fonts on minimal Linux runners and report missing glyphs as a test failure (TKT-0308).
+
 ## [v0.12.1] — 2026-12-15
 
 ### Fixed
