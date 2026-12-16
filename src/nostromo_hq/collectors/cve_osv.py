@@ -8,7 +8,10 @@ from typing import Any
 from urllib.parse import quote
 
 from nostromo_hq.collectors.cve_http import classify_citation
-from nostromo_hq.collectors.dependencies_parsers import is_concrete_version
+from nostromo_hq.collectors.dependencies_parsers import (
+    is_concrete_version,
+    oci_tag_from_digest_pin,
+)
 from nostromo_hq.models.cve_researcher import (
     CveFinding,
     CveSeverity,
@@ -45,7 +48,9 @@ _CVSS3_METRICS_RE = re.compile(r"CVSS:3\.[01]/(.+)")
 def clean_query_version(ecosystem: DependencyEcosystem, raw_version: str) -> str | None:
     """Return a clean concrete pinned version suitable for OSV queries, or None if unpinned."""
     cleaned = _EXACT_VERSION_RE.sub("", (raw_version or "").strip())
-    if not cleaned or not is_concrete_version(cleaned):
+    if ecosystem == "containers":
+        cleaned = oci_tag_from_digest_pin(cleaned) or cleaned
+    if not cleaned or not is_concrete_version(cleaned, ecosystem):
         return None
     if "://" in cleaned or "@" in cleaned or "/" in cleaned:
         return None

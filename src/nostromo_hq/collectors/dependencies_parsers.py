@@ -28,6 +28,18 @@ _PNPM_PKG_KEY_RE = re.compile(
 )
 _YARN_KEY_LINE_RE = re.compile(r"^([^\s#].*):$")
 _YARN_VERSION_RE = re.compile(r'^\s{2,4}version(?::\s*|\s+)"?([^"\s]+)"?')
+_OCI_TAG_DIGEST_RE = re.compile(
+    r"(?P<tag>[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})@(?:sha256|sha384|sha512):[0-9a-fA-F]{5,128}",
+    re.ASCII,
+)
+
+
+def oci_tag_from_digest_pin(version: str) -> str | None:
+    """Extract the OCI tag from a strictly validated `tag@sha{256,384,512}:<hex>` pin."""
+    match = _OCI_TAG_DIGEST_RE.fullmatch(version.strip())
+    if match is None:
+        return None
+    return match.group("tag")
 
 
 @dataclass(frozen=True)
@@ -53,11 +65,16 @@ def normalize_package_name(ecosystem: DependencyEcosystem, name: str) -> str:
     return cleaned.lower()
 
 
-def is_concrete_version(version: str) -> bool:
+def is_concrete_version(
+    version: str,
+    ecosystem: DependencyEcosystem | None = None,
+) -> bool:
     """Return True when a version string represents a meaningful pinned/resolved version."""
     cleaned = version.strip().lower()
     if not cleaned:
         return False
+    if ecosystem == "containers" and oci_tag_from_digest_pin(cleaned) is not None:
+        return True
     if "://" in cleaned or "@" in cleaned or "/" in cleaned:
         return False
     return cleaned not in {"*", "unspecified", "unpinned", "unknown", "workspace"}
@@ -65,7 +82,7 @@ def is_concrete_version(version: str) -> bool:
 
 def build_purl(ecosystem: DependencyEcosystem, name: str, version: str) -> str:
     """Construct a deterministic Package URL (purl) for CycloneDX 1.5 components."""
-    ver_suffix = f"@{quote(version, safe='')}" if is_concrete_version(version) else ""
+    ver_suffix = f"@{quote(version, safe='')}" if is_concrete_version(version, ecosystem) else ""
     if ecosystem == "pypi":
         norm = normalize_package_name("pypi", name)
         return f"pkg:pypi/{quote(norm, safe='')}{ver_suffix}"

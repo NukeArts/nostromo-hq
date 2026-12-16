@@ -737,7 +737,7 @@ def remediate_version_drift(
         raise DependenciesError(404, msg)
 
     concrete_versions = sorted(
-        {v for v in matched_pkg.versions if is_concrete_version(v)}, key=_version_sort_key
+        {v for v in matched_pkg.versions if is_concrete_version(v, eco)}, key=_version_sort_key
     )
     if not concrete_versions:
         msg = f"Package '{matched_pkg.name}' has no concrete pinned versions to align."
@@ -752,7 +752,7 @@ def remediate_version_drift(
     for occ in matched_pkg.project_versions:
         if requested_projects is not None and occ.project not in requested_projects:
             continue
-        if occ.version == target_version or not is_concrete_version(occ.version):
+        if occ.version == target_version or not is_concrete_version(occ.version, eco):
             continue
         lagging_by_project.setdefault(occ.project, []).append((occ.version, occ.manifest))
 

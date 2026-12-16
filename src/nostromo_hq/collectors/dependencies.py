@@ -361,7 +361,7 @@ def _reconcile_project_dependencies(
             exact_entries = [
                 e
                 for e in entries
-                if is_concrete_version(e.version)
+                if is_concrete_version(e.version, eco)
                 and not e.version.startswith((">", "<", "~", "^", "!"))
             ]
             chosen_pool = exact_entries if exact_entries else entries
@@ -551,7 +551,7 @@ def _aggregate_dependency_fleet(
         display_name = next((n for n in display_names if n == norm), display_names[0])
 
         versions = sorted({item.version for _proj, item in occ_pairs if item.version})
-        concrete_versions = sorted({v for v in versions if is_concrete_version(v)})
+        concrete_versions = sorted({v for v in versions if is_concrete_version(v, eco)})
         has_drift = len(concrete_versions) >= 2
         if has_drift:
             drift_keys.add(key)

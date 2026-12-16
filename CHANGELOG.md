@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.19.7] — 2026-12-16
+
+### Fixed
+- **Restore CVE Queries & SBOM PURLs for Tag-and-Digest Container Pins (`TKT-0362`):** Added strict `oci_tag_from_digest_pin()` validation scoped exclusively to `ecosystem == "containers"` in `dependencies_parsers.py`, normalized container tag-and-digest pins to their tag in `cve_osv.py` `clean_query_version()`, and threaded `ecosystem` into `is_concrete_version()` across `build_purl()`, `dependencies.py`, and `cve_watchdog.py` so `tag@sha256:...` pins restore OSV lookups, versioned `pkg:oci/...` SBOM PURLs, and drift tracking while keeping URL/credential rejection intact everywhere else.
+
 ## [v0.19.6] — 2026-12-16
 
 ### Fixed
