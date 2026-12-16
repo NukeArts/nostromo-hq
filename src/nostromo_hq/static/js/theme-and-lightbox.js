@@ -154,7 +154,7 @@
       els.boardLightboxNext.disabled = !multi;
     }
     if (els.boardLightboxStrip) {
-      clearChildren(els.boardLightboxStrip);
+      clearNode(els.boardLightboxStrip);
       lb.items.forEach((thumbItem, idx) => {
         const thumbBtn = el(
           "button",

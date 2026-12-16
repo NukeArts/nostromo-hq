@@ -320,6 +320,45 @@ class DesignChatResponse(BaseModel):
     used_fallback: bool = False
 
 
+class DesignConceptRequest(BaseModel):
+    """Request payload for POST /api/projects/{project_name}/design/generate-concept."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    mood: str = Field(default="", max_length=120)
+    vibe_note: str = Field(default="", max_length=600)
+    custom_prompt: str = Field(default="", max_length=1000)
+    default_theme: DesignTheme = "dark"
+    archetype: DesignArchetype = ""
+    boldness: DesignBoldness = "distinctive"
+    composition: DesignComposition = ""
+    layout_rhythm: str = Field(default="", max_length=64)
+    shape_language: DesignShapeLanguage = ""
+    depth_and_shadow: DesignDepthAndShadow = ""
+    surface_material: DesignSurfaceMaterial = ""
+    typography_voice: DesignTypographyVoice = ""
+    palette_hexes: list[str] = Field(default_factory=list, max_length=8)
+
+    @field_validator("layout_rhythm")
+    @classmethod
+    def _validate_layout_rhythm(cls, value: str) -> str:
+        return _validate_single_line_axis(value)
+
+    @model_validator(mode="after")
+    def _sync_legacy_layout_rhythm(self) -> DesignConceptRequest:
+        if not self.composition and self.layout_rhythm in _VALID_COMPOSITIONS:
+            self.composition = self.layout_rhythm  # type: ignore[assignment]
+        return self
+
+
+class DesignConceptResponse(BaseModel):
+    """Response model for POST /api/projects/{project_name}/design/generate-concept."""
+
+    ref: DesignRefImage
+    summary: str
+    refs: list[DesignRefImage] = Field(default_factory=list)
+
+
 class DesignBrandSaveRequest(BaseModel):
     """Request payload for PUT /api/projects/{project_name}/design/brand."""
 

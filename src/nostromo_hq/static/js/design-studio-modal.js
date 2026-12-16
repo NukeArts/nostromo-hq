@@ -98,6 +98,9 @@
     ds.createRestyleTicket = false;
     ds.alertText = "";
     ds.alertVariant = "danger";
+    if (typeof resetDesignStudioConceptState === "function") {
+      resetDesignStudioConceptState(ds);
+    }
 
     const known = findWorkspaceProjectRecord(trimmed);
     if (known && known.design_mode === "custom") {
@@ -153,6 +156,10 @@
     ds.loading = false;
     ds.saving = false;
     ds.chatting = false;
+    if (typeof stopDesignStudioConceptTimer === "function") {
+      stopDesignStudioConceptTimer(ds);
+    }
+    ds.conceptGenerating = false;
     ds.requestSeq += 1;
     ds.triggerEl = null;
 
@@ -321,8 +328,15 @@
       ds.refs = Array.isArray(data.refs)
         ? data.refs
         : ds.refs.filter((r) => r && r.filename !== filename);
+      if (ds.conceptLatestRef && ds.conceptLatestRef.filename === filename) {
+        ds.conceptLatestRef = null;
+        ds.conceptSummary = "";
+      }
       ds.dirty = true;
       renderDesignStudioInspiration();
+      if (typeof renderDesignStudioConceptPanel === "function") {
+        renderDesignStudioConceptPanel();
+      }
       renderDesignStudioHeader();
     } catch (err) {
       if (reqSeq !== ds.requestSeq || !ds.open || ds.project !== targetProject) {

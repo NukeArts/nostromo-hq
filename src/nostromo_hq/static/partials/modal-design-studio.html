@@ -303,6 +303,56 @@
               >
             </label>
           </div>
+          <div id="ds-concept-panel" class="ds-concept-panel" aria-label="Visual concept mockup generator">
+            <div class="ds-concept-composer">
+              <input
+                type="text"
+                id="ds-concept-prompt-input"
+                class="ds-input ds-concept-prompt-input"
+                maxlength="600"
+                aria-label="Optional visual concept refinement prompt"
+                placeholder="Optional tweak for Nano Banana (e.g. warmer paper grain, tighter sidebar)…"
+              >
+              <button
+                type="button"
+                id="ds-concept-generate-btn"
+                class="ds-btn ds-btn-primary ds-concept-generate-btn"
+                data-tooltip="Generate a visual concept mockup with Nano Banana"
+              >Generate Visual Concept (Nano Banana)</button>
+            </div>
+            <div id="ds-concept-error" class="ds-concept-error hidden" role="alert"></div>
+            <div id="ds-concept-tray" class="ds-concept-tray hidden">
+              <div id="ds-concept-frame" class="ds-concept-frame"></div>
+              <div class="ds-concept-meta">
+                <div class="ds-concept-status-row">
+                  <span id="ds-concept-status-chip" class="ds-concept-status-chip">Saved to .design/refs/</span>
+                  <span id="ds-concept-timer" class="ds-concept-timer mono hidden"></span>
+                </div>
+                <p id="ds-concept-summary" class="ds-concept-summary"></p>
+                <span id="ds-concept-filename" class="ds-concept-filename mono"></span>
+                <div class="ds-concept-actions">
+                  <button
+                    type="button"
+                    id="ds-concept-zoom-btn"
+                    class="btn-secondary ds-concept-action-btn"
+                    data-tooltip="Inspect full-resolution mockup in lightbox"
+                  >Zoom</button>
+                  <button
+                    type="button"
+                    id="ds-concept-remove-btn"
+                    class="btn-secondary ds-concept-action-btn ds-concept-remove-btn"
+                    data-tooltip="Delete this mockup from .design/refs/"
+                  >Remove</button>
+                </div>
+              </div>
+            </div>
+            <div
+              id="ds-concept-refs-strip"
+              class="ds-concept-refs-strip hidden"
+              role="list"
+              aria-label="Saved project reference mockups"
+            ></div>
+          </div>
         </section>
 
         <!-- Custom Step 2: Inspiration -->

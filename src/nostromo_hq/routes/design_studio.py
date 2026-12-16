@@ -6,9 +6,12 @@ from fastapi import FastAPI, Request, status
 from fastapi.responses import FileResponse
 
 from nostromo_hq.collectors import (
+    DEFAULT_DESIGN_CONCEPT_TIMEOUT_SECONDS,
     DesignChatRunner,
+    DesignConceptRunner,
     collect_design_fleet_candidates,
     delete_project_design_ref,
+    generate_design_concept,
     get_project_design,
     resolve_project_design_ref,
     run_design_chat,
@@ -22,6 +25,8 @@ from nostromo_hq.models import (
     DesignBrandSaveResponse,
     DesignChatRequest,
     DesignChatResponse,
+    DesignConceptRequest,
+    DesignConceptResponse,
     DesignFleetCandidatesResponse,
     DesignFleetRerunRequest,
     DesignFleetRerunResponse,
@@ -38,6 +43,8 @@ def register_design_studio_routes(
     settings: DashboardSettings,
     design_chat_runner: DesignChatRunner | None,
     design_chat_timeout_seconds: float,
+    design_concept_runner: DesignConceptRunner | None = None,
+    design_concept_timeout_seconds: float = DEFAULT_DESIGN_CONCEPT_TIMEOUT_SECONDS,
 ) -> None:
     """Register project Design Studio endpoints."""
 
@@ -94,6 +101,22 @@ def register_design_studio_routes(
             payload,
             runner=design_chat_runner,
             timeout_seconds=design_chat_timeout_seconds,
+        )
+
+    @app.post(
+        "/api/projects/{project_name}/design/generate-concept",
+        response_model=DesignConceptResponse,
+    )
+    async def post_project_design_generate_concept(
+        project_name: str,
+        payload: DesignConceptRequest,
+    ) -> DesignConceptResponse:
+        return await generate_design_concept(
+            settings,
+            project_name,
+            payload,
+            runner=design_concept_runner,
+            timeout_seconds=design_concept_timeout_seconds,
         )
 
     @app.put("/api/projects/{project_name}/design/brand", response_model=DesignBrandSaveResponse)

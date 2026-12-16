@@ -383,6 +383,9 @@
       els.dsCustomThemeDark.classList.toggle("is-active", isDark);
       els.dsCustomThemeDark.setAttribute("aria-checked", String(isDark));
     }
+    if (typeof renderDesignStudioConceptPanel === "function") {
+      renderDesignStudioConceptPanel();
+    }
   }
 
   function renderDesignStudioInspiration() {

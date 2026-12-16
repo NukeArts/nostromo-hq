@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.20.0] — 2026-12-16
+
+### Added
+- **Design Studio Phase 4 — Nano Banana Visual Concept Mockup Generator (`TKT-0343`):** Added `POST /api/projects/{project}/design/generate-concept` (`src/nostromo_hq/collectors/design_studio_concept.py`) with `asyncio.Semaphore(1)` serialization, 180s timeout with process-group cleanup, symlink/traversal rejection, and PNG/JPEG/WebP magic-byte + size validation saving into `<project>/.design/refs/`. Added the progressive **Visual Concept** composer, non-blocking loading skeleton with live `tabular-nums` elapsed timer, click-to-zoom lightbox preview, synced `.design/refs/` strip with 1-click delete, and **Refine / Regenerate** loop (`design-studio-concept.js` / `design-studio-concept.css`), and fixed `clearNode` usage in `#board-screenshot-lightbox`.
+
 ## [v0.19.9] — 2026-12-16
 
 ### Fixed

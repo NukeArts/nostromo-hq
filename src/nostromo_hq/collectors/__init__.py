@@ -35,6 +35,12 @@ from nostromo_hq.collectors.design_studio import (
     save_project_design_ref,
     summarize_project_design,
 )
+from nostromo_hq.collectors.design_studio_concept import (
+    DEFAULT_DESIGN_CONCEPT_TIMEOUT_SECONDS,
+    DesignConceptRunner,
+    build_concept_prompt,
+    generate_design_concept,
+)
 from nostromo_hq.collectors.ide_mirror import (
     IdeMirrorError,
     build_ide_handoff_snapshot,
@@ -118,7 +124,9 @@ __all__ = [
     "OvernightPoolError",
     "ProjectArchiveError",
     "DEFAULT_DESIGN_CHAT_TIMEOUT_SECONDS",
+    "DEFAULT_DESIGN_CONCEPT_TIMEOUT_SECONDS",
     "DesignChatRunner",
+    "DesignConceptRunner",
     "DesignStudioError",
     "IdeMirrorError",
     "ProjectOverviewError",
@@ -127,6 +135,7 @@ __all__ = [
     "UberAgentError",
     "UberAgentManager",
     "archive_project",
+    "build_concept_prompt",
     "build_cyclonedx_sbom",
     "build_dependencies_csv",
     "build_ide_handoff_snapshot",
@@ -165,6 +174,7 @@ __all__ = [
     "load_overnight_pool_state",
     "load_power_profile",
     "load_telemetry_baseline",
+    "generate_design_concept",
     "get_project_design",
     "get_project_git_diff",
     "parse_agy_usage_output",

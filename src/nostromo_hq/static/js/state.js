@@ -222,6 +222,13 @@
       createRestyleTicket: false,
       alertText: "",
       alertVariant: "danger",
+      conceptPrompt: "",
+      conceptGenerating: false,
+      conceptStartedAt: 0,
+      conceptTimerId: null,
+      conceptLatestRef: null,
+      conceptSummary: "",
+      conceptError: "",
     },
     boardLightbox: {
       open: false,

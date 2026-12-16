@@ -24,9 +24,11 @@ from fastapi.staticfiles import StaticFiles
 from nostromo_hq.auth_routes import register_auth_routes
 from nostromo_hq.collectors import (
     DEFAULT_DESIGN_CHAT_TIMEOUT_SECONDS,
+    DEFAULT_DESIGN_CONCEPT_TIMEOUT_SECONDS,
     CollectorError,
     CrewManager,
     DesignChatRunner,
+    DesignConceptRunner,
     MetricsHistoryStore,
     UberAgentManager,
     bump_ticket,
@@ -551,6 +553,8 @@ def create_app(
     uber_agent_runner: UberAgentRunner | None = None,
     design_chat_runner: DesignChatRunner | None = None,
     design_chat_timeout_seconds: float = DEFAULT_DESIGN_CHAT_TIMEOUT_SECONDS,
+    design_concept_runner: DesignConceptRunner | None = None,
+    design_concept_timeout_seconds: float = DEFAULT_DESIGN_CONCEPT_TIMEOUT_SECONDS,
 ) -> FastAPI:
     """Create and configure the nostromo-hq FastAPI application."""
     resolved_settings = settings or DashboardSettings.from_env()
@@ -585,6 +589,8 @@ def create_app(
         settings=resolved_settings,
         design_chat_runner=design_chat_runner,
         design_chat_timeout_seconds=design_chat_timeout_seconds,
+        design_concept_runner=design_concept_runner,
+        design_concept_timeout_seconds=design_concept_timeout_seconds,
     )
     register_project_git_routes(app, settings=resolved_settings)
     register_security_audit_routes(app, settings=resolved_settings, facade=facade)
