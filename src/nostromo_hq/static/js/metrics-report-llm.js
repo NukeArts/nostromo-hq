@@ -253,235 +253,75 @@
     card.id = "metrics-llm-activity-card";
     const quota = _llmQuotaMode(overlayMode);
     if (quota) card.classList.add("is-quota-overlay");
-
-    const header = el("div", "metrics-llm-header");
-    const metaGroup = el("div", "metrics-llm-header-meta");
-    metaGroup.appendChild(el("span", "metrics-chart-title", "LLM Activity vs. Local Spikes"));
-
-    const legend = el("div", "metrics-llm-legend");
-    for (const prov of LLM_PROVIDER_SERIES) {
-      if (prov.optional) continue;
-      const item = el("span", "metrics-llm-legend-item");
-      item.appendChild(el("span", `metrics-llm-swatch ${prov.cls}`));
-      if (quota) item.appendChild(el("span", `metrics-llm-line-key ${prov.cls}`));
-      item.appendChild(el("span", "", prov.label));
-      legend.appendChild(item);
-    }
-    const overlayItem = el("span", "metrics-llm-legend-item");
-    if (!quota) {
-      overlayItem.appendChild(
-        el("span", `metrics-llm-line-key ${overlayMode === "temp" ? "is-temp" : "is-cpu"}`)
-      );
-    }
     const overlayLabel = quota ? `${quota.label} %` : overlayMode === "temp" ? "CPU Temp °C" : "CPU %";
-    overlayItem.appendChild(el("span", "", overlayLabel));
-    legend.appendChild(overlayItem);
-    metaGroup.appendChild(legend);
-    header.appendChild(metaGroup);
 
-    const controls = el("div", "metrics-llm-controls");
-    const metricSwitch = el("div", "metrics-llm-switch");
-    metricSwitch.setAttribute("role", "group");
-    metricSwitch.setAttribute("aria-label", "LLM bar metric");
-    for (const [mode, label] of [
-      ["tokens", "Tokens"],
-      ["turns", "Turns"],
-    ]) {
-      const btn = el(
-        "button",
-        `metrics-llm-switch-btn${metricMode === mode ? " is-active" : ""}`,
-        label
-      );
-      btn.type = "button";
-      btn.setAttribute("data-llm-metric", mode);
-      btn.setAttribute("aria-pressed", String(metricMode === mode));
-      if (typeof btn.addEventListener === "function") {
-        btn.addEventListener("click", () => onToggleMetric(mode));
-      }
-      metricSwitch.appendChild(btn);
-    }
-    controls.appendChild(metricSwitch);
-
-    const overlaySwitch = el("div", "metrics-llm-switch");
-    overlaySwitch.setAttribute("role", "group");
-    overlaySwitch.setAttribute("aria-label", "Right axis overlay metric");
-    for (const [mode, label] of [
-      ["cpu", "CPU %"],
-      ["temp", "Temp °C"],
-      ["quota-5h", "Quota 5h"],
-      ["quota-weekly", "Quota Wk"],
-    ]) {
-      const btn = el(
-        "button",
-        `metrics-llm-switch-btn${overlayMode === mode ? " is-active" : ""}`,
-        label
-      );
-      btn.type = "button";
-      btn.setAttribute("data-llm-overlay", mode);
-      btn.setAttribute("aria-pressed", String(overlayMode === mode));
-      if (typeof btn.addEventListener === "function") {
-        btn.addEventListener("click", () => onToggleOverlay(mode));
-      }
-      overlaySwitch.appendChild(btn);
-    }
-    controls.appendChild(overlaySwitch);
-    header.appendChild(controls);
-    card.appendChild(header);
-
-    const n = historyPoints.length;
-    const plotW = LLM_CHART_W - LLM_PAD_L - LLM_PAD_R;
-    const plotH = LLM_ACTIVITY_H - LLM_PAD_T - LLM_PAD_B;
-    const slotW = plotW / Math.max(1, n);
-    const barW = Math.max(2.5, Math.min(18, slotW * 0.72));
-    const xFor = (i) => LLM_PAD_L + (i + 0.5) * slotW;
-
-    let maxBarVal = 0;
-    for (const b of alignedBuckets) {
-      const v = _llmBucketMetricValue(b, metricMode);
-      if (v > maxBarVal) maxBarVal = v;
-    }
-
-    const overlayVals = quota ? [] : historyPoints.map((pt) =>
-      overlayMode === "temp" ? _resolveLlmTempC(pt) : _resolveLlmCpuPct(pt)
+    card.appendChild(
+      _buildLlmActivityHeader({
+        overlayMode,
+        quota,
+        overlayLabel,
+        metricMode,
+        onToggleMetric,
+        onToggleOverlay,
+      })
     );
-    const finiteOverlay = overlayVals.filter((v) => v !== null);
-    let rMin = overlayMode === "temp" ? 30 : 0;
-    let rMax = overlayMode === "temp" ? 85 : 100;
-    if (overlayMode === "temp" && finiteOverlay.length > 0) {
-      const minVal = Math.min(...finiteOverlay);
-      const maxVal = Math.max(...finiteOverlay);
-      rMin = Math.min(30, Math.floor(minVal - 5));
-      rMax = Math.max(85, Math.ceil(maxVal + 5));
-    }
-    const yRightFor = (val) => {
-      const clamped = Math.min(Math.max(val, rMin), rMax);
-      return LLM_PAD_T + plotH - ((clamped - rMin) / Math.max(1, rMax - rMin)) * plotH;
-    };
 
-    const svg = document.createElementNS(SVG_NS, "svg");
-    svg.setAttribute("class", "metrics-llm-svg");
-    svg.setAttribute("viewBox", `0 0 ${LLM_CHART_W} ${LLM_ACTIVITY_H}`);
-    svg.setAttribute("role", "img");
-    svg.setAttribute(
-      "aria-label",
+    const geometry = _computeLlmChartGeometry(
+      historyPoints,
+      alignedBuckets,
+      metricMode,
+      LLM_ACTIVITY_H,
+      LLM_PAD_T
+    );
+    const { plotW, plotH, xFor, maxBarVal } = geometry;
+    const { overlayVals, rMin, rMax, yRightFor } = _resolveLlmRightAxisScale(
+      historyPoints,
+      overlayMode,
+      quota,
+      plotH
+    );
+
+    const svg = _createLlmChartSvg(
+      LLM_ACTIVITY_H,
       `LLM ${metricMode} and ${overlayLabel} over ${windowKey}`
     );
 
     const leftMax = _appendLlmGridAndLeftAxis(svg, maxBarVal, metricMode, plotW, plotH, LLM_PAD_T);
-
-    // Right Y-axis ticks
-    for (let step = 0; step <= 2; step += 1) {
-      const frac = step / 2;
-      const y = LLM_PAD_T + plotH - frac * plotH;
-      const rVal = rMin + (rMax - rMin) * frac;
-      const txt = document.createElementNS(SVG_NS, "text");
-      txt.setAttribute("x", String(LLM_PAD_L + plotW + 5));
-      txt.setAttribute("y", (y + 3).toFixed(1));
-      txt.setAttribute("text-anchor", "start");
-      txt.setAttribute("class", "metrics-chart-axis-text");
-      txt.textContent = overlayMode === "temp" ? `${rVal.toFixed(0)}°` : `${rVal.toFixed(0)}%`;
-      svg.appendChild(txt);
-    }
-
-    // 75°C thermal guard reference line in Temp mode
-    if (overlayMode === "temp" && 75 >= rMin && 75 <= rMax) {
-      const ry = yRightFor(75);
-      const rl = document.createElementNS(SVG_NS, "line");
-      rl.setAttribute("x1", String(LLM_PAD_L));
-      rl.setAttribute("x2", String(LLM_PAD_L + plotW));
-      rl.setAttribute("y1", ry.toFixed(1));
-      rl.setAttribute("y2", ry.toFixed(1));
-      rl.setAttribute("class", "metrics-chart-refline is-danger");
-      svg.appendChild(rl);
-
-      const rt = document.createElementNS(SVG_NS, "text");
-      rt.setAttribute("x", String(LLM_PAD_L + plotW - 3));
-      rt.setAttribute("y", (ry - 3).toFixed(1));
-      rt.setAttribute("text-anchor", "end");
-      rt.setAttribute("class", "metrics-chart-ref-label is-danger");
-      rt.textContent = "75°C guard";
-      svg.appendChild(rt);
-    }
-
-    // Stacked provider bars
-    if (maxBarVal > 0) {
-      const baseBottom = LLM_PAD_T + plotH;
-      for (let i = 0; i < n; i += 1) {
-        const bucket = alignedBuckets[i];
-        const byProv = (bucket && bucket.by_provider) || {};
-        let curTop = baseBottom;
-        for (const prov of LLM_PROVIDER_SERIES) {
-          const val = _llmBucketMetricValue(byProv[prov.key], metricMode);
-          if (val <= 0) continue;
-          const h = Math.max(1.5, (val / leftMax) * plotH);
-          const y = Math.max(LLM_PAD_T, curTop - h);
-          const rectH = Math.max(0.5, curTop - y);
-          const rect = document.createElementNS(SVG_NS, "rect");
-          rect.setAttribute("x", (xFor(i) - barW / 2).toFixed(1));
-          rect.setAttribute("y", y.toFixed(1));
-          rect.setAttribute("width", barW.toFixed(1));
-          rect.setAttribute("height", rectH.toFixed(1));
-          rect.setAttribute("rx", "1");
-          rect.setAttribute("class", `metrics-llm-bar ${prov.cls}`);
-          svg.appendChild(rect);
-          curTop = y;
-        }
-      }
-    }
+    _appendLlmRightAxisAndGuard(svg, { overlayMode, rMin, rMax, plotW, plotH, yRightFor });
+    _appendLlmStackedBars(svg, {
+      alignedBuckets,
+      seriesList: LLM_PROVIDER_SERIES,
+      getSeriesValue: (bucket, prov, mode) =>
+        _llmBucketMetricValue(bucket?.by_provider?.[prov.key], mode),
+      getBarClass: (prov) => prov.cls,
+      geometry,
+      leftMax,
+      metricMode,
+    });
 
     const hasGapBefore = (idx) =>
-      idx > 0 && historyResolutionSec > 0 &&
-      historyPoints[idx].bucket_start_ts - historyPoints[idx - 1].bucket_start_ts > historyResolutionSec;
+      idx > 0 &&
+      historyResolutionSec > 0 &&
+      historyPoints[idx].bucket_start_ts - historyPoints[idx - 1].bucket_start_ts >
+        historyResolutionSec;
     const quotaOverlay = quota
       ? buildLlmQuotaOverlay(svg, alignedBuckets, quota, xFor, yRightFor, hasGapBefore)
       : null;
 
-    // Smooth overlay curve for CPU % or Temp °C
-    const coords = overlayVals.map((val, i) => (val === null ? null : [xFor(i), yRightFor(val)]));
-    const pathD = _buildSmoothOverlayPath(coords);
-    if (pathD) {
-      const linePath = document.createElementNS(SVG_NS, "path");
-      linePath.setAttribute("d", pathD);
-      linePath.setAttribute(
-        "class",
-        `metrics-llm-overlay-line ${overlayMode === "temp" ? "is-temp" : "is-cpu"}`
-      );
-      svg.appendChild(linePath);
-    }
-
+    _appendLlmOverlayCurve(svg, overlayVals, overlayMode, xFor, yRightFor);
     _appendLlmXAxisTicks(svg, historyPoints, windowKey, xFor, LLM_ACTIVITY_H);
-
-    const crosshair = document.createElementNS(SVG_NS, "line");
-    crosshair.setAttribute("y1", String(LLM_PAD_T));
-    crosshair.setAttribute("y2", String(LLM_PAD_T + plotH));
-    crosshair.setAttribute("class", "metrics-chart-crosshair hidden");
-    svg.appendChild(crosshair);
-
-    const setOverlayHover = quotaOverlay
-      ? quotaOverlay.addHoverDots()
-      : _addLlmHostHoverDot(svg, overlayMode, overlayVals, xFor, yRightFor);
-
-    _wireLlmPointerOverlay(svg, n, plotW, plotH, LLM_PAD_T, setHoverIndex);
-
-    registerController({
-      setCrosshair(idx) {
-        if (idx === null || idx < 0 || idx >= n) {
-          crosshair.classList.add("hidden");
-          setOverlayHover(null);
-          return;
-        }
-        const cx = xFor(idx);
-        crosshair.setAttribute("x1", cx.toFixed(1));
-        crosshair.setAttribute("x2", cx.toFixed(1));
-        crosshair.classList.remove("hidden");
-        setOverlayHover(idx);
-      },
-    });
+    _wireLlmCrosshair(svg, geometry, setHoverIndex, registerController, () =>
+      quotaOverlay
+        ? quotaOverlay.addHoverDots()
+        : _addLlmHostHoverDot(svg, overlayMode, overlayVals, xFor, yRightFor)
+    );
 
     card.appendChild(svg);
     if (quotaOverlay && !quotaOverlay.hasData) {
       const period = quota.field === "weekly" ? "weekly" : "5h";
-      card.appendChild(el("div", "metrics-llm-empty-note", `No ${period} quota snapshots recorded in this window yet`));
+      card.appendChild(
+        el("div", "metrics-llm-empty-note", `No ${period} quota snapshots recorded in this window yet`)
+      );
     } else if (totalTurns === 0) {
       card.appendChild(el("div", "metrics-llm-empty-note", "No Cloud LLM activity in this window"));
     }
@@ -539,112 +379,33 @@
       return card;
     }
 
-    const modelColorClass = new Map();
-    let paletteIdx = 1;
-    for (const m of modelsSummary) {
-      if (m.is_other || m.model === "Other") {
-        modelColorClass.set(m.model, "is-model-other");
-      } else {
-        modelColorClass.set(m.model, `is-model-${Math.min(5, paletteIdx)}`);
-        paletteIdx += 1;
-      }
-    }
-
-    const n = historyPoints.length;
-    const padT = 10;
-    const plotW = LLM_CHART_W - LLM_PAD_L - LLM_PAD_R;
-    const plotH = LLM_MODELS_H - padT - LLM_PAD_B;
-    const slotW = plotW / Math.max(1, n);
-    const barW = Math.max(2.5, Math.min(18, slotW * 0.72));
-    const xFor = (i) => LLM_PAD_L + (i + 0.5) * slotW;
-
-    let maxBarVal = 0;
-    for (const b of alignedBuckets) {
-      const v = _llmBucketMetricValue(b, metricMode);
-      if (v > maxBarVal) maxBarVal = v;
-    }
-
-    const svg = document.createElementNS(SVG_NS, "svg");
-    svg.setAttribute("class", "metrics-llm-svg");
-    svg.setAttribute("viewBox", `0 0 ${LLM_CHART_W} ${LLM_MODELS_H}`);
-    svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", `Active models timeline over ${windowKey}`);
+    const modelColorClass = _buildLlmModelColorMap(modelsSummary);
+    const geometry = _computeLlmChartGeometry(
+      historyPoints,
+      alignedBuckets,
+      metricMode,
+      LLM_MODELS_H,
+      10
+    );
+    const { padT, plotW, plotH, xFor, maxBarVal } = geometry;
+    const svg = _createLlmChartSvg(LLM_MODELS_H, `Active models timeline over ${windowKey}`);
 
     const leftMax = _appendLlmGridAndLeftAxis(svg, maxBarVal, metricMode, plotW, plotH, padT);
-
-    if (maxBarVal > 0) {
-      const baseBottom = padT + plotH;
-      const orderedNames = modelsSummary.map((m) => m.model);
-      for (let i = 0; i < n; i += 1) {
-        const bucket = alignedBuckets[i];
-        const byModel = (bucket && bucket.by_model) || {};
-        let curTop = baseBottom;
-        for (const mName of orderedNames) {
-          const val = _llmBucketMetricValue(byModel[mName], metricMode);
-          if (val <= 0) continue;
-          const h = Math.max(1.5, (val / leftMax) * plotH);
-          const y = Math.max(padT, curTop - h);
-          const rectH = Math.max(0.5, curTop - y);
-          const rect = document.createElementNS(SVG_NS, "rect");
-          rect.setAttribute("x", (xFor(i) - barW / 2).toFixed(1));
-          rect.setAttribute("y", y.toFixed(1));
-          rect.setAttribute("width", barW.toFixed(1));
-          rect.setAttribute("height", rectH.toFixed(1));
-          rect.setAttribute("rx", "1");
-          rect.setAttribute(
-            "class",
-            `metrics-llm-bar ${modelColorClass.get(mName) || "is-model-other"}`
-          );
-          svg.appendChild(rect);
-          curTop = y;
-        }
-      }
-    }
-
-    _appendLlmXAxisTicks(svg, historyPoints, windowKey, xFor, LLM_MODELS_H);
-
-    const crosshair = document.createElementNS(SVG_NS, "line");
-    crosshair.setAttribute("y1", String(padT));
-    crosshair.setAttribute("y2", String(padT + plotH));
-    crosshair.setAttribute("class", "metrics-chart-crosshair hidden");
-    svg.appendChild(crosshair);
-
-    _wireLlmPointerOverlay(svg, n, plotW, plotH, padT, setHoverIndex);
-
-    registerController({
-      setCrosshair(idx) {
-        if (idx === null || idx < 0 || idx >= n) {
-          crosshair.classList.add("hidden");
-          return;
-        }
-        const cx = xFor(idx);
-        crosshair.setAttribute("x1", cx.toFixed(1));
-        crosshair.setAttribute("x2", cx.toFixed(1));
-        crosshair.classList.remove("hidden");
-      },
+    _appendLlmStackedBars(svg, {
+      alignedBuckets,
+      seriesList: modelsSummary.map((m) => m.model),
+      getSeriesValue: (bucket, mName, mode) =>
+        _llmBucketMetricValue(bucket?.by_model?.[mName], mode),
+      getBarClass: (mName) => modelColorClass.get(mName) || "is-model-other",
+      geometry,
+      leftMax,
+      metricMode,
     });
+    _appendLlmXAxisTicks(svg, historyPoints, windowKey, xFor, LLM_MODELS_H);
+    _wireLlmCrosshair(svg, geometry, setHoverIndex, registerController);
 
     card.appendChild(svg);
-
-    const chips = el("div", "metrics-llm-model-chips");
-    for (const m of modelsSummary) {
-      const chip = el("div", "metrics-llm-model-chip mono");
-      chip.tabIndex = 0;
-      const colorCls = modelColorClass.get(m.model) || "is-model-other";
-      chip.appendChild(el("span", `metrics-llm-swatch ${colorCls}`));
-      chip.appendChild(el("span", "metrics-llm-model-name", m.model));
-      chip.appendChild(
-        el("span", "metrics-llm-model-stat", `· ${Number(m.share_pct || 0).toFixed(1)}% · ${m.turns}t`)
-      );
-      const tipText = [
-        `${m.model} (${_formatLlmProviderName(m.provider)})`,
-        `Share: ${Number(m.share_pct || 0).toFixed(1)}% · Turns: ${m.turns}`,
-        `Total: ${_formatLlmCompactCount(m.total_tokens)} tok · Output: ${_formatLlmCompactCount(m.output_tokens)} tok`,
-      ].join("\n");
-      setCustomTooltip(chip, tipText, `${m.model}, ${Number(m.share_pct || 0).toFixed(1)} percent, ${m.turns} turns`);
-      chips.appendChild(chip);
-    }
-    card.appendChild(chips);
+    card.appendChild(_buildLlmModelChips(modelsSummary, modelColorClass));
     return card;
   }
 
