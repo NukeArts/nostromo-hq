@@ -4,6 +4,9 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- **LLM Chart Builder Decomposition (`TKT-0344`):** Extracted shared segmented-switch, plot geometry, stacked-bar SVG, right-axis/thermal-guard, crosshair, and model-chip helpers into `src/nostromo_hq/static/js/metrics-report-llm-helpers.js`, reducing `_buildLlmActivityChartCard` and `_buildLlmModelsTimelineCard` in `metrics-report-llm.js` (`773L -> 534L`) to concise composition functions with zero behavior or DOM changes.
+
 ## [v0.18.0] — 2026-12-16
 
 ### Added
