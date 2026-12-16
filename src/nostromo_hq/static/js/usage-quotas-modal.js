@@ -4,12 +4,17 @@
     loading: false,
     refreshingQuota: false,
     window: "24h",
+    effortFilter: "all",
     error: null,
     data: null,
     cacheByWindow: {},
     requestSeq: 0,
     triggerEl: null,
   };
+
+  function isValidUsageWindow(w) {
+    return w === "1h" || w === "6h" || w === "24h" || w === "7d";
+  }
 
   function getCachedUsageQuotas(win) {
     if (usageQuotasUi.cacheByWindow[win]) return usageQuotasUi.cacheByWindow[win];
@@ -56,6 +61,7 @@
       kpiTurnsSub: document.getElementById("uq-kpi-turns-sub"),
       crewsMeta: document.getElementById("uq-crews-meta"),
       crewsBody: document.getElementById("uq-crews-body"),
+      effortFilter: document.getElementById("uq-effort-filter"),
       modelsMeta: document.getElementById("uq-models-meta"),
       modelsBody: document.getElementById("uq-models-body"),
       ticketsMeta: document.getElementById("uq-tickets-meta"),
@@ -117,19 +123,11 @@
 
   function syncUsageWindowButtons() {
     const dom = getUsageQuotasDom();
-    if (!dom.windowSwitch || typeof dom.windowSwitch.querySelectorAll !== "function") {
-      return;
-    }
-    const btns = dom.windowSwitch.querySelectorAll("[data-uq-window]");
-    for (const btn of btns) {
-      const w = btn.getAttribute("data-uq-window");
-      const active = w === usageQuotasUi.window;
-      if (btn.classList) {
-        btn.classList.toggle("is-active", active);
-      }
-      if (typeof btn.setAttribute === "function") {
-        btn.setAttribute("aria-pressed", active ? "true" : "false");
-      }
+    if (!dom.windowSwitch || typeof dom.windowSwitch.querySelectorAll !== "function") return;
+    for (const btn of dom.windowSwitch.querySelectorAll("[data-uq-window]")) {
+      const active = btn.getAttribute("data-uq-window") === usageQuotasUi.window;
+      if (btn.classList) btn.classList.toggle("is-active", active);
+      if (typeof btn.setAttribute === "function") btn.setAttribute("aria-pressed", String(active));
     }
   }
 
@@ -290,17 +288,11 @@
   }
 
   function renderUsageCrewsTable(dom, crews) {
-    if (!dom.crewsBody) {
-      return;
-    }
+    if (!dom.crewsBody) return;
     clearNode(dom.crewsBody);
     const list = Array.isArray(crews) ? crews : [];
     const activeCount = list.filter((c) => c && c.active).length;
-
-    if (dom.crewsMeta) {
-      dom.crewsMeta.textContent = `${list.length} lane${list.length === 1 ? "" : "s"} · ${activeCount} live`;
-    }
-
+    if (dom.crewsMeta) dom.crewsMeta.textContent = `${list.length} lane${list.length === 1 ? "" : "s"} · ${activeCount} live`;
     if (list.length === 0) {
       dom.crewsBody.appendChild(el("div", "empty-state", "No crew slots reported."));
       return;
@@ -311,19 +303,12 @@
     const thead = el("thead");
     const headRow = el("tr");
     const cols = [
-      { label: "Slot", num: false },
-      { label: "Status", num: false },
-      { label: "Pool", num: false },
-      { label: "Tickets", num: true },
-      { label: "Turns", num: true },
-      { label: "Input", num: true },
-      { label: "Cache", num: true },
-      { label: "Output", num: true },
-      { label: "Total", num: true },
-      { label: "Share", num: true },
+      ["Slot", false], ["Status", false], ["Pool", false], ["Tickets", true],
+      ["Turns", true], ["Input", true], ["Cache", true], ["Output", true],
+      ["Total", true], ["Share", true],
     ];
-    for (const col of cols) {
-      const th = el("th", col.num ? "is-num" : "", col.label);
+    for (const [label, num] of cols) {
+      const th = el("th", num ? "is-num" : "", label);
       th.setAttribute("scope", "col");
       headRow.appendChild(th);
     }
@@ -379,36 +364,71 @@
     dom.crewsBody.appendChild(table);
   }
 
-  function renderUsageModelsTable(dom, models) {
-    if (!dom.modelsBody) {
-      return;
+  function syncUsageEffortFilterButtons() {
+    const dom = getUsageQuotasDom();
+    if (!dom.effortFilter || typeof dom.effortFilter.querySelectorAll !== "function") return;
+    for (const btn of dom.effortFilter.querySelectorAll("[data-uq-effort]")) {
+      const active = btn.getAttribute("data-uq-effort") === usageQuotasUi.effortFilter;
+      if (btn.classList) btn.classList.toggle("is-active", active);
+      if (typeof btn.setAttribute === "function") btn.setAttribute("aria-pressed", String(active));
     }
+  }
+
+  function _matchesEffortFilter(effort, filterKey) {
+    if (filterKey === "all") return true;
+    const e = String(effort || "default").toLowerCase();
+    if (filterKey === "low") return e === "low" || e === "minimal";
+    if (filterKey === "medium") return e === "medium";
+    if (filterKey === "high") return e === "high" || e === "xhigh";
+    return true;
+  }
+
+  function _normalizeModelsEffortRows(data) {
+    if (data && Array.isArray(data.model_effort) && data.model_effort.length > 0) return data.model_effort;
+    return (data && Array.isArray(data.models) ? data.models : []).map((row) => {
+      const inTok = Number(row.input_tokens) || 0;
+      const cacheTok = Number(row.cache_read_tokens) || 0;
+      return {
+        base_model: row.model || "unknown",
+        pool: row.pool || "other",
+        effort: "default",
+        turns: Number(row.turns) || 0,
+        input_tokens: inTok,
+        cache_read_tokens: cacheTok,
+        output_tokens: Number(row.output_tokens) || 0,
+        total_tokens: Number(row.total_tokens) || 0,
+        cache_hit_pct: inTok + cacheTok > 0 ? (cacheTok / (inTok + cacheTok)) * 100 : 0,
+        share_pct: Number(row.share_pct) || 0,
+      };
+    });
+  }
+
+  function renderUsageModelsTable(dom, dataOrRows) {
+    if (!dom.modelsBody) return;
     clearNode(dom.modelsBody);
-    const list = Array.isArray(models) ? models : [];
+    syncUsageEffortFilterButtons();
 
+    const allRows = Array.isArray(dataOrRows) ? dataOrRows : _normalizeModelsEffortRows(dataOrRows);
+    const filterKey = usageQuotasUi.effortFilter || "all";
+    const list = allRows.filter((row) => row && _matchesEffortFilter(row.effort, filterKey));
     if (dom.modelsMeta) {
-      dom.modelsMeta.textContent = `${list.length} model${list.length === 1 ? "" : "s"}`;
+      const totalLabel = `${list.length} row${list.length === 1 ? "" : "s"}`;
+      dom.modelsMeta.textContent = filterKey === "all" ? totalLabel : `${totalLabel} of ${allRows.length}`;
     }
-
     if (list.length === 0) {
-      dom.modelsBody.appendChild(
-        el("div", "empty-state", `No model turns recorded in the last ${usageQuotasUi.window}.`)
-      );
+      const filterDesc = filterKey === "all" ? "" : `${filterKey === "medium" ? "Med" : filterKey[0].toUpperCase() + filterKey.slice(1)} effort `;
+      dom.modelsBody.appendChild(el("div", "empty-state", `No ${filterDesc}model turns recorded in the last ${usageQuotasUi.window}.`));
       return;
     }
 
+    const fmtEff = (e) => (typeof formatEffortLabel === "function" ? formatEffortLabel(e) : String(e || "Default"));
+    const effTone = (e) => (typeof effortToneClass === "function" ? effortToneClass(e) : "is-effort-default");
     const table = el("table", "uq-table");
-    table.setAttribute("aria-label", "Per-model token consumption");
+    table.setAttribute("aria-label", "Per-model and effort token consumption");
     const thead = el("thead");
     const headRow = el("tr");
-    for (const col of [
-      { label: "Model", num: false },
-      { label: "Pool", num: false },
-      { label: "Turns", num: true },
-      { label: "Total", num: true },
-      { label: "Share", num: true },
-    ]) {
-      const th = el("th", col.num ? "is-num" : "", col.label);
+    for (const [label, num] of [["Base Model", false], ["Effort", false], ["Total Tokens", true], ["Output", true], ["Cache %", true], ["Turns", true], ["Share %", true]]) {
+      const th = el("th", num ? "is-num" : "", label);
       th.setAttribute("scope", "col");
       headRow.appendChild(th);
     }
@@ -418,29 +438,36 @@
     const tbody = el("tbody");
     for (const row of list) {
       const tr = el("tr");
+      const poolKey = String(row.pool || "other");
+      const baseModel = String(row.base_model || row.model || "unknown");
+
       const modelTd = el("td");
-      const nameSpan = el("span", "uq-model-name mono", String(row.model || "unknown"));
-      setCustomTooltip(nameSpan, String(row.model || "unknown"));
-      modelTd.appendChild(nameSpan);
+      const ident = el("span", "uq-model-ident");
+      const dot = el("span", `ome-provider-dot is-pool-${poolKey}`);
+      dot.setAttribute("aria-hidden", "true");
+      ident.appendChild(dot);
+      ident.appendChild(el("span", "sr-only", formatPoolLabel(poolKey)));
+      const nameSpan = el("span", "uq-model-name mono", baseModel);
+      setCustomTooltip(nameSpan, `${baseModel} · ${formatPoolLabel(poolKey)}`);
+      ident.appendChild(nameSpan);
+      modelTd.appendChild(ident);
       tr.appendChild(modelTd);
 
-      const poolKey = String(row.pool || "other");
-      const poolTd = el("td");
-      poolTd.appendChild(el("span", poolBadgeClass(poolKey), formatPoolLabel(poolKey)));
-      tr.appendChild(poolTd);
+      const effKey = String(row.effort || "default").toLowerCase();
+      const effortTd = el("td");
+      effortTd.appendChild(el("span", `uq-effort-badge mono ${effTone(effKey)}`, fmtEff(effKey)));
+      tr.appendChild(effortTd);
 
-      tr.appendChild(el("td", "is-num mono", formatExactInteger(row.turns)));
       const totTd = el("td", "is-num mono uq-total-strong", formatCompactTokens(row.total_tokens));
-      setCustomTooltip(
-        totTd,
-        `In ${formatCompactTokens(row.input_tokens)} · Cache ${formatCompactTokens(row.cache_read_tokens)} · Out ${formatCompactTokens(row.output_tokens)}`
-      );
+      setCustomTooltip(totTd, `In ${formatCompactTokens(row.input_tokens)} · Cache ${formatCompactTokens(row.cache_read_tokens)} · Out ${formatCompactTokens(row.output_tokens)}`);
       tr.appendChild(totTd);
-
+      tr.appendChild(el("td", "is-num mono", formatCompactTokens(row.output_tokens)));
+      const cachePct = Number(row.cache_hit_pct);
+      tr.appendChild(el("td", "is-num mono", Number.isFinite(cachePct) ? `${cachePct.toFixed(1)}%` : "—"));
+      tr.appendChild(el("td", "is-num mono", formatExactInteger(row.turns)));
       const shareTd = el("td", "is-num");
       shareTd.appendChild(makeShareCell(row.share_pct, `is-pool-${poolKey}`));
       tr.appendChild(shareTd);
-
       tbody.appendChild(tr);
     }
     table.appendChild(tbody);
@@ -448,20 +475,12 @@
   }
 
   function renderUsageTicketsTable(dom, tickets) {
-    if (!dom.ticketsBody) {
-      return;
-    }
+    if (!dom.ticketsBody) return;
     clearNode(dom.ticketsBody);
     const list = Array.isArray(tickets) ? tickets : [];
-
-    if (dom.ticketsMeta) {
-      dom.ticketsMeta.textContent = `Top ${list.length}`;
-    }
-
+    if (dom.ticketsMeta) dom.ticketsMeta.textContent = `Top ${list.length}`;
     if (list.length === 0) {
-      dom.ticketsBody.appendChild(
-        el("div", "empty-state", `No ticket-attributed runs in the last ${usageQuotasUi.window}.`)
-      );
+      dom.ticketsBody.appendChild(el("div", "empty-state", `No ticket-attributed runs in the last ${usageQuotasUi.window}.`));
       return;
     }
 
@@ -469,14 +488,10 @@
     table.setAttribute("aria-label", "Top tickets by token count");
     const thead = el("thead");
     const headRow = el("tr");
-    for (const col of [
-      { label: "Ticket", num: false },
-      { label: "Project", num: false },
-      { label: "Crew", num: false },
-      { label: "Turns", num: true },
-      { label: "Total", num: true },
+    for (const [label, num] of [
+      ["Ticket", false], ["Project", false], ["Crew", false], ["Turns", true], ["Total", true],
     ]) {
-      const th = el("th", col.num ? "is-num" : "", col.label);
+      const th = el("th", num ? "is-num" : "", label);
       th.setAttribute("scope", "col");
       headRow.appendChild(th);
     }
@@ -552,16 +567,22 @@
     renderUsageKpiStrip(dom, data);
     if (data) {
       renderUsageCrewsTable(dom, data.crews);
-      renderUsageModelsTable(dom, data.models);
+      renderUsageModelsTable(dom, data);
       renderUsageTicketsTable(dom, data.top_tickets);
     }
   }
 
+  function _renderIfOpen() {
+    if (!usageQuotasUi.open) return;
+    if (!usageQuotasUi.data) {
+      const initialCached = getCachedUsageQuotas(usageQuotasUi.window);
+      if (initialCached) usageQuotasUi.data = initialCached;
+    }
+    renderUsageQuotasModal();
+  }
+
   async function fetchUsageQuotas({ windowName = null, refreshQuota = false } = {}) {
-    const targetWindow =
-      windowName === "6h" || windowName === "24h" || windowName === "7d"
-        ? windowName
-        : usageQuotasUi.window;
+    const targetWindow = isValidUsageWindow(windowName) ? windowName : usageQuotasUi.window;
     usageQuotasUi.window = targetWindow;
     const cached = getCachedUsageQuotas(targetWindow);
     if (cached && (!usageQuotasUi.data || usageQuotasUi.data.window !== targetWindow)) {
@@ -571,19 +592,11 @@
     usageQuotasUi.loading = true;
     usageQuotasUi.refreshingQuota = Boolean(refreshQuota);
     usageQuotasUi.error = null;
-    if (usageQuotasUi.open) {
-      const initialCached = getCachedUsageQuotas(usageQuotasUi.window);
-    if (initialCached && !usageQuotasUi.data) {
-      usageQuotasUi.data = initialCached;
-    }
-    renderUsageQuotasModal();
-    }
+    _renderIfOpen();
 
     const params = new URLSearchParams();
     params.set("window", targetWindow);
-    if (refreshQuota) {
-      params.set("refresh_quota", "true");
-    }
+    if (refreshQuota) params.set("refresh_quota", "true");
 
     try {
       const resp = await fetch(`/api/usage-quotas?${params.toString()}`, {
@@ -592,50 +605,34 @@
       });
       if (!resp.ok) {
         const errBody = await resp.json().catch(() => null);
-        throw new Error(
-          (errBody && errBody.detail) || `Usage & Quotas request failed (HTTP ${resp.status})`
-        );
+        throw new Error((errBody && errBody.detail) || `Usage & Quotas request failed (HTTP ${resp.status})`);
       }
       const payload = await resp.json();
-      if (seq !== usageQuotasUi.requestSeq) {
-        return null;
-      }
+      if (seq !== usageQuotasUi.requestSeq) return null;
       usageQuotasUi.data = payload;
       saveCachedUsageQuotas(targetWindow, payload);
       usageQuotasUi.loading = false;
       usageQuotasUi.refreshingQuota = false;
       usageQuotasUi.error = null;
-      if (usageQuotasUi.open) {
-        const initialCached = getCachedUsageQuotas(usageQuotasUi.window);
-    if (initialCached && !usageQuotasUi.data) {
-      usageQuotasUi.data = initialCached;
-    }
-    renderUsageQuotasModal();
-      }
+      _renderIfOpen();
       return payload;
     } catch (err) {
-      if (seq !== usageQuotasUi.requestSeq) {
-        return null;
-      }
+      if (seq !== usageQuotasUi.requestSeq) return null;
       usageQuotasUi.loading = false;
       usageQuotasUi.refreshingQuota = false;
-      usageQuotasUi.error =
-        err instanceof Error ? err.message : "Unable to load usage and quotas telemetry.";
-      if (usageQuotasUi.open) {
-        const initialCached = getCachedUsageQuotas(usageQuotasUi.window);
-    if (initialCached && !usageQuotasUi.data) {
-      usageQuotasUi.data = initialCached;
-    }
-    renderUsageQuotasModal();
-      }
+      usageQuotasUi.error = err instanceof Error ? err.message : "Unable to load usage and quotas telemetry.";
+      _renderIfOpen();
       return null;
     }
   }
 
-  function openUsageQuotasModal({ triggerEl = null } = {}) {
+  function openUsageQuotasModal({ triggerEl = null, windowName = null } = {}) {
     const dom = getUsageQuotasDom();
-    if (!dom.backdrop || !dom.modal) {
-      return;
+    if (!dom.backdrop || !dom.modal) return;
+    if (isValidUsageWindow(windowName)) {
+      usageQuotasUi.window = windowName;
+      const syncedCached = getCachedUsageQuotas(windowName);
+      if (syncedCached) usageQuotasUi.data = syncedCached;
     }
     hideDarkTooltip();
     usageQuotasUi.open = true;
@@ -733,20 +730,11 @@
     for (const btn of [dom.openBtn, bossOpenBtn, headerOpenBtn]) {
       if (btn) btn.addEventListener("click", () => openUsageQuotasModal({ triggerEl: btn }));
     }
-    if (dom.closeBtn) {
-      dom.closeBtn.addEventListener("click", () => {
-        closeUsageQuotasModal({ restoreFocus: true });
-      });
-    }
+    if (dom.closeBtn) dom.closeBtn.addEventListener("click", () => closeUsageQuotasModal({ restoreFocus: true }));
     if (dom.backdrop) {
       dom.backdrop.addEventListener("click", (event) => {
         if (event && event.target === dom.backdrop) {
-          if (
-            typeof lastModalWindowInteractAt === "number" &&
-            Date.now() - lastModalWindowInteractAt < 250
-          ) {
-            return;
-          }
+          if (typeof lastModalWindowInteractAt === "number" && Date.now() - lastModalWindowInteractAt < 250) return;
           closeUsageQuotasModal({ restoreFocus: true });
         }
       });
@@ -761,9 +749,21 @@
       for (const btn of winBtns) {
         btn.addEventListener("click", () => {
           const w = btn.getAttribute("data-uq-window");
-          if (w === "6h" || w === "24h" || w === "7d") {
+          if (isValidUsageWindow(w)) {
             void fetchUsageQuotas({ windowName: w, refreshQuota: false });
             if (typeof syncUsageQuotasTimelineOnWindowChange === "function") syncUsageQuotasTimelineOnWindowChange(w);
+          }
+        });
+      }
+    }
+    if (dom.effortFilter && typeof dom.effortFilter.querySelectorAll === "function") {
+      for (const btn of dom.effortFilter.querySelectorAll("[data-uq-effort]")) {
+        btn.addEventListener("click", () => {
+          const nextEffort = btn.getAttribute("data-uq-effort") || "all";
+          usageQuotasUi.effortFilter = nextEffort;
+          syncUsageEffortFilterButtons();
+          if (usageQuotasUi.data) {
+            renderUsageModelsTable(getUsageQuotasDom(), usageQuotasUi.data);
           }
         });
       }

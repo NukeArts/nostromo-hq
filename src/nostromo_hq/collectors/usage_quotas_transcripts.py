@@ -44,6 +44,7 @@ class ModelTokenEvent:
     input_tokens: int
     cache_read_tokens: int
     output_tokens: int
+    effort: str | None = None
 
 
 @dataclass(frozen=True)

@@ -42,7 +42,7 @@ def test_godel_probe1_direct_git_main_tree_byte_parity_and_alphabetical_divergen
     expected_concat = b"".join((CSS_DIR / name).read_bytes() for name in CSS_BUNDLE_ORDER)
     assert head_bytes == expected_concat
     assert head_sha64.startswith(head_sha8)
-    assert len(CSS_BUNDLE_ORDER) == 75
+    assert len(CSS_BUNDLE_ORDER) == 76
 
     # Alphabetical sorting of semantic filenames MUST diverge from CSS_BUNDLE_ORDER
     # (proves manifest_order actively preserves cascade order rather than matching alpha order).

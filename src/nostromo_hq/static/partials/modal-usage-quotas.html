@@ -26,6 +26,12 @@
             <button
               type="button"
               class="metrics-window-btn"
+              data-uq-window="1h"
+              aria-pressed="false"
+            >1h</button>
+            <button
+              type="button"
+              class="metrics-window-btn"
               data-uq-window="6h"
               aria-pressed="false"
             >6h</button>
@@ -135,10 +141,23 @@
         </section>
 
         <div id="uq-bottom-grid" class="uq-bottom-grid">
-          <section id="uq-models-section" class="uq-section uq-subpanel" aria-labelledby="uq-models-heading">
+          <section id="uq-models-section" class="uq-section uq-subpanel uq-models-full-width" aria-labelledby="uq-models-heading">
             <div class="uq-section-head">
-              <h3 id="uq-models-heading" class="uq-section-title">Per-Model Consumption</h3>
-              <span id="uq-models-meta" class="uq-section-meta mono">—</span>
+              <h3 id="uq-models-heading" class="uq-section-title">Per-Model × Effort</h3>
+              <div class="uq-models-head-right">
+                <div
+                  id="uq-effort-filter"
+                  class="metrics-window-switch uq-effort-filter"
+                  role="group"
+                  aria-label="Filter models by effort level"
+                >
+                  <button type="button" class="metrics-window-btn uq-effort-btn is-active" data-uq-effort="all" aria-pressed="true">All</button>
+                  <button type="button" class="metrics-window-btn uq-effort-btn" data-uq-effort="low" aria-pressed="false">Low</button>
+                  <button type="button" class="metrics-window-btn uq-effort-btn" data-uq-effort="medium" aria-pressed="false">Med</button>
+                  <button type="button" class="metrics-window-btn uq-effort-btn" data-uq-effort="high" aria-pressed="false">High</button>
+                </div>
+                <span id="uq-models-meta" class="uq-section-meta mono">—</span>
+              </div>
             </div>
             <div id="uq-models-body" class="uq-table-wrap">
               <div class="empty-state">Loading model breakdown…</div>

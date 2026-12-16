@@ -398,7 +398,8 @@ vm.runInContext(
     if (node.classList && node.classList.contains(cls)) return true;
     return (node.children || []).some((ch) => hasClass(ch, cls));
   }
-  assert(hasClass(modelsBody, "uq-pool-openai"), "Expected .uq-pool-openai badge on OpenAI model");
+  assert(hasClass(modelsBody, "is-pool-openai"), "Expected .is-pool-openai dot on OpenAI model");
+  assert(hasClass(crewsBody, "uq-pool-openai"), "Expected .uq-pool-openai badge on OpenAI crew");
   assert(collectText(ticketsBody).includes("<img src=x onerror=alert(2)>"));
 
   // 2. Switch to 7d window

@@ -362,6 +362,12 @@
       if (els.overviewTimeline && typeof fetchTimeline === "function") {
         void fetchTimeline({ silent: true });
       }
+      if (
+        document.getElementById("overview-model-effort") &&
+        typeof fetchOverviewModelEffort === "function"
+      ) {
+        void fetchOverviewModelEffort({ silent: true });
+      }
       if (els.localServicesBody && typeof fetchLocalServices === "function") {
         void fetchLocalServices();
       }

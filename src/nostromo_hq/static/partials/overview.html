@@ -211,6 +211,62 @@
         </div>
       </section>
 
+      <!-- Panel 0.25: Live Token Usage · Model × Effort Strip (TKT-0339) -->
+      <section
+        id="overview-model-effort"
+        class="panel overview-model-effort"
+        aria-labelledby="overview-model-effort-title"
+        aria-live="polite"
+      >
+        <div class="ome-header">
+          <div class="ome-header-left">
+            <h2 id="overview-model-effort-title" class="panel-title ome-title">Live Token Usage · Model × Effort</h2>
+            <span id="ome-summary" class="ome-summary mono">—</span>
+          </div>
+          <div class="ome-header-controls">
+            <div
+              id="ome-window-switch"
+              class="metrics-window-switch ome-window-switch"
+              role="group"
+              aria-label="Live token usage window"
+            >
+              <button
+                type="button"
+                class="metrics-window-btn ome-window-btn"
+                data-ome-window="1h"
+                aria-pressed="false"
+              >1h</button>
+              <button
+                type="button"
+                class="metrics-window-btn ome-window-btn"
+                data-ome-window="6h"
+                aria-pressed="false"
+              >6h</button>
+              <button
+                type="button"
+                class="metrics-window-btn ome-window-btn is-active"
+                data-ome-window="24h"
+                aria-pressed="true"
+              >24h</button>
+            </div>
+            <button
+              type="button"
+              id="ome-open-quotas-btn"
+              class="btn-ghost ome-quotas-btn"
+              data-tooltip="Open full Usage and Quotas breakdown for the selected window"
+            >Full Quotas →</button>
+          </div>
+        </div>
+        <div id="ome-notice" class="ome-notice hidden" role="status"></div>
+        <div id="ome-cards" class="ome-cards" role="region" aria-label="Live token usage by model and effort">
+          <div class="ome-skeleton-row" aria-hidden="true">
+            <span class="ome-skeleton-card"></span>
+            <span class="ome-skeleton-card"></span>
+            <span class="ome-skeleton-card"></span>
+          </div>
+        </div>
+      </section>
+
       <!-- Panel 0.5: Compact ManicTime-Style Activity Timeline -->
       <section
         id="overview-activity-timeline"

@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from nostromo_hq.collectors.model_effort_usage import extract_codex_payload_effort
 from nostromo_hq.collectors.timeline_helpers import (
     _extract_crew_from_text,
     _extract_ticket_from_text,
@@ -140,6 +141,7 @@ class _CodexParseState:
     ticket_key: str | None = None
     project: str | None = None
     active_model: str | None = None
+    active_effort: str | None = None
     user_msg_locked: bool = False
     events: list[ModelTokenEvent] = field(default_factory=list)
     min_ts: float | None = None
@@ -219,7 +221,10 @@ def _apply_codex_token_usage(
     ts = dt.timestamp()
     state.min_ts = ts if state.min_ts is None or ts < state.min_ts else state.min_ts
     state.max_ts = ts if state.max_ts is None or ts > state.max_ts else state.max_ts
-    state.events.append(ModelTokenEvent(ts, model or "unknown", uncached_in, cached_in, out_tok))
+    effort = extract_codex_payload_effort(payload) or state.active_effort
+    state.events.append(
+        ModelTokenEvent(ts, model or "unknown", uncached_in, cached_in, out_tok, effort=effort)
+    )
 
 
 def _apply_codex_record(
@@ -237,6 +242,9 @@ def _apply_codex_record(
             state.project = _extract_project_from_text(payload["cwd"])
         if isinstance(payload.get("model"), str) and payload["model"].strip():
             state.active_model = payload["model"].strip()
+        extracted_effort = extract_codex_payload_effort(payload)
+        if extracted_effort is not None:
+            state.active_effort = extracted_effort
         return
     if rec_type == "event_msg":
         _apply_codex_event_msg(state, payload, rec.get("timestamp"), fallback_mtime=fallback_mtime)

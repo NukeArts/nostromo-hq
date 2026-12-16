@@ -496,19 +496,72 @@
   color: var(--text-muted);
 }
 
-/* 4. Models & Top Tickets 2-Column Grid */
+/* 4. Models (Full Width) & Top Tickets */
 .uq-bottom-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
+.uq-models-full-width,
+#uq-tickets-section {
+  grid-column: 1 / -1;
+}
+
+.uq-models-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.uq-effort-filter {
+  flex: 0 0 auto;
+}
+
+.uq-model-ident {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .uq-model-name {
-  max-width: 210px;
+  max-width: 280px;
   display: inline-block;
   overflow: hidden;
   text-overflow: ellipsis;
   vertical-align: bottom;
+}
+
+.uq-effort-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  border: 1px solid var(--neutral-border);
+  background-color: var(--neutral-bg);
+  color: var(--neutral-text);
+}
+
+.uq-effort-badge.is-effort-low {
+  border-color: var(--info-border);
+  background-color: var(--info-bg);
+  color: var(--info-text);
+}
+
+.uq-effort-badge.is-effort-medium {
+  border-color: var(--warn-border);
+  background-color: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.uq-effort-badge.is-effort-high {
+  border-color: var(--meta-border);
+  background-color: var(--meta-bg);
+  color: var(--meta-text);
 }
 
 .uq-ticket-link {
@@ -544,6 +597,10 @@
   .uq-kpi-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .uq-effort-btn {
+    min-height: 34px;
+  }
 }
 
 @media (max-width: 640px) {
@@ -574,5 +631,9 @@
 
   .uq-kpi-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .uq-effort-btn {
+    min-height: 34px;
   }
 }

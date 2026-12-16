@@ -102,6 +102,7 @@ CSS_BUNDLE_ORDER: tuple[str, ...] = (
     "quality-chain.css",
     "usage-quotas-modal.css",
     "usage-quotas-timeline.css",
+    "overview-model-effort.css",
     "overview-inspect-modal.css",
     "info-guide-modal.css",
 )
@@ -205,6 +206,7 @@ JS_BUNDLE_ORDER: tuple[str, ...] = (
     "quality-chain.js",
     "usage-quotas-modal.js",
     "usage-quotas-timeline.js",
+    "overview-model-effort.js",
     "info-guide-modal.js",
     "llm-label.js",
     "design-studio-events.js",

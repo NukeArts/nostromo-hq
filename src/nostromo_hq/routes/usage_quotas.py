@@ -10,7 +10,10 @@ from typing import Annotated
 
 from fastapi import FastAPI, Query
 
-from nostromo_hq.collectors.usage_quotas import collect_usage_quotas
+from nostromo_hq.collectors.usage_quotas import (
+    collect_usage_quotas,
+    register_usage_quotas_cache_clear_hook,
+)
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models.usage_quotas import UsageQuotasPayload, UsageWindow
 
@@ -29,6 +32,13 @@ def register_usage_quotas_routes(
     cache_lock = threading.Lock()
     cache: dict[UsageWindow, tuple[float, UsageQuotasPayload]] = {}
     in_flight: set[UsageWindow] = set()
+
+    def _clear_route_cache() -> None:
+        with cache_lock:
+            cache.clear()
+            in_flight.clear()
+
+    register_usage_quotas_cache_clear_hook(_clear_route_cache)
 
     def _compute(window: UsageWindow, *, refresh_quota: bool) -> UsageQuotasPayload:
         crew_manager = getattr(app.state, "crew_manager", None)
@@ -72,7 +82,7 @@ def register_usage_quotas_routes(
     def get_usage_quotas(
         window: Annotated[
             UsageWindow,
-            Query(description="Token telemetry lookback window (6h, 24h, or 7d)"),
+            Query(description="Token telemetry lookback window (1h, 6h, 24h, or 7d)"),
         ] = "24h",
         refresh_quota: Annotated[
             bool,

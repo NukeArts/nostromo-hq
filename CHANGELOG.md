@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.18.0] — 2026-12-16
+
+### Added
+- **Live Token Usage · Model × Effort Strip & Quotas Breakdown (`TKT-0339`):** Added `(base_model, effort)` attribution for Gemini, Claude, and OpenAI Codex (with `crew-timeline.jsonl` fallback and a 30s thread-safe TTL cache), `"1h"` window support on `GET /api/usage-quotas`, a compact above-the-fold **Live Token Usage · Model × Effort** strip on HQ Overview (`1h | 6h | 24h`, hover-intent tooltips, click-through to Usage & Quotas), and a full-width **Per-Model × Effort** table with `Effort` badges and `All | Low | Med | High` filtering inside Usage & Quotas.
+
 ## [v0.17.0] — 2026-12-16
 
 ### Added

@@ -8,7 +8,8 @@ from pydantic import BaseModel, Field
 
 from nostromo_hq.models._types import CollectorStatus
 
-UsageWindow = Literal["6h", "24h", "7d"]
+UsageWindow = Literal["1h", "6h", "24h", "7d"]
+EffortLevel = Literal["minimal", "low", "medium", "high", "xhigh", "default"]
 QuotaSeverity = Literal["ok", "warn", "danger"]
 QuotaStatus = Literal["ok", "unavailable", "error"]
 CrewPrimaryPool = Literal["gemini", "claude", "openai", "mixed", "idle"]
@@ -68,6 +69,21 @@ class ModelUsageRow(BaseModel):
     share_pct: float = Field(default=0.0, ge=0.0, le=100.0)
 
 
+class ModelEffortUsageEntry(BaseModel):
+    """Aggregated token consumption grouped by (base_model, effort)."""
+
+    base_model: str
+    pool: ModelPool
+    effort: EffortLevel = "default"
+    turns: int = Field(default=0, ge=0)
+    input_tokens: int = Field(default=0, ge=0)
+    cache_read_tokens: int = Field(default=0, ge=0)
+    output_tokens: int = Field(default=0, ge=0)
+    total_tokens: int = Field(default=0, ge=0)
+    cache_hit_pct: float = Field(default=0.0, ge=0.0, le=100.0)
+    share_pct: float = Field(default=0.0, ge=0.0, le=100.0)
+
+
 class TicketUsageRow(BaseModel):
     """Aggregated token consumption for a single tracked ticket."""
 
@@ -103,4 +119,5 @@ class UsageQuotasPayload(BaseModel):
     pools: list[PoolSummary] = Field(default_factory=list)
     crews: list[CrewUsageRow] = Field(default_factory=list)
     models: list[ModelUsageRow] = Field(default_factory=list)
+    model_effort: list[ModelEffortUsageEntry] = Field(default_factory=list)
     top_tickets: list[TicketUsageRow] = Field(default_factory=list)

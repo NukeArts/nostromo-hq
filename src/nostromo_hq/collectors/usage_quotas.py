@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,6 +17,7 @@ from typing import Any
 
 from nostromo_hq.collectors.crew import CrewManager
 from nostromo_hq.collectors.metrics_history import MetricsHistoryStore
+from nostromo_hq.collectors.model_effort_usage import build_model_effort_entries
 from nostromo_hq.collectors.power_profile import load_power_profile
 from nostromo_hq.collectors.quota_history import (
     QUOTA_SAMPLE_INTERVAL_SEC,
@@ -57,6 +58,7 @@ from nostromo_hq.models.usage_quotas import (
 logger = logging.getLogger(__name__)
 
 WINDOW_SECONDS: dict[UsageWindow, int] = {
+    "1h": 3600,
     "6h": 6 * 3600,
     "24h": 24 * 3600,
     "7d": 7 * 86400,
@@ -64,6 +66,7 @@ WINDOW_SECONDS: dict[UsageWindow, int] = {
 
 QUOTA_SUBPROCESS_TIMEOUT_SEC = 10.0
 QUOTA_CACHE_TTL_SEC = 60.0
+USAGE_PAYLOAD_CACHE_TTL_SEC = 30.0
 TOP_TICKETS_LIMIT = 12
 IDE_OTHER_LABEL = "IDE / Other"
 
@@ -83,12 +86,30 @@ _QUOTA_FALLBACK_RE = re.compile(
 
 _QUOTA_CACHE_LOCK = threading.Lock()
 _QUOTA_CACHE: dict[str, tuple[float, QuotaSnapshot]] = {}
+_PAYLOAD_CACHE_LOCK = threading.Lock()
+_PAYLOAD_CACHE: dict[tuple[Any, ...], tuple[float, UsageQuotasPayload]] = {}
+_ROUTE_CACHE_CLEAR_HOOKS: list[Callable[[], None]] = []
+
+
+def register_usage_quotas_cache_clear_hook(hook: Callable[[], None]) -> None:
+    """Register a route-level cache clear callback for ``clear_usage_quotas_caches()``."""
+    with _PAYLOAD_CACHE_LOCK:
+        if hook not in _ROUTE_CACHE_CLEAR_HOOKS:
+            _ROUTE_CACHE_CLEAR_HOOKS.append(hook)
 
 
 def clear_usage_quotas_caches() -> None:
-    """Clear quota TTL and transcript parse caches (primarily for deterministic tests)."""
+    """Clear quota TTL, 30s payload TTL, route caches, and transcript parse caches."""
     with _QUOTA_CACHE_LOCK:
         _QUOTA_CACHE.clear()
+    with _PAYLOAD_CACHE_LOCK:
+        _PAYLOAD_CACHE.clear()
+        hooks = list(_ROUTE_CACHE_CLEAR_HOOKS)
+    for hook in hooks:
+        try:
+            hook()
+        except Exception:
+            logger.debug("Usage-quotas route cache clear hook failed", exc_info=True)
     clear_transcript_usage_cache()
     clear_codex_usage_cache()
 
@@ -683,6 +704,23 @@ def collect_usage_quotas(
     now_mono: float | None = None,
 ) -> UsageQuotasPayload:
     """Collect live account quotas and per-crew/model/ticket token usage for the window."""
+    cache_key = (
+        window,
+        str(settings.transcripts_dir),
+        str(settings.ide_brain_dir),
+        str(settings.codex_sessions_dir),
+        str(settings.crew_timeline_path),
+        tuple(str(p) for p in brain_dirs) if brain_dirs is not None else None,
+        now_dt.isoformat() if now_dt is not None else None,
+    )
+    mono = time.monotonic() if now_mono is None else now_mono
+    if not refresh_quota:
+        with _PAYLOAD_CACHE_LOCK:
+            cached_entry = _PAYLOAD_CACHE.get(cache_key)
+            if cached_entry is not None and (mono - cached_entry[0]) < USAGE_PAYLOAD_CACHE_TTL_SEC:
+                return cached_entry[1]
+            _PAYLOAD_CACHE.pop(cache_key, None)
+
     resolved_now = now_dt if now_dt is not None else datetime.now().astimezone()
     window_end_ts = resolved_now.astimezone(UTC).timestamp()
     window_start_ts = window_end_ts - float(WINDOW_SECONDS[window])
@@ -716,11 +754,19 @@ def collect_usage_quotas(
         observed_crews=observed_crews,
     )
     crews_rows, models_rows, ticket_rows, pools, totals = _build_usage_tables(acc, active_by_crew)
+    model_effort_rows = build_model_effort_entries(
+        parsed_transcripts,
+        window_start_ts=window_start_ts,
+        window_end_ts=window_end_ts,
+        grand_total_tokens=int(totals.get("total_tokens", 0)),
+        classify_pool=classify_model_pool,
+        timeline_path=settings.crew_timeline_path,
+    )
 
     if quota_history is not None and quota.status == "ok":
         record_live_quota_snapshot(quota_history, base_quota, codex_rl, now_dt or datetime.now(UTC))
 
-    return UsageQuotasPayload(
+    payload = UsageQuotasPayload(
         status="ok",
         window=window,
         generated_at=_now_iso(resolved_now),
@@ -729,5 +775,11 @@ def collect_usage_quotas(
         pools=pools,
         crews=crews_rows,
         models=models_rows,
+        model_effort=model_effort_rows,
         top_tickets=ticket_rows[:TOP_TICKETS_LIMIT],
     )
+    with _PAYLOAD_CACHE_LOCK:
+        if len(_PAYLOAD_CACHE) >= 64:
+            _PAYLOAD_CACHE.pop(next(iter(_PAYLOAD_CACHE)), None)
+        _PAYLOAD_CACHE[cache_key] = (mono, payload)
+    return payload
