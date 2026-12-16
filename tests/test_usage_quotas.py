@@ -424,6 +424,12 @@ def test_usage_quotas_api_route_and_query_validation(tmp_path: Path) -> None:
         assert body["window"] == "24h"
         assert body["quota"]["status"] == "ok"
         assert len(body["quota"]["buckets"]) == 2
+        ts = datetime.fromisoformat(body["generated_at"]).timestamp()
+        store = app.state.metrics_history
+        recorded = store.query_quota_buckets(ts - 1, ts + 30, 60)
+        (readings,) = recorded.values()
+        assert readings["gemini_weekly"] == 80
+        assert readings["claude_5h"] == 95
         assert [c["crew_id"] for c in body["crews"]] == ["Crew 1", "Crew 2", "Crew 3"]
 
         resp_refresh = client.get("/api/usage-quotas?window=7d&refresh_quota=true")

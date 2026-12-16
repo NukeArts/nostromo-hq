@@ -579,17 +579,22 @@
       pt.load_1m !== null && pt.load_1m !== undefined
         ? computeCpuUtilizationPercent(pt.load_1m, cores)
         : null;
-    for (const txt of [
-      `CPU ${cpuPct !== null ? `${cpuPct.toFixed(0)}%` : "—"}`,
-      `Temp ${_fmtMetricsInspectorVal(pt.cpu_temp_c, 1, "°C")}`,
-      `RAM ${_fmtMetricsInspectorVal(pt.host_mem_pct, 1, "%")}`,
+    for (const [value, txt] of [
+      [cpuPct, `CPU ${cpuPct !== null ? `${cpuPct.toFixed(0)}%` : "—"}`],
+      [pt.cpu_temp_c, `Temp ${_fmtMetricsInspectorVal(pt.cpu_temp_c, 1, "°C")}`],
+      [pt.host_mem_pct, `RAM ${_fmtMetricsInspectorVal(pt.host_mem_pct, 1, "%")}`],
     ]) {
-      inspector.appendChild(el("span", "metrics-inspector-chip", txt));
+      inspector.appendChild(el("span", value == null ? "metrics-inspector-chip is-detail" : "metrics-inspector-chip", txt));
+    }
+    const quotaChips = llmBucket ? formatLlmQuotaChips(llmBucket, state.metricsLlmOverlayMode) : [];
+    inspector.classList.toggle("has-quota-readings", quotaChips.length > 0);
+    for (const txt of quotaChips) {
+      inspector.appendChild(el("span", "metrics-inspector-chip is-llm", txt));
     }
     if (llmBucket && typeof formatLlmInspectorChips === "function") {
-      for (const llmTxt of formatLlmInspectorChips(llmBucket)) {
-        inspector.appendChild(el("span", "metrics-inspector-chip is-llm", llmTxt));
-      }
+      const [activity, models] = formatLlmInspectorChips(llmBucket, "cpu");
+      if (activity) inspector.appendChild(el("span", "metrics-inspector-chip is-llm", activity));
+      if (models) inspector.appendChild(el("span", "metrics-inspector-chip is-llm is-detail", models));
     }
     for (const txt of [
       `Load ${_fmtMetricsInspectorVal(pt.load_1m, 2)}${pt.load_1m_max != null ? ` (pk ${_fmtMetricsInspectorVal(pt.load_1m_max, 2)})` : ""}`,
@@ -598,7 +603,7 @@
       `CPU Q ${_fmtMetricsInspectorVal(pt.psi_cpu, 1, "%")}`,
       `LAN ↓${_fmtMetricsInspectorVal(pt.net_rx_kbps, 1)} / ↑${_fmtMetricsInspectorVal(pt.net_tx_kbps, 1)} KB/s`,
     ]) {
-      inspector.appendChild(el("span", "metrics-inspector-chip", txt));
+      inspector.appendChild(el("span", "metrics-inspector-chip is-detail", txt));
     }
   }
 
@@ -627,7 +632,7 @@
     const setHoverIndex = (idx) => {
       if (idx === null || idx < 0 || idx >= validPoints.length) {
         inspector.textContent = defaultInspectorHint;
-        inspector.classList.remove("is-active");
+        inspector.classList.remove("is-active", "has-quota-readings");
         for (const ctrl of chartControllers) ctrl.setCrosshair(null);
         return;
       }

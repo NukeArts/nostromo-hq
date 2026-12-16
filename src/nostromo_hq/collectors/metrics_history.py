@@ -9,10 +9,12 @@ import math
 import sqlite3
 import threading
 import time
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from nostromo_hq.collectors import quota_history
 from nostromo_hq.models import (
     MetricsHistoryPayload,
     MetricsHistoryPoint,
@@ -64,9 +66,16 @@ def _round_opt(value: float | None, digits: int = 2) -> float | None:
 class MetricsHistoryStore:
     """Thread-safe WAL SQLite store for 7-day host & hardware health history."""
 
-    def __init__(self, db_path: Path, *, min_record_gap_sec: float = 0.0) -> None:
+    def __init__(
+        self,
+        db_path: Path,
+        *,
+        min_record_gap_sec: float = 0.0,
+        min_quota_record_gap_sec: float = 240.0,
+    ) -> None:
         self._db_path = db_path.expanduser()
         self._min_record_gap_sec = max(0.0, min_record_gap_sec)
+        self._min_quota_record_gap_sec = max(0.0, min_quota_record_gap_sec)
         self._lock = threading.Lock()
         self._last_recorded_ts: float = 0.0
         self._initialized = False
@@ -81,7 +90,7 @@ class MetricsHistoryStore:
         conn.execute("PRAGMA journal_mode=WAL;")
         conn.execute("PRAGMA synchronous=NORMAL;")
         if not self._initialized:
-            conn.executescript(_SCHEMA_SQL)
+            conn.executescript(_SCHEMA_SQL + quota_history.QUOTA_SCHEMA_SQL)
             self._initialized = True
         return conn
 
@@ -143,11 +152,45 @@ class MetricsHistoryStore:
                         row,
                     )
                     conn.execute("DELETE FROM metrics_samples WHERE ts < ?", (cutoff,))
+                    quota_history.prune_quota_samples(conn, ts)
                 self._last_recorded_ts = ts
                 return True
             except sqlite3.Error as exc:
                 logger.warning("Failed to persist metrics history sample: %s", exc)
                 return False
+
+    def record_quota_snapshot(
+        self,
+        readings: dict[str, float | None],
+        *,
+        now_ts: float | None = None,
+        force: bool = False,
+        codex_ts: float | None = None,
+    ) -> bool:
+        """Store observed remaining percentages under the shared quota throttle."""
+        if not readings:
+            return False
+        ts = time.time() if now_ts is None else float(now_ts)
+        gap = 0.0 if force else self._min_quota_record_gap_sec
+        try:
+            with self._lock, closing(self._connect_unlocked()) as conn, conn:
+                return quota_history.insert_quota_snapshot(conn, readings, ts, gap, codex_ts)
+        except (OSError, sqlite3.Error) as exc:
+            logger.warning("Failed to persist quota history sample: %s", exc)
+            return False
+
+    def query_quota_buckets(
+        self,
+        start_ts: float,
+        end_ts: float,
+        bucket_sec: int,
+    ) -> dict[int, dict[str, float | None]]:
+        try:
+            with self._lock, closing(self._connect_unlocked()) as conn:
+                return quota_history.query_quota_buckets(conn, start_ts, end_ts, bucket_sec)
+        except (OSError, sqlite3.Error) as exc:
+            logger.warning("Failed to query quota history: %s", exc)
+            return {}
 
     @staticmethod
     def _compute_query_bucket_sec(

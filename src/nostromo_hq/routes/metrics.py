@@ -28,6 +28,7 @@ from nostromo_hq.models import (
 from nostromo_hq.routes.facade import RouteFacade
 
 _LLM_METRICS_CACHE_TTL_SEC = 45.0
+_HostBucketGrid = tuple[int, tuple[int | None, ...]]
 
 
 def register_metrics_routes(
@@ -39,7 +40,7 @@ def register_metrics_routes(
     """Register host metrics, history/report exports, and power-profile endpoints."""
     metrics_history: MetricsHistoryStore = app.state.metrics_history
     analytics_cache_lock = threading.Lock()
-    llm_corr_cache: dict[str, tuple[float, Any]] = {}
+    llm_corr_cache: dict[str, tuple[float, _HostBucketGrid, LlmCorrelationPayload]] = {}
     benchmark_cache: dict[tuple[str, str], tuple[float, Any]] = {}
 
     @app.get("/api/metrics", response_model=MetricsPayload)
@@ -66,19 +67,28 @@ def register_metrics_routes(
         window: MetricsHistoryWindow = "24h",
         refresh: bool = False,
     ) -> LlmCorrelationPayload:
+        ref_ts = time.time()
+        history = metrics_history.query(window, now_ts=ref_ts)
+        grid = (history.resolution_sec, tuple(point.bucket_start_ts for point in history.points))
         now = time.monotonic()
         if not refresh:
             with analytics_cache_lock:
                 cached = llm_corr_cache.get(window)
-                if cached is not None and (now - cached[0]) < _LLM_METRICS_CACHE_TTL_SEC:
-                    return cached[1]
+                if (
+                    cached is not None
+                    and cached[1] == grid
+                    and (now - cached[0]) < _LLM_METRICS_CACHE_TTL_SEC
+                ):
+                    return cached[2]
         payload = collect_metrics_llm_correlation(
             settings,
             metrics_history,
             window=window,
+            now_ts=ref_ts,
+            history=history,
         )
         with analytics_cache_lock:
-            llm_corr_cache[window] = (time.monotonic(), payload)
+            llm_corr_cache[window] = (time.monotonic(), grid, payload)
         return payload
 
     @app.get("/api/metrics/model-benchmark", response_model=ModelBenchmarkPayload)

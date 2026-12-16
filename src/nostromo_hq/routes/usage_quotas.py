@@ -36,6 +36,7 @@ def register_usage_quotas_routes(
             settings,
             window=window,
             refresh_quota=refresh_quota,
+            quota_history=getattr(app.state, "metrics_history", None),
             crew_manager=crew_manager,
         )
         with cache_lock:

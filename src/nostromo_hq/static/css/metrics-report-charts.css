@@ -26,14 +26,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 720px) {
-  .metrics-chart-inspector {
-    height: 84px;
-    min-height: 84px;
-    max-height: 84px;
-  }
-}
-
 .metrics-chart-inspector.is-active {
   color: var(--text-primary);
   border-color: var(--accent);
@@ -51,6 +43,29 @@
   border: 1px solid var(--border-subtle);
   color: var(--text-primary);
   white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .metrics-chart-inspector {
+    height: 84px;
+    min-height: 84px;
+    max-height: 84px;
+  }
+
+  .metrics-chart-inspector.has-quota-readings {
+    align-content: flex-start;
+    gap: 2px 4px;
+    padding: 4px 6px;
+    line-height: 15px;
+  }
+
+  .metrics-chart-inspector.has-quota-readings .metrics-inspector-chip {
+    padding: 0 4px;
+  }
+
+  .metrics-chart-inspector.has-quota-readings .is-detail {
+    display: none;
+  }
 }
 
 .metrics-charts-grid {

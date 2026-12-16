@@ -108,7 +108,7 @@ html[data-theme="light"] {
   outline-offset: 1px;
 }
 
-.metrics-llm-switch-btn.is-active {
+.metrics-llm-switch-btn[aria-pressed="true"] {
   background-color: var(--accent-strong);
   color: var(--accent-ink);
   border-color: var(--accent-strong);
@@ -198,6 +198,10 @@ html[data-theme="light"] {
   touch-action: none;
 }
 
+.metrics-llm-card.is-quota-overlay .metrics-llm-bar {
+  opacity: 0.34;
+}
+
 .metrics-llm-bar {
   opacity: 0.88;
 }
@@ -247,6 +251,33 @@ html[data-theme="light"] {
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.metrics-llm-overlay-line.is-quota {
+  stroke: var(--llm-quota-color);
+  stroke-width: 2.2;
+  stroke-linejoin: miter;
+}
+
+.is-quota-overlay .is-gemini {
+  --llm-quota-color: var(--llm-prov-gemini);
+}
+
+.is-quota-overlay .is-openai {
+  --llm-quota-color: var(--llm-prov-openai);
+}
+
+.is-quota-overlay .is-claude {
+  --llm-quota-color: var(--llm-prov-claude);
+}
+
+.metrics-llm-quota-point,
+.metrics-llm-hover-dot.is-quota {
+  fill: var(--llm-quota-color);
+}
+
+.is-quota-overlay .metrics-llm-line-key {
+  background-color: var(--llm-quota-color);
 }
 
 .metrics-llm-overlay-line.is-cpu {
@@ -343,6 +374,12 @@ html[data-theme="light"] {
 @media (max-width: 640px) {
   .metrics-llm-card {
     padding: 9px 10px;
+  }
+
+  .metrics-llm-controls,
+  .metrics-llm-switch {
+    flex-wrap: wrap;
+    max-width: 100%;
   }
 
   .metrics-llm-switch-btn {

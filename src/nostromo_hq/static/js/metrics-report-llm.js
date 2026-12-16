@@ -68,6 +68,28 @@
     };
   }
 
+  async function reconcileLlmReportHistory(windowKey, historyData, llmData) {
+    const gridsDiffer = (history, llm) =>
+      history?.resolution_sec != null && llm?.resolution_sec != null &&
+      history.resolution_sec !== llm.resolution_sec;
+    if (!gridsDiffer(historyData, llmData)) return [historyData, llmData];
+
+    // A health sample may land between the two parallel requests.
+    const read = async (endpoint) => {
+      try {
+        const response = await fetch(`/api/metrics/${endpoint}?window=${encodeURIComponent(windowKey)}`, {
+          headers: { Accept: "application/json" },
+          cache: "no-store",
+        });
+        return response.ok ? await response.json() : null;
+      } catch (_err) {
+        return null;
+      }
+    };
+    const [history, llm] = await Promise.all([read("history"), read("llm-correlation")]);
+    return history && llm && !gridsDiffer(history, llm) ? [history, llm] : [historyData, null];
+  }
+
   function alignLlmBucketsToHistory(historyPoints, llmPayload, historyResolutionSec) {
     if (!Array.isArray(historyPoints) || historyPoints.length === 0) {
       return [];
@@ -217,6 +239,7 @@
   function _buildLlmActivityChartCard({
     historyPoints,
     alignedBuckets,
+    historyResolutionSec,
     windowKey,
     metricMode,
     overlayMode,
@@ -228,6 +251,8 @@
   }) {
     const card = el("div", "metrics-llm-card");
     card.id = "metrics-llm-activity-card";
+    const quota = _llmQuotaMode(overlayMode);
+    if (quota) card.classList.add("is-quota-overlay");
 
     const header = el("div", "metrics-llm-header");
     const metaGroup = el("div", "metrics-llm-header-meta");
@@ -238,14 +263,18 @@
       if (prov.optional) continue;
       const item = el("span", "metrics-llm-legend-item");
       item.appendChild(el("span", `metrics-llm-swatch ${prov.cls}`));
+      if (quota) item.appendChild(el("span", `metrics-llm-line-key ${prov.cls}`));
       item.appendChild(el("span", "", prov.label));
       legend.appendChild(item);
     }
     const overlayItem = el("span", "metrics-llm-legend-item");
-    overlayItem.appendChild(
-      el("span", `metrics-llm-line-key ${overlayMode === "temp" ? "is-temp" : "is-cpu"}`)
-    );
-    overlayItem.appendChild(el("span", "", overlayMode === "temp" ? "CPU Temp °C" : "CPU %"));
+    if (!quota) {
+      overlayItem.appendChild(
+        el("span", `metrics-llm-line-key ${overlayMode === "temp" ? "is-temp" : "is-cpu"}`)
+      );
+    }
+    const overlayLabel = quota ? `${quota.label} %` : overlayMode === "temp" ? "CPU Temp °C" : "CPU %";
+    overlayItem.appendChild(el("span", "", overlayLabel));
     legend.appendChild(overlayItem);
     metaGroup.appendChild(legend);
     header.appendChild(metaGroup);
@@ -275,10 +304,12 @@
 
     const overlaySwitch = el("div", "metrics-llm-switch");
     overlaySwitch.setAttribute("role", "group");
-    overlaySwitch.setAttribute("aria-label", "Host spike overlay metric");
+    overlaySwitch.setAttribute("aria-label", "Right axis overlay metric");
     for (const [mode, label] of [
       ["cpu", "CPU %"],
       ["temp", "Temp °C"],
+      ["quota-5h", "Quota 5h"],
+      ["quota-weekly", "Quota Wk"],
     ]) {
       const btn = el(
         "button",
@@ -310,7 +341,7 @@
       if (v > maxBarVal) maxBarVal = v;
     }
 
-    const overlayVals = historyPoints.map((pt) =>
+    const overlayVals = quota ? [] : historyPoints.map((pt) =>
       overlayMode === "temp" ? _resolveLlmTempC(pt) : _resolveLlmCpuPct(pt)
     );
     const finiteOverlay = overlayVals.filter((v) => v !== null);
@@ -333,12 +364,12 @@
     svg.setAttribute("role", "img");
     svg.setAttribute(
       "aria-label",
-      `LLM ${metricMode} vs local ${overlayMode === "temp" ? "CPU temperature" : "CPU utilization"} over ${windowKey}`
+      `LLM ${metricMode} and ${overlayLabel} over ${windowKey}`
     );
 
     const leftMax = _appendLlmGridAndLeftAxis(svg, maxBarVal, metricMode, plotW, plotH, LLM_PAD_T);
 
-    // Right Y-axis ticks (CPU % or Temp °C)
+    // Right Y-axis ticks
     for (let step = 0; step <= 2; step += 1) {
       const frac = step / 2;
       const y = LLM_PAD_T + plotH - frac * plotH;
@@ -398,6 +429,13 @@
       }
     }
 
+    const hasGapBefore = (idx) =>
+      idx > 0 && historyResolutionSec > 0 &&
+      historyPoints[idx].bucket_start_ts - historyPoints[idx - 1].bucket_start_ts > historyResolutionSec;
+    const quotaOverlay = quota
+      ? buildLlmQuotaOverlay(svg, alignedBuckets, quota, xFor, yRightFor, hasGapBefore)
+      : null;
+
     // Smooth overlay curve for CPU % or Temp °C
     const coords = overlayVals.map((val, i) => (val === null ? null : [xFor(i), yRightFor(val)]));
     const pathD = _buildSmoothOverlayPath(coords);
@@ -419,13 +457,9 @@
     crosshair.setAttribute("class", "metrics-chart-crosshair hidden");
     svg.appendChild(crosshair);
 
-    const hoverDot = document.createElementNS(SVG_NS, "circle");
-    hoverDot.setAttribute("r", "3.5");
-    hoverDot.setAttribute(
-      "class",
-      `metrics-llm-hover-dot ${overlayMode === "temp" ? "is-temp" : "is-cpu"} hidden`
-    );
-    svg.appendChild(hoverDot);
+    const setOverlayHover = quotaOverlay
+      ? quotaOverlay.addHoverDots()
+      : _addLlmHostHoverDot(svg, overlayMode, overlayVals, xFor, yRightFor);
 
     _wireLlmPointerOverlay(svg, n, plotW, plotH, LLM_PAD_T, setHoverIndex);
 
@@ -433,29 +467,42 @@
       setCrosshair(idx) {
         if (idx === null || idx < 0 || idx >= n) {
           crosshair.classList.add("hidden");
-          hoverDot.classList.add("hidden");
+          setOverlayHover(null);
           return;
         }
         const cx = xFor(idx);
         crosshair.setAttribute("x1", cx.toFixed(1));
         crosshair.setAttribute("x2", cx.toFixed(1));
         crosshair.classList.remove("hidden");
-        const v = overlayVals[idx];
-        if (v !== null && Number.isFinite(v)) {
-          hoverDot.setAttribute("cx", cx.toFixed(1));
-          hoverDot.setAttribute("cy", yRightFor(v).toFixed(1));
-          hoverDot.classList.remove("hidden");
-        } else {
-          hoverDot.classList.add("hidden");
-        }
+        setOverlayHover(idx);
       },
     });
 
     card.appendChild(svg);
-    if (totalTurns === 0) {
+    if (quotaOverlay && !quotaOverlay.hasData) {
+      const period = quota.field === "weekly" ? "weekly" : "5h";
+      card.appendChild(el("div", "metrics-llm-empty-note", `No ${period} quota snapshots recorded in this window yet`));
+    } else if (totalTurns === 0) {
       card.appendChild(el("div", "metrics-llm-empty-note", "No Cloud LLM activity in this window"));
     }
     return card;
+  }
+
+  function _addLlmHostHoverDot(svg, mode, values, xFor, yFor) {
+    const dot = document.createElementNS(SVG_NS, "circle");
+    dot.setAttribute("r", "3.5");
+    dot.setAttribute("class", `metrics-llm-hover-dot ${mode === "temp" ? "is-temp" : "is-cpu"} hidden`);
+    svg.appendChild(dot);
+    return (idx) => {
+      const value = values[idx];
+      if (Number.isFinite(value)) {
+        dot.setAttribute("cx", xFor(idx).toFixed(1));
+        dot.setAttribute("cy", yFor(value).toFixed(1));
+        dot.classList.remove("hidden");
+      } else {
+        dot.classList.add("hidden");
+      }
+    };
   }
 
   function _buildLlmModelsTimelineCard({
@@ -601,13 +648,14 @@
     return card;
   }
 
-  function formatLlmInspectorChips(llmBucket) {
+  function formatLlmInspectorChips(llmBucket, overlayMode = state.metricsLlmOverlayMode) {
     if (!llmBucket) return [];
+    const quotaChips = formatLlmQuotaChips(llmBucket, overlayMode);
     const turns = Number(llmBucket.turns || 0);
     if (turns <= 0) {
-      return ["LLM idle"];
+      return [...quotaChips, "LLM idle"];
     }
-    const chips = [`LLM ${turns}t · ${_formatLlmCompactCount(llmBucket.total_tokens)} tok`];
+    const chips = [...quotaChips, `LLM ${turns}t · ${_formatLlmCompactCount(llmBucket.total_tokens)} tok`];
     const byModel = llmBucket.by_model || {};
     const activeModels = Object.entries(byModel)
       .filter(([, stats]) => stats && Number(stats.turns || 0) > 0)
@@ -675,7 +723,7 @@
       clearNode(container);
 
       const metricMode = state.metricsLlmMetricMode === "turns" ? "turns" : "tokens";
-      const overlayMode = state.metricsLlmOverlayMode === "temp" ? "temp" : "cpu";
+      const overlayMode = state.metricsLlmOverlayMode || "cpu";
 
       const onToggleMetric = (nextMode) => {
         if (state.metricsLlmMetricMode === nextMode) return;
@@ -686,12 +734,15 @@
         if (state.metricsLlmOverlayMode === nextMode) return;
         state.metricsLlmOverlayMode = nextMode;
         renderInner();
+        setHoverIndex(null);
+        container.querySelector?.(`[data-llm-overlay="${nextMode}"]`)?.focus();
       };
 
       container.appendChild(
         _buildLlmActivityChartCard({
           historyPoints,
           alignedBuckets,
+          historyResolutionSec,
           windowKey,
           metricMode,
           overlayMode,

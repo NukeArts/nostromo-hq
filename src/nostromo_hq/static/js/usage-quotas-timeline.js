@@ -75,12 +75,15 @@
     if (!point) {
       inspectorEl.textContent =
         "Hover or drag across any column to inspect exact model, token, and host readings";
-      inspectorEl.classList.remove("is-active");
+      inspectorEl.classList.remove("is-active", "has-quota-readings");
       return;
     }
+    const quotaChips = typeof formatLlmQuotaChips === "function"
+      ? formatLlmQuotaChips(llmBucket, state.metricsLlmOverlayMode)
+      : [];
     const chips = [_formatUqInspectorTimestamp(point.ts)];
     if (typeof formatLlmInspectorChips === "function" && llmBucket) {
-      for (const chip of formatLlmInspectorChips(llmBucket)) {
+      for (const chip of formatLlmInspectorChips(llmBucket, "cpu")) {
         chips.push(chip);
       }
     }
@@ -90,7 +93,15 @@
     if (point.load_1m !== null && point.load_1m !== undefined) {
       chips.push(`Load ${Number(point.load_1m).toFixed(2)}`);
     }
-    inspectorEl.textContent = chips.join("  ·  ");
+    const details = chips.join("  ·  ");
+    inspectorEl.classList.toggle("has-quota-readings", quotaChips.length > 0);
+    if (quotaChips.length) {
+      inspectorEl.textContent = "";
+      inspectorEl.appendChild(el("span", "uq-timeline-inspector-quota", quotaChips.join(" · ")));
+      inspectorEl.appendChild(el("span", "", details));
+    } else {
+      inspectorEl.textContent = details;
+    }
     inspectorEl.classList.add("is-active");
   }
 
@@ -115,9 +126,7 @@
 
     const setHoverIndex = (idx) => {
       for (const ctrl of chartControllers) {
-        if (ctrl && typeof ctrl.setHover === "function") {
-          ctrl.setHover(idx);
-        }
+        ctrl.setCrosshair(idx);
       }
       if (idx === null || idx === undefined || idx < 0 || idx >= historyPoints.length) {
         _renderUqTimelineInspector(dom.inspector, null, null);
@@ -210,11 +219,13 @@
         ]);
         if (reqSeq !== uqTimelineUi.requestSeq) return null;
 
-        const [historyData, llmData, benchData] = await Promise.all([
+        const [history, llm, benchData] = await Promise.all([
           historyResp && historyResp.ok ? historyResp.json().catch(() => null) : null,
           llmResp && llmResp.ok ? llmResp.json().catch(() => null) : null,
           benchResp && benchResp.ok ? benchResp.json().catch(() => null) : null,
         ]);
+        if (reqSeq !== uqTimelineUi.requestSeq) return null;
+        const [historyData, llmData] = await reconcileLlmReportHistory(win, history, llm);
         if (reqSeq !== uqTimelineUi.requestSeq) return null;
 
         const bundle = {
@@ -301,10 +312,9 @@
     if (dom.jumpHealthBtn) {
       dom.jumpHealthBtn.addEventListener("click", () => {
         const win = usageQuotasUi.window || "24h";
-        state.metricsReportWindow = win;
         closeUsageQuotasModal({ restoreFocus: false });
         if (typeof openMetricsReportModal === "function") {
-          openMetricsReportModal(dom.jumpHealthBtn);
+          openMetricsReportModal(dom.jumpHealthBtn, win);
         }
       });
     }

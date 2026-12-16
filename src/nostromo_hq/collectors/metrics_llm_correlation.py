@@ -28,6 +28,7 @@ from nostromo_hq.models.metrics import (
     LlmModelBucketStats,
     LlmProviderBucketStats,
     LlmProviderKey,
+    MetricsHistoryPayload,
     MetricsHistoryWindow,
 )
 
@@ -167,13 +168,15 @@ def collect_metrics_llm_correlation(
     window: MetricsHistoryWindow = "24h",
     now_ts: float | None = None,
     brain_dirs: Sequence[Path] | None = None,
+    history: MetricsHistoryPayload | None = None,
 ) -> LlmCorrelationPayload:
     """Align Cloud LLM token/turn events onto the exact bucket grid of MetricsHistoryStore."""
     ref_ts = float(now_ts) if now_ts is not None else time.time()
     duration = float(WINDOW_SECONDS[window])
     window_start_ts = ref_ts - duration
 
-    history = metrics_history.query(window, now_ts=ref_ts)
+    if history is None:
+        history = metrics_history.query(window, now_ts=ref_ts)
     if not history.points:
         return LlmCorrelationPayload(
             window=window,
@@ -255,6 +258,9 @@ def collect_metrics_llm_correlation(
 
     models_summary, top_model_names = _build_model_summaries(model_totals)
 
+    quota_buckets = metrics_history.query_quota_buckets(
+        window_start_ts, ref_ts, history.resolution_sec
+    )
     buckets: list[LlmCorrelationBucket] = []
     for bucket_start_ts, b in bucket_raw.items():
         rolled_models: dict[str, LlmModelBucketStats] = {}
@@ -291,6 +297,10 @@ def collect_metrics_llm_correlation(
                 output_tokens=b["output_tokens"],
                 by_provider=by_provider,
                 by_model=rolled_models,
+                **{
+                    key.replace("codex_", "openai_"): value
+                    for key, value in quota_buckets.get(bucket_start_ts, {}).items()
+                },
             )
         )
 

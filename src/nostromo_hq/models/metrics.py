@@ -317,6 +317,12 @@ class LlmCorrelationBucket(BaseModel):
     output_tokens: int = 0
     by_provider: dict[str, LlmProviderBucketStats] = Field(default_factory=dict)
     by_model: dict[str, LlmModelBucketStats] = Field(default_factory=dict)
+    gemini_5h: float | None = None
+    claude_5h: float | None = None
+    openai_5h: float | None = None
+    gemini_weekly: float | None = None
+    claude_weekly: float | None = None
+    openai_weekly: float | None = None
 
 
 class LlmCorrelationModelSummary(BaseModel):

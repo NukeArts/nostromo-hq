@@ -49,6 +49,7 @@ from nostromo_hq.collectors import (
 )
 from nostromo_hq.collectors.cve_researcher import CveResearcherManager
 from nostromo_hq.collectors.quality_chain import QualityChainManager
+from nostromo_hq.collectors.quota_history import QUOTA_SAMPLE_INTERVAL_SEC
 from nostromo_hq.collectors.refactor_audit import RefactorAuditManager
 from nostromo_hq.collectors.refactor_audit_loop import RefactorAuditLoopManager
 from nostromo_hq.collectors.security_audit import SecurityAuditManager
@@ -57,6 +58,7 @@ from nostromo_hq.collectors.security_audit_loop import (
     merge_standalone_runs,
 )
 from nostromo_hq.collectors.uber_agent import UberAgentRunner
+from nostromo_hq.collectors.usage_quotas import sample_usage_quota_history
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import HealthResponse, StandaloneAgentRun
 from nostromo_hq.routes import (
@@ -316,27 +318,41 @@ def _build_lifespan(
             try:
                 snap = await asyncio.to_thread(collect_metrics, settings)
                 if snap.status == "ok":
-                    app.state.metrics_history.record(snap)
+                    await asyncio.to_thread(app.state.metrics_history.record, snap)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
                 logger.warning("Background metrics history sampler error: %s", exc)
 
+    async def _quota_sampler_loop(app: FastAPI) -> None:
+        while True:
+            await asyncio.sleep(QUOTA_SAMPLE_INTERVAL_SEC)
+            try:
+                await asyncio.to_thread(
+                    sample_usage_quota_history, settings, app.state.metrics_history
+                )
+            except Exception:
+                logger.warning("Background quota history sampler failed", exc_info=True)
+
     @asynccontextmanager
     async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
-        sampler_task: asyncio.Task[None] | None = None
+        sampler_tasks = []
         if settings.metrics_sample_interval_sec > 0:
-            sampler_task = asyncio.create_task(_metrics_sampler_loop(app))
+            sampler_tasks = [
+                asyncio.create_task(_metrics_sampler_loop(app)),
+                asyncio.create_task(_quota_sampler_loop(app)),
+            ]
         app.state.security_audit_loop_manager.resume_interrupted_loops()
         app.state.refactor_audit_loop_manager.resume_interrupted_loops()
         app.state.quality_chain_manager.resume_interrupted_chains()
         try:
             yield
         finally:
-            if sampler_task is not None:
-                sampler_task.cancel()
+            for task in sampler_tasks:
+                task.cancel()
+            for task in sampler_tasks:
                 with contextlib.suppress(asyncio.CancelledError):
-                    await sampler_task
+                    await task
             await app.state.uber_agent_manager.shutdown()
             app.state.quality_chain_manager.shutdown(preserve_for_resume=True)
             app.state.security_audit_loop_manager.shutdown(preserve_for_resume=True)

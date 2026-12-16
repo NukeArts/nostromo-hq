@@ -91,6 +91,10 @@
   border-color: var(--accent);
 }
 
+.uq-timeline-inspector-quota {
+  margin-inline-end: 10px;
+}
+
 .uq-timeline-charts-host {
   display: flex;
   flex-direction: column;
@@ -98,6 +102,18 @@
 }
 
 @media (max-width: 640px) {
+  .uq-timeline-inspector.has-quota-readings {
+    line-height: 15px;
+    padding-inline: 8px;
+  }
+
+  .uq-timeline-inspector.has-quota-readings span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin: 0;
+  }
+
   .uq-tab-bar {
     padding: 8px 12px;
   }

@@ -16,7 +16,12 @@ from pathlib import Path
 from typing import Any
 
 from nostromo_hq.collectors.crew import CrewManager
+from nostromo_hq.collectors.metrics_history import MetricsHistoryStore
 from nostromo_hq.collectors.power_profile import load_power_profile
+from nostromo_hq.collectors.quota_history import (
+    QUOTA_SAMPLE_INTERVAL_SEC,
+    record_live_quota_snapshot,
+)
 from nostromo_hq.collectors.timeline_helpers import (
     _crew_sort_key,
     _normalize_crew_id,
@@ -648,11 +653,30 @@ def _build_usage_tables(
     return crews_rows, models_rows, ticket_rows, pools, totals
 
 
+def sample_usage_quota_history(settings: DashboardSettings, history: MetricsHistoryStore) -> None:
+    """Poll the quota sources without aggregating the usage dashboard."""
+    now = datetime.now(UTC)
+    try:
+        agy = collect_quota_snapshot(settings, refresh=True, now_dt=now)
+    except Exception:
+        logger.warning("Background AGY quota collection failed", exc_info=True)
+        agy = QuotaSnapshot(status="error")
+    try:
+        _, codex = collect_codex_usage_and_quotas(
+            settings, now.timestamp() - QUOTA_SAMPLE_INTERVAL_SEC
+        )
+    except Exception:
+        logger.warning("Background Codex quota collection failed", exc_info=True)
+        codex = None
+    record_live_quota_snapshot(history, agy, codex, datetime.now(UTC))
+
+
 def collect_usage_quotas(
     settings: DashboardSettings,
     *,
     window: UsageWindow = "24h",
     refresh_quota: bool = False,
+    quota_history: MetricsHistoryStore | None = None,
     crew_manager: CrewManager | None = None,
     brain_dirs: Sequence[Path] | None = None,
     now_dt: datetime | None = None,
@@ -692,6 +716,9 @@ def collect_usage_quotas(
         observed_crews=observed_crews,
     )
     crews_rows, models_rows, ticket_rows, pools, totals = _build_usage_tables(acc, active_by_crew)
+
+    if quota_history is not None and quota.status == "ok":
+        record_live_quota_snapshot(quota_history, base_quota, codex_rl, now_dt or datetime.now(UTC))
 
     return UsageQuotasPayload(
         status="ok",

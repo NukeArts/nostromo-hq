@@ -16,8 +16,12 @@
 }
 
 @media (max-width: 640px) {
-  .overview-usage-quotas-btn {
+  #boss-usage-quotas-btn {
     display: none;
+  }
+
+  #overview-usage-quotas-btn {
+    min-height: 34px;
   }
 }
 

@@ -61,8 +61,11 @@ def test_usage_quotas_timeline_tab_switching_in_node_vm(tmp_path: Path) -> None:
     subprocess.run([node, "--check", str(bundled_js)], check=True, timeout=15)
 
     timeline_js = (STATIC_DIR / "js" / "usage-quotas-timeline.js").read_text(encoding="utf-8")
+    llm_js = (STATIC_DIR / "js" / "metrics-report-llm.js").read_text(encoding="utf-8")
     script = f"""
 const assert = require("node:assert/strict");
+
+{llm_js}
 
 function makeEl(id = "") {{
   const classes = new Set();
@@ -105,7 +108,7 @@ const state = {{ metricsBenchmarkRole: "all", metricsReportWindow: "24h" }};
 const usageQuotasUi = {{ open: true, window: "24h" }};
 const fetchedUrls = [];
 let closedCount = 0;
-let openedReport = false;
+let openedReportWindow = null;
 let llmBuildCount = 0;
 let benchBuildCount = 0;
 
@@ -132,7 +135,7 @@ function buildMetricsModelBenchmarkSection(opts) {{
   return el("section", "metrics-bench-section");
 }}
 function closeUsageQuotasModal() {{ closedCount += 1; }}
-function openMetricsReportModal() {{ openedReport = true; }}
+function openMetricsReportModal(_trigger, windowKey) {{ openedReportWindow = windowKey; }}
 async function fetch(url) {{
   fetchedUrls.push(url);
   if (url.includes("/api/metrics/history")) {{
@@ -150,7 +153,9 @@ async function fetch(url) {{
   if (url.includes("/api/metrics/llm-correlation")) {{
     return {{
       ok: true,
-      json: async () => ({{ total_turns: 42, total_tokens: 9000, models: [] }}),
+      json: async () => ({{
+        resolution_sec: 300, total_turns: 42, total_tokens: 9000, models: [],
+      }}),
     }};
   }}
   return {{ ok: true, json: async () => ({{ entries: [] }}) }};
@@ -181,7 +186,14 @@ async function fetch(url) {{
 
   elsMap["uq-open-health-report-btn"].click();
   assert.equal(closedCount, 1);
-  assert.equal(openedReport, true);
+  assert.equal(openedReportWindow, "24h");
+
+  const [history, llm] = await reconcileLlmReportHistory(
+    "24h", {{ resolution_sec: 299 }}, {{ resolution_sec: 300 }}
+  );
+  assert.equal(history.resolution_sec, 300);
+  assert.equal(llm.resolution_sec, 300);
+  assert.equal(fetchedUrls.length, 5);
   console.log("NODE_UQ_TIMELINE_OK");
 }})().catch((err) => {{ console.error(err); process.exit(1); }});
 """
@@ -205,12 +217,14 @@ def test_backend_metrics_analytics_routes_cache_and_refresh_bypass(
     corr_calls = 0
     bench_calls = 0
 
-    def fake_corr(_settings, _history, *, window: str = "24h") -> LlmCorrelationPayload:
+    def fake_corr(
+        _settings, _history, *, window: str = "24h", now_ts=None, history
+    ) -> LlmCorrelationPayload:
         nonlocal corr_calls
         corr_calls += 1
         return LlmCorrelationPayload(
             window=window,
-            resolution_sec=300,
+            resolution_sec=history.resolution_sec,
             start_ts=1700000000.0,
             end_ts=1700003600.0,
             total_turns=corr_calls,

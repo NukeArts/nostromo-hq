@@ -178,6 +178,12 @@ def test_llm_correlation_aligns_buckets_and_aggregates_providers(tmp_path: Path)
     store.record(_sample(3.8, 58.0, 76.0), now_ts=t1, force=True)
     store.record(_sample(2.0, 42.0, 60.0), now_ts=t2, force=True)
 
+    assert store.record_quota_snapshot({"gemini_5h": 18}, now_ts=t0, force=True)
+    assert store.record_quota_snapshot(
+        {"gemini_5h": 12, "codex_weekly": 81}, now_ts=t0 + 1, force=True
+    )
+    assert store.record_quota_snapshot({"gemini_5h": 100}, now_ts=t2, force=True)
+
     # Write Gemini + Claude transcript events and an OpenAI Codex session event
     _write_transcript(
         settings.transcripts_dir,
@@ -202,6 +208,8 @@ def test_llm_correlation_aligns_buckets_and_aggregates_providers(tmp_path: Path)
 
     assert len(payload.buckets) == len(history.points) == 3
     assert [b.ts for b in payload.buckets] == [p.ts for p in history.points]
+    assert [b.gemini_5h for b in payload.buckets] == [12, None, 100]
+    assert [b.openai_weekly for b in payload.buckets] == [81, None, None]
     assert payload.resolution_sec == history.resolution_sec
     assert payload.total_turns == 3
     assert payload.total_tokens == (1800 + 3500 + 2100)
@@ -325,6 +333,9 @@ def test_api_metrics_llm_correlation_all_windows_and_422(
     assert body["total_tokens"] == 800
     assert len(body["buckets"]) == 2
     assert len(body["models"]) == 1
+    for provider in ("gemini", "claude", "openai"):
+        for period in ("5h", "weekly"):
+            assert body["buckets"][0][f"{provider}_{period}"] is None
     assert body["models"][0]["model"] == "gemini-2.5-pro"
     assert body["models"][0]["share_pct"] == pytest.approx(100.0)
 

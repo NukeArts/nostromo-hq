@@ -4,6 +4,12 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Added recorded 5-hour and weekly quota overlays with exact readings and visible gaps in both LLM activity reports (TKT-0326).
+
+### Fixed
+- Prevented duplicate Codex history points from refreshes, kept recorded quotas visible after host chart resampling, and fit quota readings in the phone Health Report inspector (TKT-0326).
+
 ## [v0.15.0] — 2026-12-15
 
 ### Added

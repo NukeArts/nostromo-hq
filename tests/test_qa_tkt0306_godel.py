@@ -107,7 +107,7 @@ def test_an_old_response_body_cannot_replace_the_newly_selected_window() -> None
         """
         const fs = require("node:fs");
         const vm = require("node:vm");
-        const source = fs.readFileSync(process.argv[1], "utf8");
+        const source = process.argv.slice(1).map(path => fs.readFileSync(path, "utf8")).join("\\n");
         vm.runInNewContext(source + `
           (async () => {
             const oldRequest = fetchMetricsReport("15m");
@@ -145,7 +145,10 @@ def test_an_old_response_body_cannot_replace_the_newly_selected_window() -> None
           };
         })());
         """,
-        args=[str(STATIC_DIR / "js" / "metrics-report.js")],
+        args=[
+            str(STATIC_DIR / "js" / "metrics-report-llm.js"),
+            str(STATIC_DIR / "js" / "metrics-report.js"),
+        ],
         timeout=15,
     )
 

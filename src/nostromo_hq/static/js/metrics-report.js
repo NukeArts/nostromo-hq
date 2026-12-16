@@ -32,12 +32,14 @@
       if (!reportResp.ok) {
         throw new Error(`Failed to load report (HTTP ${reportResp.status})`);
       }
-      const [data, historyData, llmData, benchData] = await Promise.all([
+      const [data, history, llm, benchData] = await Promise.all([
         reportResp.json(),
         historyResp && historyResp.ok ? historyResp.json() : null,
         llmResp && llmResp.ok ? llmResp.json().catch(() => null) : null,
         benchResp && benchResp.ok ? benchResp.json().catch(() => null) : null,
       ]);
+      if (reqSeq !== state.metricsReportRequestSeq) return;
+      const [historyData, llmData] = await reconcileLlmReportHistory(win, history, llm);
       if (reqSeq !== state.metricsReportRequestSeq) return;
       renderMetricsReport(data, historyData, llmData, llmData === null, benchData, benchData === null);
     } catch (err) {
@@ -87,7 +89,7 @@
     }
   }
 
-  function openMetricsReportModal(triggerEl = null) {
+  function openMetricsReportModal(triggerEl = null, windowKey = null) {
     if (!els.metricsReportBackdrop) return;
     hideDarkTooltip();
     state.metricsReportModalOpen = true;
@@ -114,7 +116,7 @@
     if (els.metricsReportModal && typeof els.metricsReportModal.focus === "function") {
       els.metricsReportModal.focus();
     }
-    void fetchMetricsReport(state.metricsHistoryWindow || state.metricsReportWindow || "24h");
+    void fetchMetricsReport(windowKey || state.metricsHistoryWindow || state.metricsReportWindow || "24h");
   }
 
   function renderHeaderPowerProfile(powerProfile = state.powerProfile) {
