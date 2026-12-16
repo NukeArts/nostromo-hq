@@ -2,27 +2,27 @@
     const svg = createWorkflowSvgEl("svg", {
       class: "wf-fork-svg",
       width: "18",
-      height: "52",
-      viewBox: "0 0 18 52",
+      height: "68",
+      viewBox: "0 0 18 68",
       "aria-hidden": "true",
       focusable: "false",
     });
     svg.appendChild(
       createWorkflowSvgEl("path", {
         class: "wf-edge-line",
-        d: "M 0 26 L 6 26 M 6 9 L 6 43 M 6 9 L 13 9 M 6 43 L 13 43",
+        d: "M 0 34 L 6 34 M 6 14 L 6 54 M 6 14 L 13 14 M 6 54 L 13 54",
       })
     );
     svg.appendChild(
       createWorkflowSvgEl("polygon", {
         class: "wf-edge-head",
-        points: "12,6 17.5,9 12,12",
+        points: "12,11 17.5,14 12,17",
       })
     );
     svg.appendChild(
       createWorkflowSvgEl("polygon", {
         class: "wf-edge-head",
-        points: "12,40 17.5,43 12,46",
+        points: "12,51 17.5,54 12,57",
       })
     );
     return svg;
@@ -171,6 +171,16 @@
       if (node.tooltip) nodeEl.setAttribute("data-wf-tooltip-base", node.tooltip);
     }
     nodeEl.appendChild(statusSpan);
+
+    if (node.llmInfo && node.llmInfo.label) {
+      const llmRow = el("span", "wf-node-llm mono");
+      llmRow.setAttribute("data-provider", node.llmInfo.provider || "unknown");
+      const dot = el("span", `llm-prov-dot is-${node.llmInfo.provider || "unknown"}`);
+      dot.setAttribute("aria-hidden", "true");
+      llmRow.appendChild(dot);
+      llmRow.appendChild(el("span", "wf-node-llm-text", node.llmInfo.label));
+      nodeEl.appendChild(llmRow);
+    }
     return nodeEl;
   }
 

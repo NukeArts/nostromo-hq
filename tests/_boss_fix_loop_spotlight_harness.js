@@ -172,7 +172,11 @@ const documentMock = {
   body: createElementMock("body"),
   documentElement: { clientWidth: 1440, clientHeight: 900, scrollWidth: 1440 },
   activeElement: null,
-  getElementById(id) { return getOrCreateById(id); },
+  getElementById(id) {
+    // TKT-0340 suppresses Fix Cycle banner when #boss-workflow-graph is visible; omit graph to test fallback spotlight
+    if (id === "boss-workflow-graph" || id === "boss-crew-stepper") return null;
+    return getOrCreateById(id);
+  },
   createElement(tag) { return createElementMock(tag); },
   createTextNode(text) { return { nodeType: 3, textContent: String(text ?? "") }; },
   createDocumentFragment() {

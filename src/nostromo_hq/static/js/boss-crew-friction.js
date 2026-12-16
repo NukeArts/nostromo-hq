@@ -183,6 +183,15 @@
     }
   }
 
+  function _isBossWorkflowGraphVisible() {
+    const graphEl =
+      els.bossWorkflowGraph ||
+      (typeof document !== "undefined" && typeof document.getElementById === "function"
+        ? document.getElementById("boss-workflow-graph")
+        : null);
+    return Boolean(graphEl && graphEl.classList && !graphEl.classList.contains("hidden"));
+  }
+
   function renderBossCrewFriction(ticketRun, detail = null) {
     if (!els.bossCrewFriction || !els.bossCrewFrictionLabel || !els.bossCrewFrictionText) return;
     const actionsSlot =
@@ -221,6 +230,10 @@
         return;
       }
       if (ticketRun.status === "running" && Number.isInteger(ticketRun.current_cycle)) {
+        if (_isBossWorkflowGraphVisible()) {
+          hideBanner();
+          return;
+        }
         _renderBossFixLoopSpotlightBanner(
           ticketRun, detail, actionsSlot, ctaSlot, appendActionControl, hideBanner
         );
@@ -655,7 +668,7 @@
     return Math.round(durations.reduce((a, b) => a + b, 0) / durations.length);
   }
 
-  function findStageTimingSeconds(run, nodeKind, cycleNum) {
+  function findStageTimingEntry(run, nodeKind, cycleNum) {
     if (!run || !Array.isArray(run.stage_timings) || run.stage_timings.length === 0) {
       return null;
     }
@@ -670,36 +683,27 @@
       else if (kind === "qa" && cycleNum && st.includes(`QA-C${cycleNum}`)) matched = true;
       else if (kind === "ui" && cycleNum && st.includes(`UI-GRADER-C${cycleNum}`)) matched = true;
       else if (kind === "ship" && st === "BOSS-SHIP") matched = true;
-      if (matched) {
-        if (typeof entry.duration_sec === "number" && entry.duration_sec >= 0) {
-          return entry.duration_sec;
-        }
-        if (entry.started_at) {
-          return computeElapsedSeconds(entry.started_at, entry.finished_at || null);
-        }
-      }
+      if (matched) return entry;
+    }
+    return null;
+  }
+
+  function findStageTimingSeconds(run, nodeKind, cycleNum) {
+    const entry = findStageTimingEntry(run, nodeKind, cycleNum);
+    if (!entry) return null;
+    if (typeof entry.duration_sec === "number" && entry.duration_sec >= 0) {
+      return entry.duration_sec;
+    }
+    if (entry.started_at) {
+      return computeElapsedSeconds(entry.started_at, entry.finished_at || null);
     }
     return null;
   }
 
   function findStageTimingStartedAt(run, nodeKind, cycleNum) {
-    if (!run || !Array.isArray(run.stage_timings) || run.stage_timings.length === 0) {
-      return null;
-    }
-    const kind = String(nodeKind || "").toLowerCase();
-    for (const entry of run.stage_timings) {
-      if (!entry || !entry.stage) continue;
-      const st = String(entry.stage).toUpperCase();
-      let matched = false;
-      if (kind === "spec" && (st === "BOSS-PLAN" || st === "RESEARCH")) matched = true;
-      else if (kind === "design" && st === "UI-DESIGNER") matched = true;
-      else if (kind === "dev" && cycleNum && st === `DEV-C${cycleNum}`) matched = true;
-      else if (kind === "qa" && cycleNum && st.includes(`QA-C${cycleNum}`)) matched = true;
-      else if (kind === "ui" && cycleNum && st.includes(`UI-GRADER-C${cycleNum}`)) matched = true;
-      else if (kind === "ship" && st === "BOSS-SHIP") matched = true;
-      if (matched && !entry.finished_at && entry.started_at) {
-        return String(entry.started_at);
-      }
+    const entry = findStageTimingEntry(run, nodeKind, cycleNum);
+    if (entry && !entry.finished_at && entry.started_at) {
+      return String(entry.started_at);
     }
     return null;
   }

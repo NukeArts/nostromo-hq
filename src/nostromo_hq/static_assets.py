@@ -206,6 +206,7 @@ JS_BUNDLE_ORDER: tuple[str, ...] = (
     "usage-quotas-modal.js",
     "usage-quotas-timeline.js",
     "info-guide-modal.js",
+    "llm-label.js",
     "design-studio-events.js",
 )
 

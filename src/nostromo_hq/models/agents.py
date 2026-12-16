@@ -401,6 +401,9 @@ class StageTimingInfo(BaseModel):
     started_at: str | None = None
     finished_at: str | None = None
     duration_sec: int | None = None
+    engine: str | None = None
+    model: str | None = None
+    effort: str | None = None
 
 
 class CrewStartRequest(BaseModel):
@@ -446,6 +449,7 @@ class CrewRunInfo(BaseModel):
     active_engine: str | None = None
     active_model: str | None = None
     active_effort: str | None = None
+    active_role_runtimes: dict[str, dict[str, str | None]] | None = None
     fast_track: str | None = None
 
 

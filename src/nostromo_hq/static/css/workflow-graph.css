@@ -1,4 +1,12 @@
 /* Graphical Crew Workflow & Cycle Bounce Visualizer (TKT-0049) */
+:root,
+html[data-theme="light"] {
+  --wf-prov-gemini: var(--llm-prov-gemini, var(--accent));
+  --wf-prov-codex: var(--llm-prov-openai, var(--ok-text));
+  --wf-prov-claude: var(--llm-prov-claude, var(--cpu-iowait));
+  --wf-prov-unknown: var(--text-muted);
+}
+
 .workflow-graph {
   display: flex;
   flex-direction: column;
@@ -118,9 +126,9 @@
   justify-content: center;
   align-items: flex-start;
   gap: 1px;
-  min-width: 62px;
+  min-width: 78px;
   min-height: 36px;
-  padding: 3px 7px;
+  padding: 4px 8px;
   margin: 0;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
@@ -129,7 +137,7 @@
   font-family: var(--font-sans);
   text-align: left;
   flex: 0 0 auto;
-  transition: border-color 120ms ease, background-color 120ms ease, transform 120ms ease;
+  transition: border-color 120ms ease, background-color 120ms ease;
 }
 
 .wf-node.is-clickable {
@@ -173,6 +181,49 @@
   font-size: 0.66rem;
   line-height: 1.15;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.wf-node-llm {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 1px;
+  font-size: 0.64rem;
+  line-height: 1.15;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.wf-node.is-active .wf-node-llm {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.wf-node.is-passed .wf-node-llm,
+.wf-node.is-failed .wf-node-llm {
+  color: var(--text-secondary);
+}
+
+.llm-prov-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background-color: var(--wf-prov-unknown);
+}
+
+.llm-prov-dot.is-gemini {
+  background-color: var(--wf-prov-gemini);
+}
+
+.llm-prov-dot.is-codex {
+  background-color: var(--wf-prov-codex);
+}
+
+.llm-prov-dot.is-claude {
+  background-color: var(--wf-prov-claude);
 }
 
 .wf-node.is-passed {

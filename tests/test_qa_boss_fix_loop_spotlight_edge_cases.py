@@ -291,7 +291,11 @@ bossTabBtn.dataset.tab = "boss";
 const documentMock = {
   body: createElementMock("body"),
   documentElement: createElementMock("html"),
-  getElementById(id) { return getOrCreateById(id); },
+  getElementById(id) {
+    // TKT-0340 suppresses Fix Cycle banner when workflow graph is visible
+    if (id === "boss-workflow-graph" || id === "boss-crew-stepper") return null;
+    return getOrCreateById(id);
+  },
   createElement(tag) { return createElementMock(tag); },
   createTextNode(text) { return { nodeType: 3, textContent: String(text ?? "") }; },
   createDocumentFragment() {

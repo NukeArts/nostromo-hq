@@ -160,11 +160,30 @@
   overflow-wrap: anywhere;
 }
 
-.boss-ticket-card-branch {
-  font-size: 0.73rem;
-  color: var(--text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
+.boss-ticket-card-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.boss-ticket-llm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background-color: var(--info-bg);
+  border: 1px solid var(--info-border);
+  color: var(--info-text);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.boss-ticket-llm-text {
   white-space: nowrap;
 }
 

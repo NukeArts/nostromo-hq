@@ -387,7 +387,8 @@ vm.runInContext(code, ctx, { timeout: 5000 });
     assert "In Overnight Pool" in data["afterMoveAdvisorText"]
     assert data["afterMoveNightlyBorder"] is False
     assert data["afterMoveOvernightBtnText"] == "🌙 Remove Overnight"
-    assert data["afterMoveCardPillText"] == "~35m"
+    # TKT-0340: <= 3 badges per card (Overnight tag defers 4th estimate pill)
+    assert data["afterMoveCardPillText"] is None
     assert data["afterMoveCardPillNightlyClass"] is False
     assert data["afterMoveCardHasOvernightTag"] is True
 

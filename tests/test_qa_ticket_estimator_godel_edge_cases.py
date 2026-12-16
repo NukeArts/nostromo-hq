@@ -538,7 +538,8 @@ vm.runInContext(code, ctx, { timeout: 5000 });
     data = json.loads([line for line in proc.stdout.splitlines() if line.strip()][-1])
 
     assert data["badEstNormalized"] is None
-    assert data["runningCardPillText"] == "~40m"
+    # TKT-0340: <= 3 badges per card (running card shows live chip instead of 4th estimate pill)
+    assert data["runningCardPillText"] is None
     assert data["runningCardPillNightlyClass"] is False
     assert data["runningDetailMoveBtnPresent"] is False
     assert data["reasonLiteral"] == '<img src=x onerror="window.__xss=1"> Internal refactor'

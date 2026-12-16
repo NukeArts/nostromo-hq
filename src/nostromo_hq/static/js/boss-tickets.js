@@ -196,26 +196,45 @@
     );
     top.appendChild(leftMeta);
 
-    const rightBadges = el("div", "workspace-badges");
+    const rightBadges = el("div", "workspace-badges boss-ticket-card-badges");
     const isNotDone = String(ticket.status || "").toLowerCase() !== "done";
-    if (Number(ticket.priority || 0) > 0 && isNotDone) {
+    const activeRun = findLatestCrewRunForTicket(ticket);
+    const isRunning = Boolean(activeRun && activeRun.status === "running");
+
+    // Enforce <= 3 metadata badges per card: key + at most 1 live/queue/estimate chip + status
+    if (isRunning) {
+      const runtime =
+        typeof resolveLiveRunPrimaryRuntime === "function"
+          ? resolveLiveRunPrimaryRuntime(activeRun)
+          : null;
+      const llmInfo =
+        runtime && typeof formatCompactLlmInfo === "function"
+          ? formatCompactLlmInfo(runtime.model, runtime.effort, runtime.engine)
+          : null;
+      if (llmInfo) {
+        const llmChip = el("span", "boss-ticket-llm-chip is-live-running mono");
+        llmChip.setAttribute("data-provider", llmInfo.provider);
+        const dot = el("span", `llm-prov-dot is-${llmInfo.provider}`);
+        dot.setAttribute("aria-hidden", "true");
+        llmChip.appendChild(dot);
+        llmChip.appendChild(el("span", "boss-ticket-llm-text", llmInfo.label));
+        setCustomTooltip(llmChip, formatCrewRunLiveTooltip(activeRun), llmInfo.label);
+        rightBadges.appendChild(llmChip);
+      } else {
+        const badgeText = formatTicketCardCrewBadgeLabel(activeRun);
+        const livePill = el("span", "badge badge-info is-live-running", badgeText);
+        setCustomTooltip(livePill, formatCrewRunLiveTooltip(activeRun), badgeText);
+        rightBadges.appendChild(livePill);
+      }
+    } else if (Number(ticket.priority || 0) > 0 && isNotDone) {
       const prioBadge = el("span", "boss-ticket-priority-tag mono", "Bumped ↑");
       setCustomTooltip(prioBadge, "Prioritized #1 in Autopilot queue");
       rightBadges.appendChild(prioBadge);
-    }
-    if (Boolean(ticket.overnight) && isNotDone) {
+    } else if (Boolean(ticket.overnight) && isNotDone) {
       const nightBadge = el("span", "boss-ticket-overnight-tag mono", "🌙 Overnight");
       setCustomTooltip(nightBadge, "Queued in Autopilot Overnight Pool");
       rightBadges.appendChild(nightBadge);
-    }
-    const activeRun = findLatestCrewRunForTicket(ticket);
-    if (activeRun && activeRun.status === "running") {
-      const badgeText = formatTicketCardCrewBadgeLabel(activeRun);
-      const livePill = el("span", "badge badge-info is-live-running", badgeText);
-      setCustomTooltip(livePill, formatCrewRunLiveTooltip(activeRun), badgeText);
-      rightBadges.appendChild(livePill);
-    }
-    if (typeof buildBossTicketEstimatePill === "function") {
+    } else if (typeof buildBossTicketEstimatePill === "function") {
       const estimatePill = buildBossTicketEstimatePill(ticket);
       if (estimatePill) rightBadges.appendChild(estimatePill);
     }
@@ -230,11 +249,6 @@
 
     card.appendChild(top);
     card.appendChild(el("p", "boss-ticket-card-title", ticket.title));
-    if (ticket.branch) {
-      const branchEl = el("span", "boss-ticket-card-branch mono", ticket.branch);
-      setCustomTooltip(branchEl, `Branch: ${ticket.branch}`);
-      card.appendChild(branchEl);
-    }
     card.addEventListener("click", () => {
       void selectBossTicket(ticket.id, {
         openMobileDetail: true,

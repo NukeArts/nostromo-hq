@@ -626,7 +626,8 @@ console.log(JSON.stringify({
     assert res["hasCrewStepTooltip"] is True
     assert res["hasCrewCardTooltip"] is True
     assert res["hasCrewWorktreeTooltip"] is True
-    assert res["hasTicketBranchTooltip"] is True
+    # TKT-0340 removed raw git branch lines from left ticket list cards
+    assert res["hasTicketBranchTooltip"] is False
     assert res["hasFileChipTooltip"] is True
 
 

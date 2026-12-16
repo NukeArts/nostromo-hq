@@ -4,7 +4,10 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.16.0] — 2026-12-16
+
 ### Added
+- **Live LLM + Effort on Boss Workflow Nodes & Boss View Declutter (`TKT-0340`):** Passed through per-role `active_role_runtimes` and per-stage `engine`/`model`/`effort` metadata in `models/agents.py` and `collectors/crew.py`, surfaced compact provider-colored `model · effort` labels directly inside active and completed Boss Workflow SVG nodes (including parallel `QA` + `UI` nodes) with full `engine · model · effort` hover tooltips, collapsed running crew controls into a compact live header strip, hid `Effort & Scheduling Advisor` on `in_progress`/`in_review`/`done` tickets, suppressed the duplicate yellow `Fix Cycle N` banner when the Workflow graph is visible (`Cycle N/M` in header), and stripped raw git branch lines from left ticket list cards in favor of a compact live LLM chip (`<= 3` metadata badges per card).
 - Added recorded 5-hour and weekly quota overlays with exact readings and visible gaps in both LLM activity reports (TKT-0326).
 
 ### Changed

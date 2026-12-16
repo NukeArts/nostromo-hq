@@ -94,6 +94,7 @@ __all__ = [
     "_normalize_active_roles",
     "_normalize_source",
     "_now_iso",
+    "_parse_active_role_runtimes",
     "_parse_int_strict",
     "_parse_non_negative_int",
     "_parse_optional_str",
@@ -183,6 +184,30 @@ def _parse_non_negative_int(value: Any) -> int | None:
     return parsed
 
 
+def _parse_active_role_runtimes(raw_runtimes: Any) -> dict[str, dict[str, str | None]] | None:
+    """Parse per-role active LLM runtime metadata (engine/model/effort) gracefully."""
+    if not isinstance(raw_runtimes, dict):
+        return None
+    parsed: dict[str, dict[str, str | None]] = {}
+    for raw_role, raw_info in raw_runtimes.items():
+        role = _parse_optional_str(raw_role)
+        if not role or not isinstance(raw_info, dict):
+            continue
+        raw_engine = _parse_optional_str(raw_info.get("engine"))
+        engine = raw_engine.lower() if raw_engine else None
+        model = _parse_optional_str(raw_info.get("model"))
+        raw_effort = _parse_optional_str(raw_info.get("effort"))
+        effort = raw_effort.lower() if raw_effort else None
+        if engine is None and model is None and effort is None:
+            continue
+        parsed[role.lower()] = {
+            "engine": engine,
+            "model": model,
+            "effort": effort,
+        }
+    return parsed or None
+
+
 def _parse_stage_timings(raw_timings: Any) -> list[StageTimingInfo]:
     """Parse structured stage_timings list from crew-state JSON gracefully."""
     if not isinstance(raw_timings, list):
@@ -194,12 +219,17 @@ def _parse_stage_timings(raw_timings: Any) -> list[StageTimingInfo]:
         stage = _parse_optional_str(item.get("stage"))
         if not stage:
             continue
+        raw_engine = _parse_optional_str(item.get("engine"))
+        raw_effort = _parse_optional_str(item.get("effort"))
         parsed.append(
             StageTimingInfo(
                 stage=stage,
                 started_at=_parse_optional_str(item.get("started_at")),
                 finished_at=_parse_optional_str(item.get("finished_at")),
                 duration_sec=_parse_non_negative_int(item.get("duration_sec")),
+                engine=raw_engine.lower() if raw_engine else None,
+                model=_parse_optional_str(item.get("model")),
+                effort=raw_effort.lower() if raw_effort else None,
             )
         )
     return parsed

@@ -35,6 +35,7 @@ from nostromo_hq.collectors.crew_parsing import (
     _normalize_active_roles,
     _normalize_source,
     _now_iso,
+    _parse_active_role_runtimes,
     _parse_int_strict,
     _parse_non_negative_int,
     _parse_optional_str,
@@ -307,6 +308,18 @@ def _build_state_run_info(
     active_model = _parse_optional_str(payload.get("active_model"))
     raw_effort = _parse_optional_str(payload.get("active_effort"))
     active_effort = raw_effort.lower() if raw_effort else None
+    active_role_runtimes = (
+        _parse_active_role_runtimes(payload.get("active_role_runtimes"))
+        if status == "running"
+        else None
+    )
+    if status == "running" and active_model is None and active_role_runtimes:
+        for role_rt in active_role_runtimes.values():
+            if role_rt.get("model"):
+                active_engine = active_engine or role_rt.get("engine")
+                active_model = active_model or role_rt.get("model")
+                active_effort = active_effort or role_rt.get("effort")
+                break
     if status == "running" and active_model is None and log_file_str:
         fb_engine, fb_model, fb_effort = extract_latest_runtime_from_log(Path(log_file_str))
         active_engine = active_engine or fb_engine
@@ -348,6 +361,7 @@ def _build_state_run_info(
         active_engine=active_engine,
         active_model=active_model,
         active_effort=active_effort,
+        active_role_runtimes=active_role_runtimes,
         fast_track=raw_fast_track.lower() if raw_fast_track else None,
     )
 

@@ -483,6 +483,10 @@
     min-height: 36px;
   }
 
+  .boss-crew-bar.is-live-strip .boss-crew-meta {
+    margin-left: 0;
+  }
+
   .dashboard-footer {
     margin-top: 14px;
     padding: 10px 2px 0;

@@ -203,6 +203,11 @@ def _merge_memory_and_state_run(mem: CrewRunInfo, state: CrewRunInfo) -> CrewRun
         active_engine=state.active_engine or mem.active_engine,
         active_model=state.active_model or mem.active_model,
         active_effort=state.active_effort or mem.active_effort,
+        active_role_runtimes=(
+            (state.active_role_runtimes or mem.active_role_runtimes)
+            if mem.status == "running"
+            else None
+        ),
         fast_track=state.fast_track or mem.fast_track,
     )
 

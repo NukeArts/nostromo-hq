@@ -168,6 +168,8 @@
     bossRerunDoneCancelBtn: document.getElementById("boss-rerun-done-cancel-btn"),
     bossCrewSkipToggle: document["getElementById"]("boss-crew-skip-toggle"),
     bossCrewSkipUi: document["getElementById"]("boss-crew-skip-ui"),
+    bossCrewBar: document.getElementById("boss-crew-bar"),
+    bossCrewLlmChip: document.getElementById("boss-crew-llm-chip"),
     bossCrewMeta: document.getElementById("boss-crew-meta"),
     bossCrewStatusBadge: document.getElementById("boss-crew-status-badge"),
     bossCrewStepper: document.getElementById("boss-crew-stepper"),

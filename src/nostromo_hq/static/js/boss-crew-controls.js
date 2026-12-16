@@ -135,10 +135,65 @@
     }
   }
 
+  function _setBossCrewLiveStripMode(isLiveStrip, ticketRun = null) {
+    const barEl =
+      els.bossCrewBar ||
+      (typeof document !== "undefined" && typeof document.getElementById === "function"
+        ? document.getElementById("boss-crew-bar")
+        : null);
+    if (barEl && barEl.classList) {
+      barEl.classList.toggle("is-live-strip", Boolean(isLiveStrip));
+    }
+    if (els.bossStartCrewBtn && els.bossStartCrewBtn.classList) {
+      els.bossStartCrewBtn.classList.toggle("hidden", Boolean(isLiveStrip));
+    }
+    const chipEl =
+      els.bossCrewLlmChip ||
+      (typeof document !== "undefined" && typeof document.getElementById === "function"
+        ? document.getElementById("boss-crew-llm-chip")
+        : null);
+    if (!chipEl) return;
+    if (!isLiveStrip || !ticketRun || typeof resolveLiveRunPrimaryRuntime !== "function") {
+      replaceNodeChildren(chipEl);
+      chipEl.classList.add("hidden");
+      if (typeof chipEl.removeAttribute === "function") {
+        chipEl.removeAttribute("data-provider");
+      }
+      setCustomTooltip(chipEl, "");
+      return;
+    }
+    const runtime = resolveLiveRunPrimaryRuntime(ticketRun);
+    const info =
+      runtime && typeof formatCompactLlmInfo === "function"
+        ? formatCompactLlmInfo(runtime.model, runtime.effort, runtime.engine)
+        : null;
+    if (!info) {
+      replaceNodeChildren(chipEl);
+      chipEl.classList.add("hidden");
+      if (typeof chipEl.removeAttribute === "function") {
+        chipEl.removeAttribute("data-provider");
+      }
+      setCustomTooltip(chipEl, "");
+      return;
+    }
+    const dot = el("span", `llm-prov-dot is-${info.provider}`);
+    dot.setAttribute("aria-hidden", "true");
+    const txt = el("span", "boss-crew-llm-chip-text", info.label);
+    replaceNodeChildren(chipEl, dot, txt);
+    chipEl.setAttribute("data-provider", info.provider);
+    chipEl.classList.remove("hidden");
+    const tip =
+      typeof formatFullLlmTooltipLine === "function"
+        ? formatFullLlmTooltipLine(runtime)
+        : info.label;
+    setCustomTooltip(chipEl, tip || info.label, `Active LLM: ${info.label}`);
+  }
+
   function _resetBossCrewControlsEmpty() {
     state.bossRerunDoneConfirmTicketId = null;
     setBossCrewSkipToggleVisibility(true);
     setBossStartCrewButtonVariant(false);
+    _setBossCrewLiveStripMode(false, null);
     els.bossStartCrewBtn.disabled = true;
     els.bossStartCrewBtn.textContent = "Start Crew";
     setCustomTooltip(els.bossStartCrewBtn, "");
@@ -161,6 +216,7 @@
 
   function _renderBossCrewLaunchingState(detail, isResearch, isDone, isReopening) {
     setBossStartCrewButtonVariant(false);
+    _setBossCrewLiveStripMode(false, null);
     els.bossStartCrewBtn.disabled = true;
     els.bossStartCrewBtn.textContent = isResearch ? "Starting Research…" : "Starting…";
     setCustomTooltip(els.bossStartCrewBtn, "");
@@ -207,9 +263,11 @@
       els.bossCrewStatusBadge.textContent = badgeLabel;
       els.bossCrewStatusBadge.className = "badge badge-info is-live-running";
       setCustomTooltip(els.bossCrewStatusBadge, formatCrewRunLiveTooltip(ticketRun), badgeLabel);
+      _setBossCrewLiveStripMode(true, ticketRun);
       renderBossCrewMeta(ticketRun);
       return;
     }
+    _setBossCrewLiveStripMode(false, null);
     if (isDone) {
       setBossStartCrewButtonVariant(true);
       els.bossStartCrewBtn.disabled = true;

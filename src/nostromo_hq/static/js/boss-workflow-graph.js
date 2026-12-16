@@ -508,6 +508,53 @@
     return bounces;
   }
 
+  function _attachWorkflowGraphRuntimes(allNodes, effectiveRun) {
+    if (!effectiveRun || typeof resolveWorkflowNodeRuntime !== "function") return;
+    for (const node of allNodes) {
+      const runtime = resolveWorkflowNodeRuntime(effectiveRun, node.kind, node.cycle, node.state);
+      if (!runtime) continue;
+      node.runtime = runtime;
+      node.llmInfo =
+        typeof formatCompactLlmInfo === "function"
+          ? formatCompactLlmInfo(runtime.model, runtime.effort, runtime.engine)
+          : null;
+      node.tooltip = formatWorkflowNodeTooltip(node);
+    }
+  }
+
+  function _buildWorkflowGraphSummary(allNodes, cycles, bounces, terminalNode, effectiveRun, isLive, liveCycleNum) {
+    const cycleCount = cycles.length;
+    const bounceCount = bounces.length;
+    const maxCycles =
+      effectiveRun && Number.isInteger(effectiveRun.max_cycles) && effectiveRun.max_cycles >= 1
+        ? effectiveRun.max_cycles
+        : 3;
+    const cycleSummaryPart =
+      isLive && liveCycleNum !== null
+        ? `Cycle ${liveCycleNum}/${maxCycles}`
+        : cycleCount === 1
+          ? "1 cycle"
+          : `${cycleCount} cycles`;
+    const bounceSummaryPart =
+      bounceCount > 0
+        ? bounceCount === 1
+          ? "1 bounce"
+          : `${bounceCount} bounces`
+        : isLive
+          ? "Live"
+          : terminalNode.state === "passed"
+            ? "Clean pass"
+            : terminalNode.state === "failed"
+              ? terminalNode.label
+              : "In progress";
+    return {
+      cycleCount,
+      bounceCount,
+      text: `${cycleSummaryPart} · ${bounceSummaryPart}`,
+      hasClickableNodes: allNodes.some((node) => Boolean(node.entryMeta)),
+    };
+  }
+
   function deriveBossWorkflowGraph(detail, ticketRun = null) {
     if (!detail && !ticketRun) return null;
     const reopenBoundary = findWorkflowReopenBoundary(detail);
@@ -616,21 +663,10 @@
       ...cycles.flatMap((c) => [c.dev, ...c.verifiers]),
       terminalNode,
     ];
-    const cycleCount = cycles.length;
-    const bounceCount = bounces.length;
-    const cycleSummaryPart = cycleCount === 1 ? "1 cycle" : `${cycleCount} cycles`;
-    const bounceSummaryPart =
-      bounceCount > 0
-        ? bounceCount === 1
-          ? "1 bounce"
-          : `${bounceCount} bounces`
-        : isLive
-          ? "Live"
-          : terminalNode.state === "passed"
-            ? "Clean pass"
-            : terminalNode.state === "failed"
-              ? terminalNode.label
-              : "In progress";
+    _attachWorkflowGraphRuntimes(allNodes, effectiveRun);
+    const summary = _buildWorkflowGraphSummary(
+      allNodes, cycles, bounces, terminalNode, effectiveRun, isLive, liveCycleNum
+    );
 
     return {
       ticketId:
@@ -646,12 +682,7 @@
       cycles,
       bounces,
       terminal: terminalNode,
-      summary: {
-        cycleCount,
-        bounceCount,
-        text: `${cycleSummaryPart} · ${bounceSummaryPart}`,
-        hasClickableNodes: allNodes.some((node) => Boolean(node.entryMeta)),
-      },
+      summary,
     };
   }
 
@@ -669,8 +700,9 @@
         node.entryMeta && node.entryMeta.entry
           ? `${node.entryMeta.entry.id ?? ""}@${node.entryMeta.contextIndex}`
           : "";
+      const llmPart = node.llmInfo ? `${node.llmInfo.provider}:${node.llmInfo.label}` : "";
       parts.push(
-        `n:${node.id}|${node.label}|${node.state}|${node.statusText}|${entryId}|${node.tooltip}`
+        `n:${node.id}|${node.label}|${node.state}|${node.statusText}|${llmPart}|${entryId}|${node.tooltip}`
       );
     };
     for (const node of graph.initialNodes) {

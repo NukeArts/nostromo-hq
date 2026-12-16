@@ -191,7 +191,7 @@
   };
 
   const WORKFLOW_MAX_EXPLICIT_CYCLE = 20;
-  const WORKFLOW_TOOLTIP_MAX_CHARS = 160;
+  const WORKFLOW_TOOLTIP_MAX_CHARS = 240;
   const WORKFLOW_TERMINAL_STATUS_CHANGE_RE =
     /\bto\s+`?(?:done|blocked)`?\b|(?:->|→)\s*`?(?:done|blocked)`?\b/i;
 
@@ -288,6 +288,13 @@
     }
     const line1 = sanitizeWorkflowTooltipSegment(`${node.fullLabel} — ${node.statusText}`, 68);
     const lines = [line1];
+    const llmLine =
+      node.runtime && typeof formatFullLlmTooltipLine === "function"
+        ? sanitizeWorkflowTooltipSegment(formatFullLlmTooltipLine(node.runtime), 72)
+        : "";
+    if (llmLine) {
+      lines.push(llmLine);
+    }
     const tsText = formatWorkflowTimestampSafe(node.timestamp);
     if (tsText) {
       lines.push(tsText);
@@ -300,7 +307,8 @@
         lines.push(note);
       }
     }
-    let joined = lines.slice(0, 3).join("\n");
+    const maxLines = llmLine ? 4 : 3;
+    let joined = lines.slice(0, maxLines).join("\n");
     if (joined.length > WORKFLOW_TOOLTIP_MAX_CHARS) {
       joined = `${joined.slice(0, WORKFLOW_TOOLTIP_MAX_CHARS - 1).trimEnd()}…`;
     }

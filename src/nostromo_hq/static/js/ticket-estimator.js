@@ -92,11 +92,21 @@
     return lines.join("\n");
   }
 
+  const ADVISOR_ELIGIBLE_STATUSES = new Set(["open", "blocked"]);
+
   function isEstimateEligibleTicket(ticket) {
     if (!ticket || typeof ticket !== "object") {
       return false;
     }
     return String(ticket.status || "").trim().toLowerCase() !== "done";
+  }
+
+  function isAdvisorEligibleTicket(ticket) {
+    if (!ticket || typeof ticket !== "object") {
+      return false;
+    }
+    const status = String(ticket.status || "").trim().toLowerCase();
+    return ADVISOR_ELIGIBLE_STATUSES.has(status);
   }
 
   function buildBossTicketEstimatePill(ticket) {
@@ -360,7 +370,7 @@
       return;
     }
 
-    if (!isEstimateEligibleTicket(detail)) {
+    if (!isAdvisorEligibleTicket(detail)) {
       replaceNodeChildren(container);
       container.classList.add("hidden");
       container.classList.remove("is-nightly-rec");

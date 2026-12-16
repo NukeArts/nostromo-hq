@@ -347,15 +347,11 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
   assert.strictEqual(els.bossCrewFrictionCta.classList.contains("hidden"), false);
   assert.strictEqual(els.bossCrewFrictionCta.children.length, 2);
 
-  // 4. Active Cycle 2+ Fix-Loop Spotlight (TKT-0004) -> NO Rerun Crew or Dismiss!
+  // 4. Active Cycle 2+ (TKT-0004) -> NO Rerun/Dismiss; Fix Cycle hidden when graph is visible
   await selectBossTicket(4);
-  assert.strictEqual(els.bossCrewFriction.classList.contains("is-fix-loop-spotlight"), true);
+  assert.strictEqual(els.bossCrewFriction.classList.contains("hidden"), true);
   assert.strictEqual(els.bossCrewFrictionCta.classList.contains("hidden"), true);
   assert.strictEqual(els.bossCrewFrictionCta.children.length, 0);
-  const hasJumpBtn = els.bossCrewFrictionActions.children.some((c) =>
-    c.classList.contains("crew-friction-jump-btn")
-  );
-  assert.ok(hasJumpBtn);
 
   // 5. Done ticket (TKT-0003) -> quiet Completed + Reopen + ghost Rerun -> inline confirm
   await selectBossTicket(3);
