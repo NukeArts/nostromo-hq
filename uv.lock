@@ -144,7 +144,7 @@ wheels = [
 
 [[package]]
 name = "nostromo-hq"
-version = "0.21.6"
+version = "0.21.7"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },

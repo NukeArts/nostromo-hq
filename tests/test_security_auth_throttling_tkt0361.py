@@ -48,10 +48,16 @@ def _make_auth_app(
             auth_token=_STRONG_TOKEN,
         )
     )
+    resolved_clock = clock or _FakeClock()
     app.state.auth_rate_limiter = AuthRateLimiter(
         max_failures=max_failures,
         window_seconds=window_seconds,
-        clock=clock or _FakeClock(),
+        clock=resolved_clock,
+    )
+    app.state.session_login_rate_limiter = AuthRateLimiter(
+        max_failures=max_failures,
+        window_seconds=window_seconds,
+        clock=resolved_clock,
     )
     return app
 
@@ -205,7 +211,7 @@ def test_concurrent_auth_session_requests_respect_max_failures(
 def test_rate_limited_ip_blocks_valid_session_and_bearer_until_window_expires(
     tmp_path: Path,
 ) -> None:
-    """Rate-limited IPs receive 429 even with valid session/Bearer; recovery preserves session."""
+    """Rate-limited IP blocks Bearer/stale cookies while preserving valid sessions & login."""
     clear_sessions()
     clock = _FakeClock(3000.0)
     app = _make_auth_app(tmp_path, max_failures=4, clock=clock)
@@ -223,28 +229,20 @@ def test_rate_limited_ip_blocks_valid_session_and_bearer_until_window_expires(
     for _ in range(10):
         assert authed_client.get("/api/uber-agent/state").status_code == 200
 
-    # Attacker from the same shared IP exhausts the failure bucket.
-    for _ in range(2):
-        res = attacker_client.post("/api/auth/session", json={"token": "bad-login-secret"})
-        assert res.status_code == 401
-    for _ in range(2):
+    # Attacker from the same shared IP exhausts the middleware failure bucket.
+    for _ in range(4):
         res = attacker_client.get(
             "/api/uber-agent/state",
             headers={"Authorization": "Bearer wrong-bearer-secret"},
         )
         assert res.status_code == 401
 
-    # Shared IP is now rate-limited for unauthenticated requests and new login attempts.
-    blocked_login = attacker_client.post("/api/auth/session", json={"token": _STRONG_TOKEN})
-    assert blocked_login.status_code == 429
-    assert int(blocked_login.headers["Retry-After"]) >= 1
-    assert blocked_login.headers.get("Cache-Control") == "no-store"
+    # Bare credential-less request returns 401 without tripping 429 (TKT-0372).
+    bare_unauth = attacker_client.get("/api/uber-agent/state")
+    assert bare_unauth.status_code == 401
+    assert bare_unauth.headers.get("WWW-Authenticate") == "Bearer"
 
-    blocked_unauth = attacker_client.get("/api/uber-agent/state")
-    assert blocked_unauth.status_code == 429
-    assert int(blocked_unauth.headers["Retry-After"]) >= 1
-    assert blocked_unauth.headers.get("Cache-Control") == "no-store"
-
+    # Bad cookie and Bearer token from the rate-limited IP get 429.
     blocked_bad_cookie = attacker_client.get(
         "/api/uber-agent/state",
         headers={"Cookie": f"{SESSION_COOKIE_NAME}=bogus-session-id"},
@@ -252,13 +250,6 @@ def test_rate_limited_ip_blocks_valid_session_and_bearer_until_window_expires(
     assert blocked_bad_cookie.status_code == 429
     assert int(blocked_bad_cookie.headers["Retry-After"]) >= 1
     assert blocked_bad_cookie.headers.get("Cache-Control") == "no-store"
-
-    # Valid session cookie and valid Bearer token from the rate-limited IP also get 429
-    # (prevents brute-force token verification oracle on protected endpoints, TKT-0368).
-    session_res = authed_client.get("/api/uber-agent/state")
-    assert session_res.status_code == 429
-    assert int(session_res.headers["Retry-After"]) >= 1
-    assert session_res.headers.get("Cache-Control") == "no-store"
 
     bearer_res = attacker_client.get(
         "/api/uber-agent/state",
@@ -268,7 +259,19 @@ def test_rate_limited_ip_blocks_valid_session_and_bearer_until_window_expires(
     assert int(bearer_res.headers["Retry-After"]) >= 1
     assert bearer_res.headers.get("Cache-Control") == "no-store"
 
-    # Once the lockout window expires, both the preserved session and Bearer token succeed again.
+    # Valid session cookie (without Authorization header) continues to succeed (TKT-0372).
+    assert authed_client.get("/api/uber-agent/state").status_code == 200
+
+    # POST /api/auth/session uses its own dedicated limiter and still rate-limits independently.
+    for _ in range(4):
+        res = attacker_client.post("/api/auth/session", json={"token": "bad-login-secret"})
+        assert res.status_code == 401
+    blocked_login = attacker_client.post("/api/auth/session", json={"token": _STRONG_TOKEN})
+    assert blocked_login.status_code == 429
+    assert int(blocked_login.headers["Retry-After"]) >= 1
+    assert blocked_login.headers.get("Cache-Control") == "no-store"
+
+    # Once the lockout window expires, both Bearer token and login succeed again.
     clock.advance(60.0)
     assert authed_client.get("/api/uber-agent/state").status_code == 200
     assert (
@@ -278,6 +281,8 @@ def test_rate_limited_ip_blocks_valid_session_and_bearer_until_window_expires(
         ).status_code
         == 200
     )
+    login_after = attacker_client.post("/api/auth/session", json={"token": _STRONG_TOKEN})
+    assert login_after.status_code == 204
 
 
 def test_protected_route_unauthorized_requests_count_once_then_rate_limit(
@@ -288,21 +293,22 @@ def test_protected_route_unauthorized_requests_count_once_then_rate_limit(
     app = _make_auth_app(tmp_path, max_failures=3, clock=clock)
     client = TestClient(app, client=("10.30.0.60", 56000))
 
-    # Exactly 3 unauthorized requests return 401 (no double-counting).
+    # Exactly 3 bad-credential requests return 401 (no double-counting).
+    bad_headers = {"Authorization": "Bearer wrong-token"}
     for _ in range(3):
-        res = client.get("/api/uber-agent/state")
+        res = client.get("/api/uber-agent/state", headers=bad_headers)
         assert res.status_code == 401
 
-    # 4th and 5th unauthorized requests return 429 with Retry-After and Cache-Control: no-store.
+    # 4th and 5th bad-credential requests return 429 with Retry-After and Cache-Control: no-store.
     for _ in range(2):
-        res = client.get("/api/uber-agent/state")
+        res = client.get("/api/uber-agent/state", headers=bad_headers)
         assert res.status_code == 429
         assert int(res.headers["Retry-After"]) == 60
         assert res.headers.get("Cache-Control") == "no-store"
 
     # Advancing past the window restores normal 401 behavior.
     clock.advance(60.0)
-    assert client.get("/api/uber-agent/state").status_code == 401
+    assert client.get("/api/uber-agent/state", headers=bad_headers).status_code == 401
 
 
 def test_godel_check_attempt_reentrancy_exception_safety_and_ip_normalization() -> None:
@@ -450,8 +456,9 @@ def test_godel_protected_route_root_429_headers_logout_transition_and_concurrent
     authed_client = TestClient(app, client=shared_ip)
     assert authed_client.post("/api/auth/session", json={"token": _STRONG_TOKEN}).status_code == 204
 
-    # Concurrent unauthorized burst against a protected route must yield exact 401/429 split.
+    # Concurrent invalid-credential burst against a protected route yields exact 401/429 split.
     total_requests = 8
+    bad_headers = {"Authorization": "Bearer wrong-burst-token"}
 
     async def _run_protected_burst() -> list[httpx.Response]:
         transport = httpx.ASGITransport(app=app, client=shared_ip)
@@ -459,7 +466,10 @@ def test_godel_protected_route_root_429_headers_logout_transition_and_concurrent
             transport=transport,
             base_url="http://testserver",
         ) as client:
-            tasks = [client.get("/api/uber-agent/state") for _ in range(total_requests)]
+            tasks = [
+                client.get("/api/uber-agent/state", headers=bad_headers)
+                for _ in range(total_requests)
+            ]
             return list(await asyncio.gather(*tasks))
 
     burst_responses = asyncio.run(_run_protected_burst())
@@ -469,24 +479,32 @@ def test_godel_protected_route_root_429_headers_logout_transition_and_concurrent
 
     # GET / (normally Cache-Control: no-cache) must preserve Cache-Control: no-store on 429.
     attacker_client = TestClient(app, client=shared_ip)
-    root_429 = attacker_client.get("/")
+    root_429 = attacker_client.get("/", headers=bad_headers)
     assert root_429.status_code == 429
     assert root_429.headers.get("Cache-Control") == "no-store"
     assert int(root_429.headers["Retry-After"]) == 60
     assert root_429.headers.get("X-Content-Type-Options") == "nosniff"
     assert root_429.headers.get("X-Frame-Options") == "DENY"
 
-    # Rate-limited IP gets 429 even with valid session cookie, but exempt DELETE logout still works.
-    limited_authed = authed_client.get("/api/uber-agent/state")
-    assert limited_authed.status_code == 429
-    assert limited_authed.headers.get("Cache-Control") == "no-store"
-    assert int(limited_authed.headers["Retry-After"]) == 60
+    # Valid session cookie still succeeds while IP is rate-limited (TKT-0372), and logout works.
+    assert authed_client.get("/api/uber-agent/state").status_code == 200
+    stale_cookie_val = authed_client.cookies.get(SESSION_COOKIE_NAME)
     logout_res = authed_client.delete("/api/auth/session")
     assert logout_res.status_code == 204
-    after_logout = authed_client.get("/api/uber-agent/state")
+    # Replaying the revoked session cookie from the rate-limited IP returns 429.
+    after_logout = attacker_client.get(
+        "/api/uber-agent/state",
+        headers={"Cookie": f"{SESSION_COOKIE_NAME}={stale_cookie_val}"},
+    )
     assert after_logout.status_code == 429
     assert after_logout.headers.get("Cache-Control") == "no-store"
     assert int(after_logout.headers["Retry-After"]) == 60
     # After window expires, the revoked session cookie is rejected with 401.
     clock.advance(60.0)
-    assert authed_client.get("/api/uber-agent/state").status_code == 401
+    assert (
+        attacker_client.get(
+            "/api/uber-agent/state",
+            headers={"Cookie": f"{SESSION_COOKIE_NAME}={stale_cookie_val}"},
+        ).status_code
+        == 401
+    )

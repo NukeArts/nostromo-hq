@@ -54,6 +54,7 @@ def _make_auth_app(
     )
     if clock is not None:
         app.state.auth_rate_limiter = AuthRateLimiter(clock=clock)
+        app.state.session_login_rate_limiter = AuthRateLimiter(clock=clock)
     return app
 
 
@@ -257,7 +258,7 @@ def test_middleware_rate_limit_shared_across_endpoints_and_isolated_per_ip(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """AC 4, 5 & GÖDEL: Split-counting across session & Bearer triggers 429; other IP unaffected."""
+    """AC 4, 5 & GÖDEL: Middleware rate-limits Bearer/cookies; other IP and login are isolated."""
     caplog.set_level(logging.WARNING)
     clock = _FakeClock(3000.0)
     app = _make_auth_app(tmp_path, clock=clock)
@@ -266,10 +267,8 @@ def test_middleware_rate_limit_shared_across_endpoints_and_isolated_per_ip(
     bystander = TestClient(app, client=("10.20.0.100", 52001))
     wrong_bearer = "attacker-wrong-bearer-token-999"
 
-    # 5 failures on POST /api/auth/session + 5 failures on Bearer/cookie middleware = 10 total.
-    for _ in range(5):
-        assert attacker.post("/api/auth/session", json={"token": wrong_bearer}).status_code == 401
-    for _ in range(3):
+    # 6 bad Bearer failures + 4 stale-cookie failures on middleware = 10 total.
+    for _ in range(6):
         assert (
             attacker.get(
                 "/api/uber-agent/state",
@@ -277,7 +276,7 @@ def test_middleware_rate_limit_shared_across_endpoints_and_isolated_per_ip(
             ).status_code
             == 401
         )
-    for _ in range(2):
+    for _ in range(4):
         assert (
             attacker.get(
                 "/api/uber-agent/state",
@@ -286,7 +285,7 @@ def test_middleware_rate_limit_shared_across_endpoints_and_isolated_per_ip(
             == 401
         )
 
-    # Unauthorized protected requests and POST /api/auth/session return 429 for attacker IP.
+    # Unauthorized protected requests with credentials return 429 for attacker IP.
     res_mw = attacker.get(
         "/api/uber-agent/state",
         headers={"Authorization": f"Bearer {wrong_bearer}"},
@@ -304,9 +303,10 @@ def test_middleware_rate_limit_shared_across_endpoints_and_isolated_per_ip(
     assert int(res_mw_valid.headers["Retry-After"]) >= 1
     assert res_mw_valid.headers.get("Cache-Control") == "no-store"
 
+    # POST /api/auth/session uses its own dedicated limiter (TKT-0372) so middleware exhaustion
+    # does not lock out legitimate logins from the same IP.
     res_session = attacker.post("/api/auth/session", json={"token": _STRONG_TOKEN})
-    assert res_session.status_code == 429
-    assert int(res_session.headers["Retry-After"]) >= 1
+    assert res_session.status_code == 204
     assert res_session.headers.get("Cache-Control") == "no-store"
 
     # Public exempt health endpoint stays reachable.
@@ -378,7 +378,7 @@ def test_middleware_rate_limit_prevents_protected_endpoint_token_oracle(
 
     calls_before_lockout = auth_check_calls
 
-    # Once rate-limited, valid Bearer, invalid Bearer, and valid session cookie all get 429
+    # Once rate-limited, valid Bearer, invalid Bearer, and stale session cookie all get 429
     # without invoking is_authorized_request() at all (no token verification oracle).
     for res in (
         attacker.get(
@@ -389,7 +389,10 @@ def test_middleware_rate_limit_prevents_protected_endpoint_token_oracle(
             "/api/uber-agent/state",
             headers={"Authorization": "Bearer still-wrong"},
         ),
-        authed_same_ip.get("/api/uber-agent/state"),
+        attacker.get(
+            "/api/uber-agent/state",
+            headers={"Cookie": f"{SESSION_COOKIE_NAME}=stale-session-id"},
+        ),
     ):
         assert res.status_code == 429
         assert int(res.headers["Retry-After"]) == 60
@@ -398,6 +401,9 @@ def test_middleware_rate_limit_prevents_protected_endpoint_token_oracle(
         assert res.headers.get("X-Frame-Options") == "DENY"
 
     assert auth_check_calls == calls_before_lockout
+
+    # Valid session cookie (no Authorization header) is preserved past IP rate limits (TKT-0372).
+    assert authed_same_ip.get("/api/uber-agent/state").status_code == 200
 
     # Auth-exempt routes remain accessible even from the rate-limited IP.
     assert attacker.get("/api/health").status_code == 200
@@ -558,9 +564,14 @@ def test_godel_sub_threshold_failures_plus_heavy_valid_traffic_and_partial_windo
     assert locked_30.status_code == 429
     assert int(locked_30.headers["Retry-After"]) == 30
 
-    # At t=5059.5 (0.5s before oldest failures expire), still locked with Retry-After=1.
+    # At t=5059.5 (0.5s before oldest failures expire), Bearer is still locked with Retry-After=1
+    # while the valid session cookie continues to succeed (TKT-0372).
     clock.advance(29.5)
-    locked_1 = session_client.get("/api/uber-agent/state")
+    assert session_client.get("/api/uber-agent/state").status_code == 200
+    locked_1 = bearer_client.get(
+        "/api/uber-agent/state",
+        headers={"Authorization": f"Bearer {_STRONG_TOKEN}"},
+    )
     assert locked_1.status_code == 429
     assert int(locked_1.headers["Retry-After"]) == 1
     assert auth_check_calls == calls_before_lockout

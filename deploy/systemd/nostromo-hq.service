@@ -11,6 +11,10 @@ Type=simple
 # Optional Uber Agent elevated permission opt-in (disabled by default):
 #   NOSTROMO_HQ_UBER_AGENT_SKIP_PERMISSIONS=0
 EnvironmentFile=%h/.config/nostromo/hq.env
+# Behind a local HTTPS reverse proxy (e.g. tailscale serve, Caddy, or Nginx) that
+# overwrites any client-supplied X-Forwarded-For header with the true client IP,
+# enable proxy header trust so per-IP auth rate limiting isolates each client:
+#   ExecStart=%h/.local/bin/nostromo-hq --host 127.0.0.1 --port 8080 --proxy-headers --forwarded-allow-ips=127.0.0.1
 ExecStart=%h/.local/bin/nostromo-hq --host 127.0.0.1 --port 8080
 Restart=on-failure
 RestartSec=3

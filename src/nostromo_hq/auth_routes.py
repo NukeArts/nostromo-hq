@@ -160,7 +160,9 @@ def register_auth_routes(app: FastAPI, *, settings: DashboardSettings) -> None:
                 headers={"Cache-Control": "no-store"},
             )
 
-        limiter: AuthRateLimiter | None = getattr(app.state, "auth_rate_limiter", None)
+        limiter: AuthRateLimiter | None = getattr(app.state, "session_login_rate_limiter", None)
+        if limiter is None:
+            limiter = getattr(app.state, "auth_rate_limiter", None)
         client_ip = get_client_ip(request)
         if limiter is not None:
             retry_after = limiter.retry_after_seconds(client_ip)

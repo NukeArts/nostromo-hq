@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.21.7] — 2026-12-16
+
+### Fixed
+- **Prevent Pre-Auth Lockout DoS Against Valid Sessions (`TKT-0372`):** Fast-pathed valid `nostromo_hq_session` cookies (without an `Authorization` header) ahead of IP rate-limiting in `_no_stale_static_cache` (`src/nostromo_hq/app.py`), returned `401` without rate-limit counting on bare credential-less requests, isolated `POST /api/auth/session` (`src/nostromo_hq/auth_routes.py`) onto a dedicated `app.state.session_login_rate_limiter`, and documented `--proxy-headers --forwarded-allow-ips=127.0.0.1` (with the `X-Forwarded-For` overwrite warning) in `deploy/systemd/nostromo-hq.service` and `.env.example`.
+
 ## [v0.21.6] — 2026-12-16
 
 ### Fixed

@@ -86,6 +86,7 @@ from nostromo_hq.routes import (
 from nostromo_hq.routes.http_utils import BoundedAPIRoute
 from nostromo_hq.security import (
     MIN_AUTH_TOKEN_LEN,
+    SESSION_COOKIE_NAME,
     AuthRateLimiter,
     get_client_ip,
     is_allowed_host,
@@ -94,6 +95,7 @@ from nostromo_hq.security import (
     is_loopback_host,
     is_placeholder_token,
     is_same_origin_mutation,
+    is_valid_session,
     normalize_auth_token,
     rate_limited_response,
 )
@@ -427,6 +429,7 @@ def _configure_middleware(app: FastAPI, settings: DashboardSettings) -> None:
     extra_allowed_hosts = frozenset(settings.allowed_hosts)
     expected_auth_token = normalize_auth_token(settings.auth_token)
     app.state.auth_rate_limiter = AuthRateLimiter()
+    app.state.session_login_rate_limiter = AuthRateLimiter()
 
     def _apply_response_headers(response: Response, path: str) -> Response:
         if path in {"/", "/agent-specs"} or path.startswith("/static/"):
@@ -466,8 +469,30 @@ def _configure_middleware(app: FastAPI, settings: DashboardSettings) -> None:
                 path,
             )
         if expected_auth_token is not None and not is_auth_exempt_request(request):
-            limiter: AuthRateLimiter = app.state.auth_rate_limiter
+            has_auth_header = "authorization" in request.headers
+            cookie = request.cookies.get(SESSION_COOKIE_NAME)
+            if not has_auth_header and cookie and is_valid_session(cookie, expected_auth_token):
+                response = await call_next(request)
+                return _apply_response_headers(response, path)
+
             client_ip = get_client_ip(request)
+            if not has_auth_header and not cookie:
+                logger.warning(
+                    "Authentication failed from %s to %s (status=%d)",
+                    client_ip,
+                    path,
+                    status.HTTP_401_UNAUTHORIZED,
+                )
+                return _apply_response_headers(
+                    Response(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        content="Authentication required.",
+                        headers={"WWW-Authenticate": "Bearer"},
+                    ),
+                    path,
+                )
+
+            limiter: AuthRateLimiter = app.state.auth_rate_limiter
             authorized, retry_after = limiter.check_attempt(
                 client_ip,
                 lambda: is_authorized_request(request, expected_auth_token),

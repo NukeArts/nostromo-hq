@@ -43,6 +43,7 @@ def _make_auth_app(
         )
     )
     app.state.auth_rate_limiter = AuthRateLimiter(clock=clock)
+    app.state.session_login_rate_limiter = AuthRateLimiter(clock=clock)
     return app
 
 
@@ -59,7 +60,7 @@ def test_godel_429_preserves_cache_control_no_store_on_root_and_protected_page_p
         assert res.status_code == 401
 
     for path in ("/", "/agent-specs", "/static/../etc/passwd"):
-        res_429 = client.get(path)
+        res_429 = client.get(path, headers={"Authorization": "Bearer wrong"})
         assert res_429.status_code == 429, f"Expected 429 for {path!r}, got {res_429.status_code}"
         assert int(res_429.headers["Retry-After"]) >= 1
         assert res_429.headers.get("Cache-Control") == "no-store", (
@@ -75,12 +76,15 @@ def test_godel_429_rejections_do_not_extend_lockout_and_partial_window_recovers(
     app = _make_auth_app(tmp_path, clock=clock)
     client = TestClient(app, client=("10.30.0.2", 53001))
 
-    # 5 failures at t=6000, then 5 failures at t=6030 -> rate-limited with Retry-After=30.
+    # 5 failures at t=6000, then 5 failures at t=6030 on each limiter -> Retry-After=30.
+    bad_headers = {"Authorization": "Bearer wrong"}
     for _ in range(5):
         assert client.post("/api/auth/session", json={"token": "bad"}).status_code == 401
+        assert client.get("/api/uber-agent/state", headers=bad_headers).status_code == 401
     clock.advance(30.0)
     for _ in range(5):
-        assert client.get("/api/uber-agent/state").status_code == 401
+        assert client.post("/api/auth/session", json={"token": "bad"}).status_code == 401
+        assert client.get("/api/uber-agent/state", headers=bad_headers).status_code == 401
 
     # Repeated requests during lockout (including >8192B body) must NOT extend Retry-After.
     for delta, expected_retry in ((5.0, 25), (10.0, 15), (10.0, 5)):
@@ -93,7 +97,7 @@ def test_godel_429_rejections_do_not_extend_lockout_and_partial_window_recovers(
         assert res_oversized.status_code == 429
         assert int(res_oversized.headers["Retry-After"]) == expected_retry
 
-        res_mw = client.get("/api/uber-agent/state")
+        res_mw = client.get("/api/uber-agent/state", headers=bad_headers)
         assert res_mw.status_code == 429
         assert int(res_mw.headers["Retry-After"]) == expected_retry
 
@@ -107,8 +111,8 @@ def test_godel_429_rejections_do_not_extend_lockout_and_partial_window_recovers(
 
     # 5 more failures at t=6060 re-trigger 429 anchored to the t=6030 batch (Retry-After=30).
     for _ in range(5):
-        assert client.get("/api/uber-agent/state").status_code == 401
-    res_relimited = client.get("/api/uber-agent/state")
+        assert client.get("/api/uber-agent/state", headers=bad_headers).status_code == 401
+    res_relimited = client.get("/api/uber-agent/state", headers=bad_headers)
     assert res_relimited.status_code == 429
     assert int(res_relimited.headers["Retry-After"]) == 30
 
@@ -126,26 +130,27 @@ def test_godel_form_login_query_secret_non_leakage_and_missing_client_fallback(
     form_secret = "form-submitted-wrong-secret-777"
     query_secret = "query-string-secret-should-not-log-888"
 
-    # Mix form-encoded, malformed JSON, empty body, and query-string middleware failures = 10 total.
+    # Mix form-encoded, malformed JSON, and empty body on /api/auth/session = 10 total.
     for _ in range(4):
         res = client.post("/api/auth/session", data={"token": form_secret})
         assert res.status_code == 401
-    for _ in range(2):
+    for _ in range(3):
         res = client.post(
             "/api/auth/session",
             content=b"{not-json",
             headers={"Content-Type": "application/json"},
         )
         assert res.status_code == 401
-    for _ in range(2):
+    for _ in range(3):
         res = client.post("/api/auth/session", content=b"")
         assert res.status_code == 401
-    for _ in range(2):
-        res = client.get(f"/api/uber-agent/state?token={query_secret}")
-        assert res.status_code == 401
 
-    res_429 = client.get(f"/api/uber-agent/state?token={query_secret}")
-    assert res_429.status_code == 429
+    res_session_429 = client.post("/api/auth/session", data={"token": form_secret})
+    assert res_session_429.status_code == 429
+
+    # Query-string secret on middleware never logs secret even on bare 401.
+    res_query_401 = client.get(f"/api/uber-agent/state?token={query_secret}")
+    assert res_query_401.status_code == 401
 
     messages = [r.getMessage() for r in caplog.records]
     assert any("10.30.0.3" in m and "/api/uber-agent/state" in m for m in messages)
