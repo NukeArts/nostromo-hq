@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.19.3] — 2026-12-16
+
+### Fixed
+- **Bounded Request Body Read on `POST /api/auth/session` (`TKT-0350`):** Enforced the 8 KiB (`_MAX_AUTH_BODY_BYTES`) limit before buffering via early `Content-Length` rejection and bounded `request.stream()` chunk accumulation in `src/nostromo_hq/auth_routes.py`, preventing unauthenticated memory exhaustion while preserving `413 Content Too Large` + `Cache-Control: no-store`, `400`, `401`, `204`, and `303` session behavior.
+
 ## [v0.19.2] — 2026-12-16
 
 ### Fixed

@@ -20,6 +20,49 @@ from nostromo_hq.security import (
 )
 
 _MAX_AUTH_BODY_BYTES = 8192
+_MAX_CONTENT_LENGTH_DIGITS = 10
+
+
+class _PayloadTooLargeError(Exception):
+    """Raised when an auth request body exceeds ``_MAX_AUTH_BODY_BYTES``."""
+
+
+def _content_length_exceeds_limit(request: Request, max_bytes: int) -> bool:
+    """Return True if any Content-Length header value exceeds ``max_bytes``."""
+    for header_value in request.headers.getlist("content-length"):
+        for raw_part in header_value.split(","):
+            part = raw_part.strip()
+            if not part:
+                continue
+            if (
+                part.isascii()
+                and part.isdigit()
+                and len(part.lstrip("0")) > _MAX_CONTENT_LENGTH_DIGITS
+            ):
+                return True
+            try:
+                declared = int(part)
+            except ValueError:
+                continue
+            if declared > max_bytes:
+                return True
+    return False
+
+
+async def _read_bounded_body(request: Request, max_bytes: int) -> bytes:
+    """Stream at most ``max_bytes`` from ``request`` without unbounded buffering."""
+    if _content_length_exceeds_limit(request, max_bytes):
+        raise _PayloadTooLargeError
+
+    buffer = bytearray()
+    async for chunk in request.stream():
+        if not chunk:
+            continue
+        if len(buffer) + len(chunk) > max_bytes:
+            raise _PayloadTooLargeError
+        buffer.extend(chunk)
+    return bytes(buffer)
+
 
 _LOGIN_PAGE_HTML = """<!DOCTYPE html>
 <html lang="en">
@@ -94,6 +137,9 @@ def register_auth_routes(app: FastAPI, *, settings: DashboardSettings) -> None:
     def get_login_form() -> HTMLResponse:
         return HTMLResponse(content=_LOGIN_PAGE_HTML, headers={"Cache-Control": "no-store"})
 
+    # Enforce the 8 KiB body ceiling via _read_bounded_body() rather than
+    # FastAPI's max_body_size route middleware, which replaces 413/400 responses
+    # with Starlette's bare PlainTextResponse without Cache-Control: no-store.
     @app.post("/api/auth/session", status_code=status.HTTP_204_NO_CONTENT)
     async def create_auth_session(request: Request) -> Response:
         expected = normalize_auth_token(settings.auth_token)
@@ -104,8 +150,9 @@ def register_auth_routes(app: FastAPI, *, settings: DashboardSettings) -> None:
                 headers={"Cache-Control": "no-store"},
             )
 
-        raw_body = await request.body()
-        if len(raw_body) > _MAX_AUTH_BODY_BYTES:
+        try:
+            raw_body = await _read_bounded_body(request, _MAX_AUTH_BODY_BYTES)
+        except _PayloadTooLargeError:
             return Response(
                 status_code=status.HTTP_413_CONTENT_TOO_LARGE,
                 content="Authentication payload too large.",
