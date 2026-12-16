@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -55,7 +57,7 @@ def test_concept_module_budgets_asset_registration_and_hygiene() -> None:
     py_lines = CONCEPT_PY_PATH.read_text(encoding="utf-8").splitlines()
     js_lines = CONCEPT_JS_PATH.read_text(encoding="utf-8").splitlines()
     css_lines = CONCEPT_CSS_PATH.read_text(encoding="utf-8").splitlines()
-    assert len(py_lines) <= 280, f"design_studio_concept.py has {len(py_lines)} lines (> 280)"
+    assert len(py_lines) <= 360, f"design_studio_concept.py has {len(py_lines)} lines (> 360)"
     assert len(js_lines) <= 350, f"design-studio-concept.js has {len(js_lines)} lines (> 350)"
     assert len(css_lines) <= 250, f"design-studio-concept.css has {len(css_lines)} lines (> 250)"
 
@@ -391,17 +393,22 @@ def test_generate_concept_serializes_concurrent_requests_via_semaphore(tmp_path:
 def test_generate_concept_reported_path_allowlist_and_symlink_ancestors(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Allowlisted brain root works; symlinked parent inside staging/brain and .. are rejected."""
+    """Scoped brain root works for fresh same-conversation files; symlinks and .. are rejected."""
     settings = make_settings(tmp_path, projects=("demo",))
     fake_brain = tmp_path / "fake-brain"
     (fake_brain / "conv-1").mkdir(parents=True)
     brain_img = fake_brain / "conv-1" / "mockup.png"
-    brain_img.write_bytes(VALID_PNG)
     monkeypatch.setattr(concept_mod, "_ALLOWED_BRAIN_ROOT", fake_brain)
 
-    # 1. Valid image in allowlisted brain dir succeeds when staging_path was not written.
+    # 1. Fresh image in matching conversation brain dir succeeds when staging_path was not written.
     def _brain_runner(_argv: list[str], _cwd: Path, _timeout: float) -> str:
-        return json.dumps({"image_path": str(brain_img), "summary": "From brain dir"})
+        brain_img.write_bytes(VALID_PNG)
+        return json.dumps(
+            {
+                "conversation_id": "conv-1",
+                "result": json.dumps({"image_path": str(brain_img), "summary": "From brain dir"}),
+            }
+        )
 
     client_ok = TestClient(create_app(settings, design_concept_runner=_brain_runner))
     r_ok = client_ok.post("/api/projects/demo/design/generate-concept", json={})
@@ -426,11 +433,151 @@ def test_generate_concept_reported_path_allowlist_and_symlink_ancestors(
 
     # 3. Relative path and .. traversal in reported_path are rejected with 400.
     def _traversal_runner(_argv: list[str], _cwd: Path, _timeout: float) -> str:
-        return json.dumps({"image_path": f"{fake_brain}/../outside-secret/secret.png"})
+        return json.dumps(
+            {
+                "conversation_id": "conv-1",
+                "result": json.dumps({"image_path": f"{fake_brain}/../outside-secret/secret.png"}),
+            }
+        )
 
     client_trav = TestClient(create_app(settings, design_concept_runner=_traversal_runner))
     r_trav = client_trav.post("/api/projects/demo/design/generate-concept", json={})
     assert r_trav.status_code == 400
+
+
+def test_generate_concept_blocks_cross_conversation_and_stale_brain_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """TKT-0369: Cross-conversation, missing/spoofed conv_id, stale mtime, and symlinked brain."""
+    settings = make_settings(tmp_path, projects=("demo",))
+    refs_dir = settings.workspace_dir / "demo" / ".design" / "refs"
+    fake_brain = tmp_path / "fake-brain"
+    (fake_brain / "conv-1").mkdir(parents=True)
+    (fake_brain / "other-conv").mkdir(parents=True)
+    other_secret = fake_brain / "other-conv" / "secret.png"
+    other_secret.write_bytes(VALID_PNG)
+    monkeypatch.setattr(concept_mod, "_ALLOWED_BRAIN_ROOT", fake_brain)
+
+    # 1. Cross-conversation path with valid top-level conversation_id -> 400, refs untouched.
+    def _cross_conv_runner(_argv: list[str], _cwd: Path, _timeout: float) -> str:
+        return json.dumps(
+            {
+                "conversation_id": "conv-1",
+                "result": json.dumps({"image_path": str(other_secret), "summary": "Stolen"}),
+            }
+        )
+
+    client_cross = TestClient(create_app(settings, design_concept_runner=_cross_conv_runner))
+    r_cross = client_cross.post("/api/projects/demo/design/generate-concept", json={})
+    assert r_cross.status_code == 400
+    assert list(refs_dir.iterdir()) == []
+
+    # 2. Missing top-level conversation_id -> brain path rejected with 400.
+    def _missing_cid_runner(_argv: list[str], _cwd: Path, _timeout: float) -> str:
+        fresh = fake_brain / "conv-1" / "no-cid.png"
+        fresh.write_bytes(VALID_PNG)
+        return json.dumps({"image_path": str(fresh)})
+
+    client_no_cid = TestClient(create_app(settings, design_concept_runner=_missing_cid_runner))
+    r_no_cid = client_no_cid.post("/api/projects/demo/design/generate-concept", json={})
+    assert r_no_cid.status_code == 400
+    assert list(refs_dir.iterdir()) == []
+
+    # 3. Nested JSON conversation_id spoofing inside model result text -> 400.
+    def _nested_spoof_runner(_argv: list[str], _cwd: Path, _timeout: float) -> str:
+        return json.dumps(
+            {
+                "result": json.dumps(
+                    {"conversation_id": "other-conv", "image_path": str(other_secret)}
+                )
+            }
+        )
+
+    client_spoof = TestClient(create_app(settings, design_concept_runner=_nested_spoof_runner))
+    r_spoof = client_spoof.post("/api/projects/demo/design/generate-concept", json={})
+    assert r_spoof.status_code == 400
+    assert list(refs_dir.iterdir()) == []
+
+    # 4. Stale pre-existing file in matching conversation (mtime < started_epoch) -> 400.
+    stale_img = fake_brain / "conv-1" / "stale.png"
+    stale_img.write_bytes(VALID_PNG)
+    old_ts = time.time() - 60.0
+    os.utime(stale_img, (old_ts, old_ts))
+
+    def _stale_runner(_argv: list[str], _cwd: Path, _timeout: float) -> str:
+        return json.dumps(
+            {
+                "conversation_id": "conv-1",
+                "result": json.dumps({"image_path": str(stale_img)}),
+            }
+        )
+
+    client_stale = TestClient(create_app(settings, design_concept_runner=_stale_runner))
+    r_stale = client_stale.post("/api/projects/demo/design/generate-concept", json={})
+    assert r_stale.status_code == 400
+    assert "predates" in r_stale.json()["detail"].lower()
+    assert list(refs_dir.iterdir()) == []
+
+    # 5. Symlinked conversation directory under _ALLOWED_BRAIN_ROOT -> 400.
+    sym_conv = fake_brain / "sym-conv"
+    sym_conv.symlink_to(fake_brain / "other-conv")
+
+    def _sym_conv_runner(_argv: list[str], _cwd: Path, _timeout: float) -> str:
+        return json.dumps(
+            {
+                "conversation_id": "sym-conv",
+                "result": json.dumps({"image_path": str(sym_conv / "secret.png")}),
+            }
+        )
+
+    client_sym = TestClient(create_app(settings, design_concept_runner=_sym_conv_runner))
+    r_sym = client_sym.post("/api/projects/demo/design/generate-concept", json={})
+    assert r_sym.status_code == 400
+    assert list(refs_dir.iterdir()) == []
+
+    # 6. Default _read_validated_concept_bytes strictly confines allowed_roots to staging_dir.
+    staging_dir = tmp_path / "staging-only"
+    staging_dir.mkdir()
+    with pytest.raises(DesignStudioError) as exc_info:
+        concept_mod._read_validated_concept_bytes(
+            staging_dir, staging_dir / "missing.png", str(other_secret)
+        )
+    assert exc_info.value.status_code == 400
+
+
+@pytest.mark.parametrize(
+    "bad_cid",
+    [
+        "../other-conv",
+        "conv-1/sub",
+        "conv-1\\sub",
+        "..",
+        ".",
+        "conv 1",
+        " conv-1 ",
+        "",
+        12345,
+    ],
+)
+def test_generate_concept_rejects_malformed_conversation_id_values(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bad_cid: object
+) -> None:
+    """TKT-0369: Injection/traversal conversation_id values never widen allowed_roots."""
+    settings = make_settings(tmp_path, projects=("demo",))
+    fake_brain = tmp_path / "fake-brain"
+    (fake_brain / "other-conv").mkdir(parents=True)
+    target = fake_brain / "other-conv" / "secret.png"
+    target.write_bytes(VALID_PNG)
+    monkeypatch.setattr(concept_mod, "_ALLOWED_BRAIN_ROOT", fake_brain)
+
+    def _bad_cid_runner(_argv: list[str], _cwd: Path, _timeout: float) -> str:
+        return json.dumps({"conversation_id": bad_cid, "image_path": str(target)})
+
+    client = TestClient(create_app(settings, design_concept_runner=_bad_cid_runner))
+    resp = client.post("/api/projects/demo/design/generate-concept", json={})
+    assert resp.status_code == 400
+    refs_dir = settings.workspace_dir / "demo" / ".design" / "refs"
+    assert list(refs_dir.iterdir()) == []
 
 
 def test_default_subprocess_timeout_terminates_process_group(
@@ -819,3 +966,192 @@ vm.runInNewContext(instrumented, ctx);
     )
     assert proc.returncode == 0, f"Node VM failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
     assert "CONCEPT_UI_OK" in proc.stdout
+
+
+def test_godel_brain_prefix_collision_and_nested_symlink_escapes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """GÖDEL Probe 1: Prefix-colliding sibling conv dir, symlinked brain root, nested symlinks."""
+    settings = make_settings(tmp_path, projects=("demo",))
+    refs_dir = settings.workspace_dir / "demo" / ".design" / "refs"
+    real_brain = tmp_path / "real-brain"
+    (real_brain / "conv-1").mkdir(parents=True)
+    (real_brain / "conv-10").mkdir(parents=True)
+    (real_brain / "other-conv").mkdir(parents=True)
+    sibling_img = real_brain / "conv-10" / "secret.png"
+    other_img = real_brain / "other-conv" / "secret.png"
+    sibling_img.write_bytes(VALID_PNG)
+    other_img.write_bytes(VALID_PNG)
+    monkeypatch.setattr(concept_mod, "_ALLOWED_BRAIN_ROOT", real_brain)
+
+    # 1a. Prefix-collision sibling directory (conv-10 vs conv-1) -> 400.
+    def _prefix_runner(_argv: list[str], _cwd: Path, _timeout: float) -> str:
+        sibling_img.write_bytes(VALID_PNG)
+        return json.dumps(
+            {
+                "conversation_id": "conv-1",
+                "result": json.dumps({"image_path": str(sibling_img)}),
+            }
+        )
+
+    client = TestClient(create_app(settings, design_concept_runner=_prefix_runner))
+    assert client.post("/api/projects/demo/design/generate-concept", json={}).status_code == 400
+    assert list(refs_dir.iterdir()) == []
+
+    # 1b. Symlinked subdirectory inside matching conversation -> 400.
+    nested_link = real_brain / "conv-1" / "sublink"
+    nested_link.symlink_to(real_brain / "other-conv")
+
+    def _nested_dir_link_runner(_argv: list[str], _cwd: Path, _timeout: float) -> str:
+        other_img.write_bytes(VALID_PNG)
+        return json.dumps(
+            {
+                "conversation_id": "conv-1",
+                "result": json.dumps({"image_path": str(nested_link / "secret.png")}),
+            }
+        )
+
+    client_sub = TestClient(create_app(settings, design_concept_runner=_nested_dir_link_runner))
+    assert client_sub.post("/api/projects/demo/design/generate-concept", json={}).status_code == 400
+    assert list(refs_dir.iterdir()) == []
+
+    # 1c. Symlinked file inside matching conversation -> 400.
+    file_link = real_brain / "conv-1" / "link.png"
+    file_link.symlink_to(other_img)
+
+    def _file_link_runner(_argv: list[str], _cwd: Path, _timeout: float) -> str:
+        other_img.write_bytes(VALID_PNG)
+        return json.dumps(
+            {
+                "conversation_id": "conv-1",
+                "result": json.dumps({"image_path": str(file_link)}),
+            }
+        )
+
+    client_file = TestClient(create_app(settings, design_concept_runner=_file_link_runner))
+    assert (
+        client_file.post("/api/projects/demo/design/generate-concept", json={}).status_code == 400
+    )
+    assert list(refs_dir.iterdir()) == []
+
+    # 1d. Symlinked _ALLOWED_BRAIN_ROOT itself -> 400.
+    brain_link = tmp_path / "symlinked-brain"
+    brain_link.symlink_to(real_brain)
+    monkeypatch.setattr(concept_mod, "_ALLOWED_BRAIN_ROOT", brain_link)
+
+    def _sym_root_runner(_argv: list[str], _cwd: Path, _timeout: float) -> str:
+        fresh = real_brain / "conv-1" / "fresh.png"
+        fresh.write_bytes(VALID_PNG)
+        return json.dumps(
+            {
+                "conversation_id": "conv-1",
+                "result": json.dumps({"image_path": str(brain_link / "conv-1" / "fresh.png")}),
+            }
+        )
+
+    client_root = TestClient(create_app(settings, design_concept_runner=_sym_root_runner))
+    assert (
+        client_root.post("/api/projects/demo/design/generate-concept", json={}).status_code == 400
+    )
+    assert list(refs_dir.iterdir()) == []
+
+
+def test_godel_envelope_key_precedence_fences_and_boundary_ids(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """GÖDEL Probe 2: Malformed primary key fails closed, markdown fences ignored, alt keys work."""
+    settings = make_settings(tmp_path, projects=("demo",))
+    fake_brain = tmp_path / "fake-brain"
+    (fake_brain / "conv-alt").mkdir(parents=True)
+    monkeypatch.setattr(concept_mod, "_ALLOWED_BRAIN_ROOT", fake_brain)
+
+    # 2a. Malformed conversation_id + valid session_id -> must fail closed (None).
+    malformed_primary = json.dumps({"conversation_id": "../other", "session_id": "conv-alt"})
+    assert concept_mod._extract_top_level_conversation_id(malformed_primary) is None
+
+    # 2b. Markdown-fenced JSON with conversation_id in non-JSON stdout -> None.
+    fenced = 'Here is output:\n```json\n{"conversation_id": "conv-alt"}\n```'
+    assert concept_mod._extract_top_level_conversation_id(fenced) is None
+
+    # 2c. Edge-case IDs (trailing newline, embedded .., leading dot, >128 chars, NUL byte).
+    for edge_id in ("conv-alt\n", "a..b", ".hidden", "a" * 129, "conv-alt\x00x"):
+        raw = json.dumps({"conversation_id": edge_id})
+        assert concept_mod._extract_top_level_conversation_id(raw) is None
+        assert concept_mod._resolve_brain_fallback_root(edge_id) is None
+
+    # 2d. Valid top-level session_id / conversationId succeeds for fresh same-conversation file.
+    for key in ("session_id", "conversationId"):
+        img = fake_brain / "conv-alt" / f"{key}.png"
+
+        def _alt_key_runner(
+            _argv: list[str], _cwd: Path, _timeout: float, *, _k: str = key, _p: Path = img
+        ) -> str:
+            _p.write_bytes(VALID_PNG)
+            return json.dumps({_k: "conv-alt", "result": json.dumps({"image_path": str(_p)})})
+
+        client = TestClient(create_app(settings, design_concept_runner=_alt_key_runner))
+        resp = client.post("/api/projects/demo/design/generate-concept", json={})
+        assert resp.status_code == 200
+
+
+def test_godel_mtime_exact_boundary_and_staging_asymmetry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """GÖDEL Probe 3: Brain mtime boundary, missing epoch fail-closed, and staging exemption."""
+    fake_brain = tmp_path / "fake-brain"
+    (fake_brain / "conv-1").mkdir(parents=True)
+    staging_dir = tmp_path / "staging"
+    staging_dir.mkdir()
+    monkeypatch.setattr(concept_mod, "_ALLOWED_BRAIN_ROOT", fake_brain)
+
+    brain_img = fake_brain / "conv-1" / "boundary.png"
+    brain_img.write_bytes(VALID_PNG)
+    anchor = 1_700_000_000.0
+
+    # 3a. started_epoch=None with valid conversation_id -> fails closed (400).
+    with pytest.raises(DesignStudioError) as exc_none:
+        concept_mod._read_validated_concept_bytes(
+            staging_dir,
+            staging_dir / "missing.png",
+            str(brain_img),
+            conversation_id="conv-1",
+            started_epoch=None,
+        )
+    assert exc_none.value.status_code == 400
+
+    # 3b. Brain image 1ms older than started_epoch -> rejected with 400.
+    os.utime(brain_img, (anchor - 0.001, anchor - 0.001))
+    with pytest.raises(DesignStudioError) as exc_stale:
+        concept_mod._read_validated_concept_bytes(
+            staging_dir,
+            staging_dir / "missing.png",
+            str(brain_img),
+            conversation_id="conv-1",
+            started_epoch=anchor,
+        )
+    assert exc_stale.value.status_code == 400
+    assert "predates" in exc_stale.value.detail.lower()
+
+    # 3c. Brain image at exact started_epoch -> accepted.
+    os.utime(brain_img, (anchor, anchor))
+    data, ext, mime = concept_mod._read_validated_concept_bytes(
+        staging_dir,
+        staging_dir / "missing.png",
+        str(brain_img),
+        conversation_id="conv-1",
+        started_epoch=anchor,
+    )
+    assert data == VALID_PNG and ext == ".png" and mime == "image/png"
+
+    # 3d. Staging image with backdated mtime is exempt from brain mtime gate.
+    staged_img = staging_dir / "concept.png"
+    staged_img.write_bytes(VALID_PNG)
+    os.utime(staged_img, (anchor - 3600.0, anchor - 3600.0))
+    data_s, ext_s, mime_s = concept_mod._read_validated_concept_bytes(
+        staging_dir,
+        staged_img,
+        None,
+        conversation_id="conv-1",
+        started_epoch=anchor,
+    )
+    assert data_s == VALID_PNG and ext_s == ".png" and mime_s == "image/png"

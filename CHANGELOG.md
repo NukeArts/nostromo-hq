@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.21.3] — 2026-12-16
+
+### Fixed
+- **Confine Design Concept Brain Path Allowlist (`TKT-0369`):** Tightened `_read_validated_concept_bytes()` in `src/nostromo_hq/collectors/design_studio_concept.py` to default `allowed_roots` strictly to `(staging_dir,)`, confining any `image-generator` fallback under `_ALLOWED_BRAIN_ROOT` exclusively to a non-symlinked single-segment `conversation_id` / `session_id` extracted from the top-level `agy` JSON envelope with `st_mtime >= started_epoch`, blocking cross-conversation brain image disclosure and stale artifact reads.
+
 ## [v0.21.2] — 2026-12-16
 
 ### Fixed

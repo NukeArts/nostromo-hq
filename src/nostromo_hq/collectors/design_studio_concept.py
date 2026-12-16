@@ -9,6 +9,7 @@ import logging
 import re
 import subprocess
 import tempfile
+import time
 import uuid
 import weakref
 from collections.abc import Awaitable, Callable
@@ -35,6 +36,7 @@ _DESIGN_CONCEPT_SEMAPHORES: weakref.WeakKeyDictionary[
 ] = weakref.WeakKeyDictionary()
 _IMAGE_PATH_RE = re.compile(r"(/[^\s\"'<>|]+?\.(?:png|jpe?g|webp))", re.IGNORECASE)
 _IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
+_CONVERSATION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _ALLOWED_BRAIN_ROOT = Path.home() / ".gemini" / "antigravity-cli" / "brain"
 _AGY_CONCEPT_FLAGS = ("--output-format", "json", "--disable-slash-commands", "--print-timeout")
 
@@ -127,6 +129,52 @@ def _extract_output_metadata(raw_output: str, _depth: int = 0) -> tuple[str | No
     return (match.group(1) if match else None, "")
 
 
+def _extract_top_level_conversation_id(raw_output: str) -> str | None:
+    """Extract a validated single-segment conversation_id from the top-level agy JSON envelope."""
+    try:
+        obj = json.loads(raw_output.strip())
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(obj, dict):
+        return None
+    raw_id = next(
+        (
+            obj[k]
+            for k in ("conversation_id", "conversationId", "session_id")
+            if obj.get(k) is not None
+        ),
+        None,
+    )
+    if (
+        not isinstance(raw_id, str)
+        or not raw_id
+        or raw_id != raw_id.strip()
+        or ".." in raw_id
+        or not _CONVERSATION_ID_RE.fullmatch(raw_id)
+    ):
+        return None
+    return raw_id
+
+
+def _resolve_brain_fallback_root(conversation_id: str | None) -> Path | None:
+    """Return a validated, non-symlinked per-conversation brain root, or None."""
+    if (
+        not conversation_id
+        or ".." in conversation_id
+        or not _CONVERSATION_ID_RE.fullmatch(conversation_id)
+        or _ALLOWED_BRAIN_ROOT.is_symlink()
+    ):
+        return None
+    conv_root = _ALLOWED_BRAIN_ROOT / conversation_id
+    if conv_root.is_symlink():
+        return None
+    brain_real = _ALLOWED_BRAIN_ROOT.resolve()
+    conv_real = conv_root.resolve()
+    if conv_real == brain_real or not conv_real.is_relative_to(brain_real):
+        return None
+    return conv_root
+
+
 def _validate_allowed_concept_path(cand: Path, allowed_roots: tuple[Path, ...]) -> Path:
     """Confine candidate path to allowlisted roots and reject any symlinked path component."""
     if not cand.is_absolute() or ".." in cand.parts:
@@ -149,10 +197,20 @@ def _validate_allowed_concept_path(cand: Path, allowed_roots: tuple[Path, ...]) 
 
 
 def _read_validated_concept_bytes(
-    staging_dir: Path, staging_path: Path, reported_path: str | None
+    staging_dir: Path,
+    staging_path: Path,
+    reported_path: str | None,
+    *,
+    conversation_id: str | None = None,
+    started_epoch: float | None = None,
 ) -> tuple[bytes, str, str]:
-    """Locate, confine, symlink-check, size-check, and magic-byte validate the concept image."""
-    allowed_roots = (staging_dir, _ALLOWED_BRAIN_ROOT)
+    """Locate, confine, symlink-check, mtime-check, size-check, and magic-byte validate image."""
+    brain_root = (
+        _resolve_brain_fallback_root(conversation_id) if started_epoch is not None else None
+    )
+    allowed_roots: tuple[Path, ...] = (
+        (staging_dir, brain_root) if brain_root is not None else (staging_dir,)
+    )
     extras = [
         p
         for p in sorted(staging_dir.iterdir())
@@ -170,7 +228,14 @@ def _read_validated_concept_bytes(
     if chosen is None:
         raise DesignStudioError(502, "Nano Banana did not produce an image file. Try retrying.")
     try:
-        size = chosen.stat().st_size
+        st = chosen.stat()
+        if (
+            brain_root is not None
+            and not chosen.resolve().is_relative_to(staging_dir.resolve())
+            and (started_epoch is None or st.st_mtime < started_epoch)
+        ):
+            raise DesignStudioError(400, "Generated concept image predates this request.")
+        size = st.st_size
         if size <= 0:
             raise DesignStudioError(400, "Generated concept image is empty.")
         if size > _ua.MAX_UPLOAD_BYTES:
@@ -222,6 +287,7 @@ async def generate_design_concept(
             if settings.uber_agent_skip_permissions:
                 argv.append("--dangerously-skip-permissions")
             argv.extend([*_AGY_CONCEPT_FLAGS, f"{timeout_int}s"])
+            started_epoch = min(time.time(), staging_dir.stat().st_mtime)
             try:
                 if runner is not None:
                     res = runner(argv, project_dir, timeout_seconds)
@@ -243,8 +309,13 @@ async def generate_design_concept(
                 msg = _sanitize_inline_text(str(exc), max_len=260) or "Concept generation failed."
                 raise DesignStudioError(502, msg) from exc
             reported_path, parsed_summary = _extract_output_metadata(raw_output)
+            conversation_id = _extract_top_level_conversation_id(raw_output)
             data, verified_ext, media_type = _read_validated_concept_bytes(
-                staging_dir, staging_path, reported_path
+                staging_dir,
+                staging_path,
+                reported_path,
+                conversation_id=conversation_id,
+                started_epoch=started_epoch,
             )
 
         refs_dir = _require_refs_dir_with_capacity(safe_name, project_dir)
