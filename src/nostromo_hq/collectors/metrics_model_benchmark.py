@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from nostromo_hq.collectors.metrics_history import WINDOW_SECONDS, MetricsHistoryStore
+from nostromo_hq.collectors.metrics_llm_events import iter_window_transcript_events
 from nostromo_hq.collectors.timeline_helpers import (
     _infer_role,
     _merge_intervals,
@@ -23,16 +24,7 @@ from nostromo_hq.collectors.timeline_helpers import (
     _parse_iso_dt,
 )
 from nostromo_hq.collectors.usage_quotas import classify_model_pool
-from nostromo_hq.collectors.usage_quotas_codex import (
-    discover_safe_codex_session_files,
-    get_cached_codex_session,
-)
-from nostromo_hq.collectors.usage_quotas_transcripts import (
-    ModelTokenEvent,
-    discover_safe_transcript_files,
-    get_cached_usage_transcript,
-    resolve_transcript_roots,
-)
+from nostromo_hq.collectors.usage_quotas_transcripts import ModelTokenEvent
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models.metrics import (
     MetricsHistoryWindow,
@@ -201,46 +193,21 @@ def _collect_indexed_token_events(
     by_ticket: dict[str, list[_IndexedTokenEvent]] = {}
     next_id = 0
 
-    def _ingest(ticket_raw: str | None, events: tuple[ModelTokenEvent, ...]) -> None:
-        nonlocal next_id
+    for ticket_raw, ev in iter_window_transcript_events(
+        settings,
+        start_ts=start_ts,
+        end_ts=end_ts,
+        brain_dirs=brain_dirs,
+    ):
         tkt = _normalize_ticket_key(ticket_raw)
         if not tkt:
-            return
-        for ev in events:
-            if ev.ts < start_ts or ev.ts > end_ts:
-                continue
-            model = _normalize_model_name(ev.model)
-            provider = _resolve_provider(model) if model else None
-            if not model or provider is None:
-                continue
-            by_ticket.setdefault(tkt, []).append(
-                _IndexedTokenEvent(next_id, tkt, ev, model, provider)
-            )
-            next_id += 1
-
-    roots = resolve_transcript_roots(settings, brain_dirs=brain_dirs)
-    for file_path in discover_safe_transcript_files(roots, start_ts):
-        parsed = get_cached_usage_transcript(file_path)
-        if parsed is None or not parsed.events:
             continue
-        if (parsed.max_ts is not None and parsed.max_ts < start_ts) or (
-            parsed.min_ts is not None and parsed.min_ts > end_ts
-        ):
+        model = _normalize_model_name(ev.model)
+        provider = _resolve_provider(model) if model else None
+        if not model or provider is None:
             continue
-        _ingest(parsed.ticket_key, parsed.events)
-
-    for mtime, file_path in discover_safe_codex_session_files(settings.codex_sessions_dir):
-        if mtime < start_ts - 60.0:
-            break
-        parsed_codex = get_cached_codex_session(file_path)
-        if parsed_codex is None or not parsed_codex.transcript.events:
-            continue
-        tr = parsed_codex.transcript
-        if (tr.max_ts is not None and tr.max_ts < start_ts) or (
-            tr.min_ts is not None and tr.min_ts > end_ts
-        ):
-            continue
-        _ingest(tr.ticket_key, tr.events)
+        by_ticket.setdefault(tkt, []).append(_IndexedTokenEvent(next_id, tkt, ev, model, provider))
+        next_id += 1
 
     for bucket in by_ticket.values():
         bucket.sort(key=lambda item: (item.event.ts, item.event_id))
@@ -392,6 +359,64 @@ def _score_and_rank_entries(entries: list[ModelBenchmarkEntry]) -> list[ModelBen
     return entries
 
 
+def _build_model_benchmark_entry(
+    provider: ModelBenchmarkProvider,
+    model_spans: Sequence[_TimelineSpan],
+    *,
+    bounced_tickets: set[str],
+    raw_samples: list[tuple[float, float | None, float | None]],
+    cpu_count: int,
+) -> ModelBenchmarkEntry:
+    """Aggregate stage outcomes, token usage, and host footprint for one model group."""
+    model_name = _pick_canonical_model_name([s.model for s in model_spans if s.model])
+    n = len(model_spans)
+    ok_runs = sum(1 for s in model_spans if s.outcome == "ok")
+    worked = {s.ticket_key for s in model_spans if s.ticket_key}
+    fp_tickets = sum(1 for t in worked if t not in bounced_tickets)
+    events = [ev for s in model_spans for ev in s.claimed_events]
+    turns = len(events)
+    in_tok = sum(ev.input_tokens for ev in events)
+    cache_tok = sum(ev.cache_read_tokens for ev in events)
+    total_tok = in_tok + cache_tok + sum(ev.output_tokens for ev in events)
+    cache_denom = in_tok + cache_tok
+    avg_cpu, peak_temp = _correlate_host_footprint(
+        [(s.start_ts, s.end_ts) for s in model_spans], raw_samples, cpu_count=cpu_count
+    )
+    return ModelBenchmarkEntry(
+        model=model_name,
+        provider=provider,
+        stage_runs=n,
+        stage_success_pct=round((ok_runs / n) * 100.0, 1),
+        first_pass_pct=round((fp_tickets / len(worked)) * 100.0, 1) if worked else None,
+        distinct_tickets=len(worked),
+        first_pass_tickets=fp_tickets,
+        median_duration_sec=round(float(statistics.median(s.duration_sec for s in model_spans)), 1),
+        turns=turns,
+        total_tokens=total_tok,
+        cache_hit_pct=round((cache_tok / cache_denom) * 100.0, 1) if cache_denom > 0 else 0.0,
+        avg_tokens_per_turn=round(total_tok / turns, 1) if turns > 0 else 0.0,
+        avg_cpu_pct=avg_cpu,
+        peak_temp_c=peak_temp,
+        low_sample=n < MIN_SAMPLES_FOR_RANKING,
+        top_performer=False,
+    )
+
+
+def _group_attributed_spans(
+    spans: Sequence[_TimelineSpan],
+) -> tuple[dict[tuple[str, ModelBenchmarkProvider], list[_TimelineSpan]], int, int]:
+    """Group attributed spans by ``(model.lower(), provider)`` with total/fallback counts."""
+    grouped: dict[tuple[str, ModelBenchmarkProvider], list[_TimelineSpan]] = {}
+    attributed_count = fallback_count = 0
+    for span in spans:
+        if not span.model or span.provider is None:
+            continue
+        attributed_count += 1
+        fallback_count += int(span.fallback_attributed)
+        grouped.setdefault((span.model.lower(), span.provider), []).append(span)
+    return grouped, attributed_count, fallback_count
+
+
 def collect_metrics_model_benchmark(
     settings: DashboardSettings,
     metrics_history: MetricsHistoryStore,
@@ -416,7 +441,7 @@ def collect_metrics_model_benchmark(
         return empty
 
     # Identify bounced tickets across all stages in the window (independent of role filter).
-    bounced_tickets: set[str] = {
+    bounced_tickets = {
         s.ticket_key for s in all_spans if s.ticket_key and _BOUNCE_STAGE_RE.match(s.stage)
     }
     role_spans = [s for s in all_spans if _matches_role_filter(s.role, role)]
@@ -436,57 +461,17 @@ def collect_metrics_model_benchmark(
         min(s.start_ts for s in role_spans), max(s.end_ts for s in role_spans)
     )
     cores = max(1, int(cpu_count)) if cpu_count is not None else max(1, os.cpu_count() or 6)
-
-    grouped: dict[tuple[str, ModelBenchmarkProvider], list[_TimelineSpan]] = {}
-    attributed_count = fallback_count = 0
-    for span in role_spans:
-        if not span.model or span.provider is None:
-            continue
-        attributed_count += 1
-        fallback_count += int(span.fallback_attributed)
-        grouped.setdefault((span.model.lower(), span.provider), []).append(span)
-
-    entries: list[ModelBenchmarkEntry] = []
-    for (_model_key, provider), model_spans in grouped.items():
-        model_name = _pick_canonical_model_name([s.model for s in model_spans if s.model])
-        n = len(model_spans)
-        ok_runs = sum(1 for s in model_spans if s.outcome == "ok")
-        worked = {s.ticket_key for s in model_spans if s.ticket_key}
-        fp_tickets = sum(1 for t in worked if t not in bounced_tickets)
-        events = [ev for s in model_spans for ev in s.claimed_events]
-        turns = len(events)
-        in_tok = sum(ev.input_tokens for ev in events)
-        cache_tok = sum(ev.cache_read_tokens for ev in events)
-        total_tok = in_tok + cache_tok + sum(ev.output_tokens for ev in events)
-        cache_denom = in_tok + cache_tok
-        avg_cpu, peak_temp = _correlate_host_footprint(
-            [(s.start_ts, s.end_ts) for s in model_spans], raw_samples, cpu_count=cores
+    grouped, attributed_count, fallback_count = _group_attributed_spans(role_spans)
+    entries = [
+        _build_model_benchmark_entry(
+            provider,
+            model_spans,
+            bounced_tickets=bounced_tickets,
+            raw_samples=raw_samples,
+            cpu_count=cores,
         )
-        entries.append(
-            ModelBenchmarkEntry(
-                model=model_name,
-                provider=provider,
-                stage_runs=n,
-                stage_success_pct=round((ok_runs / n) * 100.0, 1),
-                first_pass_pct=round((fp_tickets / len(worked)) * 100.0, 1) if worked else None,
-                distinct_tickets=len(worked),
-                first_pass_tickets=fp_tickets,
-                median_duration_sec=round(
-                    float(statistics.median(s.duration_sec for s in model_spans)), 1
-                ),
-                turns=turns,
-                total_tokens=total_tok,
-                cache_hit_pct=round((cache_tok / cache_denom) * 100.0, 1)
-                if cache_denom > 0
-                else 0.0,
-                avg_tokens_per_turn=round(total_tok / turns, 1) if turns > 0 else 0.0,
-                avg_cpu_pct=avg_cpu,
-                peak_temp_c=peak_temp,
-                low_sample=n < MIN_SAMPLES_FOR_RANKING,
-                top_performer=False,
-            )
-        )
-
+        for (_model_key, provider), model_spans in grouped.items()
+    ]
     return ModelBenchmarkPayload(
         window=window,
         role=role,

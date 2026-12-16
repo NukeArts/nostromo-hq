@@ -4,22 +4,14 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
 from nostromo_hq.collectors.metrics_history import WINDOW_SECONDS, MetricsHistoryStore
+from nostromo_hq.collectors.metrics_llm_events import iter_window_transcript_events
 from nostromo_hq.collectors.usage_quotas import classify_model_pool
-from nostromo_hq.collectors.usage_quotas_codex import (
-    discover_safe_codex_session_files,
-    get_cached_codex_session,
-)
-from nostromo_hq.collectors.usage_quotas_transcripts import (
-    ModelTokenEvent,
-    discover_safe_transcript_files,
-    get_cached_usage_transcript,
-    resolve_transcript_roots,
-)
+from nostromo_hq.collectors.usage_quotas_transcripts import ModelTokenEvent
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models.metrics import (
     LlmCorrelationBucket,
@@ -37,6 +29,47 @@ logger = logging.getLogger(__name__)
 TOP_MODELS_LIMIT = 5
 OTHER_MODEL_LABEL = "Other"
 PRIMARY_PROVIDERS: tuple[LlmProviderKey, ...] = ("gemini", "claude", "openai")
+
+
+@dataclass
+class _TokenCounter:
+    """Mutable turn and token accumulator shared by bucket, provider, and model counters."""
+
+    turns: int = 0
+    total_tokens: int = 0
+    output_tokens: int = 0
+
+    def add(self, total_tokens: int, output_tokens: int) -> None:
+        """Accumulate one LLM turn's total and output token counts."""
+        self.turns += 1
+        self.total_tokens += total_tokens
+        self.output_tokens += output_tokens
+
+    def merge(self, other: _TokenCounter) -> None:
+        """Merge another counter's accumulated totals into this counter."""
+        self.turns += other.turns
+        self.total_tokens += other.total_tokens
+        self.output_tokens += other.output_tokens
+
+
+@dataclass
+class _ModelAccumulator:
+    """Per-model provider label and cumulative window token counter."""
+
+    provider: LlmProviderKey
+    counter: _TokenCounter = field(default_factory=_TokenCounter)
+
+
+@dataclass
+class _BucketAccumulator:
+    """Mutable per-bucket accumulator aligned to a MetricsHistoryStore point."""
+
+    ts: float
+    totals: _TokenCounter = field(default_factory=_TokenCounter)
+    by_provider: dict[LlmProviderKey, _TokenCounter] = field(
+        default_factory=lambda: {prov: _TokenCounter() for prov in PRIMARY_PROVIDERS}
+    )
+    by_model_raw: dict[str, _TokenCounter] = field(default_factory=dict)
 
 
 def _compute_normalized_shares(values: list[int]) -> list[float]:
@@ -67,41 +100,19 @@ def _collect_in_window_events(
     brain_dirs: Sequence[Path] | None = None,
 ) -> list[ModelTokenEvent]:
     """Collect in-window LLM token events reusing stat-cached transcript & Codex scanners."""
-    events: list[ModelTokenEvent] = []
-
-    roots = resolve_transcript_roots(settings, brain_dirs=brain_dirs)
-    for file_path in discover_safe_transcript_files(roots, start_ts):
-        parsed = get_cached_usage_transcript(file_path)
-        if parsed is None or not parsed.events:
-            continue
-        if parsed.max_ts is not None and parsed.max_ts < start_ts:
-            continue
-        if parsed.min_ts is not None and parsed.min_ts > end_ts:
-            continue
-        for ev in parsed.events:
-            if start_ts <= ev.ts <= end_ts:
-                events.append(ev)
-
-    for mtime, file_path in discover_safe_codex_session_files(settings.codex_sessions_dir):
-        if mtime < start_ts - 60.0:
-            break
-        parsed_codex = get_cached_codex_session(file_path)
-        if parsed_codex is None or not parsed_codex.transcript.events:
-            continue
-        tr = parsed_codex.transcript
-        if tr.max_ts is not None and tr.max_ts < start_ts:
-            continue
-        if tr.min_ts is not None and tr.min_ts > end_ts:
-            continue
-        for ev in tr.events:
-            if start_ts <= ev.ts <= end_ts:
-                events.append(ev)
-
-    return events
+    return [
+        event
+        for _ticket_key, event in iter_window_transcript_events(
+            settings,
+            start_ts=start_ts,
+            end_ts=end_ts,
+            brain_dirs=brain_dirs,
+        )
+    ]
 
 
 def _build_model_summaries(
-    model_totals: dict[str, dict[str, Any]],
+    model_totals: dict[str, _ModelAccumulator],
 ) -> tuple[list[LlmCorrelationModelSummary], set[str]]:
     """Rank models by activity, roll up models beyond TOP_MODELS_LIMIT into Other."""
     if not model_totals:
@@ -109,56 +120,143 @@ def _build_model_summaries(
 
     ranked = sorted(
         model_totals.items(),
-        key=lambda item: (-item[1]["total_tokens"], -item[1]["turns"], item[0]),
+        key=lambda item: (-item[1].counter.total_tokens, -item[1].counter.turns, item[0]),
     )
     top_entries = ranked[:TOP_MODELS_LIMIT]
     overflow_entries = ranked[TOP_MODELS_LIMIT:]
     top_model_names = {name for name, _ in top_entries}
 
-    summary_rows: list[dict[str, Any]] = [
-        {
-            "model": name,
-            "provider": stats["provider"],
-            "turns": stats["turns"],
-            "total_tokens": stats["total_tokens"],
-            "output_tokens": stats["output_tokens"],
-            "is_other": False,
-        }
-        for name, stats in top_entries
+    summary_rows: list[tuple[str, LlmProviderKey, int, int, int, bool]] = [
+        (
+            name,
+            acc.provider,
+            acc.counter.turns,
+            acc.counter.total_tokens,
+            acc.counter.output_tokens,
+            False,
+        )
+        for name, acc in top_entries
     ]
     if overflow_entries:
         summary_rows.append(
-            {
-                "model": OTHER_MODEL_LABEL,
-                "provider": "other",
-                "turns": sum(s["turns"] for _, s in overflow_entries),
-                "total_tokens": sum(s["total_tokens"] for _, s in overflow_entries),
-                "output_tokens": sum(s["output_tokens"] for _, s in overflow_entries),
-                "is_other": True,
-            }
+            (
+                OTHER_MODEL_LABEL,
+                "other",
+                sum(acc.counter.turns for _, acc in overflow_entries),
+                sum(acc.counter.total_tokens for _, acc in overflow_entries),
+                sum(acc.counter.output_tokens for _, acc in overflow_entries),
+                True,
+            )
         )
 
-    total_tokens_all = sum(r["total_tokens"] for r in summary_rows)
+    total_tokens_all = sum(row[3] for row in summary_rows)
     share_basis = (
-        [r["total_tokens"] for r in summary_rows]
+        [row[3] for row in summary_rows]
         if total_tokens_all > 0
-        else [r["turns"] for r in summary_rows]
+        else [row[2] for row in summary_rows]
     )
     shares = _compute_normalized_shares(share_basis)
 
     summaries = [
         LlmCorrelationModelSummary(
-            model=row["model"],
-            provider=row["provider"],
-            turns=row["turns"],
-            total_tokens=row["total_tokens"],
-            output_tokens=row["output_tokens"],
+            model=model_name,
+            provider=provider,
+            turns=turns,
+            total_tokens=total_tokens,
+            output_tokens=output_tokens,
             share_pct=share,
-            is_other=row["is_other"],
+            is_other=is_other,
         )
-        for row, share in zip(summary_rows, shares, strict=True)
+        for (model_name, provider, turns, total_tokens, output_tokens, is_other), share in zip(
+            summary_rows, shares, strict=True
+        )
     ]
     return summaries, top_model_names
+
+
+def _accumulate_bucket_events(
+    history: MetricsHistoryPayload,
+    events: Sequence[ModelTokenEvent],
+) -> tuple[dict[int | None, _BucketAccumulator], dict[str, _ModelAccumulator], _TokenCounter]:
+    """Bin in-window token events onto the exact SQLite bucket grid of ``history``."""
+    bucket_raw: dict[int | None, _BucketAccumulator] = {
+        point.bucket_start_ts: _BucketAccumulator(ts=point.ts) for point in history.points
+    }
+    model_totals: dict[str, _ModelAccumulator] = {}
+    grand_total = _TokenCounter()
+
+    for ev in events:
+        # Match SQLite's integer division of epoch timestamps. A gap in host
+        # readings has no bucket to which the event can be correlated.
+        bucket_start_ts = int(ev.ts / history.resolution_sec) * history.resolution_sec
+        bucket = bucket_raw.get(bucket_start_ts)
+        if bucket is None:
+            continue
+        ev_total = ev.input_tokens + ev.cache_read_tokens + ev.output_tokens
+        provider: LlmProviderKey = classify_model_pool(ev.model)
+        model_name = ev.model.strip() if ev.model and ev.model.strip() else "unknown"
+
+        bucket.totals.add(ev_total, ev.output_tokens)
+        bucket.by_provider.setdefault(provider, _TokenCounter()).add(ev_total, ev.output_tokens)
+        bucket.by_model_raw.setdefault(model_name, _TokenCounter()).add(ev_total, ev.output_tokens)
+        model_totals.setdefault(model_name, _ModelAccumulator(provider=provider)).counter.add(
+            ev_total, ev.output_tokens
+        )
+        grand_total.add(ev_total, ev.output_tokens)
+
+    return bucket_raw, model_totals, grand_total
+
+
+def _finalize_correlation_buckets(
+    bucket_raw: dict[int | None, _BucketAccumulator],
+    top_model_names: set[str],
+    quota_buckets: Mapping[int, Mapping[str, float | None]],
+) -> list[LlmCorrelationBucket]:
+    """Roll overflow models into Other and attach aligned quota history snapshots per bucket."""
+    buckets: list[LlmCorrelationBucket] = []
+    for bucket_start_ts, acc in bucket_raw.items():
+        rolled_counters: dict[str, _TokenCounter] = {}
+        for m_name, m_counter in acc.by_model_raw.items():
+            target_key = m_name if m_name in top_model_names else OTHER_MODEL_LABEL
+            rolled_counters.setdefault(target_key, _TokenCounter()).merge(m_counter)
+
+        rolled_models = {
+            m_name: LlmModelBucketStats(
+                turns=c.turns,
+                total_tokens=c.total_tokens,
+                output_tokens=c.output_tokens,
+            )
+            for m_name, c in rolled_counters.items()
+        }
+        by_provider = {
+            prov_key: LlmProviderBucketStats(
+                turns=c.turns,
+                total_tokens=c.total_tokens,
+                output_tokens=c.output_tokens,
+            )
+            for prov_key, c in acc.by_provider.items()
+        }
+        quota_fields = (
+            {
+                key.replace("codex_", "openai_"): value
+                for key, value in quota_buckets.get(bucket_start_ts, {}).items()
+            }
+            if bucket_start_ts is not None
+            else {}
+        )
+        buckets.append(
+            LlmCorrelationBucket(
+                ts=acc.ts,
+                bucket_start_ts=bucket_start_ts,
+                turns=acc.totals.turns,
+                total_tokens=acc.totals.total_tokens,
+                output_tokens=acc.totals.output_tokens,
+                by_provider=by_provider,
+                by_model=rolled_models,
+                **quota_fields,
+            )
+        )
+    return buckets
 
 
 def collect_metrics_llm_correlation(
@@ -172,8 +270,7 @@ def collect_metrics_llm_correlation(
 ) -> LlmCorrelationPayload:
     """Align Cloud LLM token/turn events onto the exact bucket grid of MetricsHistoryStore."""
     ref_ts = float(now_ts) if now_ts is not None else time.time()
-    duration = float(WINDOW_SECONDS[window])
-    window_start_ts = ref_ts - duration
+    window_start_ts = ref_ts - float(WINDOW_SECONDS[window])
 
     if history is None:
         history = metrics_history.query(window, now_ts=ref_ts)
@@ -193,125 +290,21 @@ def collect_metrics_llm_correlation(
         end_ts=ref_ts,
         brain_dirs=brain_dirs,
     )
-
-    bucket_raw: dict[int | None, dict[str, Any]] = {
-        point.bucket_start_ts: {
-            "ts": point.ts,
-            "turns": 0,
-            "total_tokens": 0,
-            "output_tokens": 0,
-            "by_provider": {
-                prov: {"turns": 0, "total_tokens": 0, "output_tokens": 0}
-                for prov in PRIMARY_PROVIDERS
-            },
-            "by_model_raw": {},
-        }
-        for point in history.points
-    }
-    model_totals: dict[str, dict[str, Any]] = {}
-    total_turns = 0
-    total_tokens = 0
-    total_output_tokens = 0
-
-    for ev in events:
-        # Match SQLite's integer division of epoch timestamps. A gap in host
-        # readings has no bucket to which the event can be correlated.
-        bucket_start_ts = int(ev.ts / history.resolution_sec) * history.resolution_sec
-        b = bucket_raw.get(bucket_start_ts)
-        if b is None:
-            continue
-        ev_total = ev.input_tokens + ev.cache_read_tokens + ev.output_tokens
-        provider: LlmProviderKey = classify_model_pool(ev.model)
-        model_name = ev.model.strip() if ev.model and ev.model.strip() else "unknown"
-
-        b["turns"] += 1
-        b["total_tokens"] += ev_total
-        b["output_tokens"] += ev.output_tokens
-
-        p_stats = b["by_provider"].setdefault(
-            provider,
-            {"turns": 0, "total_tokens": 0, "output_tokens": 0},
-        )
-        p_stats["turns"] += 1
-        p_stats["total_tokens"] += ev_total
-        p_stats["output_tokens"] += ev.output_tokens
-
-        m_bucket = b["by_model_raw"].setdefault(
-            model_name,
-            {"turns": 0, "total_tokens": 0, "output_tokens": 0},
-        )
-        m_bucket["turns"] += 1
-        m_bucket["total_tokens"] += ev_total
-        m_bucket["output_tokens"] += ev.output_tokens
-
-        m_tot = model_totals.setdefault(
-            model_name,
-            {"provider": provider, "turns": 0, "total_tokens": 0, "output_tokens": 0},
-        )
-        m_tot["turns"] += 1
-        m_tot["total_tokens"] += ev_total
-        m_tot["output_tokens"] += ev.output_tokens
-
-        total_turns += 1
-        total_tokens += ev_total
-        total_output_tokens += ev.output_tokens
-
+    bucket_raw, model_totals, grand_total = _accumulate_bucket_events(history, events)
     models_summary, top_model_names = _build_model_summaries(model_totals)
-
     quota_buckets = metrics_history.query_quota_buckets(
         window_start_ts, ref_ts, history.resolution_sec
     )
-    buckets: list[LlmCorrelationBucket] = []
-    for bucket_start_ts, b in bucket_raw.items():
-        rolled_models: dict[str, LlmModelBucketStats] = {}
-        for m_name, m_stats in b["by_model_raw"].items():
-            target_key = m_name if m_name in top_model_names else OTHER_MODEL_LABEL
-            existing = rolled_models.get(target_key)
-            if existing is None:
-                rolled_models[target_key] = LlmModelBucketStats(
-                    turns=m_stats["turns"],
-                    total_tokens=m_stats["total_tokens"],
-                    output_tokens=m_stats["output_tokens"],
-                )
-            else:
-                rolled_models[target_key] = LlmModelBucketStats(
-                    turns=existing.turns + m_stats["turns"],
-                    total_tokens=existing.total_tokens + m_stats["total_tokens"],
-                    output_tokens=existing.output_tokens + m_stats["output_tokens"],
-                )
-
-        by_provider = {
-            prov_key: LlmProviderBucketStats(
-                turns=p_val["turns"],
-                total_tokens=p_val["total_tokens"],
-                output_tokens=p_val["output_tokens"],
-            )
-            for prov_key, p_val in b["by_provider"].items()
-        }
-        buckets.append(
-            LlmCorrelationBucket(
-                ts=b["ts"],
-                bucket_start_ts=bucket_start_ts,
-                turns=b["turns"],
-                total_tokens=b["total_tokens"],
-                output_tokens=b["output_tokens"],
-                by_provider=by_provider,
-                by_model=rolled_models,
-                **{
-                    key.replace("codex_", "openai_"): value
-                    for key, value in quota_buckets.get(bucket_start_ts, {}).items()
-                },
-            )
-        )
+    buckets = _finalize_correlation_buckets(bucket_raw, top_model_names, quota_buckets)
 
     return LlmCorrelationPayload(
         window=window,
         resolution_sec=history.resolution_sec,
         start_ts=history.points[0].ts,
         end_ts=history.points[-1].ts,
-        total_turns=total_turns,
-        total_tokens=total_tokens,
-        total_output_tokens=total_output_tokens,
+        total_turns=grand_total.turns,
+        total_tokens=grand_total.total_tokens,
+        total_output_tokens=grand_total.output_tokens,
         buckets=buckets,
         models=models_summary,
     )
