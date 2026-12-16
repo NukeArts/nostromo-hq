@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.21.5] — 2026-12-16
+
+### Fixed
+- **Vendor Pinned Swagger UI Assets & Remove Mutable CDN Load (`TKT-0373`):** Vendored `swagger-ui-dist@5.36.0` (`swagger-ui-bundle.js` and `swagger-ui.css`) under `src/nostromo_hq/static/vendor/swagger-ui/` served via `/static/vendor/swagger-ui/...` and tightened `/api/docs` CSP in `src/nostromo_hq/app.py` to `script-src 'self' 'sha256-...'` and `style-src 'self'` with zero external CDN origins.
+
 ## [v0.21.4] — 2026-12-16
 
 ### Fixed

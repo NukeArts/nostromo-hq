@@ -1,6 +1,6 @@
 # nostromo-hq
 
-<!-- AUTO:VERSION --> **Current Version:** `v0.21.4` <!-- /AUTO:VERSION -->
+<!-- AUTO:VERSION --> **Current Version:** `v0.21.5` <!-- /AUTO:VERSION -->
 
 Lightweight, read-only local operational dashboard for the `nostromo` host and agent ecosystem.
 
@@ -67,7 +67,7 @@ By default, the server binds to `http://127.0.0.1:8080` and requires `NOSTROMO_H
 Set `NOSTROMO_HQ_ENABLE_DOCS` to `1`, `true`, or `yes` before starting the server to
 enable Swagger UI at `/api/docs` and the OpenAPI schema at `/openapi.json`. The setting
 ignores case and surrounding whitespace. All other values leave both routes disabled.
-Swagger UI loads its JavaScript and stylesheet from jsDelivr.
+Swagger UI loads its JavaScript and stylesheet from local vendored assets under `/static/vendor/swagger-ui/` (`swagger-ui-dist@5.36.0`) with zero external CDN origins.
 
 Uber Agent keeps up to 200 image uploads and 100 MiB of upload data. When a new image
 needs space, the server removes the oldest uploads first. Images removed this way are

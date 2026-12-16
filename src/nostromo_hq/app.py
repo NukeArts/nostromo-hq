@@ -132,9 +132,10 @@ __all__ = [
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 _INLINE_SCRIPT_RE = re.compile(r"<script>(.*?)</script>", re.DOTALL)
-_SWAGGER_DIST = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5"
-_SWAGGER_JS = f"{_SWAGGER_DIST}/swagger-ui-bundle.js"
-_SWAGGER_CSS = f"{_SWAGGER_DIST}/swagger-ui.css"
+# Pinned swagger-ui-dist@5.36.0 vendored under static/vendor/swagger-ui/ (TKT-0373).
+_SWAGGER_VENDOR_PREFIX = "/static/vendor/swagger-ui"
+_SWAGGER_JS = f"{_SWAGGER_VENDOR_PREFIX}/swagger-ui-bundle.js"
+_SWAGGER_CSS = f"{_SWAGGER_VENDOR_PREFIX}/swagger-ui.css"
 _OVERVIEW_CREW_SLOTS_RE = re.compile(
     r"<!--\s*@overview-crew-slots\s*-->.*?<!--\s*/@overview-crew-slots\s*-->",
     re.DOTALL,
@@ -223,10 +224,11 @@ async def _swagger_ui_html(request: Request) -> HTMLResponse:
         swagger_favicon_url="/favicon.ico",
     )
     hashes = _inline_script_hashes(response.body.decode("utf-8"))
+    script_sources = ["'self'", *hashes]
     response.headers["Content-Security-Policy"] = (
         "default-src 'none'; "
-        f"script-src {_SWAGGER_JS} {' '.join(hashes)}; "
-        f"style-src {_SWAGGER_CSS}; "
+        f"script-src {' '.join(script_sources)}; "
+        "style-src 'self'; "
         "img-src 'self' data:; "
         "connect-src 'self'; "
         "frame-ancestors 'none'; "
