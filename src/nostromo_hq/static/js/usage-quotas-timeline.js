@@ -107,26 +107,23 @@
     const quotaChips = typeof formatLlmQuotaChips === "function"
       ? formatLlmQuotaChips(llmBucket, state.metricsLlmOverlayMode)
       : [];
-    const chips = [_formatUqInspectorTimestamp(point.ts)];
+    inspectorEl.classList.toggle("has-quota-readings", quotaChips.length > 0);
+    inspectorEl.textContent = "";
+    inspectorEl.appendChild(el("span", "metrics-inspector-ts", _formatUqInspectorTimestamp(point.ts)));
+    for (const txt of quotaChips) {
+      const qTone = txt.startsWith("Gemini") ? "is-tone-gemini" : txt.startsWith("Codex") ? "is-tone-openai" : txt.startsWith("Claude") ? "is-tone-claude" : "";
+      inspectorEl.appendChild(el("span", `metrics-inspector-chip is-llm${qTone ? ` has-tone ${qTone}` : ""}`, txt));
+    }
     if (typeof formatLlmInspectorChips === "function" && llmBucket) {
       for (const chip of formatLlmInspectorChips(llmBucket, "cpu")) {
-        chips.push(chip);
+        inspectorEl.appendChild(el("span", "metrics-inspector-chip is-llm", chip));
       }
     }
     if (point.cpu_temp_c !== null && point.cpu_temp_c !== undefined) {
-      chips.push(`Temp ${Number(point.cpu_temp_c).toFixed(1)}°C`);
+      inspectorEl.appendChild(el("span", "metrics-inspector-chip has-tone is-tone-temp", `Temp ${Number(point.cpu_temp_c).toFixed(1)}°C`));
     }
     if (point.load_1m !== null && point.load_1m !== undefined) {
-      chips.push(`Load ${Number(point.load_1m).toFixed(2)}`);
-    }
-    const details = chips.join("  ·  ");
-    inspectorEl.classList.toggle("has-quota-readings", quotaChips.length > 0);
-    if (quotaChips.length) {
-      inspectorEl.textContent = "";
-      inspectorEl.appendChild(el("span", "uq-timeline-inspector-quota", quotaChips.join(" · ")));
-      inspectorEl.appendChild(el("span", "", details));
-    } else {
-      inspectorEl.textContent = details;
+      inspectorEl.appendChild(el("span", "metrics-inspector-chip has-tone is-tone-blue", `Load ${Number(point.load_1m).toFixed(2)}`));
     }
     inspectorEl.classList.add("is-active");
   }

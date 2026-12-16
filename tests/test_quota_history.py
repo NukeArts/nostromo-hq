@@ -177,3 +177,27 @@ assert.equal(sparseHoverDot.hidden, false);
         encoding="utf-8",
     )
     subprocess.run([node, str(script)], check=True, capture_output=True, timeout=10)
+
+
+def test_inspector_stat_pills_are_color_coded_to_curves() -> None:
+    """Hover inspector stat pills carry curve-matched tone classes using pure CSS tokens."""
+    charts_css = (STATIC_DIR / "css" / "metrics-report-charts.css").read_text(encoding="utf-8")
+    for cls in (
+        ".metrics-inspector-chip.has-tone",
+        ".metrics-inspector-chip.is-tone-gemini",
+        ".metrics-inspector-chip.is-tone-openai",
+        ".metrics-inspector-chip.is-tone-claude",
+        ".metrics-inspector-chip.is-tone-cpu",
+        ".metrics-inspector-chip.is-tone-temp",
+        ".metrics-inspector-chip.is-tone-blue",
+        ".metrics-inspector-chip.is-tone-green",
+        ".metrics-inspector-chip.is-tone-purple",
+        ".metrics-inspector-chip.is-tone-amber",
+    ):
+        assert cls in charts_css
+    sparkline_js = (STATIC_DIR / "js" / "cpu-sparkline.js").read_text(encoding="utf-8")
+    assert "is-tone-gemini" in sparkline_js
+    assert "is-tone-openai" in sparkline_js
+    assert "is-tone-claude" in sparkline_js
+    assert "is-tone-cpu" in sparkline_js
+    assert "is-tone-temp" in sparkline_js

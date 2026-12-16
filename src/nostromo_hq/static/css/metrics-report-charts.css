@@ -37,6 +37,9 @@
 }
 
 .metrics-inspector-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 1px 6px;
   border-radius: 4px;
   background-color: var(--bg-card);
@@ -44,6 +47,29 @@
   color: var(--text-primary);
   white-space: nowrap;
 }
+
+.metrics-inspector-chip.has-tone {
+  border-left: 3px solid var(--chip-tone);
+}
+
+.metrics-inspector-chip.has-tone::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--chip-tone);
+  flex: 0 0 auto;
+}
+
+.metrics-inspector-chip.is-tone-gemini { --chip-tone: var(--llm-prov-gemini); }
+.metrics-inspector-chip.is-tone-openai { --chip-tone: var(--llm-prov-openai); }
+.metrics-inspector-chip.is-tone-claude { --chip-tone: var(--llm-prov-claude); }
+.metrics-inspector-chip.is-tone-cpu { --chip-tone: var(--llm-overlay-cpu); }
+.metrics-inspector-chip.is-tone-temp { --chip-tone: var(--llm-overlay-temp); }
+.metrics-inspector-chip.is-tone-blue { --chip-tone: var(--accent); }
+.metrics-inspector-chip.is-tone-green { --chip-tone: var(--ok-text); }
+.metrics-inspector-chip.is-tone-purple { --chip-tone: var(--cpu-iowait); }
+.metrics-inspector-chip.is-tone-amber { --chip-tone: var(--warn-text); }
 
 @media (max-width: 720px) {
   .metrics-chart-inspector {
