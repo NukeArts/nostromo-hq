@@ -363,7 +363,7 @@ def _build_lifespan(
 
 
 def enforce_bind_security(settings: DashboardSettings) -> None:
-    """Reject placeholder tokens and refuse unauthenticated non-loopback binds."""
+    """Reject placeholder tokens and enforce auth-token/TLS warnings on non-loopback binds."""
     if is_placeholder_token(settings.auth_token):
         logger.error(
             "Refusing to start nostromo-hq with a placeholder NOSTROMO_HQ_AUTH_TOKEN. "
@@ -374,24 +374,30 @@ def enforce_bind_security(settings: DashboardSettings) -> None:
         raise SystemExit(2)
     if is_loopback_host(settings.host):
         return
-    if normalize_auth_token(settings.auth_token) is not None:
-        return
-    if settings.allow_insecure_bind:
+    if normalize_auth_token(settings.auth_token) is None:
+        if settings.allow_insecure_bind:
+            logger.warning(
+                "SECURITY WARNING: Binding nostromo-hq to non-loopback host %r without "
+                "NOSTROMO_HQ_AUTH_TOKEN because NOSTROMO_HQ_ALLOW_INSECURE_BIND is enabled. "
+                "Do not expose an unauthenticated control plane to untrusted networks.",
+                settings.host,
+            )
+        else:
+            logger.error(
+                "Refusing to start nostromo-hq on non-loopback host %r without "
+                "NOSTROMO_HQ_AUTH_TOKEN. Set NOSTROMO_HQ_AUTH_TOKEN (recommended), bind to a "
+                "loopback address (127.0.0.1, ::1, localhost), or set "
+                "NOSTROMO_HQ_ALLOW_INSECURE_BIND=1 for an explicit dev-only override.",
+                settings.host,
+            )
+            raise SystemExit(2)
+    if not settings.tls_enabled:
         logger.warning(
-            "SECURITY WARNING: Binding nostromo-hq to non-loopback host %r without "
-            "NOSTROMO_HQ_AUTH_TOKEN because NOSTROMO_HQ_ALLOW_INSECURE_BIND is enabled. "
-            "Do not expose an unauthenticated control plane to untrusted networks.",
+            "Binding nostromo-hq to non-loopback host %r over plaintext HTTP without TLS "
+            "configured. Terminate TLS via an HTTPS reverse proxy (e.g. tailscale serve, "
+            "Caddy, or Nginx) or pass --ssl-certfile and --ssl-keyfile.",
             settings.host,
         )
-        return
-    logger.error(
-        "Refusing to start nostromo-hq on non-loopback host %r without "
-        "NOSTROMO_HQ_AUTH_TOKEN. Set NOSTROMO_HQ_AUTH_TOKEN (recommended), bind to a "
-        "loopback address (127.0.0.1, ::1, localhost), or set "
-        "NOSTROMO_HQ_ALLOW_INSECURE_BIND=1 for an explicit dev-only override.",
-        settings.host,
-    )
-    raise SystemExit(2)
 
 
 def _configure_middleware(app: FastAPI, settings: DashboardSettings) -> None:

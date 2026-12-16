@@ -307,7 +307,7 @@ def test_session_cookie_login_logout_and_no_secret_leak(
         == 401
     )
 
-    # HTTPS sets Secure attribute on cookie (direct https:// scheme and X-Forwarded-Proto).
+    # HTTPS sets Secure attribute only for https:// scheme (raw X-Forwarded-Proto ignored).
     https_client = TestClient(app, base_url="https://testserver")
     res_https = https_client.post("/api/auth/session", json={"token": _TEST_TOKEN})
     assert res_https.status_code == 204
@@ -319,7 +319,7 @@ def test_session_cookie_login_logout_and_no_secret_leak(
         headers={"X-Forwarded-Proto": "https"},
     )
     assert res_xfp.status_code == 204
-    assert "secure" in res_xfp.headers.get("set-cookie", "").lower()
+    assert "; secure" not in res_xfp.headers.get("set-cookie", "").lower()
 
     # Form submission from /login -> 303 redirect to / with session cookie.
     form_client = TestClient(app)
@@ -382,7 +382,14 @@ def test_startup_bind_guard_refuses_insecure_non_loopback_and_allows_safe_modes(
 
     uvicorn_calls: list[tuple[str, int]] = []
 
-    def fake_uvicorn_run(app: Any, *, host: str, port: int, log_level: str) -> None:
+    def fake_uvicorn_run(
+        app: Any,
+        *,
+        host: str,
+        port: int,
+        log_level: str,
+        **_kwargs: Any,
+    ) -> None:
         del app, log_level
         uvicorn_calls.append((host, port))
 

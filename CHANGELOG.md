@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.19.4] — 2026-12-16
+
+### Fixed
+- **Plaintext HTTP Non-Loopback Warning, TLS/Proxy CLI Options & Untrusted `X-Forwarded-Proto` Removal (`TKT-0352`):** Stopped trusting raw client-supplied `X-Forwarded-Proto` headers in `is_https_request()` (relying strictly on ASGI `request.url.scheme`), added optional `--ssl-certfile`/`--ssl-keyfile` (paired validation) and `--proxy-headers`/`--forwarded-allow-ips` CLI/env options wired into Uvicorn (defaulting `proxy_headers=False`), and added a non-loopback plaintext HTTP startup warning in `enforce_bind_security()`.
+
 ## [v0.19.3] — 2026-12-16
 
 ### Fixed

@@ -7,7 +7,7 @@ import logging
 import os
 from pathlib import Path
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from nostromo_hq.security import normalize_auth_token, parse_allowed_hosts
 
@@ -184,8 +184,17 @@ class DashboardSettings(BaseModel):
     allowed_hosts: tuple[str, ...] = ()
     auth_token: str | None = Field(default=None, repr=False)
     allow_insecure_bind: bool = False
+    ssl_certfile: Path | None = None
+    ssl_keyfile: Path | None = None
+    proxy_headers: bool = False
+    forwarded_allow_ips: str | None = None
     uber_agent_skip_permissions: bool = False
     subprocess_timeout: float = Field(default=DEFAULT_SUBPROCESS_TIMEOUT, gt=0.0, le=5.0)
+
+    @property
+    def tls_enabled(self) -> bool:
+        """Return True when both TLS certificate and private key paths are configured."""
+        return self.ssl_certfile is not None and self.ssl_keyfile is not None
 
     @field_validator("auth_token", mode="before")
     @classmethod
@@ -196,14 +205,65 @@ class DashboardSettings(BaseModel):
             return normalize_auth_token(value)
         return str(value).strip() or None
 
+    @field_validator("ssl_certfile", "ssl_keyfile", mode="before")
+    @classmethod
+    def _normalize_optional_path_field(cls, value: object) -> Path | None:
+        if value is None:
+            return None
+        if isinstance(value, Path):
+            cleaned = str(value).strip()
+            return Path(cleaned).expanduser() if cleaned else None
+        if isinstance(value, str):
+            cleaned = value.strip()
+            return Path(cleaned).expanduser() if cleaned else None
+        return Path(str(value).strip()).expanduser()
+
+    @field_validator("forwarded_allow_ips", mode="before")
+    @classmethod
+    def _normalize_forwarded_allow_ips_field(cls, value: object) -> str | None:
+        if value is None:
+            return None
+        cleaned = str(value).strip()
+        return cleaned or None
+
+    @model_validator(mode="after")
+    def _validate_tls_pair(self) -> DashboardSettings:
+        if bool(self.ssl_certfile) != bool(self.ssl_keyfile):
+            msg = "Both ssl_certfile and ssl_keyfile must be provided together to enable TLS."
+            raise ValueError(msg)
+        return self
+
     @classmethod
     def from_env(
         cls,
         host: str | None = None,
         port: int | None = None,
+        *,
+        ssl_certfile: str | Path | None = None,
+        ssl_keyfile: str | Path | None = None,
+        proxy_headers: bool | None = None,
+        forwarded_allow_ips: str | None = None,
     ) -> DashboardSettings:
         """Build settings from environment variables with optional CLI overrides."""
         home = Path.home()
+        resolved_ssl_certfile: str | Path | None = (
+            ssl_certfile
+            if ssl_certfile is not None
+            else _env_optional_str("NOSTROMO_HQ_SSL_CERTFILE")
+        )
+        resolved_ssl_keyfile: str | Path | None = (
+            ssl_keyfile if ssl_keyfile is not None else _env_optional_str("NOSTROMO_HQ_SSL_KEYFILE")
+        )
+        resolved_proxy_headers = (
+            proxy_headers
+            if proxy_headers is not None
+            else _env_bool("NOSTROMO_HQ_PROXY_HEADERS", default=False)
+        )
+        resolved_forwarded_allow_ips = (
+            forwarded_allow_ips
+            if forwarded_allow_ips is not None
+            else _env_optional_str("NOSTROMO_HQ_FORWARDED_ALLOW_IPS")
+        )
         return cls(
             host=host or os.environ.get("NOSTROMO_HQ_HOST") or DEFAULT_HOST,
             port=_env_int("NOSTROMO_HQ_PORT", DEFAULT_PORT, override=port),
@@ -275,6 +335,10 @@ class DashboardSettings(BaseModel):
             allowed_hosts=parse_allowed_hosts(os.environ.get("NOSTROMO_HQ_ALLOWED_HOSTS")),
             auth_token=_env_optional_str("NOSTROMO_HQ_AUTH_TOKEN"),
             allow_insecure_bind=_env_bool("NOSTROMO_HQ_ALLOW_INSECURE_BIND", default=False),
+            ssl_certfile=resolved_ssl_certfile,
+            ssl_keyfile=resolved_ssl_keyfile,
+            proxy_headers=resolved_proxy_headers,
+            forwarded_allow_ips=resolved_forwarded_allow_ips,
             uber_agent_skip_permissions=_env_bool(
                 "NOSTROMO_HQ_UBER_AGENT_SKIP_PERMISSIONS",
                 default=False,

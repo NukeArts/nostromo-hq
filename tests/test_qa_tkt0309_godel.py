@@ -251,7 +251,14 @@ def test_godel_independent_env_flags_and_cli_bind_guard_boundaries(
     caplog.set_level(logging.WARNING)
     uvicorn_calls: list[tuple[str, int]] = []
 
-    def fake_uvicorn_run(app: Any, *, host: str, port: int, log_level: str) -> None:
+    def fake_uvicorn_run(
+        app: Any,
+        *,
+        host: str,
+        port: int,
+        log_level: str,
+        **_kwargs: Any,
+    ) -> None:
         del app, log_level
         uvicorn_calls.append((host, port))
 

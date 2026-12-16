@@ -331,11 +331,13 @@ def is_authorized_request(request: Request, expected_token: str | None) -> bool:
 
 
 def is_https_request(request: Request) -> bool:
-    """Return True if the request arrived over HTTPS (direct or via X-Forwarded-Proto)."""
-    if request.url.scheme.lower() == "https":
-        return True
-    forwarded_proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
-    return forwarded_proto == "https"
+    """Return True if the ASGI request arrived over HTTPS.
+
+    Relies solely on ``request.url.scheme`` (populated directly by TLS or by
+    Uvicorn's trusted ``--proxy-headers`` / ``--forwarded-allow-ips`` handling)
+    rather than trusting raw client-supplied ``X-Forwarded-Proto`` headers.
+    """
+    return request.url.scheme.lower() == "https"
 
 
 def is_loopback_host(host: str) -> bool:

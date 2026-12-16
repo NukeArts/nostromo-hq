@@ -341,11 +341,19 @@ def test_settings_from_env_and_cli(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
     # CLI flags override env vars and call uvicorn.run
     captured: dict[str, Any] = {}
 
-    def fake_uvicorn_run(app: Any, *, host: str, port: int, log_level: str) -> None:
+    def fake_uvicorn_run(
+        app: Any,
+        *,
+        host: str,
+        port: int,
+        log_level: str,
+        **kwargs: Any,
+    ) -> None:
         captured["app"] = app
         captured["host"] = host
         captured["port"] = port
         captured["log_level"] = log_level
+        captured.update(kwargs)
 
     monkeypatch.setattr("nostromo_hq.uvicorn.run", fake_uvicorn_run)
     main(["--host", "127.0.0.1", "--port", "9091"])

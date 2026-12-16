@@ -1,6 +1,6 @@
 # nostromo-hq
 
-<!-- AUTO:VERSION --> **Current Version:** `v0.19.3` <!-- /AUTO:VERSION -->
+<!-- AUTO:VERSION --> **Current Version:** `v0.19.4` <!-- /AUTO:VERSION -->
 
 Lightweight, read-only local operational dashboard for the `nostromo` host and agent ecosystem.
 
@@ -41,6 +41,10 @@ By default, the server binds to `http://127.0.0.1:8080`.
 | --- | --- | --- |
 | `--host` | `NOSTROMO_HQ_HOST` | `127.0.0.1` |
 | `--port` | `NOSTROMO_HQ_PORT` | `8080` |
+| `--ssl-certfile` | `NOSTROMO_HQ_SSL_CERTFILE` | unset (PEM TLS certificate file; must be paired with `--ssl-keyfile`) |
+| `--ssl-keyfile` | `NOSTROMO_HQ_SSL_KEYFILE` | unset (PEM TLS private key file; must be paired with `--ssl-certfile`) |
+| `--proxy-headers` | `NOSTROMO_HQ_PROXY_HEADERS` | `False` (opt-in Uvicorn `X-Forwarded-*` processing behind a trusted reverse proxy) |
+| `--forwarded-allow-ips` | `NOSTROMO_HQ_FORWARDED_ALLOW_IPS` | unset (comma-separated trusted proxy IPs passed to Uvicorn) |
 | — | `NOSTROMO_HQ_ENABLE_DOCS` | disabled |
 | — | `NOSTROMO_HQ_HOST_PULSE_BIN` | auto (`PATH`, then `<workspace>/host-pulse/.venv/bin/host-pulse`) |
 | — | `NOSTROMO_HQ_WORKSPACE_DIR` | `~/workspace` |
@@ -74,7 +78,7 @@ no longer available from chat history.
 - Browser sign-in accepts Unicode access tokens through both the login form and JSON. Each login issues a fresh CSPRNG session cookie (`Max-Age=604800`, 7 days) stored server-side as a SHA-256 digest bound to the active auth token (bounded to 256 concurrent sessions). Signing out via `DELETE /api/auth/session` revokes the session server-side, rotating `NOSTROMO_HQ_AUTH_TOKEN` invalidates prior sessions, and raw-token cookies are rejected.
 - **Bearer & Session Cookie Auth:** Set `NOSTROMO_HQ_AUTH_TOKEN` (see `.env.example` and `deploy/systemd/nostromo-hq.service` using `NOSTROMO_HQ_AUTH_TOKEN=__REPLACE_ME__`) to protect all HQ routes in the HTTP middleware. Requests authenticate with either `Authorization: Bearer <token>` (case-insensitive scheme) or the `nostromo_hq_session` `HttpOnly; SameSite=Strict` cookie (also `Secure` over HTTPS). Token comparison uses constant-time `hmac.compare_digest` over UTF-8 bytes, and tokens are never logged or echoed.
 - **Session Endpoints & Public Routes:** `POST /api/auth/session` (JSON `{"token": "..."}` returning `204`/`401`, or form submission from the minimal `GET /login` page) sets the session cookie; `DELETE /api/auth/session` clears it. `/api/health`, `/favicon.ico`, `/static/*`, `GET /login`, and `POST`/`DELETE /api/auth/session` remain reachable without credentials; invalid `Host` headers (`421`) and cross-origin mutations (`403`) are still rejected first.
-- **Non-Loopback Bind Guard & Placeholder Rejection:** Starting `nostromo-hq` on a non-loopback address (anything other than `127.0.0.1`, `::1`, or `localhost`) without `NOSTROMO_HQ_AUTH_TOKEN` exits non-zero unless `NOSTROMO_HQ_ALLOW_INSECURE_BIND=1` is explicitly set (which logs a security warning). Known placeholder tokens (`__REPLACE_ME__`, `changeme`, `replace_me`, `your-token-here`) are always rejected at startup (`SystemExit(2)`) regardless of bind host or `NOSTROMO_HQ_ALLOW_INSECURE_BIND`.
+- **Non-Loopback Bind Guard, Placeholder Rejection & TLS Warning:** Starting `nostromo-hq` on a non-loopback address (anything other than `127.0.0.1`, `::1`, or `localhost`) without `NOSTROMO_HQ_AUTH_TOKEN` exits non-zero unless `NOSTROMO_HQ_ALLOW_INSECURE_BIND=1` is explicitly set (which logs a security warning). Known placeholder tokens (`__REPLACE_ME__`, `changeme`, `replace_me`, `your-token-here`) are always rejected at startup (`SystemExit(2)`) regardless of bind host or `NOSTROMO_HQ_ALLOW_INSECURE_BIND`. Non-loopback binds without TLS (`--ssl-certfile`/`--ssl-keyfile`) also log a plaintext HTTP warning advising operators to terminate TLS via an HTTPS reverse proxy (e.g. `tailscale serve`, Caddy, or Nginx) or pass native TLS flags. HTTPS detection for `Secure` session cookies relies strictly on ASGI `request.url.scheme` (ignoring raw client-supplied `X-Forwarded-Proto` headers unless Uvicorn's `--proxy-headers` and `--forwarded-allow-ips` are explicitly enabled).
 - **Uber Agent Permissions Opt-In:** `agy` is invoked without `--dangerously-skip-permissions` by default. Set `NOSTROMO_HQ_UBER_AGENT_SKIP_PERMISSIONS=1` only in trusted environments where unattended tool execution is desired.
 - **Local Companion Workflows:** Outbound HQ collectors (`host-pulse`, `nostromo-tickets`, crew runner subprocesses) are unaffected when `NOSTROMO_HQ_AUTH_TOKEN` is enabled. Any local script or skill calling HQ endpoints over loopback (for example `/sync-uber` hitting `/api/uber-agent/handoff-to-ide`) must send `Authorization: Bearer $NOSTROMO_HQ_AUTH_TOKEN` once a token is configured.
 
