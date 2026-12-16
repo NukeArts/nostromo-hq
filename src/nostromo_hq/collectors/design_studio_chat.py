@@ -15,6 +15,7 @@ from urllib.parse import urlparse
 from nostromo_hq.collectors.design_studio_common import (
     _HEX_COLOR_RE,
     _JSON_FENCE_RE,
+    ARCHETYPE_PRESETS,
     BRAND_AXIS_KEYS,
     DEFAULT_DESIGN_CHAT_TIMEOUT_SECONDS,
     MAX_CHAT_STDOUT_BYTES,
@@ -96,9 +97,42 @@ def _normalize_hex_colors(raw_colors: Any, fallback: list[str]) -> list[str]:
     return normalized if len(normalized) >= 2 else list(fallback)
 
 
-def _preset_for_mood(mood: str, default_theme: DesignTheme) -> dict[str, Any]:
-    """Resolve mood preset defaults by slug or label substring."""
+def _preset_for_mood(
+    mood: str,
+    default_theme: DesignTheme,
+    archetype: str = "",
+) -> dict[str, Any]:
+    """Resolve archetype or legacy mood preset defaults by slug or label substring."""
+    arch_key = archetype.strip().lower().replace("_", "-")
+    if arch_key in ARCHETYPE_PRESETS:
+        arch = ARCHETYPE_PRESETS[arch_key]
+        return {
+            "label": mood.strip() or arch_key,
+            "default_theme": arch["default_theme"],
+            "palette_hexes": list(arch["palette"]),
+            "typography": arch["fonts"],
+            "mood_summary": arch["summary"],
+            "style_rules": [
+                arch["summary"],
+                "Bundle self-hosted .woff2 fonts with explicit @font-face and font-display: swap",
+                "Maintain WCAG AA >= 4.5:1 contrast across both Dark and Light themes",
+            ],
+        }
     key = mood.strip().lower().replace(" ", "-").replace("/", "-").replace("--", "-")
+    if key in ARCHETYPE_PRESETS:
+        arch = ARCHETYPE_PRESETS[key]
+        return {
+            "label": mood.strip() or key,
+            "default_theme": arch["default_theme"],
+            "palette_hexes": list(arch["palette"]),
+            "typography": arch["fonts"],
+            "mood_summary": arch["summary"],
+            "style_rules": [
+                arch["summary"],
+                "Bundle self-hosted .woff2 fonts with explicit @font-face and font-display: swap",
+                "Maintain WCAG AA >= 4.5:1 contrast across both Dark and Light themes",
+            ],
+        }
     if key in MOOD_PRESET_DEFAULTS:
         return MOOD_PRESET_DEFAULTS[key]
     for slug, preset in MOOD_PRESET_DEFAULTS.items():
@@ -203,7 +237,7 @@ def _build_design_chat_prompt(
     ref_paths: list[Path],
 ) -> str:
     """Build a compact read-only Anti-AI-Slop Art Director consultation prompt for agy."""
-    preset = _preset_for_mood(payload.mood, payload.default_theme)
+    preset = _preset_for_mood(payload.mood, payload.default_theme, payload.archetype)
     mood_label = _sanitize_inline_text(payload.mood or preset["label"], max_len=80)
     vibe_note = _sanitize_inline_text(payload.vibe_note, max_len=400)
     selected_axes = _extract_selected_axes(payload)
@@ -460,7 +494,7 @@ def _parse_design_chat_output(
     ref_filenames: list[str],
 ) -> DesignChatResponse:
     """Parse structured JSON from agy output, recovering cleanly from malformed/non-JSON output."""
-    preset = _preset_for_mood(payload.mood, payload.default_theme)
+    preset = _preset_for_mood(payload.mood, payload.default_theme, payload.archetype)
     mood_label = _sanitize_inline_text(payload.mood or preset["label"], max_len=80)
     parsed = _extract_json_dict(raw_output)
     if parsed is not None:

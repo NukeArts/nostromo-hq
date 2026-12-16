@@ -203,7 +203,12 @@
       dirty: false,
       modeChoice: "pragmatic-dark", // "pragmatic-dark" | "pragmatic-light" | "custom"
       step: 1, // 1..4
-      mood: "dark-studio",
+      mood: "obsidian-instrument",
+      archetype: "obsidian-instrument",
+      boldness: "distinctive",
+      layoutRhythm: "instrument",
+      surfaceMaterial: "matte-hardware",
+      typographyVoice: "swiss-grotesk-mono",
       vibeNote: "",
       customDefaultTheme: "dark",
       exampleUrls: [],

@@ -355,10 +355,10 @@ const flush = () => new Promise((resolve) => setImmediate(resolve));
     throw new Error("Design Studio should open without opening Project Overview modal");
   }
 
-  // 4. Switch to Custom Design Studio -> Step 1 visible alone (6 mood cards)
+  // 4. Switch to Custom Design Studio -> Step 1 visible alone (8 curated archetypes)
   byId.get("ds-mode-custom").click();
   const moodCards = byId.get("ds-mood-grid").querySelectorAll(".ds-mood-card");
-  if (moodCards.length !== 6) throw new Error(`Expected 6 mood cards, got ${moodCards.length}`);
+  if (moodCards.length !== 8) throw new Error(`Expected 8 mood cards, got ${moodCards.length}`);
   if (byId.get("ds-stage-step-1").classList.contains("hidden")) throw new Error("Step 1 hidden");
   if (!byId.get("ds-stage-step-2").classList.contains("hidden")) throw new Error("Step 2 visible");
   moodCards[0].click(); // Crisp Light Editorial

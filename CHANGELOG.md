@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.19.0] — 2026-12-16
+
+### Added
+- **Design Studio Phase 2 — 8 Curated Anti-AI-Slop Archetypes, Breakout Knobs & Surprise Me (`TKT-0337`):** Replaced the 6 generic Design Studio presets with 8 curated Anti-AI-Slop archetypes (4-swatch bars, typography pairing subtitles, signature craft rules, and custom hover tooltips) in a responsive 4×2 desktop / 2×4 mobile grid, added a `Surprise Me` randomizer and `Boldness`, `Layout Rhythm`, and `Surface Material` segmented breakout knobs in modular `design-studio-breakout.js` / `design-studio-breakout.css` assets, and wired all selections end-to-end into `POST /api/projects/{project}/design/chat`, Step 3/4 live `BRAND.md` previews, and `PUT /api/projects/{project}/design/brand`.
+
 ### Changed
 - **LLM Chart Builder Decomposition (`TKT-0344`):** Extracted shared segmented-switch, plot geometry, stacked-bar SVG, right-axis/thermal-guard, crosshair, and model-chip helpers into `src/nostromo_hq/static/js/metrics-report-llm-helpers.js`, reducing `_buildLlmActivityChartCard` and `_buildLlmModelsTimelineCard` in `metrics-report-llm.js` (`773L -> 534L`) to concise composition functions with zero behavior or DOM changes.
 

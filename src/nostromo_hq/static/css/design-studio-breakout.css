@@ -1,0 +1,220 @@
+/* Design Studio Phase 2: Anti-AI-Slop Archetypes & Breakout Knobs (TKT-0337) */
+
+.ds-backdrop,
+.ds-stage { overscroll-behavior: contain; }
+
+#ds-stage-step-1 { gap: 8px; }
+
+.ds-preset-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ds-preset-header-copy {
+  flex: 1 1 320px;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.ds-preset-heading {
+  flex: 0 0 auto;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.ds-craft-rule-caption {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-surprise-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.ds-surprise-btn:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--accent);
+}
+
+.ds-surprise-btn:focus-visible,
+.ds-knob-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 4x2 Anti-AI-Slop archetype grid */
+.ds-mood-grid {
+  flex: 0 0 auto;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ds-mood-card {
+  gap: 5px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  min-height: 82px;
+}
+
+.ds-mood-swatch-bar {
+  height: 14px;
+  border-radius: 5px;
+  border: 1px solid var(--border-subtle);
+}
+
+.ds-mood-swatch-seg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background-color: var(--ds-swatch);
+}
+
+.ds-mood-card-title {
+  font-size: 0.78rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-mood-card-note {
+  font-size: 0.7rem;
+  line-height: 1.25;
+}
+
+/* Breakout knob matrix */
+.ds-breakout-knobs {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.ds-knob-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ds-knob-field {
+  flex: 1 1 240px;
+  min-width: 0;
+  gap: 3px;
+}
+
+.ds-knob-field-compact { flex: 0 1 180px; }
+
+.ds-knob-track {
+  width: 100%;
+  display: grid;
+  border-radius: 8px;
+}
+
+.ds-knob-track-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ds-knob-track-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ds-knob-track-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.ds-knob-btn {
+  width: 100%;
+  min-width: 0;
+  padding: 3px 6px;
+  border-radius: 5px;
+  font-size: 0.72rem;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-step1-vibe-row {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.ds-step1-vibe-row .ds-input {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 0.8rem;
+}
+
+.ds-brief-craft-direction {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+
+@media (max-width: 768px) {
+  .ds-preset-header-copy {
+    flex: 1 1 100%;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .ds-craft-rule-caption { white-space: normal; }
+
+  .ds-surprise-btn {
+    min-height: 36px;
+    padding: 5px 12px;
+  }
+
+  .ds-mood-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto;
+  }
+
+  .ds-mood-card { min-height: 76px; }
+
+  .ds-knob-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .ds-knob-field,
+  .ds-knob-field-compact { flex: 1 1 auto; }
+
+  .ds-knob-track-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ds-knob-track-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+  .ds-knob-btn {
+    min-height: 36px;
+    padding: 5px 6px;
+    white-space: normal;
+  }
+}

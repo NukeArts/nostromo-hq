@@ -28,6 +28,9 @@
       }
       ds.loading = false;
       ds.refs = Array.isArray(data.refs) ? data.refs : [];
+      if (typeof hydrateDesignStudioBreakoutFromConfig === "function") {
+        hydrateDesignStudioBreakoutFromConfig(ds, data);
+      }
       if (data.mode === "custom") {
         ds.modeChoice = "custom";
         ds.customDefaultTheme = data.default_theme === "light" ? "light" : "dark";
@@ -77,7 +80,11 @@
     ds.triggerEl = triggerEl || document.activeElement || null;
     ds.dirty = false;
     ds.step = 1;
-    ds.mood = "dark-studio";
+    if (typeof resetDesignStudioBreakoutState === "function") {
+      resetDesignStudioBreakoutState(ds);
+    } else {
+      ds.mood = "obsidian-instrument";
+    }
     ds.vibeNote = "";
     ds.customDefaultTheme = "dark";
     ds.exampleUrls = [];
@@ -347,7 +354,11 @@
     renderDesignStudioHeader();
 
     try {
-      const preset = getDesignPresetById(ds.mood);
+      const preset = getDesignPresetById(ds.archetype || ds.mood);
+      const breakoutFields =
+        typeof buildDesignBreakoutPayloadFields === "function"
+          ? buildDesignBreakoutPayloadFields(ds)
+          : {};
       const response = await fetch(
         `/api/projects/${encodeURIComponent(targetProject)}/design/chat`,
         {
@@ -364,6 +375,7 @@
             messages: ds.messages,
             draft_brand: ds.brandMarkdown || (ds.proposal ? ds.proposal.brand_markdown : ""),
             default_theme: ds.customDefaultTheme,
+            ...breakoutFields,
           }),
         }
       );
@@ -456,6 +468,10 @@
     renderDesignStudioModal();
 
     try {
+      const breakoutFields =
+        isCustom && typeof buildDesignBreakoutPayloadFields === "function"
+          ? buildDesignBreakoutPayloadFields(ds)
+          : {};
       const response = await fetch(
         `/api/projects/${encodeURIComponent(targetProject)}/design/brand`,
         {
@@ -469,6 +485,7 @@
             default_theme: defaultTheme,
             brand_markdown: brandMarkdown,
             create_restyle_ticket: Boolean(ds.createRestyleTicket),
+            ...breakoutFields,
           }),
         }
       );

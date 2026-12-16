@@ -198,7 +198,18 @@
 
   function buildSeedProposalFromStep1() {
     const ds = state.designStudio;
-    const preset = getDesignPresetById(ds.mood);
+    const preset = getDesignPresetById(ds.archetype || ds.mood);
+    const axes =
+      typeof buildDesignBreakoutPayloadFields === "function"
+        ? buildDesignBreakoutPayloadFields(ds)
+        : {
+            archetype: preset.id,
+            boldness: "distinctive",
+            layout_rhythm: preset.layoutRhythm,
+            composition: "asymmetric-split",
+            surface_material: preset.surfaceMaterial,
+            typography_voice: preset.typographyVoice,
+          };
     const theme = ds.customDefaultTheme === "light" ? "light" : "dark";
     const summary = ds.vibeNote.trim() || preset.moodSummary;
     const swatchesLine = preset.paletteHexes.map((hx) => `\`${hx}\``).join(", ");
@@ -209,11 +220,22 @@
       `default_theme: ${theme}`,
       "user_theme_switch: true",
       `mood: ${preset.title}`,
+      `archetype: ${axes.archetype}`,
+      `boldness: ${axes.boldness}`,
+      `layout_rhythm: ${axes.layout_rhythm}`,
+      `composition: ${axes.composition}`,
+      `surface_material: ${axes.surface_material}`,
+      `typography_voice: ${axes.typography_voice}`,
       "---",
       "",
       `# Brand Brief — ${ds.project || "project"}`,
       "",
       `> ${summary}`,
+      "",
+      "## Anti-AI-Slop Craft Direction",
+      `- **Archetype:** ${preset.title} (\`${axes.archetype}\`)`,
+      `- **Boldness:** \`${axes.boldness}\` · **Layout Rhythm:** \`${axes.layout_rhythm}\` · **Surface Material:** \`${axes.surface_material}\``,
+      `- **Signature Craft Rule:** ${preset.craftRule || preset.note}`,
       "",
       "## Palette",
       `- **Core Swatches:** ${swatchesLine}`,
@@ -343,40 +365,9 @@
   }
 
   function renderDesignStudioMoodGrid() {
-    if (!els.dsMoodGrid) {
-      return;
-    }
     const ds = state.designStudio;
-    clearNode(els.dsMoodGrid);
-    for (const preset of DS_MOOD_PRESETS) {
-      const isSelected = ds.mood === preset.id;
-      const card = el("button", `ds-mood-card${isSelected ? " is-selected" : ""}`);
-      card.type = "button";
-      card.setAttribute("role", "radio");
-      card.setAttribute("aria-checked", String(isSelected));
-      card.setAttribute("data-ds-mood", preset.id);
-
-      const bar = el("div", "ds-mood-swatch-bar");
-      bar.setAttribute("aria-hidden", "true");
-      for (const hex of preset.paletteHexes) {
-        const seg = el("span", "");
-        seg.style.backgroundColor = hex;
-        bar.appendChild(seg);
-      }
-      card.appendChild(bar);
-      card.appendChild(el("span", "ds-mood-card-title", preset.title));
-      card.appendChild(el("span", "ds-mood-card-note", preset.note));
-
-      card.addEventListener("click", () => {
-        ds.mood = preset.id;
-        ds.customDefaultTheme = preset.defaultTheme;
-        ds.dirty = true;
-        if (ds.messages.length === 0) {
-          ensureDesignProposalSeeded(true);
-        }
-        renderDesignStudioModal();
-      });
-      els.dsMoodGrid.appendChild(card);
+    if (typeof renderDesignStudioBreakoutStep1 === "function") {
+      renderDesignStudioBreakoutStep1();
     }
 
     if (els.dsVibeInput && els.dsVibeInput.value !== ds.vibeNote) {
@@ -522,6 +513,9 @@
     }
 
     const prop = ds.proposal || buildSeedProposalFromStep1();
+    if (typeof renderDesignStudioBreakoutBriefSummary === "function") {
+      renderDesignStudioBreakoutBriefSummary();
+    }
     if (els.dsBriefThemeChip) {
       els.dsBriefThemeChip.textContent =
         prop.default_theme === "light" ? "Light Default" : "Dark Default";

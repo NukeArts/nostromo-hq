@@ -142,10 +142,156 @@
           </div>
         </section>
 
-        <!-- Custom Step 1: Mood & Character -->
-        <section id="ds-stage-step-1" class="ds-stage-panel hidden" aria-label="Step 1: Mood and character">
-          <div id="ds-mood-grid" class="ds-mood-grid" role="radiogroup" aria-label="Mood presets"></div>
-          <div class="ds-step1-footer-row">
+        <!-- Custom Step 1: Archetypes & Breakout Knobs -->
+        <section id="ds-stage-step-1" class="ds-stage-panel hidden" aria-label="Step 1: Archetypes and breakout knobs">
+          <div class="ds-preset-header">
+            <div class="ds-preset-header-copy">
+              <span class="ds-preset-heading">Archetypes</span>
+              <span id="ds-active-craft-rule" class="ds-craft-rule-caption"></span>
+            </div>
+            <button
+              type="button"
+              id="ds-surprise-me-btn"
+              class="ds-surprise-btn"
+              data-tooltip="Pick a different archetype and boost boldness"
+            >Surprise Me</button>
+          </div>
+          <div id="ds-mood-grid" class="ds-mood-grid" role="radiogroup" aria-label="Design archetypes"></div>
+          <div class="ds-breakout-knobs">
+            <div class="ds-knob-row">
+              <div class="ds-field ds-knob-field">
+                <span class="ds-field-label">Boldness</span>
+                <div
+                  id="ds-knob-boldness"
+                  class="ds-segment-track ds-segment-compact ds-knob-track ds-knob-track-3"
+                  role="radiogroup"
+                  aria-label="Boldness"
+                >
+                  <button
+                    type="button"
+                    class="ds-segment-btn ds-knob-btn"
+                    role="radio"
+                    aria-checked="false"
+                    data-ds-boldness="restrained"
+                  >Restrained</button>
+                  <button
+                    type="button"
+                    class="ds-segment-btn ds-knob-btn is-active"
+                    role="radio"
+                    aria-checked="true"
+                    data-ds-boldness="distinctive"
+                  >Distinctive</button>
+                  <button
+                    type="button"
+                    class="ds-segment-btn ds-knob-btn"
+                    role="radio"
+                    aria-checked="false"
+                    data-ds-boldness="experimental"
+                  >Experimental</button>
+                </div>
+              </div>
+              <div class="ds-field ds-knob-field ds-knob-field-compact ds-lighting-field">
+                <span class="ds-field-label">Default lighting</span>
+                <div class="ds-segment-track ds-segment-compact ds-knob-track ds-knob-track-2" role="radiogroup" aria-label="Custom default lighting">
+                  <button
+                    type="button"
+                    id="ds-custom-theme-light"
+                    class="ds-segment-btn ds-knob-btn"
+                    role="radio"
+                    aria-checked="false"
+                    data-ds-theme="light"
+                  >Light</button>
+                  <button
+                    type="button"
+                    id="ds-custom-theme-dark"
+                    class="ds-segment-btn ds-knob-btn is-active"
+                    role="radio"
+                    aria-checked="true"
+                    data-ds-theme="dark"
+                  >Dark</button>
+                </div>
+              </div>
+            </div>
+            <div class="ds-knob-row">
+              <div class="ds-field ds-knob-field">
+                <span class="ds-field-label">Layout Rhythm</span>
+                <div
+                  id="ds-knob-layout-rhythm"
+                  class="ds-segment-track ds-segment-compact ds-knob-track ds-knob-track-4"
+                  role="radiogroup"
+                  aria-label="Layout Rhythm"
+                >
+                  <button
+                    type="button"
+                    class="ds-segment-btn ds-knob-btn"
+                    role="radio"
+                    aria-checked="false"
+                    data-ds-layout-rhythm="swiss-grid"
+                  >Swiss Grid</button>
+                  <button
+                    type="button"
+                    class="ds-segment-btn ds-knob-btn"
+                    role="radio"
+                    aria-checked="false"
+                    data-ds-layout-rhythm="editorial"
+                  >Editorial</button>
+                  <button
+                    type="button"
+                    class="ds-segment-btn ds-knob-btn"
+                    role="radio"
+                    aria-checked="false"
+                    data-ds-layout-rhythm="tactile-bento"
+                  >Tactile Bento</button>
+                  <button
+                    type="button"
+                    class="ds-segment-btn ds-knob-btn is-active"
+                    role="radio"
+                    aria-checked="true"
+                    data-ds-layout-rhythm="instrument"
+                  >Instrument</button>
+                </div>
+              </div>
+              <div class="ds-field ds-knob-field">
+                <span class="ds-field-label">Surface Material</span>
+                <div
+                  id="ds-knob-surface-material"
+                  class="ds-segment-track ds-segment-compact ds-knob-track ds-knob-track-4"
+                  role="radiogroup"
+                  aria-label="Surface Material"
+                >
+                  <button
+                    type="button"
+                    class="ds-segment-btn ds-knob-btn"
+                    role="radio"
+                    aria-checked="false"
+                    data-ds-surface-material="hairline-flat"
+                  >Hairline</button>
+                  <button
+                    type="button"
+                    class="ds-segment-btn ds-knob-btn is-active"
+                    role="radio"
+                    aria-checked="true"
+                    data-ds-surface-material="matte-hardware"
+                  >Matte Hardware</button>
+                  <button
+                    type="button"
+                    class="ds-segment-btn ds-knob-btn"
+                    role="radio"
+                    aria-checked="false"
+                    data-ds-surface-material="layered-paper"
+                  >Layered Paper</button>
+                  <button
+                    type="button"
+                    class="ds-segment-btn ds-knob-btn"
+                    role="radio"
+                    aria-checked="false"
+                    data-ds-surface-material="brutalist-ink"
+                  >Brutalist Ink</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="ds-step1-vibe-row">
             <label class="ds-field ds-vibe-field" for="ds-vibe-input">
               <span class="ds-field-label">1-line vibe note</span>
               <input
@@ -156,27 +302,6 @@
                 placeholder="e.g. Warm editorial bakery feel with crisp tables and zero neon glow…"
               >
             </label>
-            <div class="ds-field ds-lighting-field">
-              <span class="ds-field-label">Default lighting</span>
-              <div class="ds-segment-track ds-segment-compact" role="radiogroup" aria-label="Custom default lighting">
-                <button
-                  type="button"
-                  id="ds-custom-theme-light"
-                  class="ds-segment-btn"
-                  role="radio"
-                  aria-checked="false"
-                  data-ds-theme="light"
-                >Light</button>
-                <button
-                  type="button"
-                  id="ds-custom-theme-dark"
-                  class="ds-segment-btn is-active"
-                  role="radio"
-                  aria-checked="true"
-                  data-ds-theme="dark"
-                >Dark</button>
-              </div>
-            </div>
           </div>
         </section>
 
@@ -283,6 +408,10 @@
                 <span id="ds-brief-theme-chip" class="ds-chip mono">Dark</span>
               </div>
               <div id="ds-brief-preview" class="ds-brief-preview">
+                <div class="ds-brief-block">
+                  <span class="ds-brief-label">Craft Direction</span>
+                  <div id="ds-brief-craft-direction" class="ds-brief-craft-direction">—</div>
+                </div>
                 <div class="ds-brief-block">
                   <span class="ds-brief-label">Palette</span>
                   <div id="ds-brief-swatches" class="ds-swatch-strip"></div>
