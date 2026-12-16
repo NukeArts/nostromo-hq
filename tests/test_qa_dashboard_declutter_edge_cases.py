@@ -507,8 +507,11 @@ def test_cycle2_adversarial_long_branch_prototype_name_and_workload_containment(
         "that-must-truncate-cleanly-inside-mobile-390px-card"
     )
 
+    from nostromo_hq.collectors._git_trust import GIT_HARDENING_FLAGS
+
     def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        subcmd = cmd[3:]
+        assert tuple(cmd[3 : 3 + len(GIT_HARDENING_FLAGS)]) == GIT_HARDENING_FLAGS
+        subcmd = cmd[3 + len(GIT_HARDENING_FLAGS) :]
         if subcmd[:2] == ["symbolic-ref", "--short"]:
             return subprocess.CompletedProcess(cmd, 0, f"{long_branch}\n", "")
         if subcmd[:2] == ["status", "--porcelain"]:

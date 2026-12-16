@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.21.8] — 2026-12-16
+
+### Fixed
+- **Harden Workspace Git Inventory and Diff Against Untrusted `.git` Config (`TKT-0371`):** Added `src/nostromo_hq/collectors/_git_trust.py` and `DashboardSettings.trusted_git_workspaces` (`NOSTROMO_HQ_TRUSTED_GIT_WORKSPACES`) to validate `.git` entries before every workspace Git invocation—rejecting symlinked `.git`, external/symlinked/whitespace-ambiguous `gitdir:` and `commondir` pointers, nested workspace symlink aliases, symlinked `.git/config`, and non-operator-owned or world-writable Git metadata—returning filesystem-only inventory for untrusted/unenrolled repos (`400`/`403` on `/git/*` endpoints), pinning `GIT_CEILING_DIRECTORIES`/`GIT_DIR`/`GIT_WORK_TREE`, and hardening `_run_git` (`-c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.pager=cat -c diff.external=`) and `get_project_git_diff` (`--no-ext-diff --no-textconv`).
+
 ## [v0.21.7] — 2026-12-16
 
 ### Fixed

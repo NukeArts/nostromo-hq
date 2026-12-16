@@ -10,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
+from nostromo_hq.collectors._git_trust import GIT_HARDENING_FLAGS
 from nostromo_hq.collectors.agents import _read_board_artifact, collect_agents
 from nostromo_hq.collectors.workspaces import _list_agent_board_files, collect_workspaces
 from nostromo_hq.config import DashboardSettings
@@ -168,7 +169,8 @@ def test_collect_workspaces_omits_symlinked_top_level_entries(
         repo_path = cmd[2]
         git_targets.append(repo_path)
         assert Path(repo_path).name == "legit-app"
-        subcmd = cmd[3:]
+        assert tuple(cmd[3 : 3 + len(GIT_HARDENING_FLAGS)]) == GIT_HARDENING_FLAGS
+        subcmd = cmd[3 + len(GIT_HARDENING_FLAGS) :]
         if subcmd[:2] == ["symbolic-ref", "--short"]:
             return subprocess.CompletedProcess(cmd, 0, "main\n", "")
         if subcmd[:2] == ["status", "--porcelain"]:

@@ -11,6 +11,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from nostromo_hq.collectors._git_trust import (
+    GIT_DIFF_HARDENING_FLAGS,
+    GIT_HARDENING_FLAGS,
+    ensure_trusted_git_workspace,
+    has_git_entry,
+    is_trusted_git_workspace,
+    validate_git_dir,
+)
 from nostromo_hq.collectors.workspaces_meta import (
     _PROJECT_NAME_RE,
     _RELEASE_EXTENSION_MEDIA_TYPES,
@@ -73,18 +81,30 @@ class ResolvedProjectDownload:
     file_path: Path | None = None
 
 
+_validate_git_dir = validate_git_dir
+
+
 def _run_git(
     repo_dir: Path,
     args: list[str],
     timeout: float,
 ) -> subprocess.CompletedProcess[str]:
-    """Run a read-only git subcommand inside repo_dir without a shell."""
+    """Run a git subcommand inside repo_dir with external helper overrides disabled."""
+    git_dir = validate_git_dir(repo_dir)
+    repo_root = repo_dir.resolve()
+    env = os.environ.copy()
+    for var in ("GIT_COMMON_DIR", "GIT_EXTERNAL_DIFF", "GIT_INDEX_FILE"):
+        env.pop(var, None)
+    env["GIT_CEILING_DIRECTORIES"] = str(repo_root.parent)
+    env["GIT_DIR"] = str(git_dir)
+    env["GIT_WORK_TREE"] = str(repo_root)
     return subprocess.run(
-        ["git", "-C", str(repo_dir), *args],
+        ["git", "-C", str(repo_dir), *GIT_HARDENING_FLAGS, *args],
         capture_output=True,
         text=True,
         timeout=timeout,
         check=False,
+        env=env,
     )
 
 
@@ -205,6 +225,9 @@ def _inspect_git_repo(
                     timestamp=parts[2],
                     author=parts[3],
                 )
+    except ProjectOverviewError as exc:
+        error = exc.detail
+        logger.warning("Refused git inspection for %s: %s", project_dir.name, exc.detail)
     except subprocess.TimeoutExpired:
         error = f"git timed out inspecting {project_dir.name}"
         logger.warning("%s", error)
@@ -259,7 +282,11 @@ def collect_workspaces(settings: DashboardSettings) -> WorkspacesPayload:
             resolved_child = entry.resolve()
         except (OSError, RuntimeError):
             continue
-        if not resolved_child.is_relative_to(workspace_root) or resolved_child == workspace_root:
+        if (
+            not resolved_child.is_relative_to(workspace_root)
+            or resolved_child == workspace_root
+            or resolved_child.parent != workspace_root
+        ):
             continue
         children.append((entry, resolved_child))
 
@@ -270,7 +297,7 @@ def collect_workspaces(settings: DashboardSettings) -> WorkspacesPayload:
 
     for child, resolved_child in children:
         agent_board_files = _list_agent_board_files(resolved_child)
-        is_git_repo = (resolved_child / ".git").exists()
+        is_git_repo = False
 
         branch: str | None = None
         dirty = False
@@ -278,12 +305,24 @@ def collect_workspaces(settings: DashboardSettings) -> WorkspacesPayload:
         dirty_files: list[DirtyFileEntry] = []
         last_commit: LastCommit | None = None
 
-        if is_git_repo:
-            branch, dirty, dirty_files_count, dirty_files, last_commit, repo_err = (
-                _inspect_git_repo(resolved_child, settings.subprocess_timeout)
-            )
-            if repo_err:
-                warnings.append(repo_err)
+        if has_git_entry(resolved_child) and is_trusted_git_workspace(
+            settings,
+            resolved_child.name,
+            project_dir=resolved_child,
+            requested_name=child.name,
+        ):
+            try:
+                validate_git_dir(resolved_child)
+            except ProjectOverviewError as exc:
+                logger.warning("Skipping untrusted git repository %s: %s", child.name, exc.detail)
+                warnings.append(exc.detail)
+            else:
+                is_git_repo = True
+                branch, dirty, dirty_files_count, dirty_files, last_commit, repo_err = (
+                    _inspect_git_repo(resolved_child, settings.subprocess_timeout)
+                )
+                if repo_err:
+                    warnings.append(repo_err)
 
         from nostromo_hq.collectors.design_studio import summarize_project_design
 
@@ -371,21 +410,26 @@ def _resolve_project_dir(workspace_dir: Path, project_name: str) -> Path:
     candidate = workspace_root / safe_name
     if candidate.is_symlink():
         try:
-            resolved_link = candidate.resolve()
+            resolved_link = candidate.resolve(strict=True)
         except (OSError, RuntimeError) as exc:
             raise ProjectOverviewError(404, f"Project '{safe_name}' not found.") from exc
-        if not resolved_link.is_relative_to(workspace_root) or resolved_link == workspace_root:
+        if (
+            not resolved_link.is_relative_to(workspace_root)
+            or resolved_link == workspace_root
+            or resolved_link.parent != workspace_root
+        ):
             raise ProjectOverviewError(404, f"Project '{safe_name}' not found.")
         candidate = resolved_link
 
     try:
-        resolved = candidate.resolve()
+        resolved = candidate.resolve(strict=True)
     except (OSError, RuntimeError) as exc:
         raise ProjectOverviewError(404, f"Project '{safe_name}' not found.") from exc
 
     if (
         not resolved.is_relative_to(workspace_root)
         or resolved == workspace_root
+        or resolved.parent != workspace_root
         or not resolved.exists()
         or not resolved.is_dir()
     ):
@@ -422,23 +466,34 @@ def collect_project_overview(
     changelog_markdown = _read_optional_project_text(project_dir, "CHANGELOG.md")
     service = _collect_project_service(safe_name, settings.subprocess_timeout)
 
-    is_git_repo = (project_dir / ".git").exists()
+    is_git_repo = False
     branch: str | None = None
     dirty = False
     dirty_files_count = 0
     project_last_commit: ProjectLastCommit | None = None
-    if is_git_repo:
-        branch, dirty, dirty_files_count, _dirty_files, last_commit, _err = _inspect_git_repo(
-            project_dir,
-            settings.subprocess_timeout,
-        )
-        if last_commit is not None:
-            project_last_commit = ProjectLastCommit(
-                short_sha=last_commit.sha[:7],
-                subject=last_commit.subject,
-                committed_at=last_commit.timestamp,
-                author=last_commit.author,
+    if has_git_entry(project_dir) and is_trusted_git_workspace(
+        settings,
+        project_dir.name,
+        project_dir=project_dir,
+        requested_name=safe_name,
+    ):
+        try:
+            validate_git_dir(project_dir)
+        except ProjectOverviewError as exc:
+            logger.warning("Skipping untrusted git repository %s: %s", safe_name, exc.detail)
+        else:
+            is_git_repo = True
+            branch, dirty, dirty_files_count, _dirty_files, last_commit, _err = _inspect_git_repo(
+                project_dir,
+                settings.subprocess_timeout,
             )
+            if last_commit is not None:
+                project_last_commit = ProjectLastCommit(
+                    short_sha=last_commit.sha[:7],
+                    subject=last_commit.subject,
+                    committed_at=last_commit.timestamp,
+                    author=last_commit.author,
+                )
 
     git_summary = ProjectGitSummary(
         is_git_repo=is_git_repo,
@@ -553,9 +608,15 @@ def get_project_git_diff(
     project_name: str,
 ) -> ProjectGitDiffResponse:
     """Return bounded git status + unified diff for a workspace project."""
-    project_dir = _resolve_project_dir(settings.workspace_dir, project_name)
-    if not (project_dir / ".git").exists():
-        raise ProjectOverviewError(400, f"Project '{project_name}' is not a Git repository.")
+    safe_name = _validate_project_name(project_name)
+    project_dir = _resolve_project_dir(settings.workspace_dir, safe_name)
+    ensure_trusted_git_workspace(
+        settings,
+        project_dir.name,
+        project_dir=project_dir,
+        requested_name=safe_name,
+    )
+    validate_git_dir(project_dir)
 
     timeout = settings.subprocess_timeout
     branch_res = _run_git(project_dir, ["rev-parse", "--abbrev-ref", "HEAD"], timeout)
@@ -573,11 +634,11 @@ def get_project_git_diff(
     if status_lines:
         parts.append("## git status --short\n" + "\n".join(status_lines))
 
-    diff_res = _run_git(project_dir, ["diff", "HEAD"], timeout)
+    diff_res = _run_git(project_dir, ["diff", *GIT_DIFF_HARDENING_FLAGS, "HEAD"], timeout)
     if diff_res and diff_res.returncode == 0 and diff_res.stdout.strip():
         parts.append(diff_res.stdout.rstrip())
     else:
-        unstaged = _run_git(project_dir, ["diff"], timeout)
+        unstaged = _run_git(project_dir, ["diff", *GIT_DIFF_HARDENING_FLAGS], timeout)
         if unstaged and unstaged.returncode == 0 and unstaged.stdout.strip():
             parts.append(unstaged.stdout.rstrip())
 
@@ -603,9 +664,15 @@ def run_project_git_action(
     active_projects: set[str] | None = None,
 ) -> ProjectGitActionResponse:
     """Safely stash (lossless) or discard dirty uncommitted files in a workspace repo."""
-    project_dir = _resolve_project_dir(settings.workspace_dir, project_name)
-    if not (project_dir / ".git").exists():
-        raise ProjectOverviewError(400, f"Project '{project_name}' is not a Git repository.")
+    safe_name = _validate_project_name(project_name)
+    project_dir = _resolve_project_dir(settings.workspace_dir, safe_name)
+    ensure_trusted_git_workspace(
+        settings,
+        project_dir.name,
+        project_dir=project_dir,
+        requested_name=safe_name,
+    )
+    validate_git_dir(project_dir)
 
     if active_projects and project_dir.name in active_projects:
         raise ProjectOverviewError(

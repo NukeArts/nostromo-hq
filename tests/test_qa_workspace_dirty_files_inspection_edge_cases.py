@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from nostromo_hq.app import create_app
+from nostromo_hq.collectors._git_trust import GIT_HARDENING_FLAGS
 from nostromo_hq.collectors.workspaces import (
     MAX_DIRTY_FILES,
     _parse_porcelain_line,
@@ -335,11 +336,20 @@ def test_real_git_leading_space_first_line_worktree_and_no_uall_expansion(
     for idx in range(10):
         (untracked_dir / f"item_{idx}.txt").write_text("noise\n", encoding="utf-8")
 
-    # 3. Real git worktree (where .git is a FILE, not a directory)
-    wt_origin = tmp_path / "wt-origin"
-    _init_real_repo(wt_origin)
+    # 3. Real git repo with a .git pointer FILE confined inside the project directory
     wt_dir = workspace / "gamma-worktree"
-    _run_real_git(wt_origin, "worktree", "add", "-b", "feat/wt", str(wt_dir))
+    wt_dir.mkdir(parents=True)
+    _run_real_git(
+        wt_dir,
+        "init",
+        "-b",
+        "feat/wt",
+        f"--separate-git-dir={wt_dir / '.git-internal'}",
+    )
+    (wt_dir / ".gitignore").write_text(".git-internal/\n", encoding="utf-8")
+    (wt_dir / "a.txt").write_text("base\n", encoding="utf-8")
+    _run_real_git(wt_dir, "add", ".gitignore", "a.txt")
+    _run_real_git(wt_dir, "commit", "-m", "Initial commit")
     assert (wt_dir / ".git").is_file()
     (wt_dir / "a.txt").write_text("dirty in worktree\n", encoding="utf-8")
 
@@ -414,7 +424,8 @@ def test_porcelain_parser_edge_boundaries_crlf_and_blank_path_under_cap(
     crlf_stdout = "\r\n".join(raw_lines) + "\r\n"
 
     def fake_run(cmd: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
-        subcmd = cmd[3:]
+        assert tuple(cmd[3 : 3 + len(GIT_HARDENING_FLAGS)]) == GIT_HARDENING_FLAGS
+        subcmd = cmd[3 + len(GIT_HARDENING_FLAGS) :]
         if subcmd[:2] == ["symbolic-ref", "--short"]:
             return subprocess.CompletedProcess(cmd, 0, "main\r\n", "")
         if subcmd[:2] == ["status", "--porcelain"]:

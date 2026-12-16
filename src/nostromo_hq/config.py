@@ -133,6 +133,21 @@ def _env_float(
     return parsed
 
 
+def parse_trusted_git_workspaces(raw: str | None) -> tuple[str, ...]:
+    """Parse comma-separated NOSTROMO_HQ_TRUSTED_GIT_WORKSPACES into stripped project names."""
+    if not raw:
+        return ()
+    names: list[str] = []
+    seen: set[str] = set()
+    for part in raw.split(","):
+        cleaned = part.strip()
+        if not cleaned or cleaned in seen:
+            continue
+        seen.add(cleaned)
+        names.append(cleaned)
+    return tuple(names)
+
+
 class DashboardSettings(BaseModel):
     """Settings governing server binding and collector data sources."""
 
@@ -170,6 +185,7 @@ class DashboardSettings(BaseModel):
     worktree_root: Path = Field(default_factory=lambda: DEFAULT_WORKTREE_ROOT)
     systemd_user_dir: Path = Field(default_factory=lambda: DEFAULT_SYSTEMD_USER_DIR)
     protected_projects: tuple[str, ...] = DEFAULT_PROTECTED_PROJECTS
+    trusted_git_workspaces: tuple[str, ...] = ()
     metrics_history_db: Path = Field(default_factory=lambda: DEFAULT_METRICS_HISTORY_DB)
     metrics_sample_interval_sec: float = Field(
         default=DEFAULT_METRICS_SAMPLE_INTERVAL_SEC, ge=0.0, le=3600.0
@@ -217,6 +233,25 @@ class DashboardSettings(BaseModel):
             cleaned = value.strip()
             return Path(cleaned).expanduser() if cleaned else None
         return Path(str(value).strip()).expanduser()
+
+    @field_validator("trusted_git_workspaces", mode="before")
+    @classmethod
+    def _normalize_trusted_git_workspaces_field(cls, value: object) -> tuple[str, ...]:
+        if value is None:
+            return ()
+        if isinstance(value, str):
+            return parse_trusted_git_workspaces(value)
+        if isinstance(value, (list, tuple, set, frozenset)):
+            names: list[str] = []
+            seen: set[str] = set()
+            for item in value:
+                cleaned = str(item).strip()
+                if not cleaned or cleaned in seen:
+                    continue
+                seen.add(cleaned)
+                names.append(cleaned)
+            return tuple(names)
+        return parse_trusted_git_workspaces(str(value))
 
     @field_validator("forwarded_allow_ips", mode="before")
     @classmethod
@@ -333,6 +368,9 @@ class DashboardSettings(BaseModel):
                 "NOSTROMO_HQ_CVE_WATCH_CONFIG_FILE", DEFAULT_CVE_WATCH_CONFIG_FILE
             ),
             allowed_hosts=parse_allowed_hosts(os.environ.get("NOSTROMO_HQ_ALLOWED_HOSTS")),
+            trusted_git_workspaces=parse_trusted_git_workspaces(
+                os.environ.get("NOSTROMO_HQ_TRUSTED_GIT_WORKSPACES")
+            ),
             auth_token=_env_optional_str("NOSTROMO_HQ_AUTH_TOKEN"),
             allow_insecure_bind=_env_bool("NOSTROMO_HQ_ALLOW_INSECURE_BIND", default=False),
             ssl_certfile=resolved_ssl_certfile,

@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from nostromo_hq.collectors._git_trust import GIT_HARDENING_FLAGS
 from nostromo_hq.collectors.workspaces import MAX_DIRTY_FILES, collect_workspaces
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import DirtyFileEntry
@@ -47,10 +48,11 @@ def test_collect_workspaces_comprehensive(tmp_path: Path, monkeypatch: pytest.Mo
     def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         assert cmd[0] == "git"
         assert cmd[1] == "-C"
+        assert tuple(cmd[3 : 3 + len(GIT_HARDENING_FLAGS)]) == GIT_HARDENING_FLAGS
         assert kwargs.get("shell", False) is False
 
         repo_name = Path(cmd[2]).name
-        subcmd = cmd[3:]
+        subcmd = cmd[3 + len(GIT_HARDENING_FLAGS) :]
 
         if repo_name == "alpha-clean":
             if subcmd[:2] == ["symbolic-ref", "--short"]:
@@ -247,7 +249,8 @@ def test_collect_workspaces_porcelain_parsing_and_exotic_statuses(
     )
 
     def fake_run(cmd: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
-        subcmd = cmd[3:]
+        assert tuple(cmd[3 : 3 + len(GIT_HARDENING_FLAGS)]) == GIT_HARDENING_FLAGS
+        subcmd = cmd[3 + len(GIT_HARDENING_FLAGS) :]
         if subcmd[:2] == ["symbolic-ref", "--short"]:
             return subprocess.CompletedProcess(cmd, 0, "main\n", "")
         if subcmd[:2] == ["status", "--porcelain"]:
@@ -298,7 +301,8 @@ def test_collect_workspaces_caps_dirty_files_at_50_preserving_total_count(
     porcelain_lines = [f" M src/file_{idx:03d}.py" for idx in range(total_dirty)]
 
     def fake_run(cmd: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
-        subcmd = cmd[3:]
+        assert tuple(cmd[3 : 3 + len(GIT_HARDENING_FLAGS)]) == GIT_HARDENING_FLAGS
+        subcmd = cmd[3 + len(GIT_HARDENING_FLAGS) :]
         if subcmd[:2] == ["symbolic-ref", "--short"]:
             return subprocess.CompletedProcess(cmd, 0, "feat/bulk\n", "")
         if subcmd[:2] == ["status", "--porcelain"]:
@@ -333,7 +337,8 @@ def test_collect_workspaces_git_status_failure_defaults_dirty_files_empty(
     (workspace / "broken-status" / ".git").mkdir(parents=True)
 
     def fake_run(cmd: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
-        subcmd = cmd[3:]
+        assert tuple(cmd[3 : 3 + len(GIT_HARDENING_FLAGS)]) == GIT_HARDENING_FLAGS
+        subcmd = cmd[3 + len(GIT_HARDENING_FLAGS) :]
         if subcmd[:2] == ["symbolic-ref", "--short"]:
             return subprocess.CompletedProcess(cmd, 0, "main\n", "")
         if subcmd[:2] == ["status", "--porcelain"]:
