@@ -190,17 +190,30 @@ def _prune_uploads_dir(
         raise UberAgentError(507, "Unable to free enough upload storage.")
 
 
-def _atomic_write_bytes(path: Path, data: bytes) -> None:
-    """Atomically persist bytes to path using a same-directory temp file and os.replace."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+def _atomic_write_bytes(path: Path, data: bytes, *, mode: int = 0o600) -> None:
+    """Atomically persist bytes to path with strict permissions, rejecting symlinks."""
+    if path.parent.is_symlink() or path.is_symlink():
+        raise UberAgentError(400, "Symlinks are not permitted in Uber Agent storage.")
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(path.parent, 0o700)
     tmp_path = path.parent / f".{path.name}.tmp.{os.getpid()}.{uuid.uuid4().hex}"
+    fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
     try:
-        tmp_path.write_bytes(data)
+        try:
+            handle = os.fdopen(fd, "wb")
+        except Exception:
+            with contextlib.suppress(OSError):
+                os.close(fd)
+            raise
+        with handle:
+            handle.write(data)
+        os.chmod(tmp_path, mode)
+        if path.is_symlink():
+            raise UberAgentError(400, "Symlinks are not permitted in Uber Agent storage.")
         os.replace(tmp_path, path)
     finally:
-        if tmp_path.exists():
-            with contextlib.suppress(OSError):
-                tmp_path.unlink()
+        with contextlib.suppress(FileNotFoundError, OSError):
+            tmp_path.unlink()
 
 
 def _resolve_agy_binary(settings: DashboardSettings) -> str:

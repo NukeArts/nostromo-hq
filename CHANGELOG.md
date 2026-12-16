@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.21.4] — 2026-12-16
+
+### Fixed
+- **Harden Active Uber Agent Chat State & Upload File Permissions (`TKT-0375`):** Hardened `_atomic_write_bytes()` in `src/nostromo_hq/collectors/uber_agent_io.py` to reject symlinks on `path` and `path.parent`, enforce `0o700` parent directory permissions and `0o600` file permissions via `os.open(..., os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)` + `os.chmod()` regardless of process umask, and added `UMask=0077` under `[Service]` in `deploy/systemd/nostromo-hq.service`.
+
 ## [v0.21.3] — 2026-12-16
 
 ### Fixed

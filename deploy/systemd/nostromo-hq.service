@@ -14,6 +14,7 @@ EnvironmentFile=%h/.config/nostromo/hq.env
 ExecStart=%h/.local/bin/nostromo-hq --host 127.0.0.1 --port 8080
 Restart=on-failure
 RestartSec=3
+UMask=0077
 PrivateTmp=yes
 NoNewPrivileges=yes
 
