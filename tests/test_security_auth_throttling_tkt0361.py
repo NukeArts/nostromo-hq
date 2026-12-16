@@ -202,10 +202,10 @@ def test_concurrent_auth_session_requests_respect_max_failures(
             assert "set-cookie" not in res.headers
 
 
-def test_authenticated_session_and_bearer_not_locked_out_on_protected_routes(
+def test_rate_limited_ip_blocks_valid_session_and_bearer_until_window_expires(
     tmp_path: Path,
 ) -> None:
-    """Valid session cookies and Bearer tokens keep working even when their IP is rate-limited."""
+    """Rate-limited IPs receive 429 even with valid session/Bearer; recovery preserves session."""
     clear_sessions()
     clock = _FakeClock(3000.0)
     app = _make_auth_app(tmp_path, max_failures=4, clock=clock)
@@ -218,6 +218,10 @@ def test_authenticated_session_and_bearer_not_locked_out_on_protected_routes(
     login_res = authed_client.post("/api/auth/session", json={"token": _STRONG_TOKEN})
     assert login_res.status_code == 204
     assert SESSION_COOKIE_NAME in authed_client.cookies
+
+    # Normal authenticated requests do not accumulate failures or trigger lockouts.
+    for _ in range(10):
+        assert authed_client.get("/api/uber-agent/state").status_code == 200
 
     # Attacker from the same shared IP exhausts the failure bucket.
     for _ in range(2):
@@ -249,15 +253,31 @@ def test_authenticated_session_and_bearer_not_locked_out_on_protected_routes(
     assert int(blocked_bad_cookie.headers["Retry-After"]) >= 1
     assert blocked_bad_cookie.headers.get("Cache-Control") == "no-store"
 
-    # Existing valid session cookie and valid Bearer token are NOT locked out on protected routes.
+    # Valid session cookie and valid Bearer token from the rate-limited IP also get 429
+    # (prevents brute-force token verification oracle on protected endpoints, TKT-0368).
     session_res = authed_client.get("/api/uber-agent/state")
-    assert session_res.status_code == 200
+    assert session_res.status_code == 429
+    assert int(session_res.headers["Retry-After"]) >= 1
+    assert session_res.headers.get("Cache-Control") == "no-store"
 
     bearer_res = attacker_client.get(
         "/api/uber-agent/state",
         headers={"Authorization": f"Bearer {_STRONG_TOKEN}"},
     )
-    assert bearer_res.status_code == 200
+    assert bearer_res.status_code == 429
+    assert int(bearer_res.headers["Retry-After"]) >= 1
+    assert bearer_res.headers.get("Cache-Control") == "no-store"
+
+    # Once the lockout window expires, both the preserved session and Bearer token succeed again.
+    clock.advance(60.0)
+    assert authed_client.get("/api/uber-agent/state").status_code == 200
+    assert (
+        attacker_client.get(
+            "/api/uber-agent/state",
+            headers={"Authorization": f"Bearer {_STRONG_TOKEN}"},
+        ).status_code
+        == 200
+    )
 
 
 def test_protected_route_unauthorized_requests_count_once_then_rate_limit(
@@ -456,11 +476,17 @@ def test_godel_protected_route_root_429_headers_logout_transition_and_concurrent
     assert root_429.headers.get("X-Content-Type-Options") == "nosniff"
     assert root_429.headers.get("X-Frame-Options") == "DENY"
 
-    # Authenticated user can still sign out while IP is rate-limited; revoked cookie then gets 429.
-    assert authed_client.get("/api/uber-agent/state").status_code == 200
+    # Rate-limited IP gets 429 even with valid session cookie, but exempt DELETE logout still works.
+    limited_authed = authed_client.get("/api/uber-agent/state")
+    assert limited_authed.status_code == 429
+    assert limited_authed.headers.get("Cache-Control") == "no-store"
+    assert int(limited_authed.headers["Retry-After"]) == 60
     logout_res = authed_client.delete("/api/auth/session")
     assert logout_res.status_code == 204
     after_logout = authed_client.get("/api/uber-agent/state")
     assert after_logout.status_code == 429
     assert after_logout.headers.get("Cache-Control") == "no-store"
     assert int(after_logout.headers["Retry-After"]) == 60
+    # After window expires, the revoked session cookie is rejected with 401.
+    clock.advance(60.0)
+    assert authed_client.get("/api/uber-agent/state").status_code == 401

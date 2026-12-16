@@ -462,14 +462,13 @@ def _configure_middleware(app: FastAPI, settings: DashboardSettings) -> None:
                 ),
                 path,
             )
-        if (
-            expected_auth_token is not None
-            and not is_auth_exempt_request(request)
-            and not is_authorized_request(request, expected_auth_token)
-        ):
+        if expected_auth_token is not None and not is_auth_exempt_request(request):
             limiter: AuthRateLimiter = app.state.auth_rate_limiter
             client_ip = get_client_ip(request)
-            _, retry_after = limiter.check_attempt(client_ip, lambda: False)
+            authorized, retry_after = limiter.check_attempt(
+                client_ip,
+                lambda: is_authorized_request(request, expected_auth_token),
+            )
             if retry_after is not None:
                 logger.warning(
                     "Rate-limited authentication request from %s to %s "
@@ -480,20 +479,21 @@ def _configure_middleware(app: FastAPI, settings: DashboardSettings) -> None:
                     retry_after,
                 )
                 return _apply_response_headers(rate_limited_response(retry_after), path)
-            logger.warning(
-                "Authentication failed from %s to %s (status=%d)",
-                client_ip,
-                path,
-                status.HTTP_401_UNAUTHORIZED,
-            )
-            return _apply_response_headers(
-                Response(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    content="Authentication required.",
-                    headers={"WWW-Authenticate": "Bearer"},
-                ),
-                path,
-            )
+            if not authorized:
+                logger.warning(
+                    "Authentication failed from %s to %s (status=%d)",
+                    client_ip,
+                    path,
+                    status.HTTP_401_UNAUTHORIZED,
+                )
+                return _apply_response_headers(
+                    Response(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        content="Authentication required.",
+                        headers={"WWW-Authenticate": "Bearer"},
+                    ),
+                    path,
+                )
         response = await call_next(request)
         return _apply_response_headers(response, path)
 

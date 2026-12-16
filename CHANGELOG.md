@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.21.1] — 2026-12-16
+
+### Fixed
+- **Close Authentication Rate-Limiter Bypass on Protected Endpoints (`TKT-0368`):** Moved `is_authorized_request()` inside `AuthRateLimiter.check_attempt()` in `_no_stale_static_cache` (`src/nostromo_hq/app.py`) so rate-limited client IPs receive `429 Too Many Requests` (with `Retry-After` and standard security/cache headers) without running credential verification, eliminating the brute-force token verification oracle while preserving normal authenticated traffic and per-IP isolation.
+
 ### Changed
 - **Deduplicate Inline Backtick-Span Lexer (`TKT-0364`):** Extracted shared `forEachInlineBacktickSpan(text, { onPlain, onCode })` in `src/nostromo_hq/static/js/note-text-parsing.js` and `buildJumpOrFallbackNode(codeText, rawSpan, opts, fallbackFn)` in `src/nostromo_hq/static/js/verdict-format.js`, rewriting `buildInteractiveJumpFragment`, `renderRunNoteTokens`, `renderStructuredInlineTokens`, and `renderBossFrictionTokens` as flat compositions with zero behavior or DOM changes.
 

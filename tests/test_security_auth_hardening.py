@@ -4,18 +4,21 @@ from __future__ import annotations
 
 import logging
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
+from nostromo_hq import app as app_module
 from nostromo_hq.app import create_app, enforce_bind_security
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.security import (
     MIN_AUTH_TOKEN_LEN,
     SESSION_COOKIE_NAME,
     AuthRateLimiter,
+    clear_sessions,
 )
 from tests._test_helpers import make_settings
 
@@ -292,12 +295,14 @@ def test_middleware_rate_limit_shared_across_endpoints_and_isolated_per_ip(
     assert int(res_mw.headers["Retry-After"]) >= 1
     assert res_mw.headers.get("Cache-Control") == "no-store"
 
-    # Already-authorized Bearer requests from the same IP are not locked out on protected routes.
+    # Valid Bearer requests from the rate-limited IP must also return 429 (no token oracle).
     res_mw_valid = attacker.get(
         "/api/uber-agent/state",
         headers={"Authorization": f"Bearer {_STRONG_TOKEN}"},
     )
-    assert res_mw_valid.status_code == 200
+    assert res_mw_valid.status_code == 429
+    assert int(res_mw_valid.headers["Retry-After"]) >= 1
+    assert res_mw_valid.headers.get("Cache-Control") == "no-store"
 
     res_session = attacker.post("/api/auth/session", json={"token": _STRONG_TOKEN})
     assert res_session.status_code == 429
@@ -319,3 +324,311 @@ def test_middleware_rate_limit_shared_across_endpoints_and_isolated_per_ip(
     assert any("10.20.0.99" in m and "/api/uber-agent/state" in m and "401" in m for m in messages)
     assert any("10.20.0.99" in m and "/api/uber-agent/state" in m and "429" in m for m in messages)
     assert all(wrong_bearer not in m and _STRONG_TOKEN not in m for m in messages)
+
+
+def test_middleware_rate_limit_prevents_protected_endpoint_token_oracle(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """TKT-0368: Rate-limited IP gets 429 on valid Bearer/session without running verification."""
+    clear_sessions()
+    clock = _FakeClock(4000.0)
+    app = _make_auth_app(tmp_path, clock=clock)
+    app.state.auth_rate_limiter = AuthRateLimiter(max_failures=3, window_seconds=60.0, clock=clock)
+
+    real_is_authorized = app_module.is_authorized_request
+    auth_check_calls = 0
+
+    def _counting_is_authorized(request: Any, expected_token: str | None) -> bool:
+        nonlocal auth_check_calls
+        auth_check_calls += 1
+        return real_is_authorized(request, expected_token)
+
+    monkeypatch.setattr(app_module, "is_authorized_request", _counting_is_authorized)
+
+    attacker_ip = ("10.40.0.10", 54000)
+    other_ip = ("10.40.0.20", 54001)
+    attacker = TestClient(app, client=attacker_ip)
+    authed_same_ip = TestClient(app, client=attacker_ip)
+    other_client = TestClient(app, client=other_ip)
+
+    # Establish valid sessions on both IPs and confirm normal traffic causes zero lockouts.
+    login_same = authed_same_ip.post("/api/auth/session", json={"token": _STRONG_TOKEN})
+    assert login_same.status_code == 204
+    assert other_client.post("/api/auth/session", json={"token": _STRONG_TOKEN}).status_code == 204
+    for _ in range(5):
+        assert authed_same_ip.get("/api/uber-agent/state").status_code == 200
+        assert (
+            attacker.get(
+                "/api/uber-agent/state",
+                headers={"Authorization": f"Bearer {_STRONG_TOKEN}"},
+            ).status_code
+            == 200
+        )
+    assert app.state.auth_rate_limiter.tracked_ip_count == 0
+
+    # Trip the rate limit from attacker_ip on a protected endpoint; failures return 401 + header.
+    for _ in range(3):
+        bad = attacker.get(
+            "/api/uber-agent/state",
+            headers={"Authorization": "Bearer wrong-token"},
+        )
+        assert bad.status_code == 401
+        assert bad.headers.get("WWW-Authenticate") == "Bearer"
+
+    calls_before_lockout = auth_check_calls
+
+    # Once rate-limited, valid Bearer, invalid Bearer, and valid session cookie all get 429
+    # without invoking is_authorized_request() at all (no token verification oracle).
+    for res in (
+        attacker.get(
+            "/api/uber-agent/state",
+            headers={"Authorization": f"Bearer {_STRONG_TOKEN}"},
+        ),
+        attacker.get(
+            "/api/uber-agent/state",
+            headers={"Authorization": "Bearer still-wrong"},
+        ),
+        authed_same_ip.get("/api/uber-agent/state"),
+    ):
+        assert res.status_code == 429
+        assert int(res.headers["Retry-After"]) == 60
+        assert res.headers.get("Cache-Control") == "no-store"
+        assert res.headers.get("X-Content-Type-Options") == "nosniff"
+        assert res.headers.get("X-Frame-Options") == "DENY"
+
+    assert auth_check_calls == calls_before_lockout
+
+    # Auth-exempt routes remain accessible even from the rate-limited IP.
+    assert attacker.get("/api/health").status_code == 200
+    assert attacker.get("/login").status_code == 200
+
+    # Different, non-rate-limited IP continues to succeed with both Bearer and session cookie.
+    assert other_client.get("/api/uber-agent/state").status_code == 200
+    assert (
+        other_client.get(
+            "/api/uber-agent/state",
+            headers={"Authorization": f"Bearer {_STRONG_TOKEN}"},
+        ).status_code
+        == 200
+    )
+
+    # After the lockout window expires, valid Bearer and preserved session cookie succeed again.
+    clock.advance(60.0)
+    assert authed_same_ip.get("/api/uber-agent/state").status_code == 200
+    assert (
+        attacker.get(
+            "/api/uber-agent/state",
+            headers={"Authorization": f"Bearer {_STRONG_TOKEN}"},
+        ).status_code
+        == 200
+    )
+
+
+def test_godel_rate_limit_blocks_spoofed_forwarded_headers_and_suspicious_exempt_paths(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """GÖDEL: Spoofed proxy headers & suspicious exempt-path variants cannot bypass lockout."""
+    clear_sessions()
+    clock = _FakeClock(4500.0)
+    app = _make_auth_app(tmp_path, clock=clock)
+    app.state.auth_rate_limiter = AuthRateLimiter(max_failures=3, window_seconds=60.0, clock=clock)
+
+    real_is_authorized = app_module.is_authorized_request
+    auth_check_calls = 0
+
+    def _counting_is_authorized(request: Any, expected_token: str | None) -> bool:
+        nonlocal auth_check_calls
+        auth_check_calls += 1
+        return real_is_authorized(request, expected_token)
+
+    monkeypatch.setattr(app_module, "is_authorized_request", _counting_is_authorized)
+
+    attacker = TestClient(app, client=("10.50.0.10", 55000))
+    for _ in range(3):
+        assert (
+            attacker.get(
+                "/api/uber-agent/state",
+                headers={"Authorization": "Bearer bad-token"},
+            ).status_code
+            == 401
+        )
+
+    calls_before_lockout = auth_check_calls
+    valid_auth = {"Authorization": f"Bearer {_STRONG_TOKEN}"}
+
+    # Spoofed forwarding headers must NOT reset client IP or invoke token verification.
+    spoofed_res = attacker.get(
+        "/api/uber-agent/state",
+        headers={
+            **valid_auth,
+            "X-Forwarded-For": "203.0.113.99",
+            "X-Real-IP": "203.0.113.100",
+            "Forwarded": "for=203.0.113.101",
+        },
+    )
+    assert spoofed_res.status_code == 429
+
+    # Suspicious path-encoding, unsafe method on exempt read path, and protected HTML routes
+    # must all return 429 with Cache-Control: no-store + full security headers.
+    probed_responses = [
+        spoofed_res,
+        attacker.post("/api/health", headers=valid_auth),
+        attacker.get("/api/health%2f", headers=valid_auth),
+        attacker.get("/static/../api/uber-agent/state", headers=valid_auth),
+        attacker.get("/", headers=valid_auth),
+        attacker.get("/agent-specs", headers=valid_auth),
+    ]
+    for res in probed_responses:
+        assert res.status_code == 429
+        assert int(res.headers["Retry-After"]) == 60
+        assert res.headers.get("Cache-Control") == "no-store"
+        assert res.headers.get("X-Content-Type-Options") == "nosniff"
+        assert res.headers.get("X-Frame-Options") == "DENY"
+        assert res.headers.get("Referrer-Policy") == "no-referrer"
+        assert res.headers.get("Permissions-Policy") == "camera=(), microphone=(), geolocation=()"
+        assert res.headers.get("Content-Security-Policy")
+
+    assert auth_check_calls == calls_before_lockout
+
+
+def test_godel_sub_threshold_failures_plus_heavy_valid_traffic_and_partial_window_expiry(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """GÖDEL: Sub-threshold failures + heavy valid traffic never self-lock; partial expiry works."""
+    clear_sessions()
+    clock = _FakeClock(5000.0)
+    app = _make_auth_app(tmp_path, clock=clock)
+    app.state.auth_rate_limiter = AuthRateLimiter(max_failures=3, window_seconds=60.0, clock=clock)
+
+    real_is_authorized = app_module.is_authorized_request
+    auth_check_calls = 0
+
+    def _counting_is_authorized(request: Any, expected_token: str | None) -> bool:
+        nonlocal auth_check_calls
+        auth_check_calls += 1
+        return real_is_authorized(request, expected_token)
+
+    monkeypatch.setattr(app_module, "is_authorized_request", _counting_is_authorized)
+
+    shared_ip = ("10.50.0.20", 55001)
+    bearer_client = TestClient(app, client=shared_ip)
+    session_client = TestClient(app, client=shared_ip)
+    login_res = session_client.post("/api/auth/session", json={"token": _STRONG_TOKEN})
+    assert login_res.status_code == 204
+
+    # Record max_failures - 1 failures at t=5000.0.
+    for _ in range(2):
+        assert (
+            bearer_client.get(
+                "/api/uber-agent/state",
+                headers={"Authorization": "Bearer bad-token"},
+            ).status_code
+            == 401
+        )
+
+    # Heavy valid traffic (Bearer + session) must never accumulate failures or trigger lockout.
+    for _ in range(25):
+        assert session_client.get("/api/uber-agent/state").status_code == 200
+        assert (
+            bearer_client.get(
+                "/api/uber-agent/state",
+                headers={"Authorization": f"Bearer {_STRONG_TOKEN}"},
+            ).status_code
+            == 200
+        )
+
+    # Advance 30s and trip the 3rd failure at t=5030.0.
+    clock.advance(30.0)
+    assert (
+        bearer_client.get(
+            "/api/uber-agent/state",
+            headers={"Authorization": "Bearer bad-token"},
+        ).status_code
+        == 401
+    )
+
+    calls_before_lockout = auth_check_calls
+    locked_30 = bearer_client.get(
+        "/api/uber-agent/state",
+        headers={"Authorization": f"Bearer {_STRONG_TOKEN}"},
+    )
+    assert locked_30.status_code == 429
+    assert int(locked_30.headers["Retry-After"]) == 30
+
+    # At t=5059.5 (0.5s before oldest failures expire), still locked with Retry-After=1.
+    clock.advance(29.5)
+    locked_1 = session_client.get("/api/uber-agent/state")
+    assert locked_1.status_code == 429
+    assert int(locked_1.headers["Retry-After"]) == 1
+    assert auth_check_calls == calls_before_lockout
+
+    # At t=5060.0, the two t=5000.0 failures expire (only 1 remains at t=5030.0) -> immediate 200.
+    clock.advance(0.5)
+    assert session_client.get("/api/uber-agent/state").status_code == 200
+    assert (
+        bearer_client.get(
+            "/api/uber-agent/state",
+            headers={"Authorization": f"Bearer {_STRONG_TOKEN}"},
+        ).status_code
+        == 200
+    )
+
+
+def test_godel_concurrent_valid_and_invalid_burst_never_exceeds_max_failures(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """GÖDEL: Concurrent mixed valid/invalid burst never exceeds max_failures 401s or leaks."""
+    clear_sessions()
+    clock = _FakeClock(6000.0)
+    app = _make_auth_app(tmp_path, clock=clock)
+    app.state.auth_rate_limiter = AuthRateLimiter(max_failures=3, window_seconds=60.0, clock=clock)
+
+    real_is_authorized = app_module.is_authorized_request
+    auth_check_calls = 0
+    calls_lock = threading.Lock()
+
+    def _counting_is_authorized(request: Any, expected_token: str | None) -> bool:
+        nonlocal auth_check_calls
+        with calls_lock:
+            auth_check_calls += 1
+        return real_is_authorized(request, expected_token)
+
+    monkeypatch.setattr(app_module, "is_authorized_request", _counting_is_authorized)
+
+    shared_ip = ("10.50.0.30", 55002)
+    barrier = threading.Barrier(12)
+
+    def _send(use_valid: bool) -> int:
+        token = _STRONG_TOKEN if use_valid else "wrong-concurrent-token"
+        with TestClient(app, client=shared_ip) as client:
+            barrier.wait(timeout=10.0)
+            res = client.get(
+                "/api/uber-agent/state",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            return res.status_code
+
+    # 8 invalid + 4 valid requests racing concurrently from the same IP.
+    flags = [False] * 8 + [True] * 4
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        statuses = list(pool.map(_send, flags))
+
+    assert statuses.count(401) == 3
+    assert statuses.count(429) >= 5
+    assert set(statuses) <= {200, 401, 429}
+
+    # After the burst, the IP is definitively locked out: valid Bearer gets 429 with 0 auth calls.
+    calls_after_burst = auth_check_calls
+    with TestClient(app, client=shared_ip) as probe:
+        res = probe.get(
+            "/api/uber-agent/state",
+            headers={"Authorization": f"Bearer {_STRONG_TOKEN}"},
+        )
+        assert res.status_code == 429
+        assert int(res.headers["Retry-After"]) == 60
+        assert res.headers.get("Cache-Control") == "no-store"
+    assert auth_check_calls == calls_after_burst
