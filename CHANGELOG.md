@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.17.0] — 2026-12-16
+
+### Added
+- **Design Studio Phase 1 — Anti-AI-Slop Art Director, Breakout Axes & Fleet Re-Run API (`TKT-0336`):** Extended `.design/BRAND.md` frontmatter and Design Studio request/response models with structured breakout axes (`archetype`, `boldness`, `composition`, `shape_language`, `depth_and_shadow`, `surface_material`, `typography_voice`, plus backwards-compatible `layout_rhythm`), upgraded the Design Studio chat prompt with Anti-AI-Slop Art Director rules and self-hosted `.woff2` font guidance, and added `GET /api/design/fleet-candidates` and `POST /api/design/fleet-rerun` for workspace UI-eligibility scanning and deduplicated restyle ticket queueing.
+
 ## [v0.16.0] — 2026-12-16
 
 ### Added

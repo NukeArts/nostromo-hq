@@ -15,6 +15,7 @@ from urllib.parse import urlparse
 from nostromo_hq.collectors.design_studio_common import (
     _HEX_COLOR_RE,
     _JSON_FENCE_RE,
+    BRAND_AXIS_KEYS,
     DEFAULT_DESIGN_CHAT_TIMEOUT_SECONDS,
     MAX_CHAT_STDOUT_BYTES,
     MOOD_PRESET_DEFAULTS,
@@ -108,6 +109,32 @@ def _preset_for_mood(mood: str, default_theme: DesignTheme) -> dict[str, Any]:
     return MOOD_PRESET_DEFAULTS["dark-studio"]
 
 
+_ANTI_SLOP_ART_DIRECTOR_RULES: tuple[str, ...] = (
+    "ANTI-AI-SLOP ART DIRECTOR MANDATE (grounded in ~/.gemini/workflows/anti-slop-playbook.md):",
+    "- Actively REJECT generic AI-slop templates: default Inter-only monotony, purple-to-cyan "
+    "gradients, uniform nested card grids, glowing neon glass blobs, and the 'enterprise "
+    "spaceship cockpit' skeleton (heavy top bar + 4 equal KPI boxes + bordered dark cards).",
+    "- Design the COMPLETE visual picture — composition, silhouettes/shape_language, "
+    "lighting/depth_and_shadow, surface_material, and expressive typography — never a "
+    "color-only palette swap.",
+    "- Require REAL self-hosted .woff2 font pairings bundled under static/fonts/ (or "
+    "extension/fonts/ for browser extensions) with explicit @font-face + font-display: swap; "
+    "pair distinct display, body, and mono voices (never fake external font stacks).",
+    "- Preserve daily human ergonomics: WCAG AA >= 4.5:1 contrast, tabular-nums on live metrics, "
+    "0px hover CLS, native modal scrolling, and clean 390x844 mobile ergonomics.",
+)
+
+
+def _extract_selected_axes(payload: DesignChatRequest) -> dict[str, str]:
+    """Collect active breakout axis selections from a DesignChatRequest."""
+    axes: dict[str, str] = {}
+    for key in BRAND_AXIS_KEYS:
+        raw = getattr(payload, key, "")
+        if isinstance(raw, str) and raw.strip():
+            axes[key] = raw.strip()
+    return axes
+
+
 def _synthesize_brand_markdown(
     *,
     project_name: str,
@@ -119,17 +146,29 @@ def _synthesize_brand_markdown(
     style_rules: list[str],
     example_urls: list[str],
     ref_filenames: list[str],
+    axes: dict[str, str] | None = None,
 ) -> str:
     """Build a crisp, ready-to-save .design/BRAND.md document from structured proposal fields."""
     swatches_line = ", ".join(f"`{hx}`" for hx in palette_hexes)
     rules_md = "\n".join(f"- {rule}" for rule in style_rules)
-    lines = [
+    frontmatter_lines = [
         "---",
         "mode: custom",
         f"default_theme: {default_theme}",
         "user_theme_switch: true",
         f"mood: {mood_label}",
-        "---",
+    ]
+    if axes:
+        for key in BRAND_AXIS_KEYS:
+            val = axes.get(key)
+            if isinstance(val, str):
+                sanitized = _sanitize_inline_text(val, max_len=64)
+                if sanitized:
+                    frontmatter_lines.append(f"{key}: {sanitized}")
+    frontmatter_lines.append("---")
+
+    lines = [
+        *frontmatter_lines,
         "",
         f"# Brand Brief — {project_name}",
         "",
@@ -139,8 +178,10 @@ def _synthesize_brand_markdown(
         f"- **Core Swatches:** {swatches_line}",
         f"- **Default Lighting:** `{default_theme}`",
         "",
-        "## Typography",
+        "## Typography & Self-Hosted Fonts",
         f"- {typography}",
+        "- Bundle self-hosted `.woff2` files in `static/fonts/` (or `extension/fonts/`) with "
+        "`@font-face` + `font-display: swap` (zero silent system fallbacks).",
         "",
         "## Style Rules",
         rules_md or "- Maintain WCAG AA >= 4.5:1 contrast across all surfaces and controls.",
@@ -161,18 +202,27 @@ def _build_design_chat_prompt(
     validated_urls: list[str],
     ref_paths: list[Path],
 ) -> str:
-    """Build a compact read-only UI Designer consultation prompt for agy."""
+    """Build a compact read-only Anti-AI-Slop Art Director consultation prompt for agy."""
     preset = _preset_for_mood(payload.mood, payload.default_theme)
     mood_label = _sanitize_inline_text(payload.mood or preset["label"], max_len=80)
     vibe_note = _sanitize_inline_text(payload.vibe_note, max_len=400)
+    selected_axes = _extract_selected_axes(payload)
 
     lines = [
-        "You are a concise, opinionated UI/Brand Designer consulting inside nostromo-hq.",
+        "You are an opinionated Anti-AI-Slop Art Director & UI Designer consulting in nostromo-hq.",
         "IMPORTANT: Read-only consultation only. Do NOT modify any files or fetch external URLs.",
+        "",
+        *_ANTI_SLOP_ART_DIRECTOR_RULES,
+        "",
         f"Project: {project_name}",
         f"Selected Mood: {mood_label}",
         f"Preferred Default Theme: {payload.default_theme}",
     ]
+    if selected_axes:
+        lines.append("Selected Breakout Axes (honor and persist in BRAND.md frontmatter):")
+        for key in BRAND_AXIS_KEYS:
+            if key in selected_axes:
+                lines.append(f"- {key}: {selected_axes[key]}")
     if vibe_note:
         lines.append(f"User Vibe Note: {vibe_note}")
     if validated_urls:
@@ -198,15 +248,17 @@ def _build_design_chat_prompt(
             "",
             "Respond ONLY with a single JSON object (no surrounding commentary) matching:",
             "{",
-            '  "reply": "2-4 crisp sentences addressing the user request and explaining choices",',
+            '  "reply": "2-4 crisp sentences proposing whole-picture form, silhouette, lighting, '
+            'and typography choices",',
             '  "proposal": {',
             '    "palette_hexes": ["#Canvas", "#Surface", "#Ink", "#Accent"],',
-            '    "typography": "Display / Body font pairing",',
+            '    "typography": "Display / Body / Mono self-hosted .woff2 pairing",',
             '    "mood_summary": "1-2 sentence aesthetic character summary",',
-            '    "style_rules": ["Concise rule 1", "Concise rule 2", "Concise rule 3"],',
+            '    "style_rules": ["Concise rule on composition/shape/shadow/self-hosted .woff2"],',
             '    "default_theme": "dark or light",',
             '    "brand_markdown": "Complete ready-to-save .design/BRAND.md with YAML '
-            'frontmatter (mode: custom, default_theme: dark|light)"',
+            "frontmatter (mode: custom, default_theme, archetype, boldness, composition, "
+            'shape_language, depth_and_shadow, surface_material, typography_voice)"',
             "  }",
             "}",
         ]
@@ -317,6 +369,7 @@ def _build_parsed_design_response(
             style_rules=style_rules,
             example_urls=validated_urls,
             ref_filenames=ref_filenames,
+            axes=_extract_selected_axes(payload),
         )
     )
     return DesignChatResponse(
@@ -381,6 +434,7 @@ def _build_fallback_design_response(
             style_rules=style_rules,
             example_urls=validated_urls,
             ref_filenames=ref_filenames,
+            axes=_extract_selected_axes(payload),
         )
     )
     return DesignChatResponse(

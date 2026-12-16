@@ -251,6 +251,7 @@ def test_read_only_routes_only(tmp_path: Path) -> None:
         "/api/uber-agent/ide-sync/toggle",
         "/api/projects/{project_name}/design/refs",
         "/api/projects/{project_name}/design/chat",
+        "/api/design/fleet-rerun",
         "/api/projects/{project_name}/git/stash",
         "/api/projects/{project_name}/git/discard",
         "/api/projects/{project_name}/security-audit",

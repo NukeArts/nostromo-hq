@@ -19,6 +19,10 @@ from nostromo_hq.collectors.dependencies import (
     collect_dependencies,
     filter_dependencies_payload,
 )
+from nostromo_hq.collectors.design_fleet_rerun import (
+    collect_design_fleet_candidates,
+    run_design_fleet_rerun,
+)
 from nostromo_hq.collectors.design_studio import (
     DEFAULT_DESIGN_CHAT_TIMEOUT_SECONDS,
     DesignChatRunner,
@@ -137,6 +141,7 @@ __all__ = [
     "collect_autopilot_status",
     "collect_containers",
     "collect_dependencies",
+    "collect_design_fleet_candidates",
     "collect_ide_live_session",
     "collect_metrics",
     "collect_metrics_llm_correlation",
@@ -174,6 +179,7 @@ __all__ = [
     "restore_project",
     "save_power_profile",
     "run_design_chat",
+    "run_design_fleet_rerun",
     "run_project_git_action",
     "save_project_brand",
     "save_project_design_ref",

@@ -7,10 +7,12 @@ from fastapi.responses import FileResponse
 
 from nostromo_hq.collectors import (
     DesignChatRunner,
+    collect_design_fleet_candidates,
     delete_project_design_ref,
     get_project_design,
     resolve_project_design_ref,
     run_design_chat,
+    run_design_fleet_rerun,
     save_project_brand,
     save_project_design_ref,
 )
@@ -20,6 +22,9 @@ from nostromo_hq.models import (
     DesignBrandSaveResponse,
     DesignChatRequest,
     DesignChatResponse,
+    DesignFleetCandidatesResponse,
+    DesignFleetRerunRequest,
+    DesignFleetRerunResponse,
     DesignRefDeleteResponse,
     DesignRefImage,
     ProjectDesignConfig,
@@ -97,3 +102,11 @@ def register_design_studio_routes(
         payload: DesignBrandSaveRequest,
     ) -> DesignBrandSaveResponse:
         return save_project_brand(settings, project_name, payload)
+
+    @app.get("/api/design/fleet-candidates", response_model=DesignFleetCandidatesResponse)
+    def get_design_fleet_candidates() -> DesignFleetCandidatesResponse:
+        return collect_design_fleet_candidates(settings)
+
+    @app.post("/api/design/fleet-rerun", response_model=DesignFleetRerunResponse)
+    def post_design_fleet_rerun(payload: DesignFleetRerunRequest) -> DesignFleetRerunResponse:
+        return run_design_fleet_rerun(settings, payload)

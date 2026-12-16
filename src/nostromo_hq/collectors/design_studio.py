@@ -17,6 +17,7 @@ from nostromo_hq.collectors.design_studio_common import (
     _EXT_TO_CANONICAL_MEDIA,
     _MEDIA_TYPE_BY_EXT,
     _STEM_SANITIZE_RE,
+    BRAND_AXIS_KEYS,
     DEFAULT_DESIGN_CHAT_TIMEOUT_SECONDS,
     MAX_BRAND_FILE_BYTES,
     MAX_REF_IMAGES,
@@ -31,6 +32,7 @@ from nostromo_hq.collectors.design_studio_common import (
     _resolve_safe_project,
     _validate_ref_filename,
     build_pragmatic_light_brand_markdown,
+    parse_brand_axes,
     summarize_project_design,
 )
 from nostromo_hq.collectors.tickets import TicketsServiceError, create_ticket
@@ -116,6 +118,7 @@ def get_project_design(settings: DashboardSettings, project_name: str) -> Projec
         raise DesignStudioError(500, f"Failed to read .design/BRAND.md: {exc}") from exc
 
     mode, default_theme, user_theme_switch = _parse_brand_metadata(markdown)
+    axes = parse_brand_axes(markdown)
     return ProjectDesignConfig(
         project=safe_name,
         mode=mode,
@@ -124,6 +127,14 @@ def get_project_design(settings: DashboardSettings, project_name: str) -> Projec
         has_brand_file=True,
         brand_markdown=markdown,
         refs=refs,
+        archetype=axes["archetype"],
+        boldness=axes["boldness"],
+        composition=axes["composition"],
+        layout_rhythm=axes["layout_rhythm"],
+        shape_language=axes["shape_language"],
+        depth_and_shadow=axes["depth_and_shadow"],
+        surface_material=axes["surface_material"],
+        typography_voice=axes["typography_voice"],
     )
 
 
@@ -418,7 +429,23 @@ def save_project_brand(
             raise DesignStudioError(400, "Symlinked .design/BRAND.md is not allowed.")
         if brand_path.exists() and not brand_path.is_file():
             raise DesignStudioError(400, "Invalid .design/BRAND.md path.")
-        normalized_markdown = _normalize_custom_brand_markdown(markdown, payload.default_theme)
+        explicit_axes: dict[str, str] = {}
+        for axis_key in BRAND_AXIS_KEYS:
+            if axis_key in payload.model_fields_set:
+                val = getattr(payload, axis_key, "")
+                if isinstance(val, str) and val.strip():
+                    explicit_axes[axis_key] = val.strip()
+        if (
+            "composition" not in explicit_axes
+            and "layout_rhythm" in payload.model_fields_set
+            and payload.composition
+        ):
+            explicit_axes["composition"] = payload.composition
+        normalized_markdown = _normalize_custom_brand_markdown(
+            markdown,
+            payload.default_theme,
+            axes=explicit_axes or None,
+        )
         try:
             _atomic_write_bytes(brand_path, normalized_markdown.encode("utf-8"))
         except OSError as exc:

@@ -16,6 +16,64 @@ UberAgentRole = Literal["user", "assistant"]
 SystemSpanState = Literal["busy_full", "busy_partial", "idle"]
 DesignMode = Literal["pragmatic", "custom"]
 DesignTheme = Literal["dark", "light"]
+DesignArchetype = Literal[
+    "swiss-hardware",
+    "editorial-print",
+    "neo-brutalist-poster",
+    "japanese-minimal",
+    "obsidian-instrument",
+    "soft-sculptural",
+    "cassette-futurism",
+    "warm-atelier",
+    "technical-blueprint",
+    "custom",
+    "",
+]
+DesignBoldness = Literal["restrained", "distinctive", "experimental"]
+DesignComposition = Literal[
+    "boxless-editorial",
+    "floating-object",
+    "asymmetric-split",
+    "swiss-grid",
+    "",
+]
+DesignShapeLanguage = Literal[
+    "razor-sharp",
+    "sculptural-organic",
+    "machined-hardware",
+    "borderless-flow",
+    "",
+]
+DesignDepthAndShadow = Literal[
+    "hard-offset",
+    "warm-diffused",
+    "recessed-tactile",
+    "flat-hairline",
+    "specular-glass",
+    "",
+]
+DesignSurfaceMaterial = Literal[
+    "matte-paper",
+    "warm-ceramic",
+    "brushed-chassis",
+    "ink-print",
+    "deep-obsidian",
+    "hairline-flat",
+    "matte-hardware",
+    "layered-paper",
+    "brutalist-ink",
+    "",
+]
+DesignTypographyVoice = Literal[
+    "editorial-serif-sans",
+    "swiss-grotesk-mono",
+    "sculptural-display",
+    "poetic-serif",
+    "technical-mono",
+    "expressive-display",
+    "",
+]
+DesignFleetRerunStatus = Literal["queued", "updated", "skipped", "error"]
 
 
 def _reject_bool_uptime(value: Any) -> Any:

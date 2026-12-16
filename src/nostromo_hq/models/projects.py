@@ -2,16 +2,35 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from nostromo_hq.models._types import (
     CollectorStatus,
+    DesignArchetype,
+    DesignBoldness,
+    DesignComposition,
+    DesignDepthAndShadow,
+    DesignFleetRerunStatus,
     DesignMode,
+    DesignShapeLanguage,
+    DesignSurfaceMaterial,
     DesignTheme,
+    DesignTypographyVoice,
 )
 from nostromo_hq.models.agents import TicketSummary
+
+_VALID_COMPOSITIONS: frozenset[str] = frozenset(
+    val for val in get_args(DesignComposition) if isinstance(val, str) and val
+)
+
+
+def _validate_single_line_axis(value: str) -> str:
+    """Reject newlines and ASCII control characters in free-form frontmatter axis fields."""
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        raise ValueError("Value must be single-line without control characters.")
+    return value.strip()
 
 
 class LastCommit(BaseModel):
@@ -223,6 +242,14 @@ class ProjectDesignConfig(BaseModel):
     brand_path: str = ".design/BRAND.md"
     brand_markdown: str = ""
     refs: list[DesignRefImage] = Field(default_factory=list)
+    archetype: DesignArchetype = ""
+    boldness: DesignBoldness = "distinctive"
+    composition: DesignComposition = ""
+    layout_rhythm: str = ""
+    shape_language: DesignShapeLanguage = ""
+    depth_and_shadow: DesignDepthAndShadow = ""
+    surface_material: DesignSurfaceMaterial = ""
+    typography_voice: DesignTypographyVoice = ""
 
 
 class DesignRefDeleteResponse(BaseModel):
@@ -264,6 +291,25 @@ class DesignChatRequest(BaseModel):
     messages: list[DesignChatMessage] = Field(default_factory=list, max_length=30)
     draft_brand: str = Field(default="", max_length=40000)
     default_theme: DesignTheme = "dark"
+    archetype: DesignArchetype = ""
+    boldness: DesignBoldness = "distinctive"
+    composition: DesignComposition = ""
+    layout_rhythm: str = Field(default="", max_length=64)
+    shape_language: DesignShapeLanguage = ""
+    depth_and_shadow: DesignDepthAndShadow = ""
+    surface_material: DesignSurfaceMaterial = ""
+    typography_voice: DesignTypographyVoice = ""
+
+    @field_validator("layout_rhythm")
+    @classmethod
+    def _validate_layout_rhythm(cls, value: str) -> str:
+        return _validate_single_line_axis(value)
+
+    @model_validator(mode="after")
+    def _sync_legacy_layout_rhythm(self) -> DesignChatRequest:
+        if not self.composition and self.layout_rhythm in _VALID_COMPOSITIONS:
+            self.composition = self.layout_rhythm  # type: ignore[assignment]
+        return self
 
 
 class DesignChatResponse(BaseModel):
@@ -283,6 +329,25 @@ class DesignBrandSaveRequest(BaseModel):
     default_theme: DesignTheme = "dark"
     brand_markdown: str = Field(default="", max_length=65536)
     create_restyle_ticket: bool = False
+    archetype: DesignArchetype = ""
+    boldness: DesignBoldness = "distinctive"
+    composition: DesignComposition = ""
+    layout_rhythm: str = Field(default="", max_length=64)
+    shape_language: DesignShapeLanguage = ""
+    depth_and_shadow: DesignDepthAndShadow = ""
+    surface_material: DesignSurfaceMaterial = ""
+    typography_voice: DesignTypographyVoice = ""
+
+    @field_validator("layout_rhythm")
+    @classmethod
+    def _validate_layout_rhythm(cls, value: str) -> str:
+        return _validate_single_line_axis(value)
+
+    @model_validator(mode="after")
+    def _sync_legacy_layout_rhythm(self) -> DesignBrandSaveRequest:
+        if not self.composition and self.layout_rhythm in _VALID_COMPOSITIONS:
+            self.composition = self.layout_rhythm  # type: ignore[assignment]
+        return self
 
 
 class DesignBrandSaveResponse(BaseModel):
@@ -291,3 +356,117 @@ class DesignBrandSaveResponse(BaseModel):
     design: ProjectDesignConfig
     created_ticket: TicketSummary | None = None
     ticket_error: str | None = None
+
+
+class DesignFleetCandidate(BaseModel):
+    """UI-eligibility and domain recommendation summary for a workspace project."""
+
+    project: str
+    eligible: bool
+    skip_reason: str | None = None
+    ui_signals: list[str] = Field(default_factory=list)
+    current_mode: DesignMode = "pragmatic"
+    current_default_theme: DesignTheme = "dark"
+    current_archetype: DesignArchetype = ""
+    recommended_archetype: DesignArchetype = ""
+    recommended_boldness: DesignBoldness = "distinctive"
+    recommended_default_theme: DesignTheme = "light"
+    has_refs: bool = False
+    refs_count: int = 0
+
+
+class DesignFleetCandidatesResponse(BaseModel):
+    """Response model for GET /api/design/fleet-candidates."""
+
+    candidates: list[DesignFleetCandidate] = Field(default_factory=list)
+    eligible_count: int = 0
+    skipped_count: int = 0
+    total_count: int = 0
+
+
+class DesignFleetRerunProjectOverride(BaseModel):
+    """Optional per-project breakout overrides for POST /api/design/fleet-rerun."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    project: str = Field(min_length=1, max_length=128)
+    archetype: DesignArchetype = ""
+    boldness: DesignBoldness | None = None
+    default_theme: DesignTheme | None = None
+    composition: DesignComposition = ""
+    layout_rhythm: str = Field(default="", max_length=64)
+    shape_language: DesignShapeLanguage = ""
+    depth_and_shadow: DesignDepthAndShadow = ""
+    surface_material: DesignSurfaceMaterial = ""
+    typography_voice: DesignTypographyVoice = ""
+    brand_markdown: str = Field(default="", max_length=65536)
+
+    @field_validator("layout_rhythm")
+    @classmethod
+    def _validate_layout_rhythm(cls, value: str) -> str:
+        return _validate_single_line_axis(value)
+
+    @model_validator(mode="after")
+    def _sync_legacy_layout_rhythm(self) -> DesignFleetRerunProjectOverride:
+        if not self.composition and self.layout_rhythm in _VALID_COMPOSITIONS:
+            self.composition = self.layout_rhythm  # type: ignore[assignment]
+        return self
+
+
+class DesignFleetRerunRequest(BaseModel):
+    """Request payload for POST /api/design/fleet-rerun."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    projects: list[str] = Field(default_factory=list, max_length=64)
+    overrides: list[DesignFleetRerunProjectOverride] = Field(default_factory=list, max_length=64)
+    archetype: DesignArchetype = ""
+    boldness: DesignBoldness = "distinctive"
+    default_theme: DesignTheme | None = None
+    composition: DesignComposition = ""
+    layout_rhythm: str = Field(default="", max_length=64)
+    shape_language: DesignShapeLanguage = ""
+    depth_and_shadow: DesignDepthAndShadow = ""
+    surface_material: DesignSurfaceMaterial = ""
+    typography_voice: DesignTypographyVoice = ""
+    create_tickets: bool = True
+    overnight: bool = False
+    dry_run: bool = False
+
+    @field_validator("layout_rhythm")
+    @classmethod
+    def _validate_layout_rhythm(cls, value: str) -> str:
+        return _validate_single_line_axis(value)
+
+    @model_validator(mode="after")
+    def _sync_legacy_layout_rhythm(self) -> DesignFleetRerunRequest:
+        if not self.composition and self.layout_rhythm in _VALID_COMPOSITIONS:
+            self.composition = self.layout_rhythm  # type: ignore[assignment]
+        return self
+
+
+class DesignFleetRerunItem(BaseModel):
+    """Per-project outcome for POST /api/design/fleet-rerun."""
+
+    project: str
+    status: DesignFleetRerunStatus
+    archetype: DesignArchetype = ""
+    boldness: DesignBoldness = "distinctive"
+    default_theme: DesignTheme = "dark"
+    brand_written: bool = False
+    refs_preserved: int = 0
+    ticket_id: str | None = None
+    existing_ticket_id: str | None = None
+    reason: str | None = None
+
+
+class DesignFleetRerunResponse(BaseModel):
+    """Response model for POST /api/design/fleet-rerun."""
+
+    results: list[DesignFleetRerunItem] = Field(default_factory=list)
+    updated_count: int = 0
+    tickets_created: int = 0
+    tickets_deduplicated: int = 0
+    skipped_count: int = 0
+    error_count: int = 0
+    dry_run: bool = False
