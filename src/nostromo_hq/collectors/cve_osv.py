@@ -47,6 +47,8 @@ def clean_query_version(ecosystem: DependencyEcosystem, raw_version: str) -> str
     cleaned = _EXACT_VERSION_RE.sub("", (raw_version or "").strip())
     if not cleaned or not is_concrete_version(cleaned):
         return None
+    if "://" in cleaned or "@" in cleaned or "/" in cleaned:
+        return None
     if _RANGE_PREFIX_RE.match(cleaned) or "," in cleaned or " " in cleaned:
         return None
     low = cleaned.lower()

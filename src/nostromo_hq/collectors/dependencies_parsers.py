@@ -58,6 +58,8 @@ def is_concrete_version(version: str) -> bool:
     cleaned = version.strip().lower()
     if not cleaned:
         return False
+    if "://" in cleaned or "@" in cleaned or "/" in cleaned:
+        return False
     return cleaned not in {"*", "unspecified", "unpinned", "unknown", "workspace"}
 
 
@@ -91,10 +93,20 @@ def _clean_version_spec(raw: str) -> str:
     spec = raw.strip().strip('"').strip("'")
     if not spec:
         return "unpinned"
+    if "://" in spec or "@" in spec:
+        return "unpinned"
     exact_match = _EXACT_EQ_RE.match(spec)
     if exact_match:
         return (exact_match.group(1) or exact_match.group(2) or "").strip() or "unpinned"
     return spec
+
+
+def _sanitize_lock_version(raw: str | None) -> str:
+    """Return a safe lockfile version string, redacting URL/credential references."""
+    cleaned = (raw or "").strip()
+    if not cleaned or "://" in cleaned or "@" in cleaned:
+        return "unpinned"
+    return cleaned
 
 
 def _parse_pep508(entry: str) -> tuple[str, str] | None:
@@ -103,11 +115,13 @@ def _parse_pep508(entry: str) -> tuple[str, str] | None:
     if not line:
         return None
     if "@" in line:
-        pkg_part, url_part = line.split("@", 1)
+        pkg_part, _url_part = line.split("@", 1)
         m_url = _PEP508_NAME_RE.match(pkg_part.strip())
-        if not m_url:
+        if not m_url or m_url.group(2).strip():
             return None
-        return m_url.group(1), url_part.strip()[:120] or "url"
+        return m_url.group(1), "unpinned"
+    if "://" in line:
+        return None
     match = _PEP508_NAME_RE.match(line)
     if not match:
         return None
@@ -117,12 +131,17 @@ def _parse_pep508(entry: str) -> tuple[str, str] | None:
 
 
 def _extract_host(url_or_ref: str | None) -> str | None:
+    """Extract a lowercase hostname without userinfo/credentials, or None if unavailable."""
     if not url_or_ref:
         return None
-    parsed = urlparse(url_or_ref)
-    if parsed.netloc:
-        return parsed.netloc
-    return url_or_ref[:120]
+    try:
+        parsed = urlparse(url_or_ref.strip())
+        host = parsed.hostname
+    except ValueError:
+        return None
+    if host:
+        return host.lower()
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -259,12 +278,12 @@ def parse_uv_lock(text: str, manifest: str) -> tuple[list[RawDependency], set[st
         if not isinstance(name, str) or not name.strip():
             continue
         version = pkg.get("version")
-        ver_str = str(version).strip() if version is not None else "unpinned"
+        ver_str = _sanitize_lock_version(str(version) if version is not None else None)
         results.append(
             RawDependency(
                 name=name.strip(),
                 ecosystem="pypi",
-                version=ver_str or "unpinned",
+                version=ver_str,
                 is_direct=False,
                 manifest=manifest,
                 source=source_label or "pypi.org",
@@ -372,7 +391,7 @@ def _parse_v2_lock_packages(
             RawDependency(
                 name=pkg_name,
                 ecosystem="npm",
-                version=version.strip(),
+                version=_sanitize_lock_version(version),
                 is_direct=False,
                 manifest=manifest,
                 source=source or "registry.npmjs.org",
@@ -405,7 +424,7 @@ def _walk_v1_lock_deps(
                 RawDependency(
                     name=pkg_name.strip(),
                     ecosystem="npm",
-                    version=version.strip(),
+                    version=_sanitize_lock_version(version),
                     is_direct=depth == 0,
                     manifest=manifest,
                     source=source or "registry.npmjs.org",
@@ -477,7 +496,7 @@ def parse_pnpm_lock_yaml(text: str, manifest: str) -> tuple[list[RawDependency],
             match = _PNPM_PKG_KEY_RE.match(raw_line)
             if match:
                 pkg_name = match.group(1).strip()
-                ver = match.group(2).strip().split("_", 1)[0].rstrip(":")
+                ver = _sanitize_lock_version(match.group(2).strip().split("_", 1)[0].rstrip(":"))
                 if pkg_name and ver:
                     results.append(
                         RawDependency(
@@ -527,7 +546,7 @@ def parse_yarn_lock(text: str, manifest: str) -> list[RawDependency]:
         if current_names:
             ver_match = _YARN_VERSION_RE.match(raw_line)
             if ver_match:
-                ver = ver_match.group(1).strip()
+                ver = _sanitize_lock_version(ver_match.group(1).strip())
                 for pkg_name in current_names:
                     results.append(
                         RawDependency(
