@@ -1,135 +1,78 @@
-  function setActiveTab(
-    tabId,
-    { focusTab = false, updateHash = true, pushHistory = false } = {}
-  ) {
-    hideDarkTooltip();
-    const resolved = VALID_TABS.has(tabId) ? tabId : "overview";
-    const prevTab = state.activeTab;
-    const isTabSwitch = prevTab !== resolved;
-    state.activeTab = resolved;
-    if (resolved !== "boss" || updateHash) {
-      state.pendingDeepLinkTicketKey = null;
+  function resetArtifactPreviewsInRoot(root) {
+    if (!root) {
+      return;
     }
-
-    const resetPreviewsInRoot = (root) => {
-      if (!root) {
-        return;
-      }
-      if (typeof root.querySelectorAll === "function") {
-        for (const preview of Array.from(root.querySelectorAll(".artifact-preview"))) {
-          if (preview) {
-            preview.scrollTop = 0;
-            preview.scrollLeft = 0;
-          }
-        }
-      } else if (typeof root.querySelector === "function") {
-        const preview = root.querySelector(".artifact-preview");
+    if (typeof root.querySelectorAll === "function") {
+      for (const preview of Array.from(root.querySelectorAll(".artifact-preview"))) {
         if (preview) {
           preview.scrollTop = 0;
           preview.scrollLeft = 0;
         }
       }
-    };
+    } else if (typeof root.querySelector === "function") {
+      const preview = root.querySelector(".artifact-preview");
+      if (preview) {
+        preview.scrollTop = 0;
+        preview.scrollLeft = 0;
+      }
+    }
+  }
 
-    if (isTabSwitch) {
-      // Preserve activity timeline scrollLeft before hiding Overview (display: none resets DOM scrollLeft to 0)
+  function saveOutgoingTabScrollState(prevTab) {
+    // Preserve activity timeline scrollLeft before hiding Overview (display: none resets DOM scrollLeft to 0)
+    if (
+      prevTab === "overview" &&
+      els.timelineScroller &&
+      typeof els.timelineScroller.clientWidth === "number" &&
+      els.timelineScroller.clientWidth > 0 &&
+      typeof els.timelineScroller.scrollLeft === "number" &&
+      Number.isFinite(els.timelineScroller.scrollLeft)
+    ) {
+      state.timeline.savedScrollLeft = els.timelineScroller.scrollLeft;
+    }
+    // Preserve live workload viewport scrollTop before hiding the previous tab panel
+    if (state.workloadScrollTop) {
       if (
         prevTab === "overview" &&
-        els.timelineScroller &&
-        typeof els.timelineScroller.clientWidth === "number" &&
-        els.timelineScroller.clientWidth > 0 &&
-        typeof els.timelineScroller.scrollLeft === "number" &&
-        Number.isFinite(els.timelineScroller.scrollLeft)
+        els.workloadsList &&
+        typeof els.workloadsList.scrollTop === "number" &&
+        Number.isFinite(els.workloadsList.scrollTop) &&
+        els.workloadsList.scrollTop > 0
       ) {
-        state.timeline.savedScrollLeft = els.timelineScroller.scrollLeft;
-      }
-      // Preserve live workload viewport scrollTop before hiding the previous tab panel
-      if (state.workloadScrollTop) {
+        state.workloadScrollTop.overview = els.workloadsList.scrollTop;
+      } else if (prevTab && els.agentContainers && els.agentContainers[prevTab]) {
+        const prevAgentContainer = els.agentContainers[prevTab];
+        const prevActivityPanel =
+          typeof prevAgentContainer.querySelector === "function"
+            ? prevAgentContainer.querySelector(".agent-activity-panel")
+            : null;
+        const prevWlList =
+          prevActivityPanel &&
+          !prevActivityPanel.hidden &&
+          typeof prevActivityPanel.querySelector === "function"
+            ? prevActivityPanel.querySelector(".agent-workloads-list")
+            : null;
         if (
-          prevTab === "overview" &&
-          els.workloadsList &&
-          typeof els.workloadsList.scrollTop === "number" &&
-          Number.isFinite(els.workloadsList.scrollTop) &&
-          els.workloadsList.scrollTop > 0
+          prevWlList &&
+          typeof prevWlList.scrollTop === "number" &&
+          Number.isFinite(prevWlList.scrollTop) &&
+          prevWlList.scrollTop > 0
         ) {
-          state.workloadScrollTop.overview = els.workloadsList.scrollTop;
-        } else if (prevTab && els.agentContainers && els.agentContainers[prevTab]) {
-          const prevAgentContainer = els.agentContainers[prevTab];
-          const prevActivityPanel =
-            typeof prevAgentContainer.querySelector === "function"
-              ? prevAgentContainer.querySelector(".agent-activity-panel")
-              : null;
-          const prevWlList =
-            prevActivityPanel && !prevActivityPanel.hidden && typeof prevActivityPanel.querySelector === "function"
-              ? prevActivityPanel.querySelector(".agent-workloads-list")
-              : null;
-          if (
-            prevWlList &&
-            typeof prevWlList.scrollTop === "number" &&
-            Number.isFinite(prevWlList.scrollTop) &&
-            prevWlList.scrollTop > 0
-          ) {
-            state.workloadScrollTop[prevTab] = prevWlList.scrollTop;
-          }
-        }
-      }
-      resetPreviewsInRoot(els.tabPanels ? els.tabPanels[prevTab] : null);
-      if (els.agentContainers && els.agentContainers[prevTab] && els.agentContainers[prevTab] !== (els.tabPanels && els.tabPanels[prevTab])) {
-        resetPreviewsInRoot(els.agentContainers[prevTab]);
-      }
-    }
-
-    for (const btn of els.tabButtons) {
-      const isSelected = btn.dataset.tab === resolved;
-      btn.classList.toggle("is-active", isSelected);
-      btn.setAttribute("aria-selected", String(isSelected));
-      btn.tabIndex = isSelected ? 0 : -1;
-      if (isSelected && focusTab) {
-        btn.focus();
-      }
-      if (
-        isSelected &&
-        btn.parentNode &&
-        typeof btn.parentNode.scrollWidth === "number" &&
-        typeof btn.parentNode.clientWidth === "number" &&
-        btn.parentNode.scrollWidth > btn.parentNode.clientWidth &&
-        typeof btn.offsetLeft === "number" &&
-        typeof btn.offsetWidth === "number"
-      ) {
-        const bar = btn.parentNode;
-        const leftEdge = btn.offsetLeft;
-        const rightEdge = leftEdge + btn.offsetWidth;
-        if (leftEdge < bar.scrollLeft) {
-          bar.scrollLeft = Math.max(0, leftEdge - 8);
-        } else if (rightEdge > bar.scrollLeft + bar.clientWidth) {
-          bar.scrollLeft = Math.max(0, rightEdge - bar.clientWidth + 8);
+          state.workloadScrollTop[prevTab] = prevWlList.scrollTop;
         }
       }
     }
-
-    for (const [id, panel] of Object.entries(els.tabPanels)) {
-      if (!panel) {
-        continue;
-      }
-      const isVisible = id === resolved;
-      panel.classList.toggle("hidden", !isVisible);
-      panel.hidden = !isVisible;
+    resetArtifactPreviewsInRoot(els.tabPanels ? els.tabPanels[prevTab] : null);
+    if (
+      els.agentContainers &&
+      els.agentContainers[prevTab] &&
+      els.agentContainers[prevTab] !== (els.tabPanels && els.tabPanels[prevTab])
+    ) {
+      resetArtifactPreviewsInRoot(els.agentContainers[prevTab]);
     }
+  }
 
-    if (isTabSwitch) {
-      if (resolved !== "boss" && state.bossDialogueModalOpen) {
-        closeBossDialogueModal({ restoreFocus: false, preserveNavigation: true });
-      }
-      resetPreviewsInRoot(els.tabPanels ? els.tabPanels[resolved] : null);
-      if (els.agentContainers && els.agentContainers[resolved] && els.agentContainers[resolved] !== (els.tabPanels && els.tabPanels[resolved])) {
-        resetPreviewsInRoot(els.agentContainers[resolved]);
-      }
-      if (resolved === "boss" && els.bossDialogueThread) {
-        els.bossDialogueThread.scrollTop = 0;
-        els.bossDialogueThread.scrollLeft = 0;
-      }
-    }
-
+  function restoreIncomingTabViewport(resolved) {
     if (resolved === "boss") {
       if (state.bossDialogueNeedsAnchorOnTabShow && els.bossDialogueViewport) {
         const vpMetrics = getBossDialogueScrollMetrics(els.bossDialogueViewport);
@@ -190,6 +133,81 @@
     if (typeof syncWorkloadAgeTicker === "function") {
       syncWorkloadAgeTicker();
     }
+  }
+
+  function setActiveTab(
+    tabId,
+    { focusTab = false, updateHash = true, pushHistory = false } = {}
+  ) {
+    hideDarkTooltip();
+    const resolved = VALID_TABS.has(tabId) ? tabId : "overview";
+    const prevTab = state.activeTab;
+    const isTabSwitch = prevTab !== resolved;
+    state.activeTab = resolved;
+    if (resolved !== "boss" || updateHash) {
+      state.pendingDeepLinkTicketKey = null;
+    }
+
+    if (isTabSwitch) {
+      saveOutgoingTabScrollState(prevTab);
+    }
+
+    for (const btn of els.tabButtons) {
+      const isSelected = btn.dataset.tab === resolved;
+      btn.classList.toggle("is-active", isSelected);
+      btn.setAttribute("aria-selected", String(isSelected));
+      btn.tabIndex = isSelected ? 0 : -1;
+      if (isSelected && focusTab) {
+        btn.focus();
+      }
+      if (
+        isSelected &&
+        btn.parentNode &&
+        typeof btn.parentNode.scrollWidth === "number" &&
+        typeof btn.parentNode.clientWidth === "number" &&
+        btn.parentNode.scrollWidth > btn.parentNode.clientWidth &&
+        typeof btn.offsetLeft === "number" &&
+        typeof btn.offsetWidth === "number"
+      ) {
+        const bar = btn.parentNode;
+        const leftEdge = btn.offsetLeft;
+        const rightEdge = leftEdge + btn.offsetWidth;
+        if (leftEdge < bar.scrollLeft) {
+          bar.scrollLeft = Math.max(0, leftEdge - 8);
+        } else if (rightEdge > bar.scrollLeft + bar.clientWidth) {
+          bar.scrollLeft = Math.max(0, rightEdge - bar.clientWidth + 8);
+        }
+      }
+    }
+
+    for (const [id, panel] of Object.entries(els.tabPanels)) {
+      if (!panel) {
+        continue;
+      }
+      const isVisible = id === resolved;
+      panel.classList.toggle("hidden", !isVisible);
+      panel.hidden = !isVisible;
+    }
+
+    if (isTabSwitch) {
+      if (resolved !== "boss" && state.bossDialogueModalOpen) {
+        closeBossDialogueModal({ restoreFocus: false, preserveNavigation: true });
+      }
+      resetArtifactPreviewsInRoot(els.tabPanels ? els.tabPanels[resolved] : null);
+      if (
+        els.agentContainers &&
+        els.agentContainers[resolved] &&
+        els.agentContainers[resolved] !== (els.tabPanels && els.tabPanels[resolved])
+      ) {
+        resetArtifactPreviewsInRoot(els.agentContainers[resolved]);
+      }
+      if (resolved === "boss" && els.bossDialogueThread) {
+        els.bossDialogueThread.scrollTop = 0;
+        els.bossDialogueThread.scrollLeft = 0;
+      }
+    }
+
+    restoreIncomingTabViewport(resolved);
 
     if (updateHash) {
       syncUrlHash(`#${resolved}`, { push: Boolean(pushHistory && isTabSwitch) });

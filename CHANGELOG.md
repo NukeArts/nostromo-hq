@@ -9,9 +9,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ### Changed
 - **Unified Modal Overlay Registry (`TKT-0333`):** Consolidated duplicated modal open-state, scroll-lock, `popstate`, `Escape`, and `r`-shortcut guards across `modal-scroll-lock.js`, `theme-and-lightbox.js`, and `navigation-and-refresh.js` into a single `getRegisteredModalOverlays()` registry, fixing live `r`-shortcut drift while Overview Inspect or Report modals are open.
+- **Frontend Function Decomposition (`TKT-0334`):** Decomposed six oversized frontend orchestration/render functions (`buildWorkspaceDirtyPanel`, `setActiveTab`, `renderAuditLoopsMeta`, `renderCveStatusBar`, `selectBossTicket`, and `renderUberSessionsList`) into focused domain helpers and split `audit-loops-meta-render.js` for modularity headroom.
 
 ### Fixed
 - Prevented duplicate Codex history points from refreshes, kept recorded quotas visible after host chart resampling, and fit quota readings in the phone Health Report inspector (TKT-0326).
+- **Dirty Workspace Panel Collapse After Stash/Discard (`TKT-0334`):** Fixed `workspace-dirty-panel.js` to clear `state.workspaceDirtyExpanded[safeProject]` (instead of stale `state.expandedDirtyProjects`) after Stash or Discard succeeds.
 
 ## [v0.15.0] — 2026-12-15
 

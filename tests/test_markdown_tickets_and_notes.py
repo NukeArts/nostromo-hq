@@ -317,7 +317,10 @@ def test_ticket_scoped_boss_crew_notice_and_async_selection_race_guard(tmp_path:
     assert "state.bossCrewNotices[ticketIdKey] = {" in start_fn
     assert "renderBossCrewControls(state.selectedBossTicketDetail);" in start_fn
 
-    select_fn = _extract_js_function(js, "selectBossTicket")
+    select_fn = "\n".join(
+        _extract_js_function(js, name)
+        for name in ("selectBossTicket", "resetBossTicketDetailDomOnSwitch")
+    )
     assert "state.bossTicketRequestSeq += 1;" in select_fn
     assert "const requestSeq = state.bossTicketRequestSeq;" in select_fn
     assert 'setBossComposerMode("write");' in select_fn
@@ -569,7 +572,10 @@ def test_cycle2_crew_notice_race_guards_and_verdict_paren_note_unwrapping(
 
     # DEF-1: Clearing stale detail on switch + matching selectedBossTicketId before rendering
     # crew controls, crew notices, or appending dialogue responses.
-    select_fn = _extract_js_function(js, "selectBossTicket")
+    select_fn = "\n".join(
+        _extract_js_function(js, name)
+        for name in ("selectBossTicket", "resetBossTicketDetailDomOnSwitch")
+    )
     assert "state.selectedBossTicketDetail = null;" in select_fn
 
     sync_fn = _extract_js_function(js, "syncBossCrewNotice")

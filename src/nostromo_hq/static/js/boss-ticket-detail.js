@@ -389,6 +389,69 @@
     return allTickets.find((t) => normalizeTicketKey(t.ticket_key) === normalized) || null;
   }
 
+  function resetBossTicketDetailDomOnSwitch(ticketId) {
+    state.bossRerunDoneConfirmTicketId = null;
+    state.bossDialoguePendingScrollBehavior = { type: "anchor-bottom" };
+    clearBossSpotlightHighlight();
+    if (state.bossDialogueModalOpen) {
+      closeBossDialogueModal({ restoreFocus: false, preserveNavigation: true });
+    }
+    clearTransientReopenNotices(ticketId);
+    state.selectedBossTicketDetail = null;
+    if (els.bossDialogueDetail) {
+      els.bossDialogueDetail.classList.add("hidden");
+    }
+    if (els.bossDialogueEmpty) {
+      els.bossDialogueEmpty.classList.remove("hidden");
+    }
+    if (els.bossDialogueJumpLatest) {
+      els.bossDialogueJumpLatest.classList.add("hidden");
+    }
+    if (els.bossTicketDescription) {
+      els.bossTicketDescription.scrollTop = 0;
+      els.bossTicketDescription.scrollLeft = 0;
+      if (typeof els.bossTicketDescription.removeAttribute === "function") {
+        els.bossTicketDescription.removeAttribute("data-render-fingerprint");
+      }
+    }
+    if (els.bossDialogueViewport) {
+      els.bossDialogueViewport.scrollTop = 0;
+      els.bossDialogueViewport.scrollLeft = 0;
+      if (typeof els.bossDialogueViewport.removeAttribute === "function") {
+        els.bossDialogueViewport.removeAttribute("data-rendered-ticket-id");
+      }
+    }
+    if (els.bossDialogueThread) {
+      els.bossDialogueThread.scrollTop = 0;
+      els.bossDialogueThread.scrollLeft = 0;
+      if (typeof els.bossDialogueThread.removeAttribute === "function") {
+        els.bossDialogueThread.removeAttribute("data-render-fingerprint");
+        els.bossDialogueThread.removeAttribute("data-rendered-ticket-id");
+      }
+    }
+    if (els.bossWorkflowGraph) {
+      const prevRail =
+        typeof els.bossWorkflowGraph.querySelector === "function"
+          ? els.bossWorkflowGraph.querySelector(".workflow-graph-rail")
+          : null;
+      if (prevRail) {
+        prevRail.scrollLeft = 0;
+      }
+      if (typeof els.bossWorkflowGraph.removeAttribute === "function") {
+        els.bossWorkflowGraph.removeAttribute("data-render-fingerprint");
+        els.bossWorkflowGraph.removeAttribute("data-rendered-ticket-id");
+        els.bossWorkflowGraph.removeAttribute("data-bounce-aligned");
+      }
+    }
+    renderBossCrewControls(null);
+    renderBossDialogueTriageStatus(null);
+    if (els.bossDialogueRole) {
+      els.bossDialogueRole.value = "user";
+    }
+    setBossComposerMode("write");
+    syncBossCrewNotice({ id: ticketId });
+  }
+
   async function selectBossTicket(
     ticketId,
     {
@@ -408,66 +471,7 @@
     const resolvedKey = resolveBossTicketKey(ticketId, ticketKey);
 
     if (isTicketSwitch) {
-      state.bossRerunDoneConfirmTicketId = null;
-      state.bossDialoguePendingScrollBehavior = { type: "anchor-bottom" };
-      clearBossSpotlightHighlight();
-      if (state.bossDialogueModalOpen) {
-        closeBossDialogueModal({ restoreFocus: false, preserveNavigation: true });
-      }
-      clearTransientReopenNotices(ticketId);
-      state.selectedBossTicketDetail = null;
-      if (els.bossDialogueDetail) {
-        els.bossDialogueDetail.classList.add("hidden");
-      }
-      if (els.bossDialogueEmpty) {
-        els.bossDialogueEmpty.classList.remove("hidden");
-      }
-      if (els.bossDialogueJumpLatest) {
-        els.bossDialogueJumpLatest.classList.add("hidden");
-      }
-      if (els.bossTicketDescription) {
-        els.bossTicketDescription.scrollTop = 0;
-        els.bossTicketDescription.scrollLeft = 0;
-        if (typeof els.bossTicketDescription.removeAttribute === "function") {
-          els.bossTicketDescription.removeAttribute("data-render-fingerprint");
-        }
-      }
-      if (els.bossDialogueViewport) {
-        els.bossDialogueViewport.scrollTop = 0;
-        els.bossDialogueViewport.scrollLeft = 0;
-        if (typeof els.bossDialogueViewport.removeAttribute === "function") {
-          els.bossDialogueViewport.removeAttribute("data-rendered-ticket-id");
-        }
-      }
-      if (els.bossDialogueThread) {
-        els.bossDialogueThread.scrollTop = 0;
-        els.bossDialogueThread.scrollLeft = 0;
-        if (typeof els.bossDialogueThread.removeAttribute === "function") {
-          els.bossDialogueThread.removeAttribute("data-render-fingerprint");
-          els.bossDialogueThread.removeAttribute("data-rendered-ticket-id");
-        }
-      }
-      if (els.bossWorkflowGraph) {
-        const prevRail =
-          typeof els.bossWorkflowGraph.querySelector === "function"
-            ? els.bossWorkflowGraph.querySelector(".workflow-graph-rail")
-            : null;
-        if (prevRail) {
-          prevRail.scrollLeft = 0;
-        }
-        if (typeof els.bossWorkflowGraph.removeAttribute === "function") {
-          els.bossWorkflowGraph.removeAttribute("data-render-fingerprint");
-          els.bossWorkflowGraph.removeAttribute("data-rendered-ticket-id");
-          els.bossWorkflowGraph.removeAttribute("data-bounce-aligned");
-        }
-      }
-      renderBossCrewControls(null);
-      renderBossDialogueTriageStatus(null);
-      if (els.bossDialogueRole) {
-        els.bossDialogueRole.value = "user";
-      }
-      setBossComposerMode("write");
-      syncBossCrewNotice({ id: ticketId });
+      resetBossTicketDetailDomOnSwitch(ticketId);
     }
     const detailHiddenBeforeFetch = Boolean(
       els.bossDialogueDetail && els.bossDialogueDetail.classList.contains("hidden")
