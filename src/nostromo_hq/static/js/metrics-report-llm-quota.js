@@ -32,17 +32,68 @@
     return node;
   }
 
-  function buildLlmQuotaOverlay(svg, buckets, quota, xFor, yFor, hasGapBefore) {
+  const LLM_QUOTA_MAX_BRIDGE_SEC = 900;
+
+  function _llmQuotaBucketStepSec(timestamps) {
+    if (!Array.isArray(timestamps) || timestamps.length < 2) return 0;
+    let minPos = Infinity;
+    for (let i = 1; i < timestamps.length; i += 1) {
+      const a = timestamps[i - 1];
+      const b = timestamps[i];
+      if (Number.isFinite(a) && Number.isFinite(b) && b > a && b - a < minPos) minPos = b - a;
+    }
+    return Number.isFinite(minPos) ? minPos : 0;
+  }
+
+  function _hasGapInRange(hasGapBefore, fromIdx, toIdx) {
+    for (let k = fromIdx; k <= toIdx; k += 1) {
+      if (hasGapBefore(k)) return true;
+    }
+    return false;
+  }
+
+  function buildLlmQuotaOverlay(svg, buckets, quota, xFor, yFor, hasGapBefore, timestamps) {
+    const canBridge = Array.isArray(timestamps) && timestamps.length === buckets.length;
+    const maxBridgeSec = canBridge
+      ? Math.max(LLM_QUOTA_MAX_BRIDGE_SEC, _llmQuotaBucketStepSec(timestamps) * 3)
+      : 0;
+
     const series = LLM_PROVIDER_SERIES.filter((provider) => !provider.optional).map((provider) => {
       const values = buckets.map((bucket) => _llmQuotaValue(bucket, provider.key, quota));
+      const hoverValues = values.slice();
       const segments = [];
       let segment = [];
+      let prevIdx = -1;
+
       values.forEach((value, idx) => {
-        if (value === null || hasGapBefore(idx)) {
-          if (segment.length) segments.push(segment);
-          segment = [];
+        if (value === null) {
+          if (!canBridge && segment.length) {
+            segments.push(segment);
+            segment = [];
+            prevIdx = -1;
+          }
+          return;
         }
-        if (value !== null) segment.push([xFor(idx).toFixed(1), yFor(value).toFixed(1)]);
+        const breakBefore = canBridge
+          ? prevIdx >= 0 &&
+            (_hasGapInRange(hasGapBefore, prevIdx + 1, idx) ||
+              !Number.isFinite(timestamps[prevIdx]) ||
+              !Number.isFinite(timestamps[idx]) ||
+              timestamps[idx] - timestamps[prevIdx] > maxBridgeSec)
+          : hasGapBefore(idx);
+
+        if (breakBefore && segment.length) {
+          segments.push(segment);
+          segment = [];
+        } else if (canBridge && prevIdx >= 0 && idx > prevIdx + 1) {
+          const v0 = values[prevIdx];
+          for (let k = prevIdx + 1; k < idx; k += 1) {
+            const frac = (k - prevIdx) / (idx - prevIdx);
+            hoverValues[k] = v0 + (value - v0) * frac;
+          }
+        }
+        segment.push([xFor(idx).toFixed(1), yFor(value).toFixed(1)]);
+        prevIdx = idx;
       });
       if (segment.length) segments.push(segment);
 
@@ -60,7 +111,7 @@
           d: lines.join(" "),
         });
       }
-      return { values, cls: provider.cls, hasData: segments.length > 0 };
+      return { values: hoverValues, cls: provider.cls, hasData: segments.length > 0 };
     });
 
     return {

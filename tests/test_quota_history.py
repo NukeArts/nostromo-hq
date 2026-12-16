@@ -148,6 +148,31 @@ assert.equal(dot.hidden, true);
 assert.deepEqual(formatLlmQuotaChips(buckets[3], "quota-5h"), []);
 assert.deepEqual(formatLlmQuotaChips(buckets[6], "quota-5h"), ["Gemini 5h: 0%"]);
 assert.deepEqual(formatLlmQuotaChips({openai_weekly: 12.5}, "quota-weekly"), ["Codex Wk: 12.5%"]);
+
+// Sparse 5-minute quota samples on a 1-minute chart grid must render a continuous sawtooth path
+// (zero floating polka dots), while still breaking cleanly across genuine >15m outages.
+const sparseSvg = { nodes: [], appendChild(el) { el.classList.owner = el; this.nodes.push(el); } };
+const sparseTimestamps = Array.from({ length: 12 }, (_, i) => 1700000000 + i * 60);
+const sparseBuckets = sparseTimestamps.map((_, i) => ({
+  gemini_weekly: i === 0 ? 45 : i === 5 ? 43 : i === 10 ? 41 : null,
+}));
+const sparseOverlay = buildLlmQuotaOverlay(
+  sparseSvg,
+  sparseBuckets,
+  _llmQuotaMode("quota-weekly"),
+  i => i,
+  v => 100 - v,
+  () => false,
+  sparseTimestamps
+);
+assert.equal(sparseOverlay.hasData, true);
+assert.equal(sparseSvg.nodes.filter(n => n.tag === "circle" && n.attrs.r === "2.5").length, 0);
+const [sparsePath] = sparseSvg.nodes.filter(n => n.tag === "path");
+assert.equal(sparsePath.attrs.d, "M0.0,55.0 L5.0,57.0 L10.0,59.0");
+const sparseHover = sparseOverlay.addHoverDots();
+const sparseHoverDot = sparseSvg.nodes.find(n => n.attrs.r === "3.5");
+sparseHover(2);
+assert.equal(sparseHoverDot.hidden, false);
 """,
         encoding="utf-8",
     )

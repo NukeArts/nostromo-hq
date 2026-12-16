@@ -304,8 +304,17 @@
       historyResolutionSec > 0 &&
       historyPoints[idx].bucket_start_ts - historyPoints[idx - 1].bucket_start_ts >
         historyResolutionSec;
+    const quotaTimestamps = historyPoints.map((pt) => pt.bucket_start_ts);
     const quotaOverlay = quota
-      ? buildLlmQuotaOverlay(svg, alignedBuckets, quota, xFor, yRightFor, hasGapBefore)
+      ? buildLlmQuotaOverlay(
+          svg,
+          alignedBuckets,
+          quota,
+          xFor,
+          yRightFor,
+          hasGapBefore,
+          quotaTimestamps
+        )
       : null;
 
     _appendLlmOverlayCurve(svg, overlayVals, overlayMode, xFor, yRightFor);

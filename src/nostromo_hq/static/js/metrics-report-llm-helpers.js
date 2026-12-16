@@ -125,8 +125,13 @@
       overlayItem.appendChild(
         el("span", `metrics-llm-line-key ${overlayMode === "temp" ? "is-temp" : "is-cpu"}`)
       );
+      overlayItem.appendChild(el("span", "", overlayLabel));
+    } else {
+      const periodName = quota.field === "weekly" ? "Weekly" : "5h";
+      overlayItem.appendChild(
+        el("span", "", `Bars: ${metricMode === "turns" ? "Turns" : "Tokens"} · Lines: Remaining ${periodName} Quota %`)
+      );
     }
-    overlayItem.appendChild(el("span", "", overlayLabel));
     legend.appendChild(overlayItem);
     metaGroup.appendChild(legend);
     header.appendChild(metaGroup);
