@@ -115,6 +115,7 @@ assert(uqStart !== -1, "Missing usageQuotasUi block");
 const uqEnd = fullJs.indexOf("  function bindDesignStudioEvents()", uqStart);
 assert(uqEnd !== -1, "Missing bindDesignStudioEvents boundary");
 const uqModule = fullJs.slice(uqStart, uqEnd);
+const overlayRegistrySrc = extractFn("getRegisteredModalOverlays");
 const handleKeydownSrc = extractFn("handleGlobalKeydown");
 
 const { createEl } = require(process.argv[2]);
@@ -363,7 +364,7 @@ const ctx = {
 
 vm.createContext(ctx);
 vm.runInContext(
-  uqModule + "\n" + handleKeydownSrc + "\nbindUsageQuotasEvents();",
+  overlayRegistrySrc + "\n" + uqModule + "\n" + handleKeydownSrc + "\nbindUsageQuotasEvents();",
   ctx
 );
 

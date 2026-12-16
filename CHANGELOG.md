@@ -7,6 +7,9 @@ All notable changes to `nostromo-hq` are documented in this file.
 ### Added
 - Added recorded 5-hour and weekly quota overlays with exact readings and visible gaps in both LLM activity reports (TKT-0326).
 
+### Changed
+- **Unified Modal Overlay Registry (`TKT-0333`):** Consolidated duplicated modal open-state, scroll-lock, `popstate`, `Escape`, and `r`-shortcut guards across `modal-scroll-lock.js`, `theme-and-lightbox.js`, and `navigation-and-refresh.js` into a single `getRegisteredModalOverlays()` registry, fixing live `r`-shortcut drift while Overview Inspect or Report modals are open.
+
 ### Fixed
 - Prevented duplicate Codex history points from refreshes, kept recorded quotas visible after host chart resampling, and fit quota readings in the phone Health Report inspector (TKT-0326).
 

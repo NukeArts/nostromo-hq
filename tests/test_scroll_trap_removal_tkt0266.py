@@ -46,6 +46,7 @@ def test_modal_css_locks_page_and_contains_overscroll() -> None:
 def test_modal_js_hooks_and_no_wheel_hijack() -> None:
     js = _read("js/report-modal.js")
     spa_js = _read("js/theme-and-lightbox.js")
+    lock_js = _read("js/modal-scroll-lock.js")
     for hook in (
         "Escape",
         "pushModalHistoryEntry",
@@ -54,9 +55,10 @@ def test_modal_js_hooks_and_no_wheel_hijack() -> None:
         "data-report-modal-close",
     ):
         assert hook in js
-    assert '"reportModal"' in spa_js
+    assert "getRegisteredModalOverlays()" in spa_js
+    assert '"reportModal"' in lock_js
     assert "wheel" not in js
-    assert ".report-modal-backdrop" in _read("js/modal-scroll-lock.js")
+    assert ".report-modal-backdrop" in lock_js
 
 
 def test_open_full_report_and_full_log_buttons_wired() -> None:

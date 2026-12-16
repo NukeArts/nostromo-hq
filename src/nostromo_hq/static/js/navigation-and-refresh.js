@@ -527,93 +527,19 @@
       return;
     }
 
+    const overlays =
+      typeof getRegisteredModalOverlays === "function" ? getRegisteredModalOverlays() : [];
+
     if (event && event.key === "Escape") {
       hideDarkTooltip();
       if (typeof closeOvernightPopoverIfOpen === "function" && closeOvernightPopoverIfOpen()) {
         return;
       }
-      if (state && state.boardLightbox && state.boardLightbox.open) {
-        closeBoardScreenshotLightbox({ restoreFocus: true });
-        return;
-      }
-      if (state && state.uberAgent && state.uberAgent.lightboxOpen) {
-        closeUberLightbox({ restoreFocus: true });
-        return;
-      }
-      if (state && state.uberAgent && state.uberAgent.open) {
-        if (state.uberAgent.sessionsOpen && typeof closeUberSessionsSheet === "function") {
-          closeUberSessionsSheet({ restoreFocus: true });
+      for (const overlay of overlays) {
+        if (overlay.isOpen()) {
+          overlay.close({ restoreFocus: true });
           return;
         }
-        if (state.uberAgent.resetConfirmOpen) {
-          setUberResetConfirmOpen(false, { restoreFocus: true });
-          return;
-        }
-        closeUberAgentDrawer({ restoreFocus: true });
-        return;
-      }
-      if (typeof refAuditUi !== "undefined" && refAuditUi && refAuditUi.modalOpen) {
-        closeRefactorAuditModal({ restoreFocus: true });
-        return;
-      }
-      if (typeof secAuditUi !== "undefined" && secAuditUi && secAuditUi.modalOpen) {
-        closeSecurityAuditModal({ restoreFocus: true });
-        return;
-      }
-      if (state && state.designStudio && state.designStudio.open) {
-        closeDesignStudioModal({ restoreFocus: true });
-        return;
-      }
-      if (
-        (state && state.infoGuideModalOpen) ||
-        (typeof infoGuideUi !== "undefined" && infoGuideUi && infoGuideUi.open)
-      ) {
-        if (typeof closeInfoGuideModal === "function") {
-          closeInfoGuideModal({ restoreFocus: true });
-        }
-        return;
-      }
-      if (
-        (state && state.usageQuotasModalOpen) ||
-        (typeof usageQuotasUi !== "undefined" && usageQuotasUi && usageQuotasUi.open)
-      ) {
-        if (typeof closeUsageQuotasModal === "function") {
-          closeUsageQuotasModal({ restoreFocus: true });
-        }
-        return;
-      }
-      if (
-        (state && state.dependenciesModalOpen) ||
-        (typeof depsUi !== "undefined" && depsUi && depsUi.open)
-      ) {
-        if (typeof closeDependenciesModal === "function") {
-          closeDependenciesModal({ restoreFocus: true });
-        }
-        return;
-      }
-      if (state && state.bossDialogueModalOpen) {
-        closeBossDialogueModal({ restoreFocus: true });
-        return;
-      }
-      if (state && state.metricsReportModalOpen) {
-        closeMetricsReportModal({ restoreFocus: true });
-        return;
-      }
-      if (state && state.archivedProjectsModalOpen) {
-        closeArchivedProjectsModal({ restoreFocus: true });
-        return;
-      }
-      if (state && state.projectModalOpen) {
-        closeProjectOverviewModal({ restoreFocus: true });
-        return;
-      }
-      if (
-        state &&
-        state.bossRerunDoneConfirmTicketId !== null &&
-        state.bossRerunDoneConfirmTicketId !== undefined &&
-        typeof closeBossRerunDoneConfirm === "function"
-      ) {
-        closeBossRerunDoneConfirm({ restoreFocus: true });
       }
       return;
     }
@@ -625,22 +551,7 @@
       }
       return;
     }
-    if (
-      state &&
-      (state.projectModalOpen ||
-        state.bossDialogueModalOpen ||
-        state.metricsReportModalOpen ||
-        state.archivedProjectsModalOpen ||
-        state.dependenciesModalOpen ||
-        (typeof depsUi !== "undefined" && depsUi && depsUi.open) ||
-        state.usageQuotasModalOpen ||
-        (typeof usageQuotasUi !== "undefined" && usageQuotasUi && usageQuotasUi.open) ||
-        state.infoGuideModalOpen ||
-        (typeof infoGuideUi !== "undefined" && infoGuideUi && infoGuideUi.open) ||
-        (typeof secAuditUi !== "undefined" && secAuditUi && secAuditUi.modalOpen) ||
-        (typeof refAuditUi !== "undefined" && refAuditUi && refAuditUi.modalOpen) ||
-        (state.designStudio && state.designStudio.open))
-    ) {
+    if (overlays.some((overlay) => overlay.blocksRefreshShortcut && overlay.isOpen())) {
       return;
     }
     if (

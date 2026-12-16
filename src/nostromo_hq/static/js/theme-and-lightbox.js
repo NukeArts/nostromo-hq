@@ -357,62 +357,19 @@
     }
     const evState = event && event.state && typeof event.state === "object" ? event.state : {};
     // Close the first open overlay whose history entry was left.
-    const overlays = [
-      [state.boardLightbox?.open, "__hqScreenshotLightbox", closeBoardScreenshotLightbox],
-      [
-        typeof reportModalUi !== "undefined" && reportModalUi && reportModalUi.open,
-        "reportModal",
-        typeof closeReportModal === "function"
-          ? (options) => closeReportModal(Boolean(options && options.fromPopstate))
-          : null,
-      ],
-      [
-        state.overviewInspectModalOpen,
-        "__hqOverviewInspect",
-        typeof closeOverviewInspectModal === "function"
-          ? (options) => closeOverviewInspectModal(options)
-          : null,
-      ],
-      [
-        state.bossDialogueModalOpen,
-        "__bossDialogueModal",
-        typeof closeBossDialogueModal === "function"
-          ? (options) => closeBossDialogueModal(options)
-          : null,
-      ],
-      [
-        state.designStudio?.open,
-        "__hqDesignStudioModal",
-        (options) => closeDesignStudioModal(options),
-      ],
-      [
-        state.usageQuotasModalOpen,
-        "__hqUsageQuotasModal",
-        typeof closeUsageQuotasModal === "function" ? closeUsageQuotasModal : null,
-      ],
-      [
-        state.dependenciesModalOpen,
-        "__hqDependenciesModal",
-        typeof closeDependenciesModal === "function" ? closeDependenciesModal : null,
-      ],
-      [
-        state.metricsReportModalOpen,
-        "__hqMetricsReportModal",
-        (options) => closeMetricsReportModal(options),
-      ],
-      [
-        state.archivedProjectsModalOpen,
-        "__hqArchivedProjectsModal",
-        (options) => closeArchivedProjectsModal(options),
-      ],
-      [state.projectModalOpen, "__hqProjectModal", (options) => closeProjectOverviewModal(options)],
-    ];
-    if (typeof handleInfoGuidePopstate === "function" && handleInfoGuidePopstate(evState)) {
-      return;
-    }
-    for (const [isOpen, historyKey, close] of overlays) {
-      if (isOpen && !evState[historyKey] && close) {
-        close({ restoreFocus: true, fromPopstate: true });
+    const overlays =
+      typeof getRegisteredModalOverlays === "function" ? getRegisteredModalOverlays() : [];
+    for (const overlay of overlays) {
+      if (!overlay.isOpen()) continue;
+      if (typeof overlay.onPopstate === "function" && overlay.onPopstate(evState)) {
+        return;
+      }
+      if (
+        overlay.historyKey &&
+        !evState[overlay.historyKey] &&
+        typeof overlay.close === "function" &&
+        overlay.close({ restoreFocus: true, fromPopstate: true })
+      ) {
         return;
       }
     }
