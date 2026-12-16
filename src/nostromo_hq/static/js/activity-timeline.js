@@ -116,10 +116,11 @@
     bar.style.left = `${leftPx.toFixed(1)}px`;
     bar.style.width = `${widthPx.toFixed(1)}px`;
 
-    if (widthPx >= TIMELINE_LABEL_MIN_WIDTH_PX && ticketKey) {
+    const barLabelText = ticketKey || (lane.crew_id === "Standalone" ? (sp.stage || roleLabel || "") : "");
+    if (widthPx >= TIMELINE_LABEL_MIN_WIDTH_PX && barLabelText) {
       const labelSpan = document.createElement("span");
       labelSpan.className = "tl-bar-label";
-      labelSpan.textContent = ticketKey;
+      labelSpan.textContent = barLabelText;
       bar.appendChild(labelSpan);
     }
 

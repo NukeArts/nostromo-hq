@@ -1,5 +1,31 @@
   /* Model Timeline & Benchmarks tab inside the Usage & Quotas modal (lazy-loaded + cached) */
 
+  function buildCrewPoolTooltip(row, poolKey) {
+    const pools = Object.entries((row && row.pool_tokens) || {})
+      .map(([k, v]) => [String(k), Number(v) || 0])
+      .filter(([, v]) => v > 0)
+      .sort((a, b) => b[1] - a[1]);
+    const models = Array.isArray(row && row.models_used) ? row.models_used.filter(Boolean) : [];
+    if (!pools.length && !models.length) return "";
+    const total = Number(row && row.total_tokens) || pools.reduce((s, [, v]) => s + v, 0);
+    const head = pools.length > 1
+      ? `Mixed pool split: ${pools.map(([k, v]) => `${formatPoolShortLabel(k)} ${total > 0 ? Math.round((v / total) * 100) : 0}% (${formatCompactTokens(v)})`).join(" · ")}`
+      : pools.length === 1
+        ? `${formatPoolLabel(pools[0][0])} · ${formatCompactTokens(pools[0][1])} tokens`
+        : `${formatPoolLabel(poolKey)} pool`;
+    return models.length
+      ? `${head}\nModels: ${models.slice(0, 5).join(", ")}${models.length > 5 ? ` +${models.length - 5} more` : ""}`
+      : head;
+  }
+
+  function attachCrewPoolTooltip(poolBadge, row, poolKey) {
+    const tip = buildCrewPoolTooltip(row, poolKey);
+    if (!tip) return;
+    setCustomTooltip(poolBadge, tip);
+    poolBadge.setAttribute("tabindex", "0");
+    poolBadge.setAttribute("aria-label", `${formatPoolLabel(poolKey)} pool — ${tip.replace(/\n/g, ". ")}`);
+  }
+
   const UQ_TIMELINE_STORAGE_KEY = "nostromo_hq_uq_timeline_v1";
   const UQ_TIMELINE_FRESH_TTL_MS = 60_000;
 

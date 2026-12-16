@@ -165,7 +165,7 @@
       pendingSwitchSessionId: null,
     },
     timeline: {
-      rangeHours: 24,
+      rangeHours: 2,
       zoom: 1,
       pinnedToLive: true,
       savedScrollLeft: 0,

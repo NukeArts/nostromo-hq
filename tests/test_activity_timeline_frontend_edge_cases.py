@@ -390,7 +390,7 @@ const sandbox = {
         });
       });
     }
-    if (/[?&]hours=2(?:&|$)/.test(u)) {
+    if (/[?&]hours=6(?:&|$)/.test(u)) {
       return { ok: true, status: 200, json: async () => makePayload(120, 0, 100.0, 0.0) };
     }
     if (u.startsWith("/api/timeline")) {
@@ -477,9 +477,9 @@ function findFirstCrewBar(root) {
   // Boundary check: 0% Cloud / 100% Local
   assert.strictEqual(metricCompute.textContent, "Cloud 0% · Local 100%");
 
-  // 1) Out-of-order fetchSeq race: click 7d (slow), then 2h (fast), then resolve stale 7d
+  // 1) Out-of-order fetchSeq race: click 7d (slow), then 6h (fast), then resolve stale 7d
   rangeButtons[3].dispatch("click"); // 168h (pending)
-  rangeButtons[0].dispatch("click"); // 2h (resolves immediately -> Cloud 100% · Local 0%)
+  rangeButtons[1].dispatch("click"); // 6h (resolves immediately -> Cloud 100% · Local 0%)
   await new Promise((r) => setImmediate(r));
   await new Promise((r) => setImmediate(r));
   assert.strictEqual(metricCompute.textContent, "Cloud 100% · Local 0%");
@@ -491,7 +491,7 @@ function findFirstCrewBar(root) {
   assert.strictEqual(
     metricCompute.textContent,
     "Cloud 100% · Local 0%",
-    "Stale out-of-order 168h response must NOT overwrite newer 2h response"
+    "Stale out-of-order 168h response must NOT overwrite newer 6h response"
   );
 
   // 2) Drag-pan suppresses accidental click-to-jump on crew bar

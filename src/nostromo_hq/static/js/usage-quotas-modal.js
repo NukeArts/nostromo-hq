@@ -339,9 +339,9 @@
 
       const poolTd = el("td");
       const poolKey = String(row.primary_pool || "idle");
-      poolTd.appendChild(
-        el("span", poolBadgeClass(poolKey), formatPoolLabel(poolKey))
-      );
+      const poolBadge = el("span", poolBadgeClass(poolKey), formatPoolLabel(poolKey));
+      if (typeof attachCrewPoolTooltip === "function") attachCrewPoolTooltip(poolBadge, row, poolKey);
+      poolTd.appendChild(poolBadge);
       tr.appendChild(poolTd);
 
       tr.appendChild(el("td", "is-num mono", formatExactInteger(row.tickets_count)));

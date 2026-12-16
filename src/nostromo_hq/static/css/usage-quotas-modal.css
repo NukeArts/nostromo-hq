@@ -386,6 +386,8 @@
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-card);
   color: var(--text-primary);
+  user-select: none;
+  cursor: default;
 }
 
 .uq-slot-pill.is-active {
@@ -411,7 +413,12 @@
   border: 1px solid var(--neutral-border);
   background-color: var(--neutral-bg);
   color: var(--neutral-text);
+  user-select: none;
+  cursor: default;
 }
+
+.uq-pool-badge[data-tooltip] { cursor: help; }
+.uq-pool-badge[data-tooltip]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .uq-status-badge.is-live {
   border-color: var(--ok-border);

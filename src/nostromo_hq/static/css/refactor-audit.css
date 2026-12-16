@@ -67,7 +67,7 @@
 /* Activity Timeline role color for Standalone Refactor Auditor */
 .tl-bar.tl-role-refactor,
 .tl-legend-dot.tl-role-refactor {
-  background-color: var(--tl-role-design);
+  background-color: var(--tl-role-refactor);
 }
 
 .overview-standalone-elapsed {

@@ -54,6 +54,7 @@ class CrewUsageRow(BaseModel):
     cache_hit_pct: float = Field(default=0.0, ge=0.0, le=100.0)
     share_pct: float = Field(default=0.0, ge=0.0, le=100.0)
     models_used: list[str] = Field(default_factory=list)
+    pool_tokens: dict[str, int] = Field(default_factory=dict)
 
 
 class ModelUsageRow(BaseModel):

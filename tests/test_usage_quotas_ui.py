@@ -443,3 +443,38 @@ vm.runInContext(
     assert proc.returncode == 0, (
         f"Node VM test failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
     )
+
+
+def test_pool_pill_affordance_2h_default_and_standalone_contrast() -> None:
+    """Verify Mixed pool pill tooltip/cursor affordances, 2h timeline default, and seam contrast."""
+    uq_css = (REPO_ROOT / "src/nostromo_hq/static/css/usage-quotas-modal.css").read_text(
+        encoding="utf-8"
+    )
+    assert "user-select: none;" in uq_css
+    assert "cursor: default;" in uq_css
+    assert ".uq-pool-badge[data-tooltip]" in uq_css
+    assert "cursor: help;" in uq_css
+
+    uq_tl_js = (REPO_ROOT / "src/nostromo_hq/static/js/usage-quotas-timeline.js").read_text(
+        encoding="utf-8"
+    )
+    assert "buildCrewPoolTooltip" in uq_tl_js
+    assert "Mixed pool split:" in uq_tl_js
+
+    overview_html = (REPO_ROOT / "src/nostromo_hq/static/partials/overview.html").read_text(
+        encoding="utf-8"
+    )
+    assert 'class="timeline-range-btn is-active"\n                data-timeline-hours="2"' in (
+        overview_html
+    )
+    state_js = (REPO_ROOT / "src/nostromo_hq/static/js/state.js").read_text(encoding="utf-8")
+    assert "rangeHours: 2," in state_js
+
+    tokens_css = (REPO_ROOT / "src/nostromo_hq/static/css/tokens.css").read_text(encoding="utf-8")
+    assert "--tl-bar-seam:" in tokens_css
+    assert "--tl-role-refactor: #be185d;" in tokens_css
+
+    tl_css = (REPO_ROOT / "src/nostromo_hq/static/css/activity-timeline.css").read_text(
+        encoding="utf-8"
+    )
+    assert "var(--tl-bar-seam)" in tl_css

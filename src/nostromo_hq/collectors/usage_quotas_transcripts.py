@@ -292,3 +292,18 @@ def load_ticket_project_map(settings: DashboardSettings) -> dict[str, str]:
         if tkt and isinstance(proj, str) and proj.strip():
             mapping[tkt] = proj.strip()
     return mapping
+
+
+def build_crew_pool_tokens(bucket: dict[str, object]) -> dict[str, int]:
+    """Return non-zero per-pool token totals for a crew sorted descending."""
+    raw = (
+        ("gemini", int(bucket.get("gemini_tokens", 0) or 0)),  # type: ignore[call-overload]
+        ("claude", int(bucket.get("claude_tokens", 0) or 0)),  # type: ignore[call-overload]
+        ("openai", int(bucket.get("openai_tokens", 0) or 0)),  # type: ignore[call-overload]
+        ("other", int(bucket.get("other_tokens", 0) or 0)),  # type: ignore[call-overload]
+    )
+    return {
+        pool: tokens
+        for pool, tokens in sorted(raw, key=lambda item: (-item[1], item[0]))
+        if tokens > 0
+    }

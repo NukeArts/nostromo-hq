@@ -34,6 +34,7 @@ from nostromo_hq.collectors.usage_quotas_codex import (
 )
 from nostromo_hq.collectors.usage_quotas_transcripts import (
     ParsedUsageTranscript,
+    build_crew_pool_tokens,
     clear_transcript_usage_cache,
     discover_safe_transcript_files,
     get_cached_usage_transcript,
@@ -603,6 +604,7 @@ def _build_usage_tables(
             ),
             share_pct=_compute_share_pct(c_total, grand_total),
             models_used=sorted(acc.crew_acc[cid]["models"]),
+            pool_tokens=build_crew_pool_tokens(acc.crew_acc[cid]),
         )
         for cid in crew_ids_sorted
     ]
