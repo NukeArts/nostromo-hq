@@ -18,7 +18,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from nostromo_hq.auth_routes import register_auth_routes
@@ -444,6 +444,20 @@ def _configure_middleware(app: FastAPI, settings: DashboardSettings) -> None:
         response.headers.setdefault("Content-Security-Policy", csp_header)
         return response
 
+    def _unauthenticated_response(request: Request, path: str) -> Response:
+        if (
+            request.method == "GET"
+            and not path.startswith("/api/")
+            and not path.startswith("/static/")
+            and "text/html" in (request.headers.get("accept") or "").lower()
+        ):
+            return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+        return Response(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            content="Authentication required.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     app.add_middleware(GZipMiddleware, minimum_size=1024)
 
     @app.middleware("http")
@@ -483,14 +497,7 @@ def _configure_middleware(app: FastAPI, settings: DashboardSettings) -> None:
                     path,
                     status.HTTP_401_UNAUTHORIZED,
                 )
-                return _apply_response_headers(
-                    Response(
-                        status_code=status.HTTP_401_UNAUTHORIZED,
-                        content="Authentication required.",
-                        headers={"WWW-Authenticate": "Bearer"},
-                    ),
-                    path,
-                )
+                return _apply_response_headers(_unauthenticated_response(request, path), path)
 
             limiter: AuthRateLimiter = app.state.auth_rate_limiter
             authorized, retry_after = limiter.check_attempt(
@@ -514,14 +521,7 @@ def _configure_middleware(app: FastAPI, settings: DashboardSettings) -> None:
                     path,
                     status.HTTP_401_UNAUTHORIZED,
                 )
-                return _apply_response_headers(
-                    Response(
-                        status_code=status.HTTP_401_UNAUTHORIZED,
-                        content="Authentication required.",
-                        headers={"WWW-Authenticate": "Bearer"},
-                    ),
-                    path,
-                )
+                return _apply_response_headers(_unauthenticated_response(request, path), path)
         response = await call_next(request)
         return _apply_response_headers(response, path)
 

@@ -334,6 +334,19 @@ def test_session_cookie_login_logout_and_no_secret_leak(
     assert "httponly" in res_form.headers.get("set-cookie", "").lower()
     assert "samesite=strict" in res_form.headers.get("set-cookie", "").lower()
 
+    # Browser HTML navigation to / redirects to /login instead of bare 401.
+    browser_client = TestClient(_make_auth_app(tmp_path, token=_TEST_TOKEN))
+    res_html = browser_client.get(
+        "/", headers={"Accept": "text/html,application/xhtml+xml"}, follow_redirects=False
+    )
+    assert res_html.status_code == 303
+    assert res_html.headers.get("location") == "/login"
+    # API calls with Accept: text/html still fail closed with 401.
+    res_api_html = browser_client.get(
+        "/api/dashboard", headers={"Accept": "text/html"}, follow_redirects=False
+    )
+    assert res_api_html.status_code == 401
+
     # Auth disabled -> POST /api/auth/session returns 400 and never sets a cookie.
     no_auth_client = TestClient(_make_auth_app(tmp_path, token=None))
     res_unconfigured = no_auth_client.post("/api/auth/session", json={"token": "anything"})
@@ -937,3 +950,19 @@ def test_goedel_placeholder_rejected_across_noncanonical_loopback_hosts_and_unic
 def test_goedel_is_placeholder_token_handles_non_string_inputs(bad_input: object) -> None:
     """GÖDEL: Non-string runtime inputs must return False safely without raising."""
     assert is_placeholder_token(bad_input) is False  # type: ignore[arg-type]
+
+
+def test_unauthenticated_html_browser_redirects_to_login_while_api_returns_401(
+    tmp_path: Path,
+) -> None:
+    """Browser GET / with Accept: text/html redirects to /login; API/CLI still gets 401."""
+    client = TestClient(_make_auth_app(tmp_path, token=_TEST_TOKEN), follow_redirects=False)
+    html_res = client.get("/", headers={"Accept": "text/html,application/xhtml+xml"})
+    assert html_res.status_code == 303
+    assert html_res.headers.get("location") == "/login"
+
+    api_res = client.get("/api/dashboard", headers={"Accept": "text/html"})
+    assert api_res.status_code == 401
+
+    cli_res = client.get("/")
+    assert cli_res.status_code == 401
