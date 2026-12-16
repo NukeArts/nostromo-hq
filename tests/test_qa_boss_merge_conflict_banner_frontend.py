@@ -40,6 +40,7 @@ def test_qa_godel_poll_persistence_same_text_isolation_and_reopen_suppression(
                 workspace_dir=tmp_path,
                 telemetry_file=tmp_path / "runs.jsonl",
                 crew_state_dir=tmp_path / "crew-state",
+                allow_insecure_bind=True,
             )
         )
     )
@@ -457,6 +458,7 @@ def test_qa_godel_cycle2_label_precedence_clamp_boundary_and_legacy_dom_idempote
                 workspace_dir=tmp_path,
                 telemetry_file=tmp_path / "runs.jsonl",
                 crew_state_dir=tmp_path / "crew-state",
+                allow_insecure_bind=True,
             )
         )
     )

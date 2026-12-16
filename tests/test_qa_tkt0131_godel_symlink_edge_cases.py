@@ -128,6 +128,7 @@ def test_godel_probe1_root_and_sibling_board_symlinks_never_traverse_or_leak(
         workspace_dir=workspace,
         telemetry_file=tmp_path / "runs.jsonl",
         crew_state_dir=tmp_path / "crew-state",
+        allow_insecure_bind=True,
     )
     (tmp_path / "runs.jsonl").write_text("", encoding="utf-8")
 
@@ -281,6 +282,7 @@ def test_godel_probe3_symlinked_screenshots_dir_and_files_blocked_in_ui_grader_a
         refactor_loops_dir=tmp_path / "refactor-loops",
         repo_dir=tmp_path / "repo",
         proc_uptime_path=tmp_path / "proc_uptime",
+        allow_insecure_bind=True,
     )
     (tmp_path / "runs.jsonl").write_text("", encoding="utf-8")
 
@@ -343,6 +345,7 @@ def test_godel_probe4_symlinked_workspace_root_mount_vs_symlinked_children_and_l
         workspace_dir=ws_mount_alias,
         telemetry_file=tmp_path / "runs.jsonl",
         crew_state_dir=tmp_path / "crew-state",
+        allow_insecure_bind=True,
     )
     (tmp_path / "runs.jsonl").write_text("", encoding="utf-8")
 
@@ -366,14 +369,18 @@ def test_godel_probe4_symlinked_workspace_root_mount_vs_symlinked_children_and_l
     # Symlink cycle as workspace_dir itself -> graceful unavailable, no crash
     ws_loop = tmp_path / "ws-loop"
     ws_loop.symlink_to("ws-loop")
-    loop_payload = collect_workspaces(DashboardSettings(workspace_dir=ws_loop))
+    loop_payload = collect_workspaces(
+        DashboardSettings(workspace_dir=ws_loop, allow_insecure_bind=True)
+    )
     assert loop_payload.status == "unavailable"
     assert loop_payload.projects == []
 
     # Dangling symlink as workspace_dir -> graceful unavailable, no crash
     ws_dangling = tmp_path / "ws-dangling"
     ws_dangling.symlink_to(tmp_path / "no-such-workspace")
-    dangling_payload = collect_workspaces(DashboardSettings(workspace_dir=ws_dangling))
+    dangling_payload = collect_workspaces(
+        DashboardSettings(workspace_dir=ws_dangling, allow_insecure_bind=True)
+    )
     assert dangling_payload.status == "unavailable"
     assert dangling_payload.projects == []
 

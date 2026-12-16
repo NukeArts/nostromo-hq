@@ -320,6 +320,7 @@ def test_playwright_overview_preview_and_fixed_height_agent_workloads(
             telemetry_file=tmp_path / "runs.jsonl",
             crew_state_dir=tmp_path / "crew-state",
             autopilot_state_dir=tmp_path / "autopilot-state",
+            allow_insecure_bind=True,
         )
     )
 

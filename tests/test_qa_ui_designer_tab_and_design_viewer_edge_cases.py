@@ -64,6 +64,7 @@ def _make_client(
             repo_dir=tmp_path / "repo",
             proc_uptime_path=tmp_path / "proc_uptime",
             crew_state_dir=tmp_path / "crew-state",
+            allow_insecure_bind=True,
         )
     )
     return TestClient(app)
@@ -344,6 +345,7 @@ def test_godel_probe3_design_md_filesystem_boundaries_symlinks_directory_empty_u
         telemetry_file=tmp_path / "runs.jsonl",
         workload_user="agent",
         crew_state_dir=tmp_path / "crew-state",
+        allow_insecure_bind=True,
     )
     payload = collect_agents(settings, workloads=WorkloadsPayload(status="ok", user="agent"))
     designer = next(a for a in payload.agents if a.role == "ui-designer")

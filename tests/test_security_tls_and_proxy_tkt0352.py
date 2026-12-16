@@ -177,7 +177,8 @@ def test_main_wires_tls_and_proxy_options_to_uvicorn_and_logs_scheme(
 
     monkeypatch.setattr("nostromo_hq.uvicorn.run", fake_uvicorn_run)
 
-    # Default loopback HTTP: proxy_headers=False, no TLS or forwarded_allow_ips kwargs.
+    # Default loopback HTTP with valid token: proxy_headers=False, no TLS or forwarded_allow_ips.
+    monkeypatch.setenv("NOSTROMO_HQ_AUTH_TOKEN", _TEST_TOKEN)
     caplog.clear()
     main(["--host", "127.0.0.1", "--port", "8085"])
     assert calls[-1] == {
@@ -296,9 +297,9 @@ def test_enforce_bind_security_warns_on_non_loopback_cleartext_only(
     """enforce_bind_security() rejects non-loopback HTTP unless overridden; loopback/TLS silent."""
     caplog.set_level(logging.WARNING)
 
-    # 1. Loopback without TLS -> silent.
+    # 1. Loopback with strong token and without TLS -> silent.
     caplog.clear()
-    enforce_bind_security(DashboardSettings(host="127.0.0.1"))
+    enforce_bind_security(DashboardSettings(host="127.0.0.1", auth_token=_TEST_TOKEN))
     assert caplog.records == []
 
     # 2. Non-loopback with auth_token and NO TLS -> fails closed with SystemExit(2) + ERROR.
@@ -339,9 +340,15 @@ def test_enforce_bind_security_warns_on_non_loopback_cleartext_only(
         )
     assert exc_info.value.code == 2
 
-    # 5. Non-loopback with allow_insecure_bind and NO TLS -> logs both SECURITY WARNINGs.
+    # 5. Non-loopback without token fails closed even with allow_insecure_bind (TKT-0359);
+    #    loopback local_dev logs SECURITY WARNING without a non-loopback plaintext HTTP warning.
     caplog.clear()
-    enforce_bind_security(DashboardSettings(host="0.0.0.0", allow_insecure_bind=True))
+    with pytest.raises(SystemExit) as exc_non_loop:
+        enforce_bind_security(DashboardSettings(host="0.0.0.0", allow_insecure_bind=True))
+    assert exc_non_loop.value.code == 2
+
+    caplog.clear()
+    enforce_bind_security(DashboardSettings(host="127.0.0.1", allow_insecure_bind=True))
     messages = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
     assert any(
         "SECURITY WARNING" in m
@@ -349,7 +356,15 @@ def test_enforce_bind_security_warns_on_non_loopback_cleartext_only(
         and "NOSTROMO_HQ_ALLOW_INSECURE_BIND" in m
         for m in messages
     )
+    assert not any("plaintext HTTP" in m for m in messages)
+
+    # 6. Non-loopback with strong token, allow_insecure_bind, no TLS -> TLS SECURITY WARNING.
+    caplog.clear()
+    enforce_bind_security(
+        DashboardSettings(host="0.0.0.0", auth_token=_TEST_TOKEN, allow_insecure_bind=True)
+    )
+    tls_messages = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
     assert any(
         "SECURITY WARNING" in m and "plaintext HTTP" in m and "NOSTROMO_HQ_ALLOW_INSECURE_BIND" in m
-        for m in messages
+        for m in tls_messages
     )

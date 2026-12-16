@@ -372,6 +372,7 @@ def test_collect_agents_propagates_live_crew_roles_with_zero_workloads(
         telemetry_file=tmp_path / "runs.jsonl",
         workload_user="agent",
         crew_state_dir=tmp_path / "crew-state",
+        allow_insecure_bind=True,
     )
     empty_workloads = WorkloadsPayload(status="ok", user="agent")
 
@@ -544,6 +545,7 @@ def test_api_dashboard_and_agents_wire_live_crew_state_atomically(
             crew_bin=str(fake_bin),
             crew_log_dir=tmp_path / "crew-logs",
             crew_state_dir=tmp_path / "crew-state",
+            allow_insecure_bind=True,
         )
     )
     client = TestClient(app)
@@ -591,6 +593,7 @@ def test_frontend_stepper_friction_live_badges_collapsed_log_and_wcag_aa(tmp_pat
             DashboardSettings(
                 workspace_dir=tmp_path,
                 telemetry_file=tmp_path / "runs.jsonl",
+                allow_insecure_bind=True,
             )
         )
     )

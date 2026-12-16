@@ -319,6 +319,7 @@ def test_godel_c2_chat_rejects_malformed_ipv6_and_invalid_port_urls_with_400(
             telemetry_file=tmp_path / "runs.jsonl",
             crew_state_dir=tmp_path / "crew-state",
             autopilot_state_dir=tmp_path / "autopilot-state",
+            allow_insecure_bind=True,
         ),
         design_chat_runner=_runner,
         design_chat_timeout_seconds=5.0,
@@ -459,6 +460,7 @@ def test_godel_c3_url_boundary_and_scheme_port_parity(tmp_path: Path) -> None:
             telemetry_file=tmp_path / "runs.jsonl",
             crew_state_dir=tmp_path / "crew-state",
             autopilot_state_dir=tmp_path / "autopilot-state",
+            allow_insecure_bind=True,
         ),
         design_chat_runner=_runner,
         design_chat_timeout_seconds=5.0,
@@ -695,6 +697,7 @@ def test_godel_c3_file_anomalies_internal_symlink_reset_and_ticket_degrade(
             autopilot_state_dir=tmp_path / "autopilot-state",
             tickets_api_url="http://127.0.0.1:1",
             subprocess_timeout=2.0,
+            allow_insecure_bind=True,
         )
     )
     client = TestClient(app)

@@ -54,7 +54,7 @@ def test_workloads_excludes_bash_wrappers_and_collapses_chromium_helpers(
 
     monkeypatch.setattr("nostromo_hq.collectors.workloads.subprocess.run", fake_run)
 
-    result = collect_workloads(DashboardSettings(workload_user="agent"))
+    result = collect_workloads(DashboardSettings(workload_user="agent", allow_insecure_bind=True))
     assert result.pytest_count == 1
     assert result.chromium_count == 1
     pytest_item = next(p for p in result.processes if p.category == "pytest")
@@ -140,7 +140,7 @@ def test_collect_agent_resources_process_tree_and_transcript_ticker(
     )
 
     resources, total_mib = collect_agent_resources(
-        DashboardSettings(workload_user="agent"),
+        DashboardSettings(workload_user="agent", allow_insecure_bind=True),
         [crew_run],
         brain_dir=brain_dir,
         meminfo_path=meminfo,
@@ -214,7 +214,10 @@ def test_crew_manager_parses_stage_timings_and_total_duration(tmp_path: Path) ->
         encoding="utf-8",
     )
 
-    mgr = CrewManager(DashboardSettings(crew_state_dir=state_dir), proc_root=tmp_path / "proc")
+    mgr = CrewManager(
+        DashboardSettings(crew_state_dir=state_dir, allow_insecure_bind=True),
+        proc_root=tmp_path / "proc",
+    )
     payload = mgr.list_runs()
     assert len(payload.runs) == 1
     run = payload.runs[0]
@@ -256,7 +259,7 @@ def test_boss_ticket_bump_and_unbump_routes(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr("nostromo_hq.app.bump_ticket", fake_bump)
     monkeypatch.setattr("nostromo_hq.app.unbump_ticket", fake_unbump)
 
-    client = TestClient(create_app(DashboardSettings()))
+    client = TestClient(create_app(DashboardSettings(allow_insecure_bind=True)))
     r1 = client.post("/api/tickets/TKT-0058/bump")
     assert r1.status_code == 200
     assert r1.json()["priority"] == 10
@@ -326,6 +329,7 @@ def test_uber_agent_parses_real_agy_stream_json_events(tmp_path: Path) -> None:
             uber_agent_chat_file=tmp_path / "chat.json",
             uber_agent_uploads_dir=tmp_path / "uploads",
             ide_brain_dir=tmp_path / "ide-brain",
+            allow_insecure_bind=True,
         )
         mgr = UberAgentManager(settings, runner=fake_runner)
         await mgr.start_turn(UberAgentMessageRequest(message="hi"))

@@ -122,6 +122,7 @@ def test_fetch_detail_and_post_dialogue_roundtrip(
         workspace_dir=tmp_path,
         telemetry_file=tmp_path / "runs.jsonl",
         tickets_api_url="http://127.0.0.1:8081",
+        allow_insecure_bind=True,
     )
 
     detail = fetch_ticket_detail(settings, "2")
@@ -196,6 +197,7 @@ def test_collect_tickets_overview_caches_and_invalidates_on_mutation(
         workspace_dir=tmp_path,
         telemetry_file=tmp_path / "runs.jsonl",
         tickets_api_url="http://127.0.0.1:8081",
+        allow_insecure_bind=True,
     )
 
     first = collect_tickets_overview(settings)
@@ -222,6 +224,7 @@ def test_index_renders_dynamic_crew_slots_and_static_etag_gzip(tmp_path: Path) -
         workspace_dir=tmp_path,
         telemetry_file=tmp_path / "runs.jsonl",
         power_profile_file=tmp_path / "power-profile.json",
+        allow_insecure_bind=True,
     )
     save_power_profile(settings, "full")
 

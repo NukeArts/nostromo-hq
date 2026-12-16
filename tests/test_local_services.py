@@ -37,7 +37,7 @@ ExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 -m demo --port 9001 
 
 
 def test_collect_local_services_parses_units_ports_and_memory(tmp_path: Path) -> None:
-    settings = DashboardSettings(workspace_dir=tmp_path)
+    settings = DashboardSettings(workspace_dir=tmp_path, allow_insecure_bind=True)
     snap = collect_local_services(settings, show_stdout_override=SAMPLE_SHOW_OUTPUT)
     assert snap.available is True
     assert snap.running_count == 2
@@ -58,7 +58,7 @@ def test_collect_local_services_parses_units_ports_and_memory(tmp_path: Path) ->
 
 
 def test_api_services_and_overview_panel_rendered(tmp_path: Path) -> None:
-    app = create_app(DashboardSettings(workspace_dir=tmp_path))
+    app = create_app(DashboardSettings(workspace_dir=tmp_path, allow_insecure_bind=True))
     client = TestClient(app)
 
     resp = client.get("/api/services")
@@ -112,7 +112,7 @@ def _fake_run(calls: list[list[str]], rc: int = 0, stderr: str = ""):
 
 
 def _control(tmp_path: Path, name: str, action: str, **kw):  # type: ignore[no-untyped-def]
-    settings = DashboardSettings(workspace_dir=tmp_path)
+    settings = DashboardSettings(workspace_dir=tmp_path, allow_insecure_bind=True)
     return control_local_service(
         settings, name, action, systemd_user_dir=_units_dir(tmp_path), **kw
     )
@@ -125,7 +125,8 @@ def test_flags_exposed(tmp_path: Path) -> None:
         patch("shutil.which", return_value="/usr/bin/systemctl"),
     ):
         snap = collect_local_services(
-            DashboardSettings(workspace_dir=tmp_path), systemd_user_dir=_units_dir(tmp_path)
+            DashboardSettings(workspace_dir=tmp_path, allow_insecure_bind=True),
+            systemd_user_dir=_units_dir(tmp_path),
         )
     by = {s.name: s for s in snap.services}
     assert by["nostromo-hq"].can_stop is False
@@ -186,7 +187,9 @@ def test_bad_action_and_failure_sanitized(tmp_path: Path) -> None:
 
 
 def test_route_status_codes(tmp_path: Path) -> None:
-    client = TestClient(create_app(DashboardSettings(workspace_dir=tmp_path)))
+    client = TestClient(
+        create_app(DashboardSettings(workspace_dir=tmp_path, allow_insecure_bind=True))
+    )
     assert client.post("/api/services/nostromo-hq/stop").status_code in (400, 404)
     assert client.post("/api/services/nope/bogus").status_code == 400
 

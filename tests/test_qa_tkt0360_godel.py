@@ -204,19 +204,31 @@ def test_godel_compound_violations_and_from_env_create_app_enforcement(
     cert_path = tmp_path / "cert.pem"
     key_path = tmp_path / "key.pem"
 
-    # 1. Short token + no TLS + allow_insecure_bind=True logs BOTH SECURITY WARNINGs, no token leak.
+    # 1a. Short token on non-loopback fails closed even with allow_insecure_bind=True (TKT-0359).
+    caplog.clear()
+    with pytest.raises(SystemExit) as short_exc:
+        enforce_bind_security(
+            DashboardSettings(
+                host="0.0.0.0",
+                auth_token=_SHORT_TOKEN,
+                allow_insecure_bind=True,
+            )
+        )
+    assert short_exc.value.code == 2
+    assert all(_SHORT_TOKEN not in r.getMessage() for r in caplog.records)
+
+    # 1b. Strong token + no TLS + allow_insecure_bind=True logs TLS SECURITY WARNING, no leak.
     caplog.clear()
     enforce_bind_security(
         DashboardSettings(
             host="0.0.0.0",
-            auth_token=_SHORT_TOKEN,
+            auth_token=_STRONG_TOKEN,
             allow_insecure_bind=True,
         )
     )
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
-    assert any("shorter than" in msg and "SECURITY WARNING" in msg for msg in warnings)
     assert any("plaintext HTTP" in msg and "SECURITY WARNING" in msg for msg in warnings)
-    assert all(_SHORT_TOKEN not in r.getMessage() for r in caplog.records)
+    assert all(_STRONG_TOKEN not in r.getMessage() for r in caplog.records)
 
     # 2. Whitespace-padded, mixed-case placeholder token still exits 2 even with TLS + override.
     caplog.clear()

@@ -34,6 +34,7 @@ def _make_client(tmp_path: Path) -> TestClient:
             repo_dir=tmp_path / "repo",
             proc_uptime_path=tmp_path / "proc_uptime",
             tickets_api_url="http://127.0.0.1:8081",
+            allow_insecure_bind=True,
         )
     )
     return TestClient(app)
@@ -142,6 +143,7 @@ def test_update_ticket_status_collector_success_and_url_encoding(
     settings = DashboardSettings(
         tickets_api_url="http://127.0.0.1:8081/",
         subprocess_timeout=4.0,
+        allow_insecure_bind=True,
     )
 
     detail = update_ticket_status(settings, "  TKT-0028  ", TicketStatusUpdate(status="open"))
@@ -199,7 +201,7 @@ def test_update_ticket_status_error_mapping_and_existing_callers_unchanged(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """AC-1.2 & AC-1.4: Map 404/400/422 cleanly; map unreachable/5xx/bad-JSON/schema to 502."""
-    settings = DashboardSettings(tickets_api_url="http://127.0.0.1:8081")
+    settings = DashboardSettings(tickets_api_url="http://127.0.0.1:8081", allow_insecure_bind=True)
 
     # 404, 400, 422 preserved verbatim
     for status_code, detail_msg in (
@@ -250,7 +252,7 @@ def test_update_ticket_status_urlopen_connectivity_and_json_errors(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """AC-1.2 & AC-1.4: Map URLError/TimeoutError/bad JSON to 502 on PATCH, keeping GET 503."""
-    settings = DashboardSettings(tickets_api_url="http://127.0.0.1:8081")
+    settings = DashboardSettings(tickets_api_url="http://127.0.0.1:8081", allow_insecure_bind=True)
 
     for exc_obj in (URLError("connection refused"), TimeoutError("timed out"), OSError("reset")):
 

@@ -33,6 +33,7 @@ def _make_client(
                 telemetry_file=tmp_path / "runs.jsonl",
                 crew_state_dir=tmp_path / "crew-state",
                 autopilot_state_dir=tmp_path / "autopilot-state",
+                allow_insecure_bind=True,
             ),
             design_chat_runner=design_chat_runner,
             design_chat_timeout_seconds=5.0,

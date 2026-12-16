@@ -71,6 +71,7 @@ def test_metrics_historical_report_and_csv_export(tmp_path: Path) -> None:
     settings = DashboardSettings(
         metrics_history_db=tmp_path / "metrics.db",
         metrics_sample_interval_sec=0.0,
+        allow_insecure_bind=True,
     )
     app = create_app(settings)
     store = app.state.metrics_history

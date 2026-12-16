@@ -67,6 +67,7 @@ def test_godel_symlink_and_traversal_resistance(tmp_path: Path) -> None:
         security_loops_dir=loops_dir,
         crew_state_dir=tmp_path / "crew-state",
         telemetry_file=tmp_path / "runs.jsonl",
+        allow_insecure_bind=True,
     )
     app = create_app(settings=settings)
     client = TestClient(app)
@@ -102,7 +103,9 @@ def test_godel_symlink_and_traversal_resistance(tmp_path: Path) -> None:
     sym_loops_dir = tmp_path / "sym-loops"
     sym_loops_dir.symlink_to(real_outside)
     sym_mgr = SecurityAuditLoopManager(
-        DashboardSettings(workspace_dir=workspace, security_loops_dir=sym_loops_dir)
+        DashboardSettings(
+            workspace_dir=workspace, security_loops_dir=sym_loops_dir, allow_insecure_bind=True
+        )
     )
     with pytest.raises(SecurityAuditError) as exc_dir:
         sym_mgr.get_status("demo-app")
@@ -178,6 +181,7 @@ def test_godel_restart_recovery_and_corrupt_state_resilience(tmp_path: Path) -> 
         security_loops_dir=loops_dir,
         crew_state_dir=tmp_path / "crew-state",
         telemetry_file=tmp_path / "runs.jsonl",
+        allow_insecure_bind=True,
     )
     app = create_app(settings=settings)
     client = TestClient(app)
@@ -214,6 +218,7 @@ def test_godel_bidirectional_conflict_and_concurrent_start_races(tmp_path: Path)
         security_loops_dir=loops_dir,
         crew_state_dir=tmp_path / "crew-state",
         telemetry_file=tmp_path / "runs.jsonl",
+        allow_insecure_bind=True,
     )
     app = create_app(settings=settings)
 
@@ -651,7 +656,9 @@ def test_godel_rapid_start_stop_start_worker_token_fencing(tmp_path: Path) -> No
     workspace = tmp_path / "workspace"
     (workspace / "demo-app").mkdir(parents=True)
     loops_dir = tmp_path / "security-loops"
-    settings = DashboardSettings(workspace_dir=workspace, security_loops_dir=loops_dir)
+    settings = DashboardSettings(
+        workspace_dir=workspace, security_loops_dir=loops_dir, allow_insecure_bind=True
+    )
 
     w1_entered = threading.Event()
     w1_release = threading.Event()
@@ -754,6 +761,7 @@ def test_godel_extreme_corrupt_json_types_and_mobile_scroll_rules(tmp_path: Path
         security_loops_dir=loops_dir,
         crew_state_dir=tmp_path / "crew-state",
         telemetry_file=tmp_path / "runs.jsonl",
+        allow_insecure_bind=True,
     )
     client = TestClient(create_app(settings=settings))
 

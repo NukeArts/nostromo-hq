@@ -65,6 +65,7 @@ def test_static_and_health_routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
             telemetry_file=tmp_path / "runs.jsonl",
             repo_dir=tmp_path / "repo",
             proc_uptime_path=tmp_path / "proc_uptime",
+            allow_insecure_bind=True,
         )
     )
     client = TestClient(app)
@@ -171,6 +172,7 @@ def test_unified_dashboard_and_individual_endpoints(
             repo_dir=tmp_path / "repo",
             proc_uptime_path=tmp_path / "proc_uptime",
             crew_state_dir=tmp_path / "crew-state",
+            allow_insecure_bind=True,
         )
     )
     client = TestClient(app)
@@ -224,7 +226,7 @@ def test_unified_dashboard_and_individual_endpoints(
 
 
 def test_read_only_routes_only(tmp_path: Path) -> None:
-    app = create_app(DashboardSettings(workspace_dir=tmp_path))
+    app = create_app(DashboardSettings(workspace_dir=tmp_path, allow_insecure_bind=True))
     disallowed = {"POST", "PUT", "PATCH", "DELETE"}
     allowed_post_paths = {
         "/api/auth/session",
@@ -355,6 +357,7 @@ def test_settings_from_env_and_cli(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
         captured["log_level"] = log_level
         captured.update(kwargs)
 
+    monkeypatch.setenv("NOSTROMO_HQ_AUTH_TOKEN", "test-api-cli-token-0123456789")
     monkeypatch.setattr("nostromo_hq.uvicorn.run", fake_uvicorn_run)
     main(["--host", "127.0.0.1", "--port", "9091"])
 
@@ -389,6 +392,7 @@ def test_api_endpoints_degrade_with_http_200_on_failures(
             repo_dir=tmp_path / "missing-repo",
             proc_uptime_path=tmp_path / "missing-uptime",
             crew_state_dir=tmp_path / "crew-state",
+            allow_insecure_bind=True,
         )
     )
     client = TestClient(app)

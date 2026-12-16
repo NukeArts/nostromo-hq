@@ -22,6 +22,7 @@ def test_qa_static_scoping_and_cache_revalidation_parity(tmp_path: Path) -> None
                 workspace_dir=tmp_path,
                 telemetry_file=tmp_path / "runs.jsonl",
                 crew_state_dir=tmp_path / "crew-state",
+                allow_insecure_bind=True,
             )
         )
     )
@@ -67,6 +68,7 @@ def test_qa_godel_adversarial_probes_node_dom(tmp_path: Path) -> None:
                 workspace_dir=tmp_path,
                 telemetry_file=tmp_path / "runs.jsonl",
                 crew_state_dir=tmp_path / "crew-state",
+                allow_insecure_bind=True,
             )
         )
     )

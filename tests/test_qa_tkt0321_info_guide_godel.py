@@ -88,6 +88,7 @@ def test_godel_boundary_sizes_invalid_utf8_directories_and_symlink_escapes(
         workspace_dir=workspace_dir,
         gemini_dir=gemini_dir,
         metrics_sample_interval_sec=0.0,
+        allow_insecure_bind=True,
     )
     payload = collect_info_guide(settings)
     sheet_ids = {s.id for s in payload.sheets}
@@ -130,6 +131,7 @@ def test_godel_slug_collisions_and_malformed_route_ids(tmp_path: Path) -> None:
         workspace_dir=workspace_dir,
         gemini_dir=gemini_dir,
         metrics_sample_interval_sec=0.0,
+        allow_insecure_bind=True,
     )
     app = create_app(settings)
     client = TestClient(app)
@@ -530,6 +532,7 @@ def test_godel_missing_roots_hidden_dirs_ancestor_symlinks_and_route_coexistence
         workspace_dir=tmp_path / "no-such-workspace",
         gemini_dir=tmp_path / "no-such-gemini",
         metrics_sample_interval_sec=0.0,
+        allow_insecure_bind=True,
     )
     missing_client = TestClient(create_app(missing_settings))
     guide_resp = missing_client.get("/api/info-guide")
@@ -568,6 +571,7 @@ def test_godel_missing_roots_hidden_dirs_ancestor_symlinks_and_route_coexistence
         workspace_dir=workspace_dir,
         gemini_dir=gemini_dir,
         metrics_sample_interval_sec=0.0,
+        allow_insecure_bind=True,
     )
     client = TestClient(create_app(settings))
     idx = client.get("/api/info-guide").json()
@@ -623,6 +627,7 @@ def test_godel_symlink_directionality_and_non_image_arch_sheet_filtering(tmp_pat
         workspace_dir=workspace_dir,
         gemini_dir=gemini_dir,
         metrics_sample_interval_sec=0.0,
+        allow_insecure_bind=True,
     )
     payload = collect_info_guide(settings)
     sheet_ids = {s.id for s in payload.sheets}

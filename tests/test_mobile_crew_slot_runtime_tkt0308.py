@@ -251,6 +251,7 @@ def test_mobile_and_responsive_crew_slot_runtime_playwright(tmp_path: Path) -> N
         uber_agent_chat_file=tmp_path / "uber_chat.json",
         uber_agent_uploads_dir=tmp_path / "uploads",
         transcripts_dir=tmp_path / "cli_transcripts",
+        allow_insecure_bind=True,
     )
     app = create_app(settings)
     app.state.crew_manager.list_runs = lambda: crew_payload.model_copy(deep=True)

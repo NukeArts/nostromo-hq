@@ -179,6 +179,7 @@ def test_godel_pid_liveness_zombie_comm_parens_nonpositive_bool_and_slot_release
             crew_bin=str(fake_bin),
             crew_log_dir=tmp_path / "logs",
             crew_state_dir=state_dir,
+            allow_insecure_bind=True,
         ),
         proc_root=proc_root,
     )
@@ -304,6 +305,7 @@ def test_godel_corrupt_symlink_loop_oversized_binary_and_active_retention(
         workspace_dir=tmp_path,
         telemetry_file=tmp_path / "runs.jsonl",
         crew_state_dir=state_dir,
+        allow_insecure_bind=True,
     )
     client = TestClient(create_app(settings))
     crew_resp = client.get("/api/crew")
@@ -370,6 +372,7 @@ def test_godel_three_source_dedup_uv_wrapper_child_pid_and_malformed_proc_args(
             crew_bin=str(fake_bin),
             crew_log_dir=tmp_path / "logs",
             crew_state_dir=state_dir,
+            allow_insecure_bind=True,
         ),
         proc_root=proc_root,
     )
@@ -464,6 +467,7 @@ def test_godel_succeeded_ui_run_must_not_inherit_dead_pid_aborted_friction(
             crew_bin=str(fake_bin),
             crew_log_dir=tmp_path / "logs",
             crew_state_dir=state_dir,
+            allow_insecure_bind=True,
         ),
         proc_root=proc_root,
     )
@@ -550,6 +554,7 @@ def test_godel_case_insensitive_crew_slot_allocation(
             crew_bin=str(fake_bin),
             crew_log_dir=tmp_path / "logs",
             crew_state_dir=state_dir,
+            allow_insecure_bind=True,
         ),
         proc_root=proc_root,
     )
@@ -565,6 +570,7 @@ def _run_node_harness(tmp_path: Path, body_js: str) -> subprocess.CompletedProce
                 workspace_dir=tmp_path,
                 telemetry_file=tmp_path / "runs.jsonl",
                 crew_state_dir=tmp_path / "crew-state",
+                allow_insecure_bind=True,
             )
         )
     )

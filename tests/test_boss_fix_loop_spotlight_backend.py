@@ -47,6 +47,7 @@ def test_static_html_css_wcag_aa_and_v20_parity(tmp_path: Path) -> None:
                 workspace_dir=tmp_path,
                 telemetry_file=tmp_path / "runs.jsonl",
                 crew_state_dir=tmp_path / "crew-state",
+                allow_insecure_bind=True,
             )
         )
     )

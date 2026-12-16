@@ -196,7 +196,14 @@ def test_godel_min_token_entropy_unicode_whitespace_and_ipv6_bind_boundaries(
     assert not any("SECURITY WARNING" in r.getMessage() for r in caplog.records)
     assert all(strong_unicode not in r.getMessage() for r in caplog.records)
 
-    # Non-default 127.0.0.0/8 loopback allows short tokens without warning.
+    # Non-default 127.0.0.0/8 loopback fails closed on short token unless local_dev is enabled.
     caplog.clear()
-    enforce_bind_security(DashboardSettings(host="127.0.0.2", auth_token="short"))
-    assert not any("SECURITY WARNING" in r.getMessage() for r in caplog.records)
+    with pytest.raises(SystemExit) as exc_loop:
+        enforce_bind_security(DashboardSettings(host="127.0.0.2", auth_token="short"))
+    assert exc_loop.value.code == 2
+
+    caplog.clear()
+    enforce_bind_security(
+        DashboardSettings(host="127.0.0.2", auth_token="short", allow_insecure_bind=True)
+    )
+    assert any("SECURITY WARNING" in r.getMessage() for r in caplog.records)

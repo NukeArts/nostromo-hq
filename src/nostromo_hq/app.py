@@ -368,58 +368,34 @@ def _build_lifespan(
 
 
 def enforce_bind_security(settings: DashboardSettings) -> None:
-    """Reject placeholder tokens and enforce token/TLS rules on non-loopback binds."""
+    """Reject placeholder tokens and enforce token/TLS rules at startup."""
     if is_placeholder_token(settings.auth_token):
         logger.error(
             "Refusing to start nostromo-hq with a placeholder NOSTROMO_HQ_AUTH_TOKEN. "
             "Generate a unique secret token (e.g. "
-            'python3 -c "import secrets; print(secrets.token_urlsafe(32))") '
-            "or unset NOSTROMO_HQ_AUTH_TOKEN for loopback-only operation."
+            'python3 -c "import secrets; print(secrets.token_urlsafe(32))").'
         )
         raise SystemExit(2)
-    if is_loopback_host(settings.host):
-        return
+
     token = normalize_auth_token(settings.auth_token)
-    if token is None:
-        if settings.allow_insecure_bind:
-            logger.warning(
-                "SECURITY WARNING: Binding nostromo-hq to non-loopback host %r without "
-                "NOSTROMO_HQ_AUTH_TOKEN because NOSTROMO_HQ_ALLOW_INSECURE_BIND is enabled. "
-                "Do not expose an unauthenticated control plane to untrusted networks.",
-                settings.host,
-            )
-        else:
-            logger.error(
-                "Refusing to start nostromo-hq on non-loopback host %r without "
-                "NOSTROMO_HQ_AUTH_TOKEN. Set NOSTROMO_HQ_AUTH_TOKEN (recommended), bind to a "
-                "loopback address (127.0.0.1, ::1, localhost), or set "
-                "NOSTROMO_HQ_ALLOW_INSECURE_BIND=1 for an explicit dev-only override.",
-                settings.host,
-            )
-            raise SystemExit(2)
-    elif len(token) < MIN_AUTH_TOKEN_LEN:
-        if settings.allow_insecure_bind:
-            logger.warning(
-                "SECURITY WARNING: Binding nostromo-hq to non-loopback host %r with a "
-                "NOSTROMO_HQ_AUTH_TOKEN shorter than %d characters because "
-                "NOSTROMO_HQ_ALLOW_INSECURE_BIND is enabled. Use a high-entropy token of at "
-                "least %d characters for non-loopback deployments.",
-                settings.host,
-                MIN_AUTH_TOKEN_LEN,
-                MIN_AUTH_TOKEN_LEN,
-            )
-        else:
-            logger.error(
-                "Refusing to start nostromo-hq on non-loopback host %r with a "
-                "NOSTROMO_HQ_AUTH_TOKEN shorter than %d characters. Provide a token of at least "
-                "%d characters, bind to a loopback address (127.0.0.1, ::1, localhost), or set "
-                "NOSTROMO_HQ_ALLOW_INSECURE_BIND=1 for an explicit dev-only override.",
-                settings.host,
-                MIN_AUTH_TOKEN_LEN,
-                MIN_AUTH_TOKEN_LEN,
-            )
-            raise SystemExit(2)
-    if not settings.tls_enabled:
+    loopback = is_loopback_host(settings.host)
+    local_dev = loopback and settings.allow_insecure_bind and not settings.proxy_headers
+
+    if (token is None or len(token) < MIN_AUTH_TOKEN_LEN) and not local_dev:
+        logger.error(
+            "NOSTROMO_HQ_AUTH_TOKEN must contain at least %d characters.",
+            MIN_AUTH_TOKEN_LEN,
+        )
+        raise SystemExit(2)
+    if token is None or len(token) < MIN_AUTH_TOKEN_LEN:
+        logger.warning(
+            "SECURITY WARNING: Starting nostromo-hq on loopback host %r without a valid "
+            "%d-character NOSTROMO_HQ_AUTH_TOKEN because NOSTROMO_HQ_ALLOW_INSECURE_BIND is "
+            "enabled (local-dev mode only; never expose behind a reverse proxy).",
+            settings.host,
+            MIN_AUTH_TOKEN_LEN,
+        )
+    if not loopback and not settings.tls_enabled:
         if settings.allow_insecure_bind:
             logger.warning(
                 "SECURITY WARNING: Binding nostromo-hq to non-loopback host %r over plaintext "

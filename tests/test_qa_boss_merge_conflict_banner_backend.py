@@ -121,6 +121,7 @@ def test_qa_godel_ui_launched_rebase_conflict_merge_and_rerun_isolation(
         workspace_dir=tmp_path,
         telemetry_file=tmp_path / "runs.jsonl",
         crew_state_dir=state_dir,
+        allow_insecure_bind=True,
     )
     manager = CrewManager(settings, proc_root=proc_root)
     manager._runs.append(
@@ -260,6 +261,7 @@ def test_qa_godel_css_chip_inline_focus_contrast_and_mobile_wrap_rules(tmp_path:
                 workspace_dir=tmp_path,
                 telemetry_file=tmp_path / "runs.jsonl",
                 crew_state_dir=tmp_path / "crew-state",
+                allow_insecure_bind=True,
             )
         )
     )
@@ -385,6 +387,7 @@ def test_qa_godel_cycle2_stale_pid_transition_symlink_escape_and_exact_cap(
         workspace_dir=tmp_path,
         telemetry_file=tmp_path / "runs.jsonl",
         crew_state_dir=state_dir,
+        allow_insecure_bind=True,
     )
     manager = CrewManager(settings, proc_root=proc_root)
     runs = {r.ticket_key: r for r in manager._read_state_files()}
@@ -417,6 +420,7 @@ def test_qa_godel_cycle2_exhaustive_wcag_aa_contrast_matrix(tmp_path: Path) -> N
                 workspace_dir=tmp_path,
                 telemetry_file=tmp_path / "runs.jsonl",
                 crew_state_dir=tmp_path / "crew-state",
+                allow_insecure_bind=True,
             )
         )
     )

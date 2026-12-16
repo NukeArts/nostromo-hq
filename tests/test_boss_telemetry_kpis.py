@@ -30,7 +30,9 @@ from tests._test_helpers import make_settings
 
 
 def test_telemetry_additive_defaults_for_missing_and_empty_file(tmp_path: Path) -> None:
-    missing = collect_telemetry(DashboardSettings(telemetry_file=tmp_path / "missing.jsonl"))
+    missing = collect_telemetry(
+        DashboardSettings(telemetry_file=tmp_path / "missing.jsonl", allow_insecure_bind=True)
+    )
     empty = collect_telemetry(make_settings(tmp_path, ensure_workspace=True, telemetry_records=[]))
 
     for payload in (missing, empty):

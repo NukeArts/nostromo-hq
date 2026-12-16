@@ -9,7 +9,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from nostromo_hq.app import create_app
+from nostromo_hq.app import DashboardSettings, create_app
 from nostromo_hq.static_assets import (
     CSS_BUNDLE_ORDER,
     STANDALONE_CSS_MODULES,
@@ -84,7 +84,7 @@ def test_css_bundle_exact_byte_and_sha256_parity_and_http_delivery() -> None:
     rendered_html = render_index_html(STATIC_DIR)
     assert f"/static/styles.css?v={expected_sha8}" in rendered_html
 
-    client = TestClient(create_app())
+    client = TestClient(create_app(DashboardSettings(allow_insecure_bind=True)))
     css_resp = client.get("/static/styles.css")
     assert css_resp.status_code == 200
     assert css_resp.headers.get("cache-control") == "no-cache"

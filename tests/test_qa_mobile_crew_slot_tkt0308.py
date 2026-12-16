@@ -110,6 +110,7 @@ def crew_dashboard(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[A
             uber_agent_chat_file=tmp / "chat.json",
             uber_agent_uploads_dir=tmp / "uploads",
             transcripts_dir=tmp / "transcripts",
+            allow_insecure_bind=True,
         )
     )
     app.state.crew_manager.list_runs = lambda: payload.model_copy(deep=True)

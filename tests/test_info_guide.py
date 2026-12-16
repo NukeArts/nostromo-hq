@@ -77,6 +77,7 @@ def _build_fixture_env(tmp_path: Path) -> tuple[DashboardSettings, Path, Path]:
         workspace_dir=workspace_dir,
         gemini_dir=gemini_dir,
         metrics_sample_interval_sec=0.0,
+        allow_insecure_bind=True,
     )
     return settings, gemini_dir, workspace_dir
 
@@ -169,6 +170,7 @@ def test_collector_degrades_gracefully_when_screenshots_dir_missing(tmp_path: Pa
         workspace_dir=workspace_dir,
         gemini_dir=gemini_dir,
         metrics_sample_interval_sec=0.0,
+        allow_insecure_bind=True,
     )
     payload = collect_info_guide(settings)
     assert len(payload.tldr_cards) == 6

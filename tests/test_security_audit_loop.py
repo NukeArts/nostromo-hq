@@ -97,7 +97,9 @@ def test_clean_convergence_records_round_history_and_excludes_info(tmp_path: Pat
     proj_dir = workspace / "demo-app"
     proj_dir.mkdir(parents=True)
     loops_dir = tmp_path / "security-loops"
-    settings = DashboardSettings(workspace_dir=workspace, security_loops_dir=loops_dir)
+    settings = DashboardSettings(
+        workspace_dir=workspace, security_loops_dir=loops_dir, allow_insecure_bind=True
+    )
 
     dispatched_calls: list[tuple[str, str, list[str]]] = []
     poll_count = [0]
@@ -178,6 +180,7 @@ def test_stall_protection_terminates_without_infinite_dispatch(tmp_path: Path) -
     settings = DashboardSettings(
         workspace_dir=workspace,
         security_loops_dir=tmp_path / "security-loops",
+        allow_insecure_bind=True,
     )
 
     fix_rounds: list[int] = []
@@ -219,6 +222,7 @@ def test_max_rounds_bound_caps_execution_and_reports_friction(tmp_path: Path) ->
     settings = DashboardSettings(
         workspace_dir=workspace,
         security_loops_dir=tmp_path / "security-loops",
+        allow_insecure_bind=True,
     )
 
     fix_calls = [0]
@@ -257,6 +261,7 @@ def test_prompt_stop_cancellation_during_waiting_and_rapid_restart_race(tmp_path
     settings = DashboardSettings(
         workspace_dir=workspace,
         security_loops_dir=tmp_path / "security-loops",
+        allow_insecure_bind=True,
     )
 
     entered_wait = threading.Event()
@@ -337,7 +342,9 @@ def test_stale_running_recovery_and_symlink_traversal_resistance(tmp_path: Path)
     (workspace / "demo-app").mkdir(parents=True)
     loops_dir = tmp_path / "security-loops"
     loops_dir.mkdir(parents=True)
-    settings = DashboardSettings(workspace_dir=workspace, security_loops_dir=loops_dir)
+    settings = DashboardSettings(
+        workspace_dir=workspace, security_loops_dir=loops_dir, allow_insecure_bind=True
+    )
 
     # Write a stale running=True state simulating a hard crash/restart
     stale_payload = {
@@ -404,6 +411,7 @@ def test_api_endpoints_validation_conflict_and_standalone_deduplication(tmp_path
         security_loops_dir=tmp_path / "security-loops",
         crew_state_dir=tmp_path / "crew-state",
         telemetry_file=tmp_path / "runs.jsonl",
+        allow_insecure_bind=True,
     )
     app = create_app(settings=settings)
 

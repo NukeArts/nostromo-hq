@@ -37,6 +37,7 @@ def _make_client(
         metrics_history_db=tmp_path / "metrics.db",
         metrics_sample_interval_sec=0.0,
         auth_token=auth_token,
+        allow_insecure_bind=True,
     )
     return TestClient(create_app(settings=settings))
 

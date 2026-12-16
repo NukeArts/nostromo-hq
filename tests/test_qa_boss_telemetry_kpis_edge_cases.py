@@ -142,7 +142,9 @@ def test_godel_exact_24h_boundaries_tie_breaking_and_corrupt_files(tmp_path: Pat
     # Unreadable UTF-8 file degrades safely with zeroed additive defaults
     bad_utf8 = tmp_path / "bad_utf8.jsonl"
     bad_utf8.write_bytes(b"\xff\xfe\x00\x80")
-    unreadable = collect_telemetry(DashboardSettings(telemetry_file=bad_utf8), now=now_utc)
+    unreadable = collect_telemetry(
+        DashboardSettings(telemetry_file=bad_utf8, allow_insecure_bind=True), now=now_utc
+    )
     assert unreadable.status == "unavailable"
     assert unreadable.runs_24h == 0
     assert unreadable.avg_cycles is None

@@ -34,6 +34,7 @@ def _make_client(
             workspace_dir=tmp_path / "workspaces",
             telemetry_file=tmp_path / "runs.jsonl",
             crew_state_dir=tmp_path / "crew-state",
+            allow_insecure_bind=True,
         )
     )
     return TestClient(app)

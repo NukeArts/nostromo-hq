@@ -96,27 +96,43 @@ def test_enforce_bind_security_allows_strong_loopback_and_insecure_override(
     assert not any("SECURITY WARNING" in r.getMessage() for r in caplog.records)
     assert all(boundary_token not in r.getMessage() for r in caplog.records)
 
-    # Short token on loopback hosts succeeds without warning.
+    # Short token on loopback hosts without allow_insecure_bind fails closed (TKT-0359).
     for loop_host in ("127.0.0.1", "::1", "localhost"):
         caplog.clear()
-        enforce_bind_security(DashboardSettings(host=loop_host, auth_token=_SHORT_TOKEN))
-        assert not any("SECURITY WARNING" in r.getMessage() for r in caplog.records)
+        with pytest.raises(SystemExit) as exc_loop:
+            enforce_bind_security(DashboardSettings(host=loop_host, auth_token=_SHORT_TOKEN))
+        assert exc_loop.value.code == 2
 
-    # Short token on non-loopback with allow_insecure_bind=True warns and allows startup.
-    caplog.clear()
-    enforce_bind_security(
-        DashboardSettings(
-            host="192.168.1.50",
-            auth_token=_SHORT_TOKEN,
-            allow_insecure_bind=True,
+    # Short token on loopback WITH allow_insecure_bind=True (no proxy headers) warns and starts.
+    for loop_host in ("127.0.0.1", "::1", "localhost"):
+        caplog.clear()
+        enforce_bind_security(
+            DashboardSettings(
+                host=loop_host,
+                auth_token=_SHORT_TOKEN,
+                allow_insecure_bind=True,
+                proxy_headers=False,
+            )
         )
-    )
-    assert any(
-        r.levelno >= logging.WARNING
-        and "SECURITY WARNING" in r.getMessage()
-        and "24" in r.getMessage()
-        for r in caplog.records
-    )
+        assert any(
+            r.levelno >= logging.WARNING
+            and "SECURITY WARNING" in r.getMessage()
+            and "24" in r.getMessage()
+            for r in caplog.records
+        )
+        assert all(_SHORT_TOKEN not in r.getMessage() for r in caplog.records)
+
+    # Short token on non-loopback fails closed even when allow_insecure_bind=True (TKT-0359).
+    caplog.clear()
+    with pytest.raises(SystemExit) as exc_non_loop:
+        enforce_bind_security(
+            DashboardSettings(
+                host="192.168.1.50",
+                auth_token=_SHORT_TOKEN,
+                allow_insecure_bind=True,
+            )
+        )
+    assert exc_non_loop.value.code == 2
     assert all(_SHORT_TOKEN not in r.getMessage() for r in caplog.records)
 
 

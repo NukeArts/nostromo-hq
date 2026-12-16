@@ -28,6 +28,7 @@ def _make_client(tmp_path: Path) -> TestClient:
             repo_dir=tmp_path / "repo",
             proc_uptime_path=tmp_path / "proc_uptime",
             tickets_api_url="http://127.0.0.1:8081",
+            allow_insecure_bind=True,
         )
     )
     return TestClient(app)
@@ -64,7 +65,7 @@ def test_qa_backend_patch_status_adversarial_upstream_shapes_and_encoding(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Probe 5 (GÖDEL): Bad JSON shapes, non-UTF-8, structured 422, 4xx->502, encoding."""
-    settings = DashboardSettings(tickets_api_url="http://127.0.0.1:8081")
+    settings = DashboardSettings(tickets_api_url="http://127.0.0.1:8081", allow_insecure_bind=True)
     client = _make_client(tmp_path)
 
     # 1. Non-object JSON payloads (null, list, scalar) map cleanly to 502

@@ -165,6 +165,7 @@ def test_ide_sync_notify_and_toggle_routes(tmp_path: Path) -> None:
         uber_agent_uploads_dir=tmp_path / "uploads",
         transcripts_dir=tmp_path / "cli-brain",
         metrics_sample_interval_sec=0.0,
+        allow_insecure_bind=True,
     )
     app = create_app(settings=settings)
     with TestClient(app) as client:

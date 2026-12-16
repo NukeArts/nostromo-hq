@@ -51,6 +51,7 @@ def _make_client(tmp_path: Path) -> TestClient:
             telemetry_file=tmp_path / "runs.jsonl",
             repo_dir=tmp_path / "repo",
             proc_uptime_path=tmp_path / "proc_uptime",
+            allow_insecure_bind=True,
         )
     )
     return TestClient(app)
@@ -449,6 +450,7 @@ def test_godel_probe1_unmocked_real_collect_agents_markdown_and_tokens(tmp_path:
         telemetry_file=telemetry_file,
         repo_dir=tmp_path / "repo",
         proc_uptime_path=tmp_path / "proc_uptime",
+        allow_insecure_bind=True,
     )
     workloads = WorkloadsPayload(
         status="ok",

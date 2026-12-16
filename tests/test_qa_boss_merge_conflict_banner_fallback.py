@@ -38,6 +38,7 @@ def test_qa_godel_comment_fallback_preserves_python_dunder_filenames(tmp_path: P
                 workspace_dir=tmp_path,
                 telemetry_file=tmp_path / "runs.jsonl",
                 crew_state_dir=tmp_path / "crew-state",
+                allow_insecure_bind=True,
             )
         )
     )
@@ -119,6 +120,7 @@ def test_qa_godel_fallback_role_spoofing_boilerplate_skip_xss_and_redos(tmp_path
                 workspace_dir=tmp_path,
                 telemetry_file=tmp_path / "runs.jsonl",
                 crew_state_dir=tmp_path / "crew-state",
+                allow_insecure_bind=True,
             )
         )
     )

@@ -51,6 +51,7 @@ def _make_client(tmp_path: Path) -> TestClient:
         telemetry_file=telemetry_file,
         repo_dir=tmp_path / "repo",
         proc_uptime_path=tmp_path / "proc_uptime",
+        allow_insecure_bind=True,
     )
     return TestClient(create_app(settings))
 

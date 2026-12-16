@@ -310,6 +310,7 @@ def _make_client_with_telemetry(
         proc_uptime_path=tmp_path / "proc_uptime",
         crew_log_dir=tmp_path / "crew-runs",
         crew_state_dir=tmp_path / "crew-state",
+        allow_insecure_bind=True,
     )
     return TestClient(create_app(settings))
 

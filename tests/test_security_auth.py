@@ -410,15 +410,36 @@ def test_startup_bind_guard_refuses_insecure_non_loopback_and_allows_safe_modes(
         create_app(DashboardSettings(host="0.0.0.0"))
     assert exc_info.value.code not in (0, None)
 
-    # Loopback hosts succeed without a token or warning.
+    # Loopback hosts without token or local-dev override also fail closed (TKT-0359).
+    for loop_host in ("127.0.0.1", "::1", "localhost"):
+        caplog.clear()
+        with pytest.raises(SystemExit) as exc_info:
+            main(["--host", loop_host, "--port", "8091"])
+        assert exc_info.value.code == 2
+        assert uvicorn_calls == []
+
+    # Loopback WITH allow_insecure_bind (and proxy_headers=False) succeeds with warning.
+    monkeypatch.setenv("NOSTROMO_HQ_ALLOW_INSECURE_BIND", "1")
     for loop_host in ("127.0.0.1", "::1", "localhost"):
         caplog.clear()
         main(["--host", loop_host, "--port", "8091"])
         assert uvicorn_calls[-1] == (loop_host, 8091)
-        assert not any("SECURITY WARNING" in r.getMessage() for r in caplog.records)
+        assert any(
+            r.levelno >= logging.WARNING
+            and "SECURITY WARNING" in r.getMessage()
+            and "NOSTROMO_HQ_ALLOW_INSECURE_BIND" in r.getMessage()
+            for r in caplog.records
+        )
 
-    # Non-loopback WITH token but WITHOUT TLS fails closed with SystemExit(2).
+    # Non-loopback WITH allow_insecure_bind and NO token still fails closed (TKT-0359).
     caplog.clear()
+    with pytest.raises(SystemExit) as exc_info:
+        main(["--host", "0.0.0.0", "--port", "8093"])
+    assert exc_info.value.code == 2
+
+    # Non-loopback WITH strong token but WITHOUT TLS fails closed with SystemExit(2).
+    caplog.clear()
+    monkeypatch.delenv("NOSTROMO_HQ_ALLOW_INSECURE_BIND", raising=False)
     monkeypatch.setenv("NOSTROMO_HQ_AUTH_TOKEN", _TEST_TOKEN)
     with pytest.raises(SystemExit) as exc_info:
         main(["--host", "0.0.0.0", "--port", "8092"])
@@ -445,17 +466,6 @@ def test_startup_bind_guard_refuses_insecure_non_loopback_and_allows_safe_modes(
     assert uvicorn_calls[-1] == ("0.0.0.0", 8092)
     assert not any(_TEST_TOKEN in r.getMessage() for r in caplog.records)
     assert not any("SECURITY WARNING" in r.getMessage() for r in caplog.records)
-
-    # Non-loopback WITH explicit allow_insecure_bind override succeeds with loud warning.
-    caplog.clear()
-    monkeypatch.delenv("NOSTROMO_HQ_AUTH_TOKEN", raising=False)
-    monkeypatch.setenv("NOSTROMO_HQ_ALLOW_INSECURE_BIND", "1")
-    main(["--host", "0.0.0.0", "--port", "8093"])
-    assert uvicorn_calls[-1] == ("0.0.0.0", 8093)
-    assert any(
-        r.levelno >= logging.WARNING and "NOSTROMO_HQ_ALLOW_INSECURE_BIND" in r.getMessage()
-        for r in caplog.records
-    )
 
 
 def test_build_argv_gates_dangerously_skip_permissions_behind_opt_in(
@@ -898,7 +908,9 @@ def test_goedel_env_example_loaded_as_environment_file_never_enables_placeholder
     settings = DashboardSettings.from_env()
     assert settings.auth_token is None
     assert settings.allow_insecure_bind is False
-    enforce_bind_security(settings)
+    with pytest.raises(SystemExit) as exc_loop:
+        enforce_bind_security(settings)
+    assert exc_loop.value.code == 2
 
     non_loopback = settings.model_copy(update={"host": "0.0.0.0"})
     with pytest.raises(SystemExit) as exc_info:

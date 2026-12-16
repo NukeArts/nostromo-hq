@@ -80,15 +80,22 @@ def test_loopback_plaintext_http_allowed_without_warning(
     caplog: pytest.LogCaptureFixture,
     host: str,
 ) -> None:
-    """AC 2a: Loopback HTTP startup succeeds silently without TLS."""
+    """AC 2a: Loopback HTTP startup succeeds without TLS (silently with a strong token)."""
     caplog.set_level(logging.WARNING)
-    for token in (None, _STRONG_TOKEN):
-        caplog.clear()
-        settings = make_settings(tmp_path, host=host, auth_token=token)
-        enforce_bind_security(settings)
-        app = create_app(settings)
-        assert app.state.settings.host == host
-        assert caplog.records == []
+    caplog.clear()
+    settings = make_settings(tmp_path, host=host, auth_token=_STRONG_TOKEN)
+    enforce_bind_security(settings)
+    app = create_app(settings)
+    assert app.state.settings.host == host
+    assert caplog.records == []
+
+    # Loopback local-dev mode (tokenless + allow_insecure_bind) still emits no plaintext HTTP warn.
+    caplog.clear()
+    dev_settings = make_settings(tmp_path, host=host, auth_token=None, allow_insecure_bind=True)
+    enforce_bind_security(dev_settings)
+    dev_app = create_app(dev_settings)
+    assert dev_app.state.settings.host == host
+    assert not any("plaintext HTTP" in r.getMessage() for r in caplog.records)
 
 
 @pytest.mark.parametrize("host", ["0.0.0.0", "::", "192.168.1.50"])

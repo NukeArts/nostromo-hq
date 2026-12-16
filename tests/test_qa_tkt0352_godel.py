@@ -51,6 +51,7 @@ def test_godel_uvicorn_config_accepts_exact_main_kwargs(
     monkeypatch.setattr("nostromo_hq.uvicorn.run", fake_uvicorn_run)
 
     # 1. Default loopback HTTP
+    monkeypatch.setenv("NOSTROMO_HQ_AUTH_TOKEN", _TEST_TOKEN)
     main(["--host", "127.0.0.1", "--port", "8086"])
     app_http, kwargs_http = captured[-1]
     cfg_http = uvicorn.Config(app_http, **kwargs_http)
@@ -123,6 +124,7 @@ def test_godel_mixed_env_cli_tls_and_whitespace_override_boundaries(
 
     # 3. Mixed source pair (cert from env, key from CLI) + whitespace forwarded_allow_ips omitted.
     _clear_hq_env(monkeypatch)
+    monkeypatch.setenv("NOSTROMO_HQ_AUTH_TOKEN", _TEST_TOKEN)
     monkeypatch.setenv("NOSTROMO_HQ_SSL_CERTFILE", str(cert_path))
     monkeypatch.setenv("NOSTROMO_HQ_PROXY_HEADERS", "0")
     monkeypatch.setenv("NOSTROMO_HQ_FORWARDED_ALLOW_IPS", "   ")
@@ -134,6 +136,7 @@ def test_godel_mixed_env_cli_tls_and_whitespace_override_boundaries(
 
     # 4. Tilde paths expand cleanly before reaching Uvicorn.
     _clear_hq_env(monkeypatch)
+    monkeypatch.setenv("NOSTROMO_HQ_AUTH_TOKEN", _TEST_TOKEN)
     main(["--ssl-certfile", "~/tls/cert.pem", "--ssl-keyfile", "~/tls/key.pem"])
     assert not calls[-1]["ssl_certfile"].startswith("~")
     assert not calls[-1]["ssl_keyfile"].startswith("~")
@@ -214,7 +217,7 @@ def test_godel_ipv6_bind_security_matrix_and_no_raw_forwarded_header_reads(
     # Loopback variants (IPv4, IPv6, bracketed IPv6, uppercase localhost) stay silent without TLS.
     for loopback_host in ("127.0.0.1", "127.0.0.2", "::1", "[::1]", "LOCALHOST"):
         caplog.clear()
-        enforce_bind_security(DashboardSettings(host=loopback_host))
+        enforce_bind_security(DashboardSettings(host=loopback_host, auth_token=_TEST_TOKEN))
         assert caplog.records == [], f"Unexpected warning for loopback host {loopback_host!r}"
 
     # Non-loopback IPv6 binds without TLS fail closed (SystemExit(2)) by default.

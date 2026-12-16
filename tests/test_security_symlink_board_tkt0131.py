@@ -184,7 +184,9 @@ def test_collect_workspaces_omits_symlinked_top_level_entries(
 
     monkeypatch.setattr("nostromo_hq.collectors.workspaces.subprocess.run", fake_run)
 
-    payload = collect_workspaces(DashboardSettings(workspace_dir=workspace))
+    payload = collect_workspaces(
+        DashboardSettings(workspace_dir=workspace, allow_insecure_bind=True)
+    )
     assert payload.status == "ok"
     assert payload.total_projects == 1
     assert [p.name for p in payload.projects] == ["legit-app"]
@@ -210,7 +212,9 @@ def test_collect_workspaces_handles_workspace_and_child_resolve_oserror(
         return orig_resolve(self, strict=strict)
 
     monkeypatch.setattr(Path, "resolve", fail_flaky)
-    partial = collect_workspaces(DashboardSettings(workspace_dir=workspace))
+    partial = collect_workspaces(
+        DashboardSettings(workspace_dir=workspace, allow_insecure_bind=True)
+    )
     assert partial.status == "ok"
     assert [p.name for p in partial.projects] == ["good-proj"]
 
@@ -221,7 +225,9 @@ def test_collect_workspaces_handles_workspace_and_child_resolve_oserror(
         return orig_resolve(self, strict=strict)
 
     monkeypatch.setattr(Path, "resolve", fail_root)
-    unavailable = collect_workspaces(DashboardSettings(workspace_dir=workspace))
+    unavailable = collect_workspaces(
+        DashboardSettings(workspace_dir=workspace, allow_insecure_bind=True)
+    )
     assert unavailable.status == "unavailable"
     assert unavailable.error is not None
     assert "Failed to resolve workspace directory" in unavailable.error
@@ -351,6 +357,7 @@ def test_api_endpoints_isolate_symlink_escapes(
         refactor_loops_dir=tmp_path / "refactor-loops",
         repo_dir=tmp_path / "repo",
         proc_uptime_path=tmp_path / "proc_uptime",
+        allow_insecure_bind=True,
     )
     (tmp_path / "runs.jsonl").write_text("", encoding="utf-8")
 

@@ -90,6 +90,7 @@ def _make_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
             repo_dir=tmp_path / "repo",
             proc_uptime_path=tmp_path / "proc_uptime",
             crew_state_dir=tmp_path / "crew-state",
+            allow_insecure_bind=True,
         )
     )
     return TestClient(app)
@@ -148,6 +149,7 @@ def test_ac1_agent_role_literal_and_definition_metadata(
         telemetry_file=tmp_path / "runs.jsonl",
         workload_user="agent",
         crew_state_dir=tmp_path / "crew-state",
+        allow_insecure_bind=True,
     )
     payload = collect_agents(settings, workloads=workloads)
     assert [a.role for a in payload.agents] == [
@@ -312,6 +314,7 @@ def test_ac3_and_godel_pre_cycle_fallback_and_multi_crew_isolation(
         telemetry_file=tmp_path / "runs.jsonl",
         workload_user="agent",
         crew_state_dir=tmp_path / "crew-state",
+        allow_insecure_bind=True,
     )
     (tmp_path / "workspace").mkdir()
     empty_workloads = WorkloadsPayload(status="ok", user="agent")

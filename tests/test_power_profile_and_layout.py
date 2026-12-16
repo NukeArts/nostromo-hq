@@ -12,7 +12,9 @@ from nostromo_hq.config import DashboardSettings
 
 
 def test_power_profile_defaults_and_persistence(tmp_path: Path) -> None:
-    settings = DashboardSettings(power_profile_file=tmp_path / "power-profile.json")
+    settings = DashboardSettings(
+        power_profile_file=tmp_path / "power-profile.json", allow_insecure_bind=True
+    )
 
     default = load_power_profile(settings)
     assert default.profile == "balanced"
@@ -53,6 +55,7 @@ def test_power_profile_http_routes_and_plain_english_wait_labels(tmp_path: Path)
         power_profile_file=tmp_path / "power-profile.json",
         metrics_history_db=tmp_path / "history.db",
         metrics_sample_interval_sec=0.0,
+        allow_insecure_bind=True,
     )
     client = TestClient(create_app(settings))
 

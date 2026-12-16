@@ -67,7 +67,9 @@ def test_refactor_loop_converges_audit_fix_reaudit_clean(tmp_path: Path) -> None
     proj = ws / "demo-app"
     proj.mkdir(parents=True)
     loops_dir = tmp_path / "refactor-loops"
-    settings = DashboardSettings(workspace_dir=ws, refactor_loops_dir=loops_dir)
+    settings = DashboardSettings(
+        workspace_dir=ws, refactor_loops_dir=loops_dir, allow_insecure_bind=True
+    )
 
     audit_calls: list[int] = []
     dispatched: list[tuple[str, list[str]]] = []
@@ -125,7 +127,9 @@ def test_refactor_loop_stall_detection_and_max_rounds_cap(tmp_path: Path) -> Non
     ws = tmp_path / "ws"
     (ws / "stall-proj").mkdir(parents=True)
     (ws / "cap-proj").mkdir(parents=True)
-    settings = DashboardSettings(workspace_dir=ws, refactor_loops_dir=tmp_path / "loops")
+    settings = DashboardSettings(
+        workspace_dir=ws, refactor_loops_dir=tmp_path / "loops", allow_insecure_bind=True
+    )
 
     def always_same_audit(_proj: str, project_dir: Path, _r: int) -> tuple[int, str]:
         board = project_dir / ".agent-board"
@@ -171,7 +175,9 @@ def test_refactor_loop_stop_during_wait_and_restart_recovery(tmp_path: Path) -> 
     ws = tmp_path / "ws"
     (ws / "stop-proj").mkdir(parents=True)
     loops_dir = tmp_path / "refactor-loops"
-    settings = DashboardSettings(workspace_dir=ws, refactor_loops_dir=loops_dir)
+    settings = DashboardSettings(
+        workspace_dir=ws, refactor_loops_dir=loops_dir, allow_insecure_bind=True
+    )
 
     entered_wait = threading.Event()
 
@@ -221,7 +227,9 @@ def test_refactor_loop_api_mutual_exclusion_and_symlink_guard(tmp_path: Path) ->
     ws = tmp_path / "ws"
     (ws / "demo-app").mkdir(parents=True)
     loops_dir = tmp_path / "refactor-loops"
-    settings = DashboardSettings(workspace_dir=ws, refactor_loops_dir=loops_dir)
+    settings = DashboardSettings(
+        workspace_dir=ws, refactor_loops_dir=loops_dir, allow_insecure_bind=True
+    )
     app = create_app(settings=settings)
 
     gate = threading.Event()
@@ -298,7 +306,9 @@ def test_refactor_loop_api_mutual_exclusion_and_symlink_guard(tmp_path: Path) ->
     symlink_dir = tmp_path / "sym-loops"
     symlink_dir.symlink_to(tmp_path)
     bad_mgr = RefactorAuditLoopManager(
-        DashboardSettings(workspace_dir=ws, refactor_loops_dir=symlink_dir),
+        DashboardSettings(
+            workspace_dir=ws, refactor_loops_dir=symlink_dir, allow_insecure_bind=True
+        ),
         refactor_audit_manager=RefactorAuditManager(settings),
     )
     with pytest.raises(RefactorAuditError) as exc_info:
@@ -428,6 +438,7 @@ def test_refactor_audit_loop_passes_verify_only_on_round_two_and_above(tmp_path:
     settings = DashboardSettings(
         workspace_dir=ws,
         refactor_loops_dir=tmp_path / "ref-loops",
+        allow_insecure_bind=True,
     )
     recorded_cmds: list[list[str]] = []
 

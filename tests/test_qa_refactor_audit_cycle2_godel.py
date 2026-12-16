@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from nostromo_hq.app import create_app
+from nostromo_hq.app import DashboardSettings, create_app
 from tests._static_bundle import materialized_app_js_path
 from tests._test_helpers import find_node_binary as _find_node_binary
 
@@ -50,7 +50,7 @@ _HTML_VOID_TAGS = frozenset(
 
 def test_godel_c2_html_balance_stacking_order_and_tooltip_hygiene() -> None:
     """Verify full GET / HTML balance, unique IDs, modal paint order & tooltip hygiene."""
-    client = TestClient(create_app())
+    client = TestClient(create_app(DashboardSettings(allow_insecure_bind=True)))
 
     for path in ("/", "/static/styles.css", "/static/app.js"):
         resp = client.get(path)

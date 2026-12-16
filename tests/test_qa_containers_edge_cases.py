@@ -49,7 +49,7 @@ def _run_app_js_harness(tmp_path: Path, test_body_js: str) -> dict[str, Any]:
     if node_bin is None:
         pytest.skip("Node.js runtime not available")
 
-    app = create_app(DashboardSettings(workspace_dir=tmp_path))
+    app = create_app(DashboardSettings(workspace_dir=tmp_path, allow_insecure_bind=True))
     client = TestClient(app)
     js_source = client.get("/static/app.js").text
 
@@ -218,6 +218,7 @@ def test_qa_containers_unicode_and_oversized_port_strings_never_http_500(
             workspace_dir=tmp_path,
             telemetry_file=tmp_path / "runs.jsonl",
             crew_state_dir=tmp_path / "crew-state",
+            allow_insecure_bind=True,
         )
     )
     client = TestClient(app, raise_server_exceptions=False)
@@ -278,7 +279,7 @@ def test_qa_containers_collector_edge_variants_and_dashboard_isolation(
         "nostromo_hq.collectors.containers.subprocess.run",
         lambda *_a, **_kw: _completed(stdout=raw_json, returncode=0),
     )
-    snap = collect_containers(DashboardSettings(workspace_dir=tmp_path))
+    snap = collect_containers(DashboardSettings(workspace_dir=tmp_path, allow_insecure_bind=True))
     assert snap.available is True
     assert snap.running_count == 1
     assert snap.total_count == 3
@@ -329,6 +330,7 @@ def test_qa_containers_collector_edge_variants_and_dashboard_isolation(
             workspace_dir=tmp_path,
             telemetry_file=tmp_path / "runs.jsonl",
             crew_state_dir=tmp_path / "crew-state",
+            allow_insecure_bind=True,
         )
     )
     client = TestClient(app)
@@ -573,7 +575,7 @@ console.log(
 
 def test_qa_containers_read_only_routes_and_v26_repo_consistency(tmp_path: Path) -> None:
     """GÖDEL-5: No mutating container routes, no docker calls, clean unversioned index."""
-    app = create_app(DashboardSettings(workspace_dir=tmp_path))
+    app = create_app(DashboardSettings(workspace_dir=tmp_path, allow_insecure_bind=True))
     container_routes = [
         r for r in app.routes if isinstance(r, APIRoute) and "container" in r.path.lower()
     ]
@@ -637,6 +639,7 @@ def test_qa_containers_cycle2_numeric_bounds_ipv6_and_oversized_json_int(
             workspace_dir=tmp_path,
             telemetry_file=tmp_path / "runs.jsonl",
             crew_state_dir=tmp_path / "crew-state",
+            allow_insecure_bind=True,
         )
     )
     client = TestClient(app, raise_server_exceptions=False)
@@ -681,7 +684,7 @@ def test_qa_containers_cycle2_numeric_bounds_ipv6_and_oversized_json_int(
         "nostromo_hq.collectors.containers.subprocess.run",
         lambda *_a, **_kw: _completed(stdout=boundary_raw, returncode=0),
     )
-    snap = collect_containers(DashboardSettings(workspace_dir=tmp_path))
+    snap = collect_containers(DashboardSettings(workspace_dir=tmp_path, allow_insecure_bind=True))
     assert snap.available is True
     assert snap.running_count == 1
     assert snap.total_count == 1
@@ -698,7 +701,9 @@ def test_qa_containers_cycle2_numeric_bounds_ipv6_and_oversized_json_int(
         "nostromo_hq.collectors.containers.subprocess.run",
         lambda *_a, **_kw: _completed(stdout="", stderr=noisy_stderr, returncode=125),
     )
-    err_snap = collect_containers(DashboardSettings(workspace_dir=tmp_path))
+    err_snap = collect_containers(
+        DashboardSettings(workspace_dir=tmp_path, allow_insecure_bind=True)
+    )
     assert err_snap.available is False
     assert err_snap.error is not None
     assert "\n" not in err_snap.error
@@ -881,7 +886,7 @@ console.log(
 
 def test_qa_containers_mobile_css_polish_and_static_cache_control(tmp_path: Path) -> None:
     """GÖDEL-8: Mobile CSS removes dangling middots, static assets use content-hash + no-cache."""
-    app = create_app(DashboardSettings(workspace_dir=tmp_path))
+    app = create_app(DashboardSettings(workspace_dir=tmp_path, allow_insecure_bind=True))
     client = TestClient(app)
 
     root_resp = client.get("/")

@@ -118,6 +118,7 @@ def test_metrics_history_http_endpoint_and_window_validation(tmp_path: Path) -> 
     settings = DashboardSettings(
         metrics_history_db=db_path,
         metrics_sample_interval_sec=0.0,
+        allow_insecure_bind=True,
     )
     app = create_app(settings)
     app.state.metrics_history.record(_sample_payload(load_1m=2.34, cpu_temp=61.0), force=True)

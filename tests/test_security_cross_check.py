@@ -32,7 +32,7 @@ STATIC = ROOT / "src" / "nostromo_hq" / "static"
 def _app_with_runner(tmp_path: Path) -> tuple[TestClient, list[list[str]]]:
     workspace = tmp_path / "workspace"
     (workspace / "demo-app").mkdir(parents=True)
-    app = create_app(settings=DashboardSettings(workspace_dir=workspace))
+    app = create_app(settings=DashboardSettings(workspace_dir=workspace, allow_insecure_bind=True))
     cmds: list[list[str]] = []
 
     def fake_runner(cmd: list[str], _cwd: Path) -> tuple[int, str]:
@@ -91,7 +91,7 @@ def test_cross_check_rejects_non_boolean_and_null_is_false(tmp_path: Path) -> No
 def test_refactor_audit_route_ignores_cross_check(tmp_path: Path) -> None:
     workspace = tmp_path / "workspace"
     (workspace / "demo-app").mkdir(parents=True)
-    app = create_app(settings=DashboardSettings(workspace_dir=workspace))
+    app = create_app(settings=DashboardSettings(workspace_dir=workspace, allow_insecure_bind=True))
     cmds: list[list[str]] = []
     app.state.refactor_audit_manager._command_runner = lambda c, _d: (
         cmds.append(list(c)),
@@ -232,7 +232,7 @@ def test_quality_chain_default_has_no_cross_check_kwarg(tmp_path: Path) -> None:
 def test_quality_chain_request_rejects_non_boolean_cross_check(tmp_path: Path) -> None:
     workspace = tmp_path / "workspace"
     (workspace / "demo-app").mkdir(parents=True)
-    app = create_app(settings=DashboardSettings(workspace_dir=workspace))
+    app = create_app(settings=DashboardSettings(workspace_dir=workspace, allow_insecure_bind=True))
     client = TestClient(app)
     resp = client.post("/api/projects/demo-app/quality-chain/start", json={"cross_check": "yes"})
     assert resp.status_code == 422
@@ -378,7 +378,7 @@ def test_quality_chain_resume_preserves_cross_check_for_security_stage(tmp_path:
 def test_concurrent_single_audit_start_returns_409(tmp_path: Path) -> None:
     workspace = tmp_path / "workspace"
     (workspace / "demo-app").mkdir(parents=True)
-    app = create_app(settings=DashboardSettings(workspace_dir=workspace))
+    app = create_app(settings=DashboardSettings(workspace_dir=workspace, allow_insecure_bind=True))
     gate = threading.Event()
     started = threading.Event()
 

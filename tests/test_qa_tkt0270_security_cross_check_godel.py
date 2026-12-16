@@ -46,7 +46,7 @@ def test_godel_exotic_non_bool_rejected_and_no_cross_run_flag_leak(tmp_path: Pat
     """Reject exotic non-bool payloads across all endpoints and verify flag resets on next run."""
     workspace = tmp_path / "workspace"
     (workspace / "demo-app").mkdir(parents=True)
-    app = create_app(settings=DashboardSettings(workspace_dir=workspace))
+    app = create_app(settings=DashboardSettings(workspace_dir=workspace, allow_insecure_bind=True))
     cmds: list[list[str]] = []
     app.state.security_audit_manager._command_runner = lambda c, _d: (
         cmds.append(list(c)),

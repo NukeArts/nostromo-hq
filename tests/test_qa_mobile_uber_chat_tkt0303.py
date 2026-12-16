@@ -32,6 +32,7 @@ def _settings(tmp_path: Path) -> DashboardSettings:
         transcripts_dir=tmp_path / "cli-transcripts",
         telemetry_file=tmp_path / "runs.jsonl",
         workspaces_root=tmp_path / "workspaces",
+        allow_insecure_bind=True,
     )
 
 

@@ -96,7 +96,9 @@ def test_godel_type_confusion_symlinks_and_oversized_report(tmp_path: Path) -> N
     (ws / "escape-proj").symlink_to(outside_dir)
 
     loops_dir = tmp_path / "refactor-loops"
-    settings = DashboardSettings(workspace_dir=ws, refactor_loops_dir=loops_dir)
+    settings = DashboardSettings(
+        workspace_dir=ws, refactor_loops_dir=loops_dir, allow_insecure_bind=True
+    )
     app = create_app(settings=settings)
     client = TestClient(app)
 
@@ -194,7 +196,9 @@ def test_godel_loop_stop_during_audit_race_and_stale_worker_isolation(tmp_path: 
     ws = tmp_path / "ws"
     (ws / "race-proj").mkdir(parents=True)
     loops_dir = tmp_path / "loops"
-    settings = DashboardSettings(workspace_dir=ws, refactor_loops_dir=loops_dir)
+    settings = DashboardSettings(
+        workspace_dir=ws, refactor_loops_dir=loops_dir, allow_insecure_bind=True
+    )
 
     entered_a = threading.Event()
     release_a = threading.Event()
@@ -253,7 +257,9 @@ def test_godel_loop_reordered_stall_max_rounds_1_corrupt_state_and_shutdown(
     for name in ("reorder-proj", "cap1-proj", "corrupt-proj", "shutdown-proj"):
         (ws / name).mkdir(parents=True)
     loops_dir = tmp_path / "loops"
-    settings = DashboardSettings(workspace_dir=ws, refactor_loops_dir=loops_dir)
+    settings = DashboardSettings(
+        workspace_dir=ws, refactor_loops_dir=loops_dir, allow_insecure_bind=True
+    )
 
     # 1. Stall detection catches identical findings even when reordered (renumbered IDs!)
     def reordered_audit(_proj: str, project_dir: Path, round_num: int) -> tuple[int, str]:
@@ -328,6 +334,7 @@ def test_godel_concurrent_security_and_refactor_loops_and_proc_isolation(tmp_pat
         workspace_dir=ws,
         security_loops_dir=tmp_path / "sec-loops",
         refactor_loops_dir=tmp_path / "ref-loops",
+        allow_insecure_bind=True,
     )
 
     sec_gate = threading.Event()

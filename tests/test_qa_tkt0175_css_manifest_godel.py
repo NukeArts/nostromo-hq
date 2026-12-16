@@ -240,6 +240,7 @@ def test_godel_probe5_http_manifest_delivery_and_empty_degradation(
             workspace_dir=tmp_path / "workspaces",
             telemetry_file=tmp_path / "runs.jsonl",
             crew_state_dir=tmp_path / "crew-state",
+            allow_insecure_bind=True,
         )
     )
     client = TestClient(app)

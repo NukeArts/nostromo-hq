@@ -188,6 +188,7 @@ def test_godel_probe_spoof_resistance_xss_payloads_and_invalid_clocks(tmp_path: 
             DashboardSettings(
                 workspace_dir=tmp_path,
                 telemetry_file=tmp_path / "runs.jsonl",
+                allow_insecure_bind=True,
             )
         )
     )
@@ -239,6 +240,7 @@ def test_godel_probe_parallel_partial_completion_ui_designer_and_multi_project_c
         workspace_dir=tmp_path,
         telemetry_file=tmp_path / "runs.jsonl",
         workload_user="agent",
+        allow_insecure_bind=True,
     )
     crew_payload = CrewRunsPayload(
         status="ok",
@@ -402,6 +404,7 @@ def test_godel_probe_scroll_out_midnight_rollover_startup_skew_and_cache_parity(
         crew_bin=str(fake_bin),
         crew_log_dir=tmp_path / "logs",
         crew_state_dir=tmp_path / "crew-state",
+        allow_insecure_bind=True,
     )
     manager = CrewManager(settings)
     info = manager.start_for_ticket("5", CrewStartRequest(skip_ui=True, max_cycles=3))
@@ -527,6 +530,7 @@ def test_def3_frontend_verify_step_does_not_show_passed_on_failed_unverdicted_ru
             DashboardSettings(
                 workspace_dir=tmp_path,
                 telemetry_file=tmp_path / "runs.jsonl",
+                allow_insecure_bind=True,
             )
         )
     )
@@ -754,6 +758,7 @@ def test_godel_cycle2_synthetic_dead_run_defense_and_workload_coexistence(
         workspace_dir=tmp_path,
         telemetry_file=tmp_path / "runs.jsonl",
         workload_user="agent",
+        allow_insecure_bind=True,
     )
 
     # 1. Defense-in-depth: even a corrupted/synthetic dead run with active_roles is ignored

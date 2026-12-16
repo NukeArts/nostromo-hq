@@ -7,7 +7,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from nostromo_hq.app import create_app
+from nostromo_hq.app import DashboardSettings, create_app
 from nostromo_hq.static_assets import (
     _HTML_INCLUDE_RE,
     read_assembled_index_html,
@@ -141,7 +141,7 @@ def test_assembled_index_html_expands_all_partials_in_dom_order() -> None:
     assert "<!-- @include" not in rendered
     assert re.search(r'/static/app\.js\?v=[0-9a-f]{8}" defer></script>', rendered)
 
-    with TestClient(create_app()) as client:
+    with TestClient(create_app(DashboardSettings(allow_insecure_bind=True))) as client:
         resp = client.get("/")
         assert resp.status_code == 200
         assert "<!-- @include" not in resp.text

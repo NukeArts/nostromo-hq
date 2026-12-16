@@ -81,6 +81,7 @@ def _make_client(tmp_path: Path, gemini_dir: Path) -> TestClient:
         gemini_dir=gemini_dir,
         metrics_history_db=tmp_path / "metrics.db",
         metrics_sample_interval_sec=0.0,
+        allow_insecure_bind=True,
     )
     app = create_app(settings=settings)
     return TestClient(app)

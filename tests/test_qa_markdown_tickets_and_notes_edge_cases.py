@@ -23,6 +23,7 @@ def _make_client(tmp_path: Path, telemetry_file: Path | None = None) -> TestClie
         telemetry_file=telemetry_file or (tmp_path / "runs.jsonl"),
         repo_dir=tmp_path / "repo",
         proc_uptime_path=tmp_path / "proc_uptime",
+        allow_insecure_bind=True,
     )
     settings.workspace_dir.mkdir(parents=True, exist_ok=True)
     return TestClient(create_app(settings))

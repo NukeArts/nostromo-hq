@@ -96,7 +96,7 @@ def test_security_audit_endpoints_trigger_report_and_prevent_overlap(tmp_path: P
     proj_dir = workspace / "demo-app"
     proj_dir.mkdir(parents=True)
 
-    settings = DashboardSettings(workspace_dir=workspace)
+    settings = DashboardSettings(workspace_dir=workspace, allow_insecure_bind=True)
     app = create_app(settings=settings)
 
     gate = threading.Event()
@@ -191,7 +191,7 @@ def test_create_fix_tickets_deduplicates_and_queues_when_crews_busy(tmp_path: Pa
     board.mkdir(parents=True)
     (board / "SECURITY_AUDIT.md").write_text(SAMPLE_AUDIT_MD, encoding="utf-8")
 
-    settings = DashboardSettings(workspace_dir=workspace)
+    settings = DashboardSettings(workspace_dir=workspace, allow_insecure_bind=True)
     mgr = SecurityAuditManager(settings)
 
     created_tickets: list[TicketSummary] = []
@@ -294,7 +294,7 @@ def test_create_fix_tickets_deduplicates_and_queues_when_crews_busy(tmp_path: Pa
 def test_collect_agent_resources_isolates_standalone_security_auditor(tmp_path: Path) -> None:
     workspace = tmp_path / "workspace"
     (workspace / "yt-debloat").mkdir(parents=True)
-    settings = DashboardSettings(workspace_dir=workspace)
+    settings = DashboardSettings(workspace_dir=workspace, allow_insecure_bind=True)
 
     # Simulated ps tree:
     # - PID 100: nostromo-hq service
@@ -338,7 +338,7 @@ def test_timeline_includes_live_and_historical_standalone_audits(tmp_path: Path)
     from nostromo_hq.collectors.timeline import collect_timeline
     from nostromo_hq.models import StandaloneAgentRun
 
-    settings = DashboardSettings(workspace_dir=tmp_path)
+    settings = DashboardSettings(workspace_dir=tmp_path, allow_insecure_bind=True)
     now_dt = datetime(2026, 12, 13, 18, 0, 0, tzinfo=UTC)
     live_run = StandaloneAgentRun(
         run_id="security-auditor:yt-debloat",

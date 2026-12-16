@@ -138,6 +138,7 @@ def test_qa_proc_only_live_conflict_and_allow_done_cannot_bypass_max_slots(
                 crew_bin=str(fake_bin),
                 crew_log_dir=log_dir,
                 crew_state_dir=state_dir,
+                allow_insecure_bind=True,
             )
         )
     )
@@ -221,6 +222,7 @@ def test_qa_cleanup_handles_adversarial_state_dir_entries_and_lowercase_ticket_k
                 crew_bin=str(fake_bin),
                 crew_log_dir=log_dir,
                 crew_state_dir=state_dir,
+                allow_insecure_bind=True,
             )
         )
     )
@@ -290,6 +292,7 @@ def test_qa_popen_oserror_does_not_leak_phantom_slot_and_retry_allocates_unique_
                 crew_bin=str(fake_bin),
                 crew_log_dir=log_dir,
                 crew_state_dir=state_dir,
+                allow_insecure_bind=True,
             )
         )
     )
@@ -339,6 +342,7 @@ def test_qa_node_dom_godel_midflight_poll_done_failed_cli_dismiss_and_reopen(
                 proc_uptime_path=tmp_path / "proc_uptime",
                 crew_log_dir=tmp_path / "crew-logs",
                 crew_state_dir=tmp_path / "crew-state",
+                allow_insecure_bind=True,
             )
         )
     )

@@ -83,6 +83,7 @@ def test_fastapi_collector_error_handler_translates_status_and_detail(tmp_path: 
         metrics_history_db=tmp_path / "metrics.db",
         crew_state_dir=tmp_path / "crew",
         autopilot_state_dir=tmp_path / "autopilot",
+        allow_insecure_bind=True,
     )
     app = create_app(settings)
 

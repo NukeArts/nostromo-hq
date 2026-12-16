@@ -254,6 +254,7 @@ def test_backend_metrics_analytics_routes_cache_and_refresh_bypass(
     settings = DashboardSettings(
         workspace_root=tmp_path,
         metrics_history_db_path=tmp_path / "metrics.db",
+        allow_insecure_bind=True,
     )
     client = TestClient(create_app(settings))
 

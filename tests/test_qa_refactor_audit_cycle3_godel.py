@@ -26,7 +26,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from nostromo_hq.app import create_app
+from nostromo_hq.app import DashboardSettings, create_app
 from tests._test_helpers import find_node_binary as _find_node_binary
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -45,7 +45,7 @@ def _css_specificity(selector: str) -> tuple[int, int, int]:
 
 def test_godel_c3_materialized_css_cascade_specificity_and_mobile_rules() -> None:
     """Audit live /static/styles.css cascade order, A+ specificity & mobile wrap/tap rules."""
-    client = TestClient(create_app())
+    client = TestClient(create_app(DashboardSettings(allow_insecure_bind=True)))
     resp = client.get("/static/styles.css")
     assert resp.status_code == 200
     assert "no-cache" in resp.headers.get("cache-control", "").lower()

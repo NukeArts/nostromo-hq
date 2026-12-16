@@ -75,7 +75,7 @@ def test_hardware_health_thermals_psi_swap_nic_and_per_core_deltas(tmp_path: Pat
         encoding="utf-8",
     )
 
-    settings = DashboardSettings(sysfs_root=sysfs, procfs_root=procfs)
+    settings = DashboardSettings(sysfs_root=sysfs, procfs_root=procfs, allow_insecure_bind=True)
     snap1 = collect_hardware_health(settings, now_mono=100.0)
     assert snap1 is not None
     assert snap1.cpu_temp_c == pytest.approx(46.5)
@@ -175,6 +175,7 @@ def test_project_archive_lifecycle_and_safety_guards(tmp_path: Path) -> None:
         data_root=data_root,
         worktree_root=wt_root,
         systemd_user_dir=systemd_dir,
+        allow_insecure_bind=True,
     )
 
     # 1. Protected core project rejected (403)
@@ -275,6 +276,7 @@ def test_project_archive_http_routes(tmp_path: Path) -> None:
         worktree_root=tmp_path / "wt",
         systemd_user_dir=tmp_path / "systemd",
         crew_state_dir=tmp_path / "crew-state",
+        allow_insecure_bind=True,
     )
     client = TestClient(create_app(settings))
     assert client.get("/api/projects/archived").json()["total"] == 0

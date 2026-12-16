@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from nostromo_hq.app import create_app
+from nostromo_hq.app import DashboardSettings, create_app
 from nostromo_hq.static_assets import read_assembled_index_html
 
 STATIC = Path(__file__).resolve().parents[1] / "src" / "nostromo_hq" / "static"
@@ -59,7 +59,7 @@ def test_served_page_and_bundle_bytes_at_max_crew_capacity(monkeypatch) -> None:
         "nostromo_hq.app.load_power_profile", lambda settings: SimpleNamespace(max_crews=8)
     )
     expected = read_assembled_index_html(STATIC)
-    with TestClient(create_app()) as client:
+    with TestClient(create_app(DashboardSettings(allow_insecure_bind=True))) as client:
         page = client.get("/")
         assert page.status_code == 200
         for asset in ("/static/styles.css", "/static/app.js"):

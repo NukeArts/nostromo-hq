@@ -59,6 +59,7 @@ def _make_client(tmp_path: Path) -> TestClient:
             proc_uptime_path=tmp_path / "proc_uptime",
             crew_log_dir=tmp_path / "crew-logs",
             crew_state_dir=tmp_path / "crew-state",
+            allow_insecure_bind=True,
         )
     )
     return TestClient(app)
@@ -114,6 +115,7 @@ def test_rerun_failed_and_succeeded_in_memory_replaces_prior_record_cleanly(
         crew_bin=str(fake_bin),
         crew_log_dir=log_dir,
         crew_state_dir=state_dir,
+        allow_insecure_bind=True,
     )
     client = TestClient(create_app(settings))
 
@@ -297,6 +299,7 @@ def test_rerun_cleans_stale_dead_zombie_recycled_and_terminal_state_files(
         crew_bin=str(fake_bin),
         crew_log_dir=log_dir,
         crew_state_dir=state_dir,
+        allow_insecure_bind=True,
     )
     client = TestClient(create_app(settings))
 
@@ -416,6 +419,7 @@ def test_rerun_blocks_truly_live_state_file_and_never_unlinks_outside_symlink(
         crew_bin=str(fake_bin),
         crew_log_dir=log_dir,
         crew_state_dir=state_dir,
+        allow_insecure_bind=True,
     )
     client = TestClient(create_app(settings))
 
@@ -484,6 +488,7 @@ def test_done_ticket_allow_done_opt_in_for_code_and_research_and_same_second_log
         crew_bin=str(fake_bin),
         crew_log_dir=log_dir,
         crew_state_dir=state_dir,
+        allow_insecure_bind=True,
     )
     client = TestClient(create_app(settings))
 
@@ -564,6 +569,7 @@ def test_crew_start_request_default_and_direct_manager_suppression(tmp_path: Pat
             crew_bin=str(fake_bin),
             crew_log_dir=log_dir,
             crew_state_dir=state_dir,
+            allow_insecure_bind=True,
         ),
         proc_root=fake_proc_root,
     )

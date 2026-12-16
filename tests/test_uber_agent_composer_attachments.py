@@ -60,6 +60,7 @@ def test_composer_layout_and_attachment_workflow(
         transcripts_dir=tmp_path / "transcripts",
         telemetry_file=tmp_path / "runs.jsonl",
         workspaces_root=tmp_path / "workspaces",
+        allow_insecure_bind=True,
     )
 
     async def runner(_argv: list[str], _stop_event: asyncio.Event) -> AsyncIterator[str]:

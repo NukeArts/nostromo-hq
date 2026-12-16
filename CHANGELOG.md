@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.19.9] — 2026-12-16
+
+### Fixed
+- **Require Auth Token on Loopback & Reverse-Proxy Binds (`TKT-0359`):** Tightened `enforce_bind_security()` in `src/nostromo_hq/app.py` to require a non-placeholder `NOSTROMO_HQ_AUTH_TOKEN` (`>= 24` chars) on all binds by default—including loopback and `--proxy-headers` mode—restricting `NOSTROMO_HQ_ALLOW_INSECURE_BIND=1` strictly to loopback-only local development without proxy headers, and changed `deploy/systemd/nostromo-hq.service` to a mandatory `EnvironmentFile=%h/.config/nostromo/hq.env`.
+
 ## [v0.19.8] — 2026-12-16
 
 ### Fixed

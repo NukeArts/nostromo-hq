@@ -41,6 +41,7 @@ def test_screenshot_endpoint_serves_images_and_blocks_traversal(tmp_path: Path) 
         workspace_dir=ws_root,
         telemetry_file=tmp_path / "telemetry.jsonl",
         crew_state_dir=tmp_path / "crew-state",
+        allow_insecure_bind=True,
     )
     app = create_app(settings=settings)
     with TestClient(app) as client:
@@ -146,6 +147,7 @@ def test_project_overview_includes_version_readme_and_changelog(tmp_path: Path) 
         workspace_dir=ws_root,
         telemetry_file=tmp_path / "telemetry.jsonl",
         crew_state_dir=tmp_path / "crew-state",
+        allow_insecure_bind=True,
     )
     app = create_app(settings=settings)
     with TestClient(app) as client:

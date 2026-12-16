@@ -242,6 +242,7 @@ def test_read_state_files_failure_reason_parsing_and_soundness(tmp_path: Path) -
         workspace_dir=tmp_path,
         telemetry_file=tmp_path / "runs.jsonl",
         crew_state_dir=state_dir,
+        allow_insecure_bind=True,
     )
     manager = CrewManager(settings, proc_root=proc_root)
     runs_by_key = {run.ticket_key: run for run in manager._read_state_files()}
@@ -376,6 +377,7 @@ def test_api_crew_and_dashboard_expose_failure_reason(
         workspace_dir=tmp_path,
         telemetry_file=tmp_path / "runs.jsonl",
         crew_state_dir=state_dir,
+        allow_insecure_bind=True,
     )
 
     monkeypatch.setattr(
@@ -423,6 +425,7 @@ def test_frontend_static_html_css_wcag_aa_and_v15_cache_parity(tmp_path: Path) -
                 workspace_dir=tmp_path,
                 telemetry_file=tmp_path / "runs.jsonl",
                 crew_state_dir=tmp_path / "crew-state",
+                allow_insecure_bind=True,
             )
         )
     )
@@ -544,6 +547,7 @@ def test_frontend_node_dom_boss_merge_conflict_banner_behavior(tmp_path: Path) -
                 workspace_dir=tmp_path,
                 telemetry_file=tmp_path / "runs.jsonl",
                 crew_state_dir=tmp_path / "crew-state",
+                allow_insecure_bind=True,
             )
         )
     )

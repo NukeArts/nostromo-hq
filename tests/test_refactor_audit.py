@@ -114,6 +114,7 @@ def test_refactor_audit_endpoints_trigger_report_and_prevent_overlap(tmp_path: P
     settings = DashboardSettings(
         workspace_dir=workspace,
         refactor_loops_dir=tmp_path / "refactor-loops",
+        allow_insecure_bind=True,
     )
     app = create_app(settings=settings)
 
@@ -193,7 +194,7 @@ def test_refactor_audit_fix_creates_deduped_task_tickets_and_dispatches_crew(
     board.mkdir(parents=True)
     (board / "REFACTOR_AUDIT.md").write_text(SAMPLE_REFACTOR_MD, encoding="utf-8")
 
-    settings = DashboardSettings(workspace_dir=workspace)
+    settings = DashboardSettings(workspace_dir=workspace, allow_insecure_bind=True)
     mgr = RefactorAuditManager(settings)
 
     existing_open = TicketSummary(
@@ -267,6 +268,7 @@ def test_refactor_audit_validation_traversal_symlinks_and_malformed_payloads(
     settings = DashboardSettings(
         workspace_dir=workspace,
         refactor_loops_dir=tmp_path / "refactor-loops",
+        allow_insecure_bind=True,
     )
     app = create_app(settings=settings)
     client = TestClient(app)
@@ -336,6 +338,7 @@ def test_standalone_visibility_proc_workloads_and_timeline_isolation(tmp_path: P
         workspace_dir=workspace,
         refactor_loops_dir=tmp_path / "refactor-loops",
         security_loops_dir=tmp_path / "security-loops",
+        allow_insecure_bind=True,
     )
 
     # 1. Process detection handles CLI flags cleanly alongside security-audit
@@ -455,6 +458,7 @@ def test_refactor_audit_modal_is_direct_body_child_not_nested_in_hidden_backdrop
     settings = DashboardSettings(
         workspace_dir=tmp_path / "ws",
         refactor_loops_dir=tmp_path / "refactor-loops",
+        allow_insecure_bind=True,
     )
     app = create_app(settings=settings)
     client = TestClient(app)

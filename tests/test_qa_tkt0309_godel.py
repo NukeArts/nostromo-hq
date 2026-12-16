@@ -278,9 +278,15 @@ def test_godel_independent_env_flags_and_cli_bind_guard_boundaries(
     assert exc_info.value.code == 2
     assert uvicorn_calls == []
 
-    # 2. CLI --host 127.0.0.1 overrides non-loopback NOSTROMO_HQ_HOST safely.
+    # 2. CLI --host 127.0.0.1 without token or local-dev override fails closed (TKT-0359);
+    #    with explicit local-dev allow_insecure_bind=1 it overrides non-loopback NOSTROMO_HQ_HOST.
+    with pytest.raises(SystemExit) as exc_loop:
+        main(["--host", "127.0.0.1", "--port", "8095"])
+    assert exc_loop.value.code == 2
+    monkeypatch.setenv("NOSTROMO_HQ_ALLOW_INSECURE_BIND", "1")
     main(["--host", "127.0.0.1", "--port", "8095"])
     assert uvicorn_calls[-1] == ("127.0.0.1", 8095)
+    monkeypatch.delenv("NOSTROMO_HQ_ALLOW_INSECURE_BIND", raising=False)
 
     # 3. CLI --host 0.0.0.0 overrides loopback NOSTROMO_HQ_HOST and fails closed without token.
     monkeypatch.setenv("NOSTROMO_HQ_HOST", "127.0.0.1")

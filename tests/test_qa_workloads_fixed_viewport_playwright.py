@@ -63,6 +63,7 @@ def test_qa_playwright_stress_huge_container_3digit_counter_and_keyboard(
             telemetry_file=tmp_path / "runs.jsonl",
             crew_state_dir=tmp_path / "crew-state",
             autopilot_state_dir=tmp_path / "autopilot-state",
+            allow_insecure_bind=True,
         )
     )
 
@@ -173,6 +174,7 @@ def test_qa_playwright_frozen_agent_dom_and_hidden_tab_scroll(
             telemetry_file=tmp_path / "runs.jsonl",
             crew_state_dir=tmp_path / "crew-state",
             autopilot_state_dir=tmp_path / "autopilot-state",
+            allow_insecure_bind=True,
         )
     )
 
@@ -307,6 +309,7 @@ def test_qa_playwright_cycle2_main_parity_uber_sidebar_window_scroll_and_boss_gr
             telemetry_file=tmp_path / "runs.jsonl",
             crew_state_dir=tmp_path / "crew-state",
             autopilot_state_dir=tmp_path / "autopilot-state",
+            allow_insecure_bind=True,
         )
     )
 

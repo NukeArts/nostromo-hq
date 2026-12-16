@@ -30,6 +30,7 @@ def _make_client(tmp_path: Path) -> TestClient:
                 telemetry_file=tmp_path / "runs.jsonl",
                 crew_state_dir=tmp_path / "crew-state",
                 autopilot_state_dir=tmp_path / "autopilot-state",
+                allow_insecure_bind=True,
             )
         )
     )
@@ -348,7 +349,9 @@ def test_real_git_leading_space_first_line_worktree_and_no_uall_expansion(
     for idx in range(57):
         (many_repo / f"f_{idx:03d}.txt").write_text(f"{idx}\n", encoding="utf-8")
 
-    result = collect_workspaces(DashboardSettings(workspace_dir=workspace))
+    result = collect_workspaces(
+        DashboardSettings(workspace_dir=workspace, allow_insecure_bind=True)
+    )
     assert result.status == "ok"
     assert result.total_projects == 4
     assert result.dirty_projects == 4
@@ -422,7 +425,9 @@ def test_porcelain_parser_edge_boundaries_crlf_and_blank_path_under_cap(
 
     monkeypatch.setattr("nostromo_hq.collectors.workspaces.subprocess.run", fake_run)
 
-    result = collect_workspaces(DashboardSettings(workspace_dir=workspace))
+    result = collect_workspaces(
+        DashboardSettings(workspace_dir=workspace, allow_insecure_bind=True)
+    )
     proj = result.projects[0]
     assert proj.dirty is True
     assert proj.dirty_files_count == 52

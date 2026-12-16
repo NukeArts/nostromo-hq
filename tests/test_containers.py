@@ -180,7 +180,9 @@ def test_collect_containers_running_and_exited_with_port_variants(
         return _completed(stdout=json.dumps(payload), returncode=0)
 
     monkeypatch.setattr("nostromo_hq.collectors.containers.subprocess.run", fake_run)
-    settings = DashboardSettings(workspace_dir=tmp_path, subprocess_timeout=4.5)
+    settings = DashboardSettings(
+        workspace_dir=tmp_path, subprocess_timeout=4.5, allow_insecure_bind=True
+    )
     snapshot = collect_containers(settings)
 
     assert len(captured_calls) == 1
@@ -234,7 +236,9 @@ def test_collect_containers_respects_lower_subprocess_timeout(
         return _completed(stdout="[]", returncode=0)
 
     monkeypatch.setattr("nostromo_hq.collectors.containers.subprocess.run", fake_run)
-    settings = DashboardSettings(workspace_dir=tmp_path, subprocess_timeout=1.5)
+    settings = DashboardSettings(
+        workspace_dir=tmp_path, subprocess_timeout=1.5, allow_insecure_bind=True
+    )
     snapshot = collect_containers(settings)
 
     assert snapshot.available is True
@@ -251,7 +255,9 @@ def test_collect_containers_empty_variants(
         "nostromo_hq.collectors.containers.subprocess.run",
         lambda *_a, **_kw: _completed(stdout=stdout, returncode=0),
     )
-    snapshot = collect_containers(DashboardSettings(workspace_dir=tmp_path))
+    snapshot = collect_containers(
+        DashboardSettings(workspace_dir=tmp_path, allow_insecure_bind=True)
+    )
     assert snapshot.available is True
     assert snapshot.error is None
     assert snapshot.running_count == 0
@@ -297,7 +303,9 @@ def test_collect_containers_edge_malformed_items_never_crash(
         "nostromo_hq.collectors.containers.subprocess.run",
         lambda *_a, **_kw: _completed(stdout=json.dumps(payload), returncode=0),
     )
-    snapshot = collect_containers(DashboardSettings(workspace_dir=tmp_path))
+    snapshot = collect_containers(
+        DashboardSettings(workspace_dir=tmp_path, allow_insecure_bind=True)
+    )
     assert snapshot.available is True
     assert snapshot.running_count == 1
     assert snapshot.total_count == 2
@@ -332,7 +340,7 @@ def test_collect_containers_unicode_oversized_ports_and_oversized_json_int(
         "nostromo_hq.collectors.containers.subprocess.run",
         lambda *_a, **_kw: _completed(stdout=json.dumps(payload), returncode=0),
     )
-    snap = collect_containers(DashboardSettings(workspace_dir=tmp_path))
+    snap = collect_containers(DashboardSettings(workspace_dir=tmp_path, allow_insecure_bind=True))
     assert snap.available is True
     assert snap.running_count == 1
     assert snap.total_count == 1
@@ -344,7 +352,9 @@ def test_collect_containers_unicode_oversized_ports_and_oversized_json_int(
         "nostromo_hq.collectors.containers.subprocess.run",
         lambda *_a, **_kw: _completed(stdout=oversized_json, returncode=0),
     )
-    degraded = collect_containers(DashboardSettings(workspace_dir=tmp_path))
+    degraded = collect_containers(
+        DashboardSettings(workspace_dir=tmp_path, allow_insecure_bind=True)
+    )
     assert degraded.available is False
     assert degraded.running_count == 0
     assert degraded.total_count == 0
@@ -355,7 +365,7 @@ def test_collect_containers_missing_binary_and_errors(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    settings = DashboardSettings(workspace_dir=tmp_path)
+    settings = DashboardSettings(workspace_dir=tmp_path, allow_insecure_bind=True)
 
     # 1. FileNotFoundError
     def raise_not_found(*_a: Any, **_kw: Any) -> Any:
@@ -477,6 +487,7 @@ def test_api_containers_and_dashboard_additive_field(
             workspace_dir=tmp_path,
             telemetry_file=tmp_path / "runs.jsonl",
             crew_state_dir=tmp_path / "crew-state",
+            allow_insecure_bind=True,
         )
     )
     client = TestClient(app)
@@ -494,7 +505,7 @@ def test_api_containers_and_dashboard_additive_field(
 
 def test_api_containers_is_strictly_read_only(tmp_path: Path) -> None:
     """GÖDEL Probe (d): /api/containers exposes no mutating HTTP methods."""
-    app = create_app(DashboardSettings(workspace_dir=tmp_path))
+    app = create_app(DashboardSettings(workspace_dir=tmp_path, allow_insecure_bind=True))
     container_routes = [
         route for route in app.routes if isinstance(route, APIRoute) and "container" in route.path
     ]
@@ -515,7 +526,7 @@ def test_api_containers_is_strictly_read_only(tmp_path: Path) -> None:
 
 
 def test_overview_html_css_contrast_and_v26_asset_parity(tmp_path: Path) -> None:
-    app = create_app(DashboardSettings(workspace_dir=tmp_path))
+    app = create_app(DashboardSettings(workspace_dir=tmp_path, allow_insecure_bind=True))
     client = TestClient(app)
 
     index_resp = client.get("/")
@@ -608,7 +619,7 @@ def test_js_containers_rendering_states_xss_and_scroll_preservation(tmp_path: Pa
     if node_bin is None:
         pytest.skip("Node.js runtime not available")
 
-    app = create_app(DashboardSettings(workspace_dir=tmp_path))
+    app = create_app(DashboardSettings(workspace_dir=tmp_path, allow_insecure_bind=True))
     client = TestClient(app)
     js_source = client.get("/static/app.js").text
 

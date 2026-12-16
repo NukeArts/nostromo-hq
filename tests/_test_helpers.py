@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from nostromo_hq.config import DashboardSettings
+from nostromo_hq.security import is_loopback_host
 
 TESTS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = TESTS_DIR.parent
@@ -61,6 +62,11 @@ def make_settings(
         "cve_watch_config_file": tmp_path / "cve-watch-config.json",
     }
     defaults.update(overrides)
+    # Isolated loopback test fixtures opt into local-dev mode unless overridden.
+    if "allow_insecure_bind" not in overrides and is_loopback_host(
+        str(defaults.get("host", "127.0.0.1"))
+    ):
+        defaults["allow_insecure_bind"] = True
     if ensure_workspace or projects:
         ws = Path(defaults["workspace_dir"])
         ws.mkdir(parents=True, exist_ok=True)

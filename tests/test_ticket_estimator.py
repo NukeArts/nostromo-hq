@@ -194,6 +194,7 @@ def test_corrupt_missing_and_malformed_telemetry_fallback_cleanly(tmp_path: Path
         workspace_dir=tmp_path,
         crew_state_dir=tmp_path / "does-not-exist",
         telemetry_file=tmp_path / "missing-runs.jsonl",
+        allow_insecure_bind=True,
     )
     ticket = _sample_ticket(ticket_id=1, ticket_type="task", title="Add helper function")
     est_missing = estimate_ticket(ticket, settings=missing_settings)

@@ -45,6 +45,7 @@ def _make_client(tmp_path: Path) -> TestClient:
         crew_log_dir=tmp_path / "logs",
         crew_state_dir=tmp_path / "state",
         tickets_api_url="http://127.0.0.1:1",
+        allow_insecure_bind=True,
     )
     return TestClient(create_app(settings))
 

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from nostromo_hq.app import create_app
+from nostromo_hq.app import DashboardSettings, create_app
 from tests._static_bundle import (
     materialized_app_js_path,
     materialized_index_html_path,
@@ -625,7 +625,7 @@ assert.ok(top >= 8 && top <= 600 - 120, `Dialog escaped Y: top=${top}, h=${heigh
 def test_godel_unified_diff_adversarial_inputs_and_cache_revalidation() -> None:
     """GÖDEL Probe 5: Null/XSS/CRLF/oversized diffs stay safe & static assets stay no-cache."""
     # Verify static cache revalidation + content-hash versioning on live FastAPI app
-    client = TestClient(create_app())
+    client = TestClient(create_app(DashboardSettings(allow_insecure_bind=True)))
     resp_root = client.get("/")
     assert resp_root.status_code == 200
     assert "no-cache" in (resp_root.headers.get("cache-control") or "")

@@ -84,6 +84,7 @@ def test_reset_preserves_ide_watermark_and_syncs_only_future_turns(tmp_path: Pat
         uber_agent_chat_file=tmp_path / "uber_chat.json",
         uber_agent_uploads_dir=tmp_path / "uploads",
         transcripts_dir=tmp_path / "cli_transcripts",
+        allow_insecure_bind=True,
     )
     app = create_app(settings)
     with TestClient(app) as client:
@@ -175,6 +176,7 @@ def test_reset_while_ide_transcript_running_preserves_watermark(tmp_path: Path) 
         uber_agent_chat_file=tmp_path / "uber_chat.json",
         uber_agent_uploads_dir=tmp_path / "uploads",
         transcripts_dir=tmp_path / "cli_transcripts",
+        allow_insecure_bind=True,
     )
     mgr = UberAgentManager(settings)
     before = mgr.get_state()
@@ -218,6 +220,7 @@ def test_force_reset_stops_active_turn_cleanly_without_orphans(tmp_path: Path) -
         uber_agent_chat_file=tmp_path / "uber_chat.json",
         uber_agent_uploads_dir=tmp_path / "uploads",
         transcripts_dir=tmp_path / "cli_transcripts",
+        allow_insecure_bind=True,
     )
     app = create_app(settings, uber_agent_runner=blocking_runner)
 
@@ -303,6 +306,7 @@ def test_mobile_390x844_uber_chat_new_chat_and_attach_playwright(tmp_path: Path)
         transcripts_dir=tmp_path / "cli_transcripts",
         telemetry_file=tmp_path / "runs.jsonl",
         workspaces_root=tmp_path / "workspaces",
+        allow_insecure_bind=True,
     )
     app = create_app(settings, uber_agent_runner=blocking_runner)
 

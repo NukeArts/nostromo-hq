@@ -183,6 +183,7 @@ def test_workspace_dirty_git_diff_stash_and_discard_api(tmp_path: Path) -> None:
         workspace_dir=tmp_path,
         telemetry_file=tmp_path / "runs.jsonl",
         crew_state_dir=tmp_path / "crew-state",
+        allow_insecure_bind=True,
     )
 
     # Active-crew guard blocks mutation with 409

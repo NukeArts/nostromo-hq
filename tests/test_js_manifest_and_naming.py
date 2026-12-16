@@ -12,7 +12,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from nostromo_hq import static_assets
-from nostromo_hq.app import create_app
+from nostromo_hq.app import DashboardSettings, create_app
 from nostromo_hq.static_assets import (
     JS_BUNDLE_ORDER,
     STANDALONE_JS_MODULES,
@@ -194,7 +194,7 @@ def test_js_bundle_content_hash_and_http_delivery() -> None:
     rendered_html = render_index_html(STATIC_DIR)
     assert f"/static/app.js?v={digest}" in rendered_html
 
-    client = TestClient(create_app())
+    client = TestClient(create_app(DashboardSettings(allow_insecure_bind=True)))
     js_resp = client.get("/static/app.js")
     assert js_resp.status_code == 200
     assert js_resp.headers.get("cache-control") == "no-cache"

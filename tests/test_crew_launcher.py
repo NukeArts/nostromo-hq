@@ -78,6 +78,7 @@ def test_start_crew_launch_concurrency_lock_and_log_tail(
         crew_bin=str(fake_bin),
         crew_log_dir=log_dir,
         crew_state_dir=tmp_path / "crew-state",
+        allow_insecure_bind=True,
     )
     app = create_app(settings)
     client = TestClient(app)
@@ -181,6 +182,7 @@ def test_start_crew_rejects_done_ticket_path_traversal_and_missing_bin(
         crew_bin=str(fake_bin),
         crew_log_dir=tmp_path / "crew-logs",
         crew_state_dir=tmp_path / "crew-state",
+        allow_insecure_bind=True,
     )
     app = create_app(settings)
     client = TestClient(app)

@@ -26,6 +26,7 @@ def _make_client(tmp_path: Path, workspace_dir: Path | None = None) -> TestClien
                 telemetry_file=tmp_path / "runs.jsonl",
                 crew_state_dir=tmp_path / "crew-state",
                 autopilot_state_dir=tmp_path / "autopilot-state",
+                allow_insecure_bind=True,
             )
         )
     )
@@ -511,7 +512,7 @@ def test_qa_cycle2_symlink_alias_consistency_header_and_extension_budget_bounds(
     # and HTTP trailing-%0A on {artifact_id:path} never leaks CR/LF into Content-Disposition.
     with pytest.raises(ws_mod.ProjectOverviewError) as exc_info:
         ws_mod.resolve_project_download(
-            DashboardSettings(workspace_dir=ws_dir),
+            DashboardSettings(workspace_dir=ws_dir, allow_insecure_bind=True),
             "safe-alias",
             "dist--dist--bundle.tar.gz\n",
         )

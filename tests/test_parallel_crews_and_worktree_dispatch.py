@@ -242,6 +242,7 @@ def test_external_parallel_crews_discovery_restart_survival_and_stage_synthesis(
         telemetry_file=tmp_path / "runs.jsonl",
         crew_state_dir=state_dir,
         crew_log_dir=tmp_path / "logs",
+        allow_insecure_bind=True,
     )
 
     # Simulate service restart: brand-new create_app() with zero in-memory runs
@@ -421,7 +422,9 @@ def test_pid_liveness_dead_zombie_reused_and_malformed_state_files(
     (state_dir / "subdir.json").mkdir()
 
     manager = CrewManager(
-        DashboardSettings(workspace_dir=tmp_path, crew_state_dir=state_dir),
+        DashboardSettings(
+            workspace_dir=tmp_path, crew_state_dir=state_dir, allow_insecure_bind=True
+        ),
         proc_root=proc_root,
     )
     payload = manager.list_runs()
@@ -518,6 +521,7 @@ def test_proc_fallback_discovery_and_three_source_deduplication(
         crew_bin=str(fake_bin),
         crew_log_dir=tmp_path / "logs",
         crew_state_dir=state_dir,
+        allow_insecure_bind=True,
     )
     client = TestClient(create_app(settings))
 
@@ -646,6 +650,7 @@ def test_slot_and_port_fallback_when_crew2_holds_default_port(
             crew_bin=str(fake_bin),
             crew_log_dir=tmp_path / "logs",
             crew_state_dir=state_dir,
+            allow_insecure_bind=True,
         ),
         proc_root=proc_root,
     )
@@ -689,6 +694,7 @@ def test_frontend_html_css_contracts_dark_tooltip_wcag_aa_and_v11_cache(
                 workspace_dir=tmp_path,
                 telemetry_file=tmp_path / "runs.jsonl",
                 crew_state_dir=tmp_path / "crew-state",
+                allow_insecure_bind=True,
             )
         )
     )
@@ -765,6 +771,7 @@ def test_frontend_behavioral_active_crews_badges_tooltips_notices_and_reopen_cle
                 workspace_dir=tmp_path,
                 telemetry_file=tmp_path / "runs.jsonl",
                 crew_state_dir=tmp_path / "crew-state",
+                allow_insecure_bind=True,
             )
         )
     )
