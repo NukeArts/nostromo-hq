@@ -82,12 +82,17 @@ from nostromo_hq.routes import (
     register_workspaces_routes,
 )
 from nostromo_hq.security import (
+    MIN_AUTH_TOKEN_LEN,
+    AuthRateLimiter,
+    get_client_ip,
     is_allowed_host,
+    is_auth_exempt_request,
     is_authorized_request,
     is_loopback_host,
     is_placeholder_token,
     is_same_origin_mutation,
     normalize_auth_token,
+    rate_limited_response,
 )
 from nostromo_hq.static_assets import (
     get_bundled_css,
@@ -363,7 +368,7 @@ def _build_lifespan(
 
 
 def enforce_bind_security(settings: DashboardSettings) -> None:
-    """Reject placeholder tokens and enforce auth-token/TLS warnings on non-loopback binds."""
+    """Reject placeholder tokens and enforce token/TLS rules on non-loopback binds."""
     if is_placeholder_token(settings.auth_token):
         logger.error(
             "Refusing to start nostromo-hq with a placeholder NOSTROMO_HQ_AUTH_TOKEN. "
@@ -374,7 +379,8 @@ def enforce_bind_security(settings: DashboardSettings) -> None:
         raise SystemExit(2)
     if is_loopback_host(settings.host):
         return
-    if normalize_auth_token(settings.auth_token) is None:
+    token = normalize_auth_token(settings.auth_token)
+    if token is None:
         if settings.allow_insecure_bind:
             logger.warning(
                 "SECURITY WARNING: Binding nostromo-hq to non-loopback host %r without "
@@ -391,6 +397,28 @@ def enforce_bind_security(settings: DashboardSettings) -> None:
                 settings.host,
             )
             raise SystemExit(2)
+    elif len(token) < MIN_AUTH_TOKEN_LEN:
+        if settings.allow_insecure_bind:
+            logger.warning(
+                "SECURITY WARNING: Binding nostromo-hq to non-loopback host %r with a "
+                "NOSTROMO_HQ_AUTH_TOKEN shorter than %d characters because "
+                "NOSTROMO_HQ_ALLOW_INSECURE_BIND is enabled. Use a high-entropy token of at "
+                "least %d characters for non-loopback deployments.",
+                settings.host,
+                MIN_AUTH_TOKEN_LEN,
+                MIN_AUTH_TOKEN_LEN,
+            )
+        else:
+            logger.error(
+                "Refusing to start nostromo-hq on non-loopback host %r with a "
+                "NOSTROMO_HQ_AUTH_TOKEN shorter than %d characters. Provide a token of at least "
+                "%d characters, bind to a loopback address (127.0.0.1, ::1, localhost), or set "
+                "NOSTROMO_HQ_ALLOW_INSECURE_BIND=1 for an explicit dev-only override.",
+                settings.host,
+                MIN_AUTH_TOKEN_LEN,
+                MIN_AUTH_TOKEN_LEN,
+            )
+            raise SystemExit(2)
     if not settings.tls_enabled:
         logger.warning(
             "Binding nostromo-hq to non-loopback host %r over plaintext HTTP without TLS "
@@ -405,10 +433,11 @@ def _configure_middleware(app: FastAPI, settings: DashboardSettings) -> None:
     csp_header = _build_content_security_policy(STATIC_DIR)
     extra_allowed_hosts = frozenset(settings.allowed_hosts)
     expected_auth_token = normalize_auth_token(settings.auth_token)
+    app.state.auth_rate_limiter = AuthRateLimiter()
 
     def _apply_response_headers(response: Response, path: str) -> Response:
         if path in {"/", "/agent-specs"} or path.startswith("/static/"):
-            response.headers["Cache-Control"] = "no-cache"
+            response.headers.setdefault("Cache-Control", "no-cache")
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
@@ -443,15 +472,36 @@ def _configure_middleware(app: FastAPI, settings: DashboardSettings) -> None:
                 ),
                 path,
             )
-        if not is_authorized_request(request, expected_auth_token):
-            return _apply_response_headers(
-                Response(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    content="Authentication required.",
-                    headers={"WWW-Authenticate": "Bearer"},
-                ),
-                path,
-            )
+        if expected_auth_token is not None and not is_auth_exempt_request(request):
+            limiter: AuthRateLimiter = app.state.auth_rate_limiter
+            client_ip = get_client_ip(request)
+            retry_after = limiter.retry_after_seconds(client_ip)
+            if retry_after is not None:
+                logger.warning(
+                    "Rate-limited authentication request from %s to %s "
+                    "(status=%d, retry_after=%ds)",
+                    client_ip,
+                    path,
+                    status.HTTP_429_TOO_MANY_REQUESTS,
+                    retry_after,
+                )
+                return _apply_response_headers(rate_limited_response(retry_after), path)
+            if not is_authorized_request(request, expected_auth_token):
+                limiter.record_failure(client_ip)
+                logger.warning(
+                    "Authentication failed from %s to %s (status=%d)",
+                    client_ip,
+                    path,
+                    status.HTTP_401_UNAUTHORIZED,
+                )
+                return _apply_response_headers(
+                    Response(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        content="Authentication required.",
+                        headers={"WWW-Authenticate": "Bearer"},
+                    ),
+                    path,
+                )
         response = await call_next(request)
         return _apply_response_headers(response, path)
 

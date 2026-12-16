@@ -5,17 +5,23 @@ from __future__ import annotations
 import hashlib
 import hmac
 import ipaddress
+import math
 import os
 import re
 import secrets
 import socket
 import threading
 import time
-from collections import OrderedDict
-from collections.abc import Iterable
+from collections import OrderedDict, deque
+from collections.abc import Callable, Iterable
 from urllib.parse import urlsplit
 
-from fastapi import Request
+from fastapi import Request, Response, status
+
+MIN_AUTH_TOKEN_LEN: int = 24
+DEFAULT_AUTH_RATE_LIMIT_MAX_FAILURES: int = 10
+DEFAULT_AUTH_RATE_LIMIT_WINDOW_SECONDS: float = 60.0
+DEFAULT_AUTH_RATE_LIMIT_MAX_TRACKED_IPS: int = 1024
 
 UNSAFE_HTTP_METHODS: frozenset[str] = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _SAFE_FETCH_SITES: frozenset[str] = frozenset({"same-origin", "none"})
@@ -354,3 +360,107 @@ def is_loopback_host(host: str) -> bool:
     except ValueError:
         return False
     return bool(ip.is_loopback)
+
+
+def get_client_ip(request: Request) -> str:
+    """Return the direct client IP from request.client without trusting X-Forwarded-For."""
+    client = request.client
+    host = (client.host if client is not None else "") or ""
+    cleaned = host.strip()
+    return cleaned or "unknown"
+
+
+def rate_limited_response(retry_after: int) -> Response:
+    """Build a 429 Too Many Requests response with Retry-After and Cache-Control: no-store."""
+    return Response(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        content="Too many failed authentication attempts. Try again later.",
+        headers={
+            "Retry-After": str(max(1, int(retry_after))),
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+class AuthRateLimiter:
+    """Bounded, thread-safe per-IP sliding-window tracker for failed authentication attempts."""
+
+    def __init__(
+        self,
+        *,
+        max_failures: int = DEFAULT_AUTH_RATE_LIMIT_MAX_FAILURES,
+        window_seconds: float = DEFAULT_AUTH_RATE_LIMIT_WINDOW_SECONDS,
+        max_tracked_ips: int = DEFAULT_AUTH_RATE_LIMIT_MAX_TRACKED_IPS,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        if max_failures < 1:
+            raise ValueError("max_failures must be >= 1")
+        if window_seconds <= 0:
+            raise ValueError("window_seconds must be > 0")
+        if max_tracked_ips < 1:
+            raise ValueError("max_tracked_ips must be >= 1")
+        self._max_failures = max_failures
+        self._window_seconds = float(window_seconds)
+        self._max_tracked_ips = max_tracked_ips
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._failures: OrderedDict[str, deque[float]] = OrderedDict()
+
+    def _prune_bucket(self, bucket: deque[float], now: float) -> None:
+        cutoff = now - self._window_seconds
+        while bucket and bucket[0] <= cutoff:
+            bucket.popleft()
+
+    def _evict_if_needed(self, now: float) -> None:
+        cutoff = now - self._window_seconds
+        expired_keys = [
+            key for key, bucket in self._failures.items() if not bucket or bucket[-1] <= cutoff
+        ]
+        for key in expired_keys:
+            del self._failures[key]
+        while len(self._failures) >= self._max_tracked_ips:
+            self._failures.popitem(last=False)
+
+    def retry_after_seconds(self, client_ip: str) -> int | None:
+        """Return positive integer Retry-After seconds if client_ip is rate-limited, else None."""
+        key = client_ip.strip() or "unknown"
+        with self._lock:
+            bucket = self._failures.get(key)
+            if bucket is None:
+                return None
+            now = self._clock()
+            self._prune_bucket(bucket, now)
+            if not bucket:
+                del self._failures[key]
+                return None
+            if len(bucket) >= self._max_failures:
+                remaining = self._window_seconds - (now - bucket[0])
+                return max(1, math.ceil(remaining))
+            return None
+
+    def record_failure(self, client_ip: str) -> None:
+        """Record a failed authentication attempt for client_ip within the sliding window."""
+        key = client_ip.strip() or "unknown"
+        with self._lock:
+            now = self._clock()
+            bucket = self._failures.get(key)
+            if bucket is not None:
+                self._prune_bucket(bucket, now)
+                self._failures.move_to_end(key)
+            else:
+                if len(self._failures) >= self._max_tracked_ips:
+                    self._evict_if_needed(now)
+                bucket = deque()
+                self._failures[key] = bucket
+            bucket.append(now)
+
+    def clear(self) -> None:
+        """Remove all tracked failure windows."""
+        with self._lock:
+            self._failures.clear()
+
+    @property
+    def tracked_ip_count(self) -> int:
+        """Return the number of currently tracked client IP buckets."""
+        with self._lock:
+            return len(self._failures)

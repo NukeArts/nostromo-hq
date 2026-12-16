@@ -92,6 +92,7 @@ def test_godel_failed_logins_cannot_evict_sessions_and_csrf_blocks_cross_origin_
         # Bombard POST /api/auth/session with > _MAX_SESSIONS bad/oversized requests.
         attacker = TestClient(app, base_url="https://testserver")
         for idx in range(_MAX_SESSIONS + 10):
+            app.state.auth_rate_limiter.clear()
             if idx % 3 == 0:
                 res = attacker.post("/api/auth/session", json={"token": f"wrong-{idx}"})
                 assert res.status_code == 401

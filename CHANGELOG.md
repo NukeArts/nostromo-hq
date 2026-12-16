@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.19.5] — 2026-12-16
+
+### Added
+- **Auth Rate Limiting & Minimum Token Entropy (`TKT-0351`):** Enforced a 24-character minimum length for `NOSTROMO_HQ_AUTH_TOKEN` on non-loopback binds (unless `NOSTROMO_HQ_ALLOW_INSECURE_BIND=1` is set), added a bounded thread-safe per-IP sliding-window `AuthRateLimiter` (`10` failures / `60s` -> `429 Too Many Requests` with `Retry-After` and `Cache-Control: no-store`) shared across `POST /api/auth/session` and the Bearer/cookie auth middleware, and added secret-safe warning logs on failed auth attempts.
+
 ## [v0.19.4] — 2026-12-16
 
 ### Fixed

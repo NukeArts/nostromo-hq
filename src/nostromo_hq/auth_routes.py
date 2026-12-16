@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from urllib.parse import parse_qs
 
 from fastapi import FastAPI, Request, Response, status
@@ -12,12 +13,17 @@ from nostromo_hq.config import DashboardSettings
 from nostromo_hq.security import (
     SESSION_COOKIE_NAME,
     SESSION_TTL_SECONDS,
+    AuthRateLimiter,
     create_session,
+    get_client_ip,
     is_https_request,
     normalize_auth_token,
+    rate_limited_response,
     revoke_session,
     tokens_match,
 )
+
+logger = logging.getLogger(__name__)
 
 _MAX_AUTH_BODY_BYTES = 8192
 _MAX_CONTENT_LENGTH_DIGITS = 10
@@ -150,6 +156,21 @@ def register_auth_routes(app: FastAPI, *, settings: DashboardSettings) -> None:
                 headers={"Cache-Control": "no-store"},
             )
 
+        limiter: AuthRateLimiter | None = getattr(app.state, "auth_rate_limiter", None)
+        client_ip = get_client_ip(request)
+        if limiter is not None:
+            retry_after = limiter.retry_after_seconds(client_ip)
+            if retry_after is not None:
+                logger.warning(
+                    "Rate-limited authentication request from %s to %s "
+                    "(status=%d, retry_after=%ds)",
+                    client_ip,
+                    request.url.path,
+                    status.HTTP_429_TOO_MANY_REQUESTS,
+                    retry_after,
+                )
+                return rate_limited_response(retry_after)
+
         try:
             raw_body = await _read_bounded_body(request, _MAX_AUTH_BODY_BYTES)
         except _PayloadTooLargeError:
@@ -164,6 +185,14 @@ def register_auth_routes(app: FastAPI, *, settings: DashboardSettings) -> None:
             request.headers.get("content-type", ""),
         )
         if not tokens_match(candidate, expected):
+            if limiter is not None:
+                limiter.record_failure(client_ip)
+            logger.warning(
+                "Authentication failed from %s to %s (status=%d)",
+                client_ip,
+                request.url.path,
+                status.HTTP_401_UNAUTHORIZED,
+            )
             return Response(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 content="Invalid authentication token.",

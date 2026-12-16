@@ -102,6 +102,7 @@ def test_privileged_routes_require_auth_and_never_invoke_handlers(
             {"Authorization": "Bearer wrong-token"},
             {"Cookie": f"{SESSION_COOKIE_NAME}=wrong-cookie"},
         ):
+            app.state.auth_rate_limiter.clear()
             res = client.request(method, path, json=body, headers=headers)
             assert res.status_code == 401, f"{method} {path} with {headers!r} -> {res.status_code}"
             assert res.headers.get("WWW-Authenticate") == "Bearer"
@@ -548,6 +549,7 @@ def test_godel_auth_bypass_probes_paths_methods_headers_and_cookies(tmp_path: Pa
         "/static",
         "/static/",
     ):
+        app.state.auth_rate_limiter.clear()
         res = client.get(tricky_path)
         assert res.status_code == 401, f"Path {tricky_path!r} bypassed auth with {res.status_code}"
         assert res.headers.get("WWW-Authenticate") == "Bearer"
@@ -562,6 +564,7 @@ def test_godel_auth_bypass_probes_paths_methods_headers_and_cookies(tmp_path: Pa
         ("GET", "/api/dashboard", {"X-HTTP-Method-Override": "GET"}),
         ("POST", "/api/uber-agent/message", {"X-HTTP-Method-Override": "GET"}),
     ):
+        app.state.auth_rate_limiter.clear()
         res = client.request(method, path, headers=headers)
         assert res.status_code == 401, f"{method} {path} returned {res.status_code}"
 
@@ -578,10 +581,12 @@ def test_godel_auth_bypass_probes_paths_methods_headers_and_cookies(tmp_path: Pa
         {"X-Forwarded-For": "127.0.0.1", "X-Real-IP": "127.0.0.1", "Host": "127.0.0.1:8080"},
         {"X-Forwarded-Host": "localhost:8080", "Host": "localhost:8080"},
     ):
+        app.state.auth_rate_limiter.clear()
         res = client.get("/api/dashboard", headers=headers)
         assert res.status_code == 401, f"Headers {headers!r} returned {res.status_code}"
 
     # 4. Multiple Authorization headers (even if one contains the valid token) must be rejected.
+    app.state.auth_rate_limiter.clear()
     res_multi = client.get(
         "/api/dashboard",
         headers=[

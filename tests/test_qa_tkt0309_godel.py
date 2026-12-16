@@ -69,6 +69,7 @@ def test_godel_every_registered_route_enforces_auth_unless_explicitly_exempt(
             for method in methods:
                 if method in exempt_methods:
                     continue
+                app.state.auth_rate_limiter.clear()
                 res = client.request(method, concrete_path)
                 assert res.status_code == 401, (
                     f"Unauthenticated {method} {concrete_path} (from {path_template}) "
@@ -114,6 +115,7 @@ def test_godel_exempt_prefix_traversal_case_and_missing_raw_path_probes(
             ("DELETE", "//api/auth/session"),
         ]
         for method, path in must_reject_401:
+            app.state.auth_rate_limiter.clear()
             res = client.request(method, path)
             assert res.status_code == 401, f"{method} {path!r} returned {res.status_code}"
             assert res.headers.get("WWW-Authenticate") == "Bearer"
@@ -198,6 +200,7 @@ def test_godel_unicode_token_edge_cases_payload_bounds_and_cookie_non_replay(
             (f"token=wrong&token={nfc_token}".encode(), "application/x-www-form-urlencoded"),
         ]
         for body, ctype in bad_bodies:
+            app.state.auth_rate_limiter.clear()
             res_bad = client.post(
                 "/api/auth/session",
                 content=body,
@@ -207,6 +210,7 @@ def test_godel_unicode_token_edge_cases_payload_bounds_and_cookie_non_replay(
             assert "set-cookie" not in res_bad.headers
 
         # 4. Form login with charset parameter succeeds and sets Secure+HttpOnly+SameSite=Strict.
+        app.state.auth_rate_limiter.clear()
         res_form = client.post(
             "/api/auth/session",
             data={"token": nfc_token},
