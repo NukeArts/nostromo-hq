@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.19.2] — 2026-12-16
+
+### Fixed
+- **Per-Login Expiring, Revocable Session Cookies (`TKT-0349`):** Replaced static HMAC session cookies and the legacy raw-token cookie fallback with per-login CSPRNG session IDs stored as SHA-256 digests in a thread-safe, bounded (256-entry) server-side store with a 7-day monotonic TTL (`Max-Age=604800`), server-side revocation on `DELETE /api/auth/session`, and automatic invalidation on `NOSTROMO_HQ_AUTH_TOKEN` rotation.
+
 ## [v0.19.1] — 2026-12-16
 
 ### Fixed

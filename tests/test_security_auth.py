@@ -22,6 +22,8 @@ from nostromo_hq.collectors.uber_agent_stream import build_argv
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.security import (
     SESSION_COOKIE_NAME,
+    SESSION_TTL_SECONDS,
+    create_session,
     is_authorized_request,
     is_loopback_host,
     is_placeholder_token,
@@ -150,19 +152,27 @@ def test_valid_bearer_header_passes_case_insensitively(tmp_path: Path, scheme: s
 
 
 def test_valid_session_cookie_passes_gate(tmp_path: Path) -> None:
-    """AC 2: Valid nostromo_hq_session cookie passes."""
+    """AC 2: Valid server-issued nostromo_hq_session cookie passes; raw token cookie is rejected."""
     app = _make_auth_app(tmp_path)
     client = TestClient(app)
 
-    res = client.get(
+    # Legacy raw-token cookie fallback is removed and must be rejected.
+    res_raw = client.get(
         "/api/uber-agent/state",
         headers={"Cookie": f"{SESSION_COOKIE_NAME}={_TEST_TOKEN}"},
+    )
+    assert res_raw.status_code == 401
+
+    session_id = create_session(_TEST_TOKEN)
+    res = client.get(
+        "/api/uber-agent/state",
+        headers={"Cookie": f"{SESSION_COOKIE_NAME}={session_id}"},
     )
     assert res.status_code == 200
 
     res_root = client.get(
         "/",
-        headers={"Cookie": f"{SESSION_COOKIE_NAME}={_TEST_TOKEN}"},
+        headers={"Cookie": f"{SESSION_COOKIE_NAME}={session_id}"},
     )
     assert res_root.status_code == 200
 
@@ -271,21 +281,31 @@ def test_session_cookie_login_logout_and_no_secret_leak(
     set_cookie = res_ok.headers.get("set-cookie", "")
     assert f"{SESSION_COOKIE_NAME}=" in set_cookie
     assert _TEST_TOKEN not in set_cookie
+    assert f"max-age={SESSION_TTL_SECONDS}" in set_cookie.lower()
     assert "httponly" in set_cookie.lower()
     assert "samesite=strict" in set_cookie.lower()
     assert "path=/" in set_cookie.lower()
     assert "; secure" not in set_cookie.lower()
 
     # Subsequent request using client cookie jar succeeds.
+    captured_cookie = client.cookies.get(SESSION_COOKIE_NAME)
+    assert captured_cookie is not None
     assert client.get("/api/uber-agent/state").status_code == 200
 
-    # DELETE /api/auth/session clears cookie and subsequent requests return 401.
+    # DELETE /api/auth/session revokes server-side and clears cookie; replay returns 401.
     res_del = client.delete("/api/auth/session")
     assert res_del.status_code == 204
     del_cookie = res_del.headers.get("set-cookie", "").lower()
     assert SESSION_COOKIE_NAME in del_cookie
     assert "max-age=0" in del_cookie or "expires=" in del_cookie
     assert client.get("/api/uber-agent/state").status_code == 401
+    assert (
+        client.get(
+            "/api/uber-agent/state",
+            headers={"Cookie": f"{SESSION_COOKIE_NAME}={captured_cookie}"},
+        ).status_code
+        == 401
+    )
 
     # HTTPS sets Secure attribute on cookie (direct https:// scheme and X-Forwarded-Proto).
     https_client = TestClient(app, base_url="https://testserver")

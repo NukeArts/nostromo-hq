@@ -24,9 +24,9 @@ from nostromo_hq.collectors.uber_agent import (
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.security import (
     SESSION_COOKIE_NAME,
+    create_session,
     is_authorized_request,
     is_loopback_host,
-    session_cookie_value,
 )
 from tests._test_helpers import make_settings
 
@@ -157,21 +157,21 @@ def test_godel_unicode_token_edge_cases_payload_bounds_and_cookie_non_replay(
     assert nfc_token != nfd_token
 
     app = create_app(make_settings(tmp_path, auth_token=f"  {nfc_token}  "))
-    derived_cookie = session_cookie_value(nfc_token)
+    issued_cookie = create_session(nfc_token)
 
     with TestClient(app, base_url="https://testserver") as client:
-        # 1. Derived cookie hash must NEVER be accepted as a Bearer token (even with valid cookie).
+        # 1. Issued session ID must NEVER be accepted as a Bearer token (even with valid cookie).
         res_replay = client.get(
             "/api/metrics/history?window=1h",
-            headers={"Authorization": f"Bearer {derived_cookie}"},
+            headers={"Authorization": f"Bearer {issued_cookie}"},
         )
         assert res_replay.status_code == 401
 
         res_replay_with_cookie = client.get(
             "/api/metrics/history?window=1h",
             headers={
-                "Authorization": f"Bearer {derived_cookie}",
-                "Cookie": f"{SESSION_COOKIE_NAME}={derived_cookie}",
+                "Authorization": f"Bearer {issued_cookie}",
+                "Cookie": f"{SESSION_COOKIE_NAME}={issued_cookie}",
             },
         )
         assert res_replay_with_cookie.status_code == 401
@@ -230,13 +230,13 @@ def test_godel_unicode_token_edge_cases_payload_bounds_and_cookie_non_replay(
         # Session remains valid because cross-site logout was blocked.
         assert client.get("/api/metrics/llm-correlation?window=1h").status_code == 200
 
-    # 6. Rotating from NFC to NFD immediately invalidates the NFC-derived session cookie.
+    # 6. Rotating from NFC to NFD immediately invalidates the NFC-bound session cookie.
     app_nfd = create_app(make_settings(tmp_path, auth_token=nfd_token))
     with TestClient(app_nfd, base_url="https://testserver") as client_nfd:
         assert (
             client_nfd.get(
                 "/api/metrics/llm-correlation?window=1h",
-                headers={"Cookie": f"{SESSION_COOKIE_NAME}={derived_cookie}"},
+                headers={"Cookie": f"{SESSION_COOKIE_NAME}={issued_cookie}"},
             ).status_code
             == 401
         )

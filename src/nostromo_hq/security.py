@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import ipaddress
 import os
 import re
+import secrets
 import socket
+import threading
+import time
+from collections import OrderedDict
 from collections.abc import Iterable
 from urllib.parse import urlsplit
 
@@ -15,6 +20,11 @@ from fastapi import Request
 UNSAFE_HTTP_METHODS: frozenset[str] = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _SAFE_FETCH_SITES: frozenset[str] = frozenset({"same-origin", "none"})
 SESSION_COOKIE_NAME: str = "nostromo_hq_session"
+SESSION_TTL_SECONDS: int = 7 * 24 * 60 * 60
+_MAX_SESSIONS: int = 256
+_SESSIONS_LOCK = threading.Lock()
+# Maps SHA-256 hex digest of raw session ID -> (monotonic_expires_at, token_sha256_digest).
+_SESSIONS: OrderedDict[str, tuple[float, bytes]] = OrderedDict()
 _AUTH_EXEMPT_READ_PATHS: frozenset[str] = frozenset({"/api/health", "/favicon.ico", "/login"})
 _AUTH_EXEMPT_SESSION_PATHS: frozenset[str] = frozenset({"/api/auth/session"})
 _SAFE_READ_METHODS: frozenset[str] = frozenset({"GET", "HEAD"})
@@ -189,9 +199,73 @@ def tokens_match(candidate: str | None, expected_token: str | None) -> bool:
     return hmac.compare_digest(candidate.encode("utf-8"), expected.encode("utf-8"))
 
 
-def session_cookie_value(token: str) -> str:
-    """Derive a fixed-size ASCII cookie from the normalized UTF-8 token."""
-    return hmac.digest(token.encode("utf-8"), b"nostromo_hq_session:v1", "sha256").hex()
+def _hash_session_id(raw_sid: str) -> str:
+    """Return the SHA-256 hex digest of a raw session ID."""
+    return hashlib.sha256(raw_sid.encode("utf-8")).hexdigest()
+
+
+def _hash_token(token: str) -> bytes:
+    """Return the SHA-256 digest of a normalized auth token for session binding."""
+    return hashlib.sha256(token.encode("utf-8")).digest()
+
+
+def _prune_expired_sessions_locked(now: float) -> None:
+    """Remove all expired entries from _SESSIONS. Caller must hold _SESSIONS_LOCK."""
+    expired = [sid_hash for sid_hash, (expires_at, _) in _SESSIONS.items() if now >= expires_at]
+    for sid_hash in expired:
+        _SESSIONS.pop(sid_hash, None)
+
+
+def create_session(expected_token: str) -> str:
+    """Issue a fresh CSPRNG session ID bound to expected_token with a bounded TTL."""
+    expected = normalize_auth_token(expected_token)
+    if expected is None:
+        raise ValueError("Cannot create session without a configured auth token.")
+    raw_sid = secrets.token_urlsafe(32)
+    sid_hash = _hash_session_id(raw_sid)
+    token_hash = _hash_token(expected)
+    now = time.monotonic()
+    expires_at = now + SESSION_TTL_SECONDS
+    with _SESSIONS_LOCK:
+        _prune_expired_sessions_locked(now)
+        while len(_SESSIONS) >= _MAX_SESSIONS:
+            _SESSIONS.popitem(last=False)
+        _SESSIONS[sid_hash] = (expires_at, token_hash)
+    return raw_sid
+
+
+def is_valid_session(raw_sid: str | None, expected_token: str) -> bool:
+    """Return True if raw_sid is an active, unexpired session bound to expected_token."""
+    expected = normalize_auth_token(expected_token)
+    if expected is None or not isinstance(raw_sid, str) or not raw_sid:
+        return False
+    sid_hash = _hash_session_id(raw_sid)
+    expected_token_hash = _hash_token(expected)
+    now = time.monotonic()
+    with _SESSIONS_LOCK:
+        entry = _SESSIONS.get(sid_hash)
+        if entry is None:
+            return False
+        expires_at, stored_token_hash = entry
+        if now >= expires_at:
+            _SESSIONS.pop(sid_hash, None)
+            return False
+    return hmac.compare_digest(stored_token_hash, expected_token_hash)
+
+
+def revoke_session(raw_sid: str | None) -> None:
+    """Revoke a single session server-side by its raw session ID."""
+    if not isinstance(raw_sid, str) or not raw_sid:
+        return
+    sid_hash = _hash_session_id(raw_sid)
+    with _SESSIONS_LOCK:
+        _SESSIONS.pop(sid_hash, None)
+
+
+def clear_sessions() -> None:
+    """Clear all server-side sessions (primarily for deterministic test isolation)."""
+    with _SESSIONS_LOCK:
+        _SESSIONS.clear()
 
 
 def _has_suspicious_path_encoding(request: Request) -> bool:
@@ -253,8 +327,7 @@ def is_authorized_request(request: Request, expected_token: str | None) -> bool:
     cookie = request.cookies.get(SESSION_COOKIE_NAME)
     if not cookie:
         return False
-    # Keep existing sessions that stored the token itself working across upgrades.
-    return tokens_match(cookie, session_cookie_value(expected)) or tokens_match(cookie, expected)
+    return is_valid_session(cookie, expected)
 
 
 def is_https_request(request: Request) -> bool:

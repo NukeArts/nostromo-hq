@@ -11,9 +11,11 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.security import (
     SESSION_COOKIE_NAME,
+    SESSION_TTL_SECONDS,
+    create_session,
     is_https_request,
     normalize_auth_token,
-    session_cookie_value,
+    revoke_session,
     tokens_match,
 )
 
@@ -137,9 +139,11 @@ def register_auth_routes(app: FastAPI, *, settings: DashboardSettings) -> None:
                 headers={"Cache-Control": "no-store"},
             )
 
+        session_id = create_session(expected)
         response.set_cookie(
             key=SESSION_COOKIE_NAME,
-            value=session_cookie_value(expected),
+            value=session_id,
+            max_age=SESSION_TTL_SECONDS,
             httponly=True,
             samesite="strict",
             secure=is_https_request(request),
@@ -149,6 +153,7 @@ def register_auth_routes(app: FastAPI, *, settings: DashboardSettings) -> None:
 
     @app.delete("/api/auth/session", status_code=status.HTTP_204_NO_CONTENT)
     def delete_auth_session(request: Request) -> Response:
+        revoke_session(request.cookies.get(SESSION_COOKIE_NAME))
         response = Response(
             status_code=status.HTTP_204_NO_CONTENT,
             headers={"Cache-Control": "no-store"},
