@@ -146,7 +146,11 @@ def register_auth_routes(app: FastAPI, *, settings: DashboardSettings) -> None:
     # Enforce the 8 KiB body ceiling via _read_bounded_body() rather than
     # FastAPI's max_body_size route middleware, which replaces 413/400 responses
     # with Starlette's bare PlainTextResponse without Cache-Control: no-store.
-    @app.post("/api/auth/session", status_code=status.HTTP_204_NO_CONTENT)
+    @app.post(
+        "/api/auth/session",
+        status_code=status.HTTP_204_NO_CONTENT,
+        max_body_size=None,
+    )
     async def create_auth_session(request: Request) -> Response:
         expected = normalize_auth_token(settings.auth_token)
         if expected is None:

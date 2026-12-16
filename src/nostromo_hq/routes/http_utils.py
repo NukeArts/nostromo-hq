@@ -4,14 +4,53 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import HTTPException, Request, status
+from fastapi.routing import APIRoute
 
 from nostromo_hq.collectors.uber_agent import MAX_UPLOAD_BYTES
 
 MAX_JSON_BODY_BYTES = 64 * 1024  # 64 KiB cap for control/audit JSON payloads
+MAX_LARGE_JSON_BODY_BYTES = 1024 * 1024  # 1 MiB cap for chat/design/dialogue JSON payloads
 _MULTIPART_OVERHEAD_BYTES = 256 * 1024
+
+# Routes that enforce their own bounded streaming readers (_read_bounded_body or
+# read_bounded_upload_bytes) and must preserve custom 413/400 responses and headers.
+CUSTOM_STREAMING_BODY_ROUTES: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("POST", "/api/auth/session"),
+        ("POST", "/api/uber-agent/upload"),
+        ("POST", "/api/projects/{project_name}/design/refs"),
+    }
+)
+
+
+class BoundedAPIRoute(APIRoute):
+    """APIRoute subclass enforcing a default request-body cap on all routes.
+
+    FastAPI's app-level ``max_body_size`` cannot be disabled per route via
+    ``max_body_size=None`` because ``AppBodyLimitMiddleware`` wraps the entire
+    app before routing and replaces custom 413/400 responses. Applying the
+    default cap at route registration time bounds every route by default while
+    preserving custom streaming handlers on auth and image-upload routes.
+    """
+
+    def __init__(
+        self,
+        path: str,
+        endpoint: Callable[..., Any],
+        **kwargs: Any,
+    ) -> None:
+        methods = {str(method).upper() for method in (kwargs.get("methods") or ())}
+        is_custom_streaming = bool(methods) and all(
+            (method, path) in CUSTOM_STREAMING_BODY_ROUTES for method in methods
+        )
+        if kwargs.get("max_body_size") is None and not is_custom_streaming:
+            kwargs["max_body_size"] = MAX_JSON_BODY_BYTES
+        super().__init__(path, endpoint, **kwargs)
+
 
 _UNSAFE_FILENAME_RE = re.compile(r'[\x00-\x1f\x7f"\\/]+')
 

@@ -25,6 +25,7 @@ from nostromo_hq.models import (
     TicketStatusUpdate,
 )
 from nostromo_hq.routes.facade import RouteFacade
+from nostromo_hq.routes.http_utils import MAX_LARGE_JSON_BODY_BYTES
 
 
 def _call_tickets_action[T](action: Callable[[], T]) -> T:
@@ -60,6 +61,7 @@ def register_tickets_routes(
         "/api/tickets/{ticket_id}/dialogue",
         response_model=TicketContextEntry,
         status_code=status.HTTP_201_CREATED,
+        max_body_size=MAX_LARGE_JSON_BODY_BYTES,
     )
     def create_ticket_dialogue(
         ticket_id: str,

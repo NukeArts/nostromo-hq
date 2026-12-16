@@ -34,7 +34,7 @@ from nostromo_hq.models import (
     DesignRefImage,
     ProjectDesignConfig,
 )
-from nostromo_hq.routes.http_utils import read_bounded_upload_bytes
+from nostromo_hq.routes.http_utils import MAX_LARGE_JSON_BODY_BYTES, read_bounded_upload_bytes
 
 
 def register_design_studio_routes(
@@ -72,6 +72,7 @@ def register_design_studio_routes(
         "/api/projects/{project_name}/design/refs",
         response_model=DesignRefImage,
         status_code=status.HTTP_201_CREATED,
+        max_body_size=None,
     )
     async def upload_project_design_ref(project_name: str, request: Request) -> DesignRefImage:
         raw_bytes, content_type, filename_header = await read_bounded_upload_bytes(request)
@@ -90,7 +91,11 @@ def register_design_studio_routes(
     def remove_project_design_ref(project_name: str, filename: str) -> DesignRefDeleteResponse:
         return delete_project_design_ref(settings, project_name, filename)
 
-    @app.post("/api/projects/{project_name}/design/chat", response_model=DesignChatResponse)
+    @app.post(
+        "/api/projects/{project_name}/design/chat",
+        response_model=DesignChatResponse,
+        max_body_size=MAX_LARGE_JSON_BODY_BYTES,
+    )
     async def post_project_design_chat(
         project_name: str,
         payload: DesignChatRequest,
@@ -106,6 +111,7 @@ def register_design_studio_routes(
     @app.post(
         "/api/projects/{project_name}/design/generate-concept",
         response_model=DesignConceptResponse,
+        max_body_size=MAX_LARGE_JSON_BODY_BYTES,
     )
     async def post_project_design_generate_concept(
         project_name: str,
@@ -119,7 +125,11 @@ def register_design_studio_routes(
             timeout_seconds=design_concept_timeout_seconds,
         )
 
-    @app.put("/api/projects/{project_name}/design/brand", response_model=DesignBrandSaveResponse)
+    @app.put(
+        "/api/projects/{project_name}/design/brand",
+        response_model=DesignBrandSaveResponse,
+        max_body_size=MAX_LARGE_JSON_BODY_BYTES,
+    )
     def put_project_design_brand(
         project_name: str,
         payload: DesignBrandSaveRequest,

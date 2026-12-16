@@ -83,6 +83,7 @@ from nostromo_hq.routes import (
     register_usage_quotas_routes,
     register_workspaces_routes,
 )
+from nostromo_hq.routes.http_utils import BoundedAPIRoute
 from nostromo_hq.security import (
     MIN_AUTH_TOKEN_LEN,
     AuthRateLimiter,
@@ -571,6 +572,7 @@ def create_app(
         redoc_url=None,
         lifespan=_build_lifespan(resolved_settings),
     )
+    app.router.route_class = BoundedAPIRoute
     if enable_docs:
         app.add_route("/api/docs", _swagger_ui_html, include_in_schema=False)
 

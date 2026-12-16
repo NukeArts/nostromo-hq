@@ -18,7 +18,7 @@ from nostromo_hq.models import (
     UberToIdeHandoffPayload,
     UberToIdeSyncAckRequest,
 )
-from nostromo_hq.routes.http_utils import read_bounded_upload_bytes
+from nostromo_hq.routes.http_utils import MAX_LARGE_JSON_BODY_BYTES, read_bounded_upload_bytes
 
 
 def register_uber_agent_routes(app: FastAPI) -> None:
@@ -33,6 +33,7 @@ def register_uber_agent_routes(app: FastAPI) -> None:
         "/api/uber-agent/message",
         response_model=UberAgentState,
         status_code=status.HTTP_202_ACCEPTED,
+        max_body_size=MAX_LARGE_JSON_BODY_BYTES,
     )
     async def post_uber_agent_message(payload: UberAgentMessageRequest) -> UberAgentState:
         return await uber_agent_manager.start_turn(payload)
@@ -41,6 +42,7 @@ def register_uber_agent_routes(app: FastAPI) -> None:
         "/api/uber-agent/upload",
         response_model=UberAgentAttachment,
         status_code=status.HTTP_201_CREATED,
+        max_body_size=None,
     )
     async def upload_uber_agent_image(request: Request) -> UberAgentAttachment:
         raw_bytes, content_type, filename_header = await read_bounded_upload_bytes(request)

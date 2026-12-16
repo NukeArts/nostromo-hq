@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.21.6] — 2026-12-16
+
+### Fixed
+- **Bound Request Body Sizes on Typed JSON Endpoints (`TKT-0374`):** Added `BoundedAPIRoute` (`src/nostromo_hq/routes/http_utils.py`) wired into `create_app()` (`src/nostromo_hq/app.py`) to enforce a `64 KiB` default `max_body_size` on all API routes, an explicit `1 MiB` ceiling (`MAX_LARGE_JSON_BODY_BYTES`) on chat/design/dialogue JSON routes, and preserved custom streaming body handlers on `POST /api/auth/session` (8 KiB + `Cache-Control: no-store`) and image upload routes (`/api/uber-agent/upload`, `/api/projects/{project_name}/design/refs`), preventing unbounded `Request.body()` buffering on oversized or chunked JSON requests.
+
 ## [v0.21.5] — 2026-12-16
 
 ### Fixed
