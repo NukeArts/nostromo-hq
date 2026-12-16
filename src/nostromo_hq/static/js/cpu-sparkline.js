@@ -602,6 +602,15 @@
     }
   }
 
+  function dispatchChartCrosshair(chartControllers, idx) {
+    if (!Array.isArray(chartControllers)) return;
+    for (const ctrl of chartControllers) {
+      if (ctrl && typeof ctrl.setCrosshair === "function") {
+        ctrl.setCrosshair(idx);
+      }
+    }
+  }
+
   function buildMetricsReportChartsSection(
     points, windowKey, llmPayload = null, llmError = false, historyResolutionSec = null, bench = null
   ) {
@@ -628,11 +637,11 @@
       if (idx === null || idx < 0 || idx >= validPoints.length) {
         inspector.textContent = defaultInspectorHint;
         inspector.classList.remove("is-active");
-        for (const ctrl of chartControllers) ctrl.setCrosshair(null);
+        dispatchChartCrosshair(chartControllers, null);
         return;
       }
       _populateMetricsReportInspector(inspector, validPoints[idx], alignedLlmBuckets[idx] || null);
-      for (const ctrl of chartControllers) ctrl.setCrosshair(idx);
+      dispatchChartCrosshair(chartControllers, idx);
     };
 
     if (typeof buildMetricsLlmChartsSection === "function" && (llmPayload || llmError)) {

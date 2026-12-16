@@ -108,6 +108,8 @@ let closedCount = 0;
 let openedReport = false;
 let llmBuildCount = 0;
 let benchBuildCount = 0;
+let lastSetHoverIndex = null;
+const crosshairCalls = [];
 
 function clearNode(node) {{ node.children = []; }}
 function el(tag, cls, text) {{
@@ -121,6 +123,10 @@ function formatLlmInspectorChips(b) {{ return ["Tokens " + (b.tokens || 0)]; }}
 function buildMetricsLlmChartsSection(opts) {{
   llmBuildCount += 1;
   assert.equal(opts.sectionId, "uq-metrics-llm-section");
+  lastSetHoverIndex = opts.setHoverIndex;
+  opts.chartControllers.push({{
+    setCrosshair(idx) {{ crosshairCalls.push(idx); }},
+  }});
   return {{
     container: el("div", "metrics-llm-section"),
     alignedBuckets: [{{ tokens: 120 }}, {{ tokens: 340 }}],
@@ -176,6 +182,18 @@ async function fetch(url) {{
   assert.equal(fetchedUrls.length, 3);
   assert.equal(llmBuildCount, 2);
 
+  // Hovering dispatches setCrosshair(idx) to registered chart controllers and updates inspector
+  assert.equal(typeof lastSetHoverIndex, "function");
+  lastSetHoverIndex(1);
+  assert.deepEqual(crosshairCalls, [1]);
+  assert.equal(elsMap["uq-timeline-inspector"].classList.contains("is-active"), true);
+  assert.match(elsMap["uq-timeline-inspector"].textContent, /Tokens 340/);
+  lastSetHoverIndex(null);
+  assert.deepEqual(crosshairCalls, [1, null]);
+  assert.equal(elsMap["uq-timeline-inspector"].classList.contains("is-active"), false);
+  lastSetHoverIndex(99);
+  assert.deepEqual(crosshairCalls, [1, null, null]);
+
   // Numeric Unix epoch seconds format cleanly for the hover inspector
   assert.match(_formatUqInspectorTimestamp(1797281785.1), /^\\d{{2}}-\\d{{2}} \\d{{2}}:\\d{{2}}$/);
 
@@ -190,6 +208,157 @@ async function fetch(url) {{
     )
     assert proc.returncode == 0, f"Node test failed:\n{proc.stderr}\n{proc.stdout}"
     assert "NODE_UQ_TIMELINE_OK" in proc.stdout
+
+
+def test_llm_chart_builder_helpers_and_crosshair_sync_in_node_vm() -> None:
+    node = _find_node_binary()
+    if node is None:
+        pytest.skip("Node.js runtime not available")
+
+    llm_js = (STATIC_DIR / "js" / "metrics-report-llm.js").read_text(encoding="utf-8")
+    script = f"""
+const assert = require("node:assert/strict");
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function makeNode(tag, cls = "", text = undefined) {{
+  const attrs = {{}};
+  const listeners = {{}};
+  const classes = new Set(String(cls || "").split(/\\s+/).filter(Boolean));
+  const node = {{
+    tagName: tag,
+    id: "",
+    textContent: text !== undefined ? String(text) : "",
+    children: [],
+    classList: {{
+      add: (...cs) => cs.forEach((c) => classes.add(c)),
+      remove: (...cs) => cs.forEach((c) => classes.delete(c)),
+      contains: (c) => classes.has(c),
+    }},
+    setAttribute(k, v) {{
+      attrs[k] = String(v);
+      if (k === "class") {{
+        classes.clear();
+        for (const c of String(v).split(/\\s+/).filter(Boolean)) classes.add(c);
+      }}
+    }},
+    getAttribute(k) {{ return k in attrs ? attrs[k] : null; }},
+    addEventListener(evt, fn) {{ (listeners[evt] ||= []).push(fn); }},
+    click() {{ for (const fn of listeners.click || []) fn(); }},
+    appendChild(child) {{ this.children.push(child); return child; }},
+    findAll(pred, acc = []) {{
+      if (pred(this)) acc.push(this);
+      for (const ch of this.children) ch.findAll(pred, acc);
+      return acc;
+    }},
+  }};
+  return node;
+}}
+
+const document = {{
+  createElementNS: (_ns, tag) => makeNode(tag),
+}};
+const state = {{
+  metricsLlmMetricMode: "tokens",
+  metricsLlmOverlayMode: "cpu",
+  latestMetrics: {{ cpu: {{ cpu_count: 6 }} }},
+}};
+function el(tag, cls, text) {{ return makeNode(tag, cls, text); }}
+function clearNode(node) {{ node.children = []; }}
+function computeCpuUtilizationPercent(load, cores) {{ return Math.min(100, (load / cores) * 100); }}
+function formatChartAxisTime(ts) {{ return "t:" + ts; }}
+const tooltips = [];
+function setCustomTooltip(node, tip, aria) {{ tooltips.push({{ node, tip, aria }}); }}
+
+{llm_js}
+
+const historyPoints = [
+  {{ ts: 1000, load_1m: 1.5, cpu_temp_c: 50 }},
+  {{ ts: 1030, load_1m: null, cpu_temp_c: null }},
+  {{ ts: 1060, load_1m: 3.0, cpu_temp_c: 80 }},
+];
+const llmPayload = {{
+  resolution_sec: 30,
+  total_turns: 4,
+  total_tokens: 1200,
+  models: [
+    {{
+      model: "gemini-pro", provider: "gemini", turns: 3,
+      total_tokens: 900, output_tokens: 200, share_pct: 75.0,
+    }},
+    {{
+      model: "Other", provider: "other", turns: 1,
+      total_tokens: 300, output_tokens: 50, share_pct: 25.0, is_other: true,
+    }},
+  ],
+  buckets: [
+    {{
+      ts: 1000,
+      turns: 4,
+      total_tokens: 1200,
+      by_provider: {{
+        gemini: {{ turns: 3, total_tokens: 900 }},
+        other: {{ turns: 1, total_tokens: 300 }},
+      }},
+      by_model: {{
+        "gemini-pro": {{ turns: 3, total_tokens: 900 }},
+        Other: {{ turns: 1, total_tokens: 300 }},
+      }},
+    }},
+    {{ ts: 1030, turns: 0, total_tokens: 0, by_provider: {{}}, by_model: {{}} }},
+    {{ ts: 1060, turns: 0, total_tokens: 0, by_provider: {{}}, by_model: {{}} }},
+  ],
+}};
+
+const chartControllers = [];
+const built = buildMetricsLlmChartsSection({{
+  historyPoints,
+  historyResolutionSec: 30,
+  windowKey: "15m",
+  llmPayload,
+  llmError: false,
+  setHoverIndex: () => {{}},
+  chartControllers,
+  sectionId: "test-llm-sec",
+}});
+
+assert.equal(chartControllers.length, 2);
+const barsBefore = built.container.findAll(
+  (n) => n.tagName === "rect" && n.classList.contains("metrics-llm-bar")
+);
+assert.equal(barsBefore.length, 4); // 2 provider bars + 2 model bars
+assert.equal(tooltips.length, 2);
+
+// Crosshair sync shows both crosshairs and hides hover dot on null overlay sample
+for (const c of chartControllers) c.setCrosshair(0);
+const crosshairs = built.container.findAll((n) => n.classList.contains("metrics-chart-crosshair"));
+const hoverDots = built.container.findAll((n) => n.classList.contains("metrics-llm-hover-dot"));
+assert.equal(crosshairs.length, 2);
+assert.equal(hoverDots.length, 1);
+assert.equal(crosshairs.every((c) => !c.classList.contains("hidden")), true);
+assert.equal(hoverDots[0].classList.contains("hidden"), false);
+
+for (const c of chartControllers) c.setCrosshair(1);
+assert.equal(hoverDots[0].classList.contains("hidden"), true);
+
+for (const c of chartControllers) c.setCrosshair(null);
+assert.equal(crosshairs.every((c) => c.classList.contains("hidden")), true);
+
+// Toggle overlay to temp renders 75°C guard line & label
+const tempBtn = built.container.findAll((n) => n.getAttribute("data-llm-overlay") === "temp")[0];
+assert.ok(tempBtn);
+tempBtn.click();
+assert.equal(state.metricsLlmOverlayMode, "temp");
+assert.equal(chartControllers.length, 2);
+const guardLabels = built.container.findAll((n) => n.textContent === "75°C guard");
+assert.equal(guardLabels.length, 1);
+
+console.log("NODE_LLM_HELPERS_OK");
+"""
+    proc = subprocess.run(
+        [node, "-e", script], capture_output=True, text=True, check=False, timeout=15
+    )
+    assert proc.returncode == 0, f"Node LLM helper test failed:\n{proc.stderr}\n{proc.stdout}"
+    assert "NODE_LLM_HELPERS_OK" in proc.stdout
 
 
 def test_backend_metrics_analytics_routes_cache_and_refresh_bypass(

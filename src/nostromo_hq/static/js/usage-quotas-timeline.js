@@ -114,16 +114,26 @@
     let alignedBuckets = [];
 
     const setHoverIndex = (idx) => {
-      for (const ctrl of chartControllers) {
-        if (ctrl && typeof ctrl.setHover === "function") {
-          ctrl.setHover(idx);
+      const validIdx =
+        idx !== null && idx !== undefined && idx >= 0 && idx < historyPoints.length ? idx : null;
+      if (typeof dispatchChartCrosshair === "function") {
+        dispatchChartCrosshair(chartControllers, validIdx);
+      } else {
+        for (const ctrl of chartControllers) {
+          if (ctrl && typeof ctrl.setCrosshair === "function") {
+            ctrl.setCrosshair(validIdx);
+          }
         }
       }
-      if (idx === null || idx === undefined || idx < 0 || idx >= historyPoints.length) {
+      if (validIdx === null) {
         _renderUqTimelineInspector(dom.inspector, null, null);
         return;
       }
-      _renderUqTimelineInspector(dom.inspector, historyPoints[idx], alignedBuckets[idx] || null);
+      _renderUqTimelineInspector(
+        dom.inspector,
+        historyPoints[validIdx],
+        alignedBuckets[validIdx] || null
+      );
     };
 
     if (typeof buildMetricsLlmChartsSection === "function" && historyPoints.length >= 2) {

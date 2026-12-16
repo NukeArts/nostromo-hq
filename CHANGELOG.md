@@ -4,6 +4,9 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- **LLM Chart Builders & Crosshair Contract Refactor (`TKT-0332`):** Extracted focused helpers (`_buildLlmSegmentedSwitch`, `_computeLlmChartGeometry`, `_appendLlmStackedBars`, `_appendLlmRightAxisAndGuard`, `_buildLlmModelChips`, `_wireLlmCrosshairAndPointer`) in `metrics-report-llm.js`, shared `dispatchChartCrosshair()` from `cpu-sparkline.js`, and fixed `usage-quotas-timeline.js` to invoke `ctrl.setCrosshair(idx)` so Usage & Quotas Model Timeline hover crosshairs and dots synchronize cleanly.
+
 ## [v0.15.0] — 2026-12-15
 
 ### Added
