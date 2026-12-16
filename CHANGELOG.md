@@ -4,6 +4,9 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- **Unified Modal Overlay Registry (`TKT-0333`):** Consolidated duplicated modal open-state, scroll-lock, `popstate`, `Escape`, and `r`-shortcut guards across `modal-scroll-lock.js`, `theme-and-lightbox.js`, and `navigation-and-refresh.js` into a single `getRegisteredModalOverlays()` registry, fixing live `r`-shortcut drift while Overview Inspect or Report modals are open.
+
 ## [v0.15.0] — 2026-12-15
 
 ### Added

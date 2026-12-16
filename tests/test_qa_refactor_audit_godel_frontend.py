@@ -318,6 +318,7 @@ const mdHelpers = mdConsts + "\n" + [
   "parseMarkdownBlocks",
   "renderMarkdownToFragment",
   "renderSecAuditMarkdown",
+  "getRegisteredModalOverlays",
   "syncModalBodyLock",
   "syncModalBodyScrollLock",
   "handleGlobalKeydown",

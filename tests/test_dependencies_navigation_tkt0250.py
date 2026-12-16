@@ -390,13 +390,22 @@ const depsCode = extractBetween(
   "const DEPS_PREFETCH_TTL_MS =",
   "function bindDesignStudioEvents()"
 );
+const overlayRegistryCode = extractFn("getRegisteredModalOverlays");
 const scrollLockCode = extractFn("syncModalBodyScrollLock");
 const bodyLockCode = extractFn("syncModalBodyLock");
 const openProjectCode = extractFn("openProjectOverviewModal");
 const closeProjectCode = extractFn("closeProjectOverviewModal");
 
 vm.runInContext(
-  [scrollLockCode, bodyLockCode, openProjectCode, closeProjectCode, mdCode, depsCode].join("\n\n"),
+  [
+    overlayRegistryCode,
+    scrollLockCode,
+    bodyLockCode,
+    openProjectCode,
+    closeProjectCode,
+    mdCode,
+    depsCode,
+  ].join("\n\n"),
   sandbox
 );
 

@@ -99,6 +99,7 @@ assert(igStart !== -1, "Missing infoGuideUi block");
 const igEnd = fullJs.indexOf("  function bindDesignStudioEvents()", igStart);
 assert(igEnd !== -1, "Missing bindDesignStudioEvents boundary");
 const igModule = fullJs.slice(igStart, igEnd);
+const overlayRegistrySrc = extractFn("getRegisteredModalOverlays");
 const handleKeydownSrc = extractFn("handleGlobalKeydown");
 
 const { createEl } = require(process.argv[2]);
@@ -305,7 +306,7 @@ const sandbox = {
 };
 
 vm.runInNewContext(
-  `${igModule}\n${handleKeydownSrc}\nthis.__test = { ` +
+  `${overlayRegistrySrc}\n${igModule}\n${handleKeydownSrc}\nthis.__test = { ` +
     `bindInfoGuideEvents, handleGlobalKeydown, handleInfoGuidePopstate, infoGuideUi };`,
   sandbox
 );

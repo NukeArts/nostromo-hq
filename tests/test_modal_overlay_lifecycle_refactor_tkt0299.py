@@ -48,8 +48,9 @@ def test_global_popstate_listeners_consolidated_and_shared_helpers_used() -> Non
     assert "bossDialogueModalIgnoringPopstate" not in state_src
 
     spa_src = (JS_DIR / "theme-and-lightbox.js").read_text(encoding="utf-8")
+    assert "getRegisteredModalOverlays()" in spa_src
     for key in ('"reportModal"', '"__hqOverviewInspect"', '"__bossDialogueModal"'):
-        assert key in spa_src
+        assert key in lock_src
 
 
 def test_modal_overlay_helpers_vm_behavior() -> None:
@@ -301,6 +302,7 @@ def test_handle_spa_popstate_routes_report_overview_and_boss_dialogue_modals() -
     assert node_bin is not None, "Expected Node.js for VM behavioral verification"
 
     spa_js_path = JS_DIR / "theme-and-lightbox.js"
+    lock_js_path = JS_DIR / "modal-scroll-lock.js"
     script = r"""
 const fs = require("fs");
 const vm = require("vm");
@@ -353,10 +355,12 @@ const sandbox = {
   setActiveTab(tab) { closedCalls.push(["setActiveTab", tab]); },
 };
 
+const lockSrc = fs.readFileSync(process.argv[2], "utf8");
 const src = fs.readFileSync(process.argv[1], "utf8");
 vm.createContext(sandbox);
 vm.runInContext(
   `(function () {
+${lockSrc}
 ${src}
 this.__handleSpaPopstate = handleSpaPopstate;
 }).call(this);`,
@@ -395,7 +399,7 @@ assert.strictEqual(closedCalls[2][1].fromPopstate, true);
 console.log("SPA_POPSTATE_ROUTING_OK");
 """
     proc = subprocess.run(
-        [node_bin, "-e", script, str(spa_js_path)],
+        [node_bin, "-e", script, str(spa_js_path), str(lock_js_path)],
         capture_output=True,
         text=True,
         timeout=15,

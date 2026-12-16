@@ -4,6 +4,196 @@
   const MODAL_FOCUSABLE_SELECTOR =
     "button, input, select, textarea, [href], [tabindex]:not([tabindex='-1'])";
 
+  function getRegisteredModalOverlays() {
+    const readFlag = (reader) => {
+      try {
+        return Boolean(reader());
+      } catch (_err) {
+        return false;
+      }
+    };
+    const callClose = (resolver, options) => {
+      try {
+        const fn = resolver();
+        if (typeof fn === "function") {
+          fn(options);
+          return true;
+        }
+      } catch (_err) {
+        // Ignore TDZ or absent close handlers in partial test harnesses.
+      }
+      return false;
+    };
+
+    return [
+      {
+        id: "boardLightbox",
+        isOpen: () => readFlag(() => state && state.boardLightbox && state.boardLightbox.open),
+        close: (options) => callClose(() => closeBoardScreenshotLightbox, options),
+        historyKey: "__hqScreenshotLightbox",
+        blocksScrollLock: true,
+        blocksRefreshShortcut: true,
+      },
+      {
+        id: "uberLightbox",
+        isOpen: () => readFlag(() => state && state.uberAgent && state.uberAgent.lightboxOpen),
+        close: (options) => callClose(() => closeUberLightbox, options),
+        historyKey: null,
+        blocksScrollLock: true,
+        blocksRefreshShortcut: true,
+      },
+      {
+        id: "uberAgent",
+        isOpen: () => readFlag(() => state && state.uberAgent && state.uberAgent.open),
+        close: (options) => {
+          if (readFlag(() => state && state.uberAgent && state.uberAgent.sessionsOpen)) {
+            if (callClose(() => closeUberSessionsSheet, options)) return true;
+          }
+          if (readFlag(() => state && state.uberAgent && state.uberAgent.resetConfirmOpen)) {
+            return callClose(
+              () =>
+                typeof setUberResetConfirmOpen === "function"
+                  ? (opts) => setUberResetConfirmOpen(false, opts)
+                  : null,
+              options
+            );
+          }
+          return callClose(() => closeUberAgentDrawer, options);
+        },
+        historyKey: null,
+        blocksScrollLock: false,
+        blocksRefreshShortcut: false,
+      },
+      {
+        id: "reportModal",
+        isOpen: () => readFlag(() => reportModalUi && reportModalUi.open),
+        close: (options) =>
+          callClose(
+            () =>
+              typeof closeReportModal === "function"
+                ? (opts) => closeReportModal(Boolean(opts && opts.fromPopstate))
+                : null,
+            options
+          ),
+        historyKey: "reportModal",
+        blocksScrollLock: true,
+        blocksRefreshShortcut: true,
+      },
+      {
+        id: "overviewInspect",
+        isOpen: () => readFlag(() => state && state.overviewInspectModalOpen),
+        close: (options) => callClose(() => closeOverviewInspectModal, options),
+        historyKey: "__hqOverviewInspect",
+        blocksScrollLock: true,
+        blocksRefreshShortcut: true,
+      },
+      {
+        id: "refactorAudit",
+        isOpen: () => readFlag(() => refAuditUi && refAuditUi.modalOpen),
+        close: (options) => callClose(() => closeRefactorAuditModal, options),
+        historyKey: null,
+        blocksScrollLock: true,
+        blocksRefreshShortcut: true,
+      },
+      {
+        id: "securityAudit",
+        isOpen: () => readFlag(() => secAuditUi && secAuditUi.modalOpen),
+        close: (options) => callClose(() => closeSecurityAuditModal, options),
+        historyKey: null,
+        blocksScrollLock: true,
+        blocksRefreshShortcut: true,
+      },
+      {
+        id: "designStudio",
+        isOpen: () => readFlag(() => state && state.designStudio && state.designStudio.open),
+        close: (options) => callClose(() => closeDesignStudioModal, options),
+        historyKey: "__hqDesignStudioModal",
+        blocksScrollLock: true,
+        blocksRefreshShortcut: true,
+      },
+      {
+        id: "infoGuide",
+        isOpen: () =>
+          readFlag(() => state && state.infoGuideModalOpen) ||
+          readFlag(() => infoGuideUi && infoGuideUi.open),
+        close: (options) => callClose(() => closeInfoGuideModal, options),
+        historyKey: "__hqInfoGuideModal",
+        onPopstate: (evState) =>
+          readFlag(
+            () => typeof handleInfoGuidePopstate === "function" && handleInfoGuidePopstate(evState)
+          ),
+        blocksScrollLock: true,
+        blocksRefreshShortcut: true,
+      },
+      {
+        id: "usageQuotas",
+        isOpen: () =>
+          readFlag(() => state && state.usageQuotasModalOpen) ||
+          readFlag(() => usageQuotasUi && usageQuotasUi.open),
+        close: (options) => callClose(() => closeUsageQuotasModal, options),
+        historyKey: "__hqUsageQuotasModal",
+        blocksScrollLock: true,
+        blocksRefreshShortcut: true,
+      },
+      {
+        id: "dependencies",
+        isOpen: () =>
+          readFlag(() => state && state.dependenciesModalOpen) ||
+          readFlag(() => depsUi && depsUi.open),
+        close: (options) => callClose(() => closeDependenciesModal, options),
+        historyKey: "__hqDependenciesModal",
+        blocksScrollLock: true,
+        blocksRefreshShortcut: true,
+      },
+      {
+        id: "bossDialogue",
+        isOpen: () => readFlag(() => state && state.bossDialogueModalOpen),
+        close: (options) => callClose(() => closeBossDialogueModal, options),
+        historyKey: "__bossDialogueModal",
+        blocksScrollLock: true,
+        blocksRefreshShortcut: true,
+      },
+      {
+        id: "metricsReport",
+        isOpen: () => readFlag(() => state && state.metricsReportModalOpen),
+        close: (options) => callClose(() => closeMetricsReportModal, options),
+        historyKey: "__hqMetricsReportModal",
+        blocksScrollLock: true,
+        blocksRefreshShortcut: true,
+      },
+      {
+        id: "archivedProjects",
+        isOpen: () => readFlag(() => state && state.archivedProjectsModalOpen),
+        close: (options) => callClose(() => closeArchivedProjectsModal, options),
+        historyKey: "__hqArchivedProjectsModal",
+        blocksScrollLock: true,
+        blocksRefreshShortcut: true,
+      },
+      {
+        id: "projectOverview",
+        isOpen: () => readFlag(() => state && state.projectModalOpen),
+        close: (options) => callClose(() => closeProjectOverviewModal, options),
+        historyKey: "__hqProjectModal",
+        blocksScrollLock: true,
+        blocksRefreshShortcut: true,
+      },
+      {
+        id: "bossRerunDoneConfirm",
+        isOpen: () =>
+          readFlag(
+            () =>
+              state &&
+              state.bossRerunDoneConfirmTicketId !== null &&
+              state.bossRerunDoneConfirmTicketId !== undefined
+          ),
+        close: (options) => callClose(() => closeBossRerunDoneConfirm, options),
+        historyKey: null,
+        blocksScrollLock: false,
+        blocksRefreshShortcut: false,
+      },
+    ];
+  }
+
   function syncModalBodyScrollLock() {
     if (typeof document === "undefined" || !document.body || !document.body.classList) {
       return;
@@ -20,77 +210,9 @@
         }
       }
     }
-    if (!anyOpen) {
-      let hasState = false;
-      try {
-        hasState = typeof state !== "undefined" && Boolean(state);
-      } catch (_err) {
-        hasState = false;
-      }
-      let secOpen = false;
-      try {
-        secOpen = Boolean(typeof secAuditUi !== "undefined" && secAuditUi && secAuditUi.modalOpen);
-      } catch (_err) {
-        secOpen = false;
-      }
-      let refOpen = false;
-      try {
-        refOpen = Boolean(typeof refAuditUi !== "undefined" && refAuditUi && refAuditUi.modalOpen);
-      } catch (_err) {
-        refOpen = false;
-      }
-      let depsOpen = Boolean(hasState && state.dependenciesModalOpen);
-      if (!depsOpen) {
-        try {
-          depsOpen = Boolean(typeof depsUi !== "undefined" && depsUi && depsUi.open);
-        } catch (_err) {
-          depsOpen = false;
-        }
-      }
-      let usageQuotasOpen = Boolean(hasState && state.usageQuotasModalOpen);
-      if (!usageQuotasOpen) {
-        try {
-          usageQuotasOpen = Boolean(
-            typeof usageQuotasUi !== "undefined" && usageQuotasUi && usageQuotasUi.open
-          );
-        } catch (_err) {
-          usageQuotasOpen = false;
-        }
-      }
-      let infoGuideOpen = Boolean(hasState && state.infoGuideModalOpen);
-      if (!infoGuideOpen) {
-        try {
-          infoGuideOpen = Boolean(
-            typeof infoGuideUi !== "undefined" && infoGuideUi && infoGuideUi.open
-          );
-        } catch (_err) {
-          infoGuideOpen = false;
-        }
-      }
-      let reportModalOpen = false;
-      try {
-        reportModalOpen = Boolean(
-          typeof reportModalUi !== "undefined" && reportModalUi && reportModalUi.open
-        );
-      } catch (_err) {
-        reportModalOpen = false;
-      }
-      anyOpen = Boolean(
-        (hasState &&
-          (state.projectModalOpen ||
-            state.bossDialogueModalOpen ||
-            state.metricsReportModalOpen ||
-            state.archivedProjectsModalOpen ||
-            state.overviewInspectModalOpen ||
-            (state.designStudio && state.designStudio.open) ||
-            (state.boardLightbox && state.boardLightbox.open) ||
-            (state.uberAgent && state.uberAgent.lightboxOpen))) ||
-          secOpen ||
-          refOpen ||
-          depsOpen ||
-          usageQuotasOpen ||
-          infoGuideOpen ||
-          reportModalOpen
+    if (!anyOpen && typeof getRegisteredModalOverlays === "function") {
+      anyOpen = getRegisteredModalOverlays().some(
+        (overlay) => overlay.blocksScrollLock && overlay.isOpen()
       );
     }
     document.body.classList.toggle("is-modal-open", anyOpen);

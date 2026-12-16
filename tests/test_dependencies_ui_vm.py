@@ -348,13 +348,21 @@ const depsCode = extractBetween(
   "const DEPS_PREFETCH_TTL_MS =",
   "function bindDesignStudioEvents()"
 );
+const overlayRegistryCode = extractFn("getRegisteredModalOverlays");
 const scrollLockCode = extractFn("syncModalBodyScrollLock");
 const bodyLockCode = extractFn("syncModalBodyLock");
 const isEditableCode = extractFn("isEditableElement");
 const globalKeydownCode = extractFn("handleGlobalKeydown");
 
 vm.runInContext(
-  [scrollLockCode, bodyLockCode, isEditableCode, globalKeydownCode, depsCode].join("\n\n"),
+  [
+    overlayRegistryCode,
+    scrollLockCode,
+    bodyLockCode,
+    isEditableCode,
+    globalKeydownCode,
+    depsCode,
+  ].join("\n\n"),
   sandbox
 );
 

@@ -103,6 +103,7 @@ const context = {
   },
 };
 vm.createContext(context);
+vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), context);
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), context);
 vm.runInContext(`
   applyHqTheme = () => {};
@@ -125,5 +126,8 @@ assert.deepEqual(calls, [
   { view: "list", restoreScroll: true, focusReturn: true, fromPopstate: true },
 ]);
 """,
-        args=(str(JS_DIR / "theme-and-lightbox.js"),),
+        args=(
+            str(JS_DIR / "theme-and-lightbox.js"),
+            str(JS_DIR / "modal-scroll-lock.js"),
+        ),
     )

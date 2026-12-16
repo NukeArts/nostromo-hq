@@ -209,6 +209,7 @@ function extractFn(name) {
 const igStart = fullJs.indexOf("  const infoGuideUi = {");
 const igEnd = fullJs.indexOf("  function bindDesignStudioEvents()", igStart);
 const igModule = fullJs.slice(igStart, igEnd);
+const overlayRegistrySrc = extractFn("getRegisteredModalOverlays");
 const handleKeydownSrc = extractFn("handleGlobalKeydown");
 
 const { createEl } = require(process.argv[2]);
@@ -403,7 +404,7 @@ const sandbox = {
 };
 
 vm.runInNewContext(
-  `${igModule}\n${handleKeydownSrc}\nthis.__test = { ` +
+  `${overlayRegistrySrc}\n${igModule}\n${handleKeydownSrc}\nthis.__test = { ` +
     `bindInfoGuideEvents, handleGlobalKeydown, closeInfoGuideModal, infoGuideUi };`,
   sandbox
 );
