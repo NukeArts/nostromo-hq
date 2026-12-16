@@ -293,7 +293,7 @@ def test_partial_tls_configuration_fails_closed(
 def test_enforce_bind_security_warns_on_non_loopback_cleartext_only(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """enforce_bind_security() warns on non-loopback HTTP without TLS, silent for loopback/TLS."""
+    """enforce_bind_security() rejects non-loopback HTTP unless overridden; loopback/TLS silent."""
     caplog.set_level(logging.WARNING)
 
     # 1. Loopback without TLS -> silent.
@@ -301,13 +301,16 @@ def test_enforce_bind_security_warns_on_non_loopback_cleartext_only(
     enforce_bind_security(DashboardSettings(host="127.0.0.1"))
     assert caplog.records == []
 
-    # 2. Non-loopback with auth_token and NO TLS -> logs plaintext HTTP warning.
+    # 2. Non-loopback with auth_token and NO TLS -> fails closed with SystemExit(2) + ERROR.
     caplog.clear()
-    enforce_bind_security(DashboardSettings(host="0.0.0.0", auth_token=_TEST_TOKEN))
+    with pytest.raises(SystemExit) as exc_info:
+        enforce_bind_security(DashboardSettings(host="0.0.0.0", auth_token=_TEST_TOKEN))
+    assert exc_info.value.code == 2
     assert any(
-        r.levelno == logging.WARNING
+        r.levelno == logging.ERROR
         and "plaintext HTTP" in r.getMessage()
         and "--ssl-certfile" in r.getMessage()
+        and "--ssl-keyfile" in r.getMessage()
         and "tailscale serve" in r.getMessage()
         for r in caplog.records
     )
@@ -336,9 +339,17 @@ def test_enforce_bind_security_warns_on_non_loopback_cleartext_only(
         )
     assert exc_info.value.code == 2
 
-    # 5. Non-loopback with allow_insecure_bind and NO TLS -> logs both warnings.
+    # 5. Non-loopback with allow_insecure_bind and NO TLS -> logs both SECURITY WARNINGs.
     caplog.clear()
     enforce_bind_security(DashboardSettings(host="0.0.0.0", allow_insecure_bind=True))
     messages = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
-    assert any("NOSTROMO_HQ_ALLOW_INSECURE_BIND" in m for m in messages)
-    assert any("plaintext HTTP" in m for m in messages)
+    assert any(
+        "SECURITY WARNING" in m
+        and "NOSTROMO_HQ_AUTH_TOKEN" in m
+        and "NOSTROMO_HQ_ALLOW_INSECURE_BIND" in m
+        for m in messages
+    )
+    assert any(
+        "SECURITY WARNING" in m and "plaintext HTTP" in m and "NOSTROMO_HQ_ALLOW_INSECURE_BIND" in m
+        for m in messages
+    )

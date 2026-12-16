@@ -420,12 +420,24 @@ def enforce_bind_security(settings: DashboardSettings) -> None:
             )
             raise SystemExit(2)
     if not settings.tls_enabled:
-        logger.warning(
-            "Binding nostromo-hq to non-loopback host %r over plaintext HTTP without TLS "
-            "configured. Terminate TLS via an HTTPS reverse proxy (e.g. tailscale serve, "
-            "Caddy, or Nginx) or pass --ssl-certfile and --ssl-keyfile.",
-            settings.host,
-        )
+        if settings.allow_insecure_bind:
+            logger.warning(
+                "SECURITY WARNING: Binding nostromo-hq to non-loopback host %r over plaintext "
+                "HTTP without TLS because NOSTROMO_HQ_ALLOW_INSECURE_BIND is enabled. "
+                "Configure --ssl-certfile and --ssl-keyfile or bind to a loopback address "
+                "behind an HTTPS reverse proxy (e.g. tailscale serve, Caddy, or Nginx).",
+                settings.host,
+            )
+        else:
+            logger.error(
+                "Refusing to start nostromo-hq on non-loopback host %r over plaintext HTTP "
+                "without TLS configured. Non-loopback listeners require --ssl-certfile and "
+                "--ssl-keyfile, or a loopback address (127.0.0.1, ::1, localhost) behind an "
+                "HTTPS reverse proxy (e.g. tailscale serve, Caddy, or Nginx). Set "
+                "NOSTROMO_HQ_ALLOW_INSECURE_BIND=1 for an explicit dev-only override.",
+                settings.host,
+            )
+            raise SystemExit(2)
 
 
 def _configure_middleware(app: FastAPI, settings: DashboardSettings) -> None:

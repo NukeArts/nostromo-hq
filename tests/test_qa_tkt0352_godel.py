@@ -217,14 +217,32 @@ def test_godel_ipv6_bind_security_matrix_and_no_raw_forwarded_header_reads(
         enforce_bind_security(DashboardSettings(host=loopback_host))
         assert caplog.records == [], f"Unexpected warning for loopback host {loopback_host!r}"
 
-    # Non-loopback IPv6 binds without TLS warn when auth_token is set.
+    # Non-loopback IPv6 binds without TLS fail closed (SystemExit(2)) by default.
     for non_loopback_host in ("::", "fe80::1"):
         caplog.clear()
-        enforce_bind_security(DashboardSettings(host=non_loopback_host, auth_token=_TEST_TOKEN))
+        with pytest.raises(SystemExit) as exc_info:
+            enforce_bind_security(DashboardSettings(host=non_loopback_host, auth_token=_TEST_TOKEN))
+        assert exc_info.value.code == 2
         assert any(
-            r.levelno == logging.WARNING and "plaintext HTTP" in r.getMessage()
+            r.levelno == logging.ERROR and "plaintext HTTP" in r.getMessage()
             for r in caplog.records
-        ), f"Missing plaintext HTTP warning for non-loopback host {non_loopback_host!r}"
+        ), f"Missing plaintext HTTP error for non-loopback host {non_loopback_host!r}"
+
+        # With explicit allow_insecure_bind=True, warns and allows startup.
+        caplog.clear()
+        enforce_bind_security(
+            DashboardSettings(
+                host=non_loopback_host,
+                auth_token=_TEST_TOKEN,
+                allow_insecure_bind=True,
+            )
+        )
+        assert any(
+            r.levelno == logging.WARNING
+            and "SECURITY WARNING" in r.getMessage()
+            and "plaintext HTTP" in r.getMessage()
+            for r in caplog.records
+        ), f"Missing plaintext HTTP warning for overridden host {non_loopback_host!r}"
 
     # Non-loopback IPv6 bind WITH auth_token AND TLS is silent.
     caplog.clear()

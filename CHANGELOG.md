@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.19.8] — 2026-12-16
+
+### Fixed
+- **Fail Closed on Non-Loopback Plaintext HTTP (`TKT-0360`):** Hardened `enforce_bind_security()` in `src/nostromo_hq/app.py` to log an `ERROR` and exit with code `2` when binding to a non-loopback host without native TLS (`--ssl-certfile` and `--ssl-keyfile`), while preserving loopback-only HTTP startup and the explicit `NOSTROMO_HQ_ALLOW_INSECURE_BIND=1` dev-only override (with a `SECURITY WARNING`).
+
 ## [v0.19.7] — 2026-12-16
 
 ### Fixed

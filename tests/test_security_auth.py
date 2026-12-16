@@ -417,10 +417,31 @@ def test_startup_bind_guard_refuses_insecure_non_loopback_and_allows_safe_modes(
         assert uvicorn_calls[-1] == (loop_host, 8091)
         assert not any("SECURITY WARNING" in r.getMessage() for r in caplog.records)
 
-    # Non-loopback WITH token succeeds and never logs the token.
+    # Non-loopback WITH token but WITHOUT TLS fails closed with SystemExit(2).
     caplog.clear()
     monkeypatch.setenv("NOSTROMO_HQ_AUTH_TOKEN", _TEST_TOKEN)
-    main(["--host", "0.0.0.0", "--port", "8092"])
+    with pytest.raises(SystemExit) as exc_info:
+        main(["--host", "0.0.0.0", "--port", "8092"])
+    assert exc_info.value.code == 2
+    assert any(
+        r.levelno >= logging.ERROR and "plaintext HTTP" in r.getMessage() for r in caplog.records
+    )
+    assert not any(_TEST_TOKEN in r.getMessage() for r in caplog.records)
+
+    # Non-loopback WITH token AND TLS succeeds and never logs the token.
+    caplog.clear()
+    main(
+        [
+            "--host",
+            "0.0.0.0",
+            "--port",
+            "8092",
+            "--ssl-certfile",
+            "/tmp/cert.pem",
+            "--ssl-keyfile",
+            "/tmp/key.pem",
+        ]
+    )
     assert uvicorn_calls[-1] == ("0.0.0.0", 8092)
     assert not any(_TEST_TOKEN in r.getMessage() for r in caplog.records)
     assert not any("SECURITY WARNING" in r.getMessage() for r in caplog.records)

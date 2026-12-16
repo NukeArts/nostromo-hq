@@ -182,10 +182,17 @@ def test_godel_min_token_entropy_unicode_whitespace_and_ipv6_bind_boundaries(
     assert exc_uni.value.code == 2
     assert all(short_unicode not in r.getMessage() for r in caplog.records)
 
-    # 24 Unicode characters on non-loopback -> allowed without warning.
+    # 24 Unicode characters on non-loopback with TLS -> allowed without warning.
     caplog.clear()
     strong_unicode = "🔐" * 24
-    enforce_bind_security(DashboardSettings(host="::", auth_token=strong_unicode))
+    enforce_bind_security(
+        DashboardSettings(
+            host="::",
+            auth_token=strong_unicode,
+            ssl_certfile=Path("/tmp/cert.pem"),
+            ssl_keyfile=Path("/tmp/key.pem"),
+        )
+    )
     assert not any("SECURITY WARNING" in r.getMessage() for r in caplog.records)
     assert all(strong_unicode not in r.getMessage() for r in caplog.records)
 

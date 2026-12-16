@@ -82,10 +82,17 @@ def test_enforce_bind_security_allows_strong_loopback_and_insecure_override(
     """AC 2: >=24-char non-loopback, short loopback, and allow_insecure_bind override succeed."""
     caplog.set_level(logging.INFO)
 
-    # Exact 24-character token on non-loopback succeeds cleanly without warning.
+    # Exact 24-character token on non-loopback with TLS succeeds cleanly without warning.
     boundary_token = "a" * MIN_AUTH_TOKEN_LEN
     caplog.clear()
-    enforce_bind_security(DashboardSettings(host="0.0.0.0", auth_token=boundary_token))
+    enforce_bind_security(
+        DashboardSettings(
+            host="0.0.0.0",
+            auth_token=boundary_token,
+            ssl_certfile=Path("/tmp/cert.pem"),
+            ssl_keyfile=Path("/tmp/key.pem"),
+        )
+    )
     assert not any("SECURITY WARNING" in r.getMessage() for r in caplog.records)
     assert all(boundary_token not in r.getMessage() for r in caplog.records)
 
