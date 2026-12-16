@@ -1,6 +1,6 @@
 # nostromo-hq
 
-<!-- AUTO:VERSION --> **Current Version:** `v0.21.1` <!-- /AUTO:VERSION -->
+<!-- AUTO:VERSION --> **Current Version:** `v0.21.2` <!-- /AUTO:VERSION -->
 
 Lightweight, read-only local operational dashboard for the `nostromo` host and agent ecosystem.
 
@@ -62,7 +62,7 @@ By default, the server binds to `http://127.0.0.1:8080` and requires `NOSTROMO_H
 | — | `NOSTROMO_HQ_AUTH_TOKEN` | unset (required by default on all binds, including loopback and `--proxy-headers`, minimum `24` chars; empty/whitespace treated as unset) |
 | — | `NOSTROMO_HQ_ALLOW_INSECURE_BIND` | `0` (dev-only override allowing tokenless loopback startup when `--proxy-headers` / `NOSTROMO_HQ_PROXY_HEADERS=1` is off, or plaintext HTTP on non-loopback binds with a strong token; logs a loud warning) |
 | — | `NOSTROMO_HQ_UBER_AGENT_SESSIONS_DIR` | `~/.local/share/nostromo-hq/uber-agent-sessions` (override saved Uber Chat sessions directory) |
-| — | `NOSTROMO_HQ_UBER_AGENT_SKIP_PERMISSIONS` | `0` (opt-in to pass `--dangerously-skip-permissions` to Uber Agent `agy` runs) |
+| — | `NOSTROMO_HQ_UBER_AGENT_SKIP_PERMISSIONS` | `0` (opt-in to pass `--dangerously-skip-permissions` to Uber Agent and Design Studio concept `agy` runs) |
 
 Set `NOSTROMO_HQ_ENABLE_DOCS` to `1`, `true`, or `yes` before starting the server to
 enable Swagger UI at `/api/docs` and the OpenAPI schema at `/openapi.json`. The setting
@@ -80,7 +80,7 @@ no longer available from chat history.
 - **Session Endpoints & Public Routes:** `POST /api/auth/session` (JSON `{"token": "..."}` returning `204`/`401`, or form submission from the minimal `GET /login` page) sets the session cookie; `DELETE /api/auth/session` clears it. `/api/health`, `/favicon.ico`, `/static/*`, `GET /login`, and `POST`/`DELETE /api/auth/session` remain reachable without credentials; invalid `Host` headers (`421`) and cross-origin mutations (`403`) are still rejected first.
 - **Mandatory Auth Token Guard, Loopback Local-Dev Override, Placeholder Rejection & TLS Enforcement:** Starting `nostromo-hq` on **any** bind address (including loopback `127.0.0.1`, `::1`, `localhost`, and `--proxy-headers` reverse-proxy mode) requires a non-placeholder `NOSTROMO_HQ_AUTH_TOKEN` of at least `24` characters; otherwise startup fails closed (`SystemExit(2)`). Tokenless startup is permitted only with `NOSTROMO_HQ_ALLOW_INSECURE_BIND=1` on a loopback host **without** `--proxy-headers` / `NOSTROMO_HQ_PROXY_HEADERS=1` (which logs a `SECURITY WARNING`); non-loopback binds and reverse-proxy mode always require a valid `>= 24`-character token even if `NOSTROMO_HQ_ALLOW_INSECURE_BIND=1` is set. Known placeholder tokens (`__REPLACE_ME__`, `changeme`, `replace_me`, `your-token-here`) are always rejected at startup (`SystemExit(2)`) regardless of bind host, TLS, or `NOSTROMO_HQ_ALLOW_INSECURE_BIND`. The shipped `deploy/systemd/nostromo-hq.service` uses a mandatory `EnvironmentFile=%h/.config/nostromo/hq.env` so the service fails closed if the secrets file is missing. Non-loopback binds over plaintext HTTP without TLS (`--ssl-certfile`/`--ssl-keyfile`) also exit non-zero (`SystemExit(2)`) unless `NOSTROMO_HQ_ALLOW_INSECURE_BIND=1` is explicitly set (which logs a `SECURITY WARNING`); bind to loopback behind an HTTPS reverse proxy (e.g. `tailscale serve`, Caddy, or Nginx) or pass native TLS flags for non-loopback listeners. HTTPS detection for `Secure` session cookies relies strictly on ASGI `request.url.scheme` (ignoring raw client-supplied `X-Forwarded-Proto` headers unless Uvicorn's `--proxy-headers` and `--forwarded-allow-ips` are explicitly enabled).
 - **Auth Failure Rate Limiting:** Failed authentication attempts across both `POST /api/auth/session` and Bearer/cookie middleware are tracked in a bounded per-client-IP sliding window (`10` failures per `60s`, capped at `1024` tracked IPs, ignoring spoofable `X-Forwarded-For` headers). Exceeding the limit returns `429 Too Many Requests` with `Retry-After` and `Cache-Control: no-store`, and failed attempts are logged with client IP, path, and status without ever logging tokens.
-- **Uber Agent Permissions Opt-In:** `agy` is invoked without `--dangerously-skip-permissions` by default. Set `NOSTROMO_HQ_UBER_AGENT_SKIP_PERMISSIONS=1` only in trusted environments where unattended tool execution is desired.
+- **Uber Agent & Design Concept Permissions Opt-In:** `agy` is invoked without `--dangerously-skip-permissions` by default (including Uber Agent and Design Studio visual concept generation). Set `NOSTROMO_HQ_UBER_AGENT_SKIP_PERMISSIONS=1` only in trusted environments where unattended tool execution is desired.
 - **Local Companion Workflows:** Outbound HQ collectors (`host-pulse`, `nostromo-tickets`, crew runner subprocesses) are unaffected when `NOSTROMO_HQ_AUTH_TOKEN` is enabled. Any local script or skill calling HQ endpoints over loopback (for example `/sync-uber` hitting `/api/uber-agent/handoff-to-ide`) must send `Authorization: Bearer $NOSTROMO_HQ_AUTH_TOKEN` once a token is configured.
 
 ## Development

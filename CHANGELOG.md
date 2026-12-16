@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.21.2] — 2026-12-16
+
+### Fixed
+- **Gate `--dangerously-skip-permissions` in Design Studio Concept Generator (`TKT-0367`):** Removed unconditional `--dangerously-skip-permissions` from `_AGY_CONCEPT_FLAGS` in `src/nostromo_hq/collectors/design_studio_concept.py` and gated the flag in `generate_design_concept()` on `settings.uber_agent_skip_permissions` (default `False`), with regression coverage across both collector and HTTP route invocations.
+
 ## [v0.21.1] — 2026-12-16
 
 ### Fixed

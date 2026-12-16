@@ -36,13 +36,7 @@ _DESIGN_CONCEPT_SEMAPHORES: weakref.WeakKeyDictionary[
 _IMAGE_PATH_RE = re.compile(r"(/[^\s\"'<>|]+?\.(?:png|jpe?g|webp))", re.IGNORECASE)
 _IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
 _ALLOWED_BRAIN_ROOT = Path.home() / ".gemini" / "antigravity-cli" / "brain"
-_AGY_CONCEPT_FLAGS = (
-    "--dangerously-skip-permissions",
-    "--output-format",
-    "json",
-    "--disable-slash-commands",
-    "--print-timeout",
-)
+_AGY_CONCEPT_FLAGS = ("--output-format", "json", "--disable-slash-commands", "--print-timeout")
 
 
 def _get_concept_semaphore() -> asyncio.Semaphore:
@@ -224,7 +218,10 @@ async def generate_design_concept(
             prompt = build_concept_prompt(
                 project_name=safe_name, payload=payload, output_path=staging_path
             )
-            argv = [agy_bin, "-p", prompt, *_AGY_CONCEPT_FLAGS, f"{timeout_int}s"]
+            argv = [agy_bin, "-p", prompt]
+            if settings.uber_agent_skip_permissions:
+                argv.append("--dangerously-skip-permissions")
+            argv.extend([*_AGY_CONCEPT_FLAGS, f"{timeout_int}s"])
             try:
                 if runner is not None:
                     res = runner(argv, project_dir, timeout_seconds)
