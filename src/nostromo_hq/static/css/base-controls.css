@@ -204,6 +204,18 @@ html[data-theme="light"] .toggle-control input[type="checkbox"]:checked::after {
   line-height: 1.4;
   white-space: nowrap;
   border: 1px solid transparent;
+  user-select: none;
+  cursor: default;
+}
+
+.badge:not(a):not(button):not(.badge-link):not(.is-clickable)[data-tooltip] {
+  cursor: help;
+}
+
+a.badge,
+button.badge,
+.badge.is-clickable {
+  cursor: pointer;
 }
 
 .badge-ok {

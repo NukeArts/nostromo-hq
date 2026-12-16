@@ -46,6 +46,8 @@
   border: 1px solid var(--border-subtle);
   color: var(--text-primary);
   white-space: nowrap;
+  user-select: none;
+  cursor: default;
 }
 
 .metrics-inspector-chip.has-tone {

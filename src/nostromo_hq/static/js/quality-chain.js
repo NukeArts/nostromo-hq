@@ -396,8 +396,19 @@
       if (sha || badge.variant !== "neutral") {
         commitPill.className = `qc-commit-pill mono is-${badge.variant}`;
         commitPill.textContent = sha ? `${sha} · ${badge.text}` : badge.text;
+        commitPill.setAttribute("tabindex", "0");
+        if (typeof setCustomTooltip === "function") {
+          const headDesc = sha ? `${selected.project} @ ${sha}` : selected.project;
+          const detail = selected.running
+            ? `Quality Chain active (${badge.text}) — Refactor → Security → CVE`
+            : selected.is_head_clean
+              ? "HEAD verified clean across Refactor → Security → CVE"
+              : `Quality Chain status: ${badge.text}`;
+          setCustomTooltip(commitPill, `${headDesc}\n${detail}`);
+        }
         commitPill.classList.remove("hidden");
       } else {
+        commitPill.removeAttribute("tabindex");
         commitPill.classList.add("hidden");
       }
     }
