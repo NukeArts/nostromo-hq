@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hmac
 import logging
+import os
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
@@ -14,7 +15,7 @@ from fastapi import Request
 from fastapi.testclient import TestClient
 
 from nostromo_hq import main
-from nostromo_hq.app import create_app
+from nostromo_hq.app import create_app, enforce_bind_security
 from nostromo_hq.collectors.uber_agent import UberAgentManager
 from nostromo_hq.collectors.uber_agent_io import DEFAULT_PRINT_TIMEOUT
 from nostromo_hq.collectors.uber_agent_stream import build_argv
@@ -23,6 +24,7 @@ from nostromo_hq.security import (
     SESSION_COOKIE_NAME,
     is_authorized_request,
     is_loopback_host,
+    is_placeholder_token,
     normalize_auth_token,
     tokens_match,
 )
@@ -687,3 +689,186 @@ def test_unicode_token_signin_and_rotation_invalidates_prior_session(tmp_path: P
         json_login = client_v2.post("/api/auth/session", json={"token": token_v2})
         assert json_login.status_code == 204
         assert client_v2.get("/api/metrics/history?window=1h").status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("token", "expected"),
+    [
+        ("__REPLACE_ME__", True),
+        ("__replace_me__", True),
+        ("  __RePlAcE_Me__  ", True),
+        ("changeme", True),
+        ("CHANGEME", True),
+        ("\tChangeMe\n", True),
+        ("replace_me", True),
+        ("REPLACE_ME", True),
+        ("your-token-here", True),
+        ("  YOUR-TOKEN-HERE  ", True),
+        (None, False),
+        ("", False),
+        ("   ", False),
+        ("\t\n", False),
+        (_TEST_TOKEN, False),
+        ("not-a-placeholder-changeme-123", False),
+        ("__REPLACE_ME__-real-suffix", False),
+    ],
+)
+def test_is_placeholder_token(token: str | None, expected: bool) -> None:
+    """TKT-0353: Detect known placeholder tokens case-insensitively while ignoring whitespace."""
+    assert is_placeholder_token(token) is expected
+
+
+@pytest.mark.parametrize(
+    "placeholder",
+    ["__REPLACE_ME__", "  __RePlAcE_Me__  ", "changeme", "replace_me", "your-token-here"],
+)
+@pytest.mark.parametrize(
+    ("host", "allow_insecure_bind"),
+    [
+        ("127.0.0.1", False),
+        ("::1", False),
+        ("localhost", False),
+        ("0.0.0.0", False),
+        ("127.0.0.1", True),
+        ("0.0.0.0", True),
+    ],
+)
+def test_enforce_bind_security_rejects_placeholder_tokens(
+    caplog: pytest.LogCaptureFixture,
+    placeholder: str,
+    host: str,
+    allow_insecure_bind: bool,
+) -> None:
+    """TKT-0353: enforce_bind_security fails closed with SystemExit(2) on placeholder tokens."""
+    caplog.set_level(logging.ERROR)
+    settings = DashboardSettings(
+        host=host,
+        auth_token=placeholder,
+        allow_insecure_bind=allow_insecure_bind,
+    )
+    with pytest.raises(SystemExit) as exc_info:
+        enforce_bind_security(settings)
+    assert exc_info.value.code == 2
+    assert any(
+        r.levelno >= logging.ERROR and "placeholder" in r.getMessage().lower()
+        for r in caplog.records
+    )
+
+
+@pytest.mark.parametrize(
+    ("host", "allow_insecure_bind", "placeholder"),
+    [
+        ("127.0.0.1", False, "__REPLACE_ME__"),
+        ("::1", False, "  __RePlAcE_Me__  "),
+        ("0.0.0.0", False, "changeme"),
+        ("0.0.0.0", True, "your-token-here"),
+        ("127.0.0.1", True, "replace_me"),
+    ],
+)
+def test_create_app_rejects_placeholder_tokens(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    host: str,
+    allow_insecure_bind: bool,
+    placeholder: str,
+) -> None:
+    """TKT-0353: create_app fails closed with SystemExit(2) on placeholder tokens."""
+    caplog.set_level(logging.ERROR)
+    with pytest.raises(SystemExit) as exc_info:
+        _make_auth_app(
+            tmp_path,
+            token=placeholder,
+            host=host,
+            allow_insecure_bind=allow_insecure_bind,
+        )
+    assert exc_info.value.code == 2
+    assert any(
+        r.levelno >= logging.ERROR and "placeholder" in r.getMessage().lower()
+        for r in caplog.records
+    )
+
+
+def test_env_example_comments_out_auth_token() -> None:
+    """TKT-0353: .env.example must never ship an uncommented NOSTROMO_HQ_AUTH_TOKEN assignment."""
+    env_example = Path(__file__).resolve().parent.parent / ".env.example"
+    lines = env_example.read_text(encoding="utf-8").splitlines()
+    uncommented = [line for line in lines if line.strip().startswith("NOSTROMO_HQ_AUTH_TOKEN=")]
+    assert uncommented == [], f"Found uncommented auth token in .env.example: {uncommented!r}"
+    assert any(line.strip().startswith("#") and "NOSTROMO_HQ_AUTH_TOKEN=" in line for line in lines)
+
+
+def test_goedel_cli_main_aborts_before_uvicorn_on_env_placeholder_token(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """GÖDEL: CLI main() reading env placeholder must exit(2) before starting uvicorn."""
+    raw_token = "  __RePlAcE_Me__  "
+    monkeypatch.setenv("NOSTROMO_HQ_AUTH_TOKEN", raw_token)
+    monkeypatch.setenv("NOSTROMO_HQ_HOST", "127.0.0.1")
+    monkeypatch.setenv("NOSTROMO_HQ_ALLOW_INSECURE_BIND", "1")
+
+    uvicorn_called = False
+
+    def _fail_uvicorn(*_args: object, **_kwargs: object) -> None:
+        nonlocal uvicorn_called
+        uvicorn_called = True
+
+    monkeypatch.setattr("nostromo_hq.uvicorn.run", _fail_uvicorn)
+    caplog.set_level(logging.ERROR)
+
+    with pytest.raises(SystemExit) as exc_info:
+        main(["--host", "127.0.0.1"])
+
+    assert exc_info.value.code == 2
+    assert uvicorn_called is False
+    error_messages = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert any("placeholder" in msg.lower() for msg in error_messages)
+    assert all(raw_token.strip() not in msg for msg in error_messages)
+
+
+def test_goedel_env_example_loaded_as_environment_file_never_enables_placeholder_auth(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """GÖDEL: Copying .env.example verbatim as an EnvironmentFile must leave auth_token unset."""
+    for key in list(os.environ):
+        if key.startswith("NOSTROMO_HQ_"):
+            monkeypatch.delenv(key, raising=False)
+
+    env_example = Path(__file__).resolve().parent.parent / ".env.example"
+    for raw_line in env_example.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        monkeypatch.setenv(key.strip(), value.strip())
+
+    settings = DashboardSettings.from_env()
+    assert settings.auth_token is None
+    assert settings.allow_insecure_bind is False
+    enforce_bind_security(settings)
+
+    non_loopback = settings.model_copy(update={"host": "0.0.0.0"})
+    with pytest.raises(SystemExit) as exc_info:
+        enforce_bind_security(non_loopback)
+    assert exc_info.value.code == 2
+
+
+@pytest.mark.parametrize("host", ["[::1]", "localhost.", "LOCALHOST", "127.0.0.2"])
+def test_goedel_placeholder_rejected_across_noncanonical_loopback_hosts_and_unicode_ws(
+    caplog: pytest.LogCaptureFixture,
+    host: str,
+) -> None:
+    """GÖDEL: Non-canonical loopback hosts and Unicode-padded placeholders still fail closed."""
+    padded = "\u00a0__RePlAcE_Me__\u2003"
+    caplog.set_level(logging.ERROR)
+    settings = DashboardSettings(host=host, auth_token=padded, allow_insecure_bind=True)
+    with pytest.raises(SystemExit) as exc_info:
+        enforce_bind_security(settings)
+    assert exc_info.value.code == 2
+    assert all("__RePlAcE_Me__" not in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.parametrize("bad_input", [123, b"__REPLACE_ME__", ["changeme"], {"token": "changeme"}])
+def test_goedel_is_placeholder_token_handles_non_string_inputs(bad_input: object) -> None:
+    """GÖDEL: Non-string runtime inputs must return False safely without raising."""
+    assert is_placeholder_token(bad_input) is False  # type: ignore[arg-type]

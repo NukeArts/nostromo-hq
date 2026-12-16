@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.19.1] — 2026-12-16
+
+### Fixed
+- **Reject Placeholder Auth Tokens (`TKT-0353`):** Commented out `NOSTROMO_HQ_AUTH_TOKEN` in `.env.example`, added `is_placeholder_token()` in `src/nostromo_hq/security.py`, and rejected known sample/placeholder tokens (`__REPLACE_ME__`, `changeme`, `replace_me`, `your-token-here`) with `SystemExit(2)` in `enforce_bind_security()` and `create_app()` regardless of bind host or `NOSTROMO_HQ_ALLOW_INSECURE_BIND`.
+
 ## [v0.19.0] — 2026-12-16
 
 ### Added

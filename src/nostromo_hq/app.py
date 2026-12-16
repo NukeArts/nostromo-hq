@@ -85,6 +85,7 @@ from nostromo_hq.security import (
     is_allowed_host,
     is_authorized_request,
     is_loopback_host,
+    is_placeholder_token,
     is_same_origin_mutation,
     normalize_auth_token,
 )
@@ -362,7 +363,15 @@ def _build_lifespan(
 
 
 def enforce_bind_security(settings: DashboardSettings) -> None:
-    """Refuse non-loopback binds without auth_token unless allow_insecure_bind is enabled."""
+    """Reject placeholder tokens and refuse unauthenticated non-loopback binds."""
+    if is_placeholder_token(settings.auth_token):
+        logger.error(
+            "Refusing to start nostromo-hq with a placeholder NOSTROMO_HQ_AUTH_TOKEN. "
+            "Generate a unique secret token (e.g. "
+            'python3 -c "import secrets; print(secrets.token_urlsafe(32))") '
+            "or unset NOSTROMO_HQ_AUTH_TOKEN for loopback-only operation."
+        )
+        raise SystemExit(2)
     if is_loopback_host(settings.host):
         return
     if normalize_auth_token(settings.auth_token) is not None:

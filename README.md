@@ -1,6 +1,6 @@
 # nostromo-hq
 
-<!-- AUTO:VERSION --> **Current Version:** `v0.19.0` <!-- /AUTO:VERSION -->
+<!-- AUTO:VERSION --> **Current Version:** `v0.19.1` <!-- /AUTO:VERSION -->
 
 Lightweight, read-only local operational dashboard for the `nostromo` host and agent ecosystem.
 
@@ -74,7 +74,7 @@ no longer available from chat history.
 - Browser sign-in accepts Unicode access tokens through both the login form and JSON. New sessions store an ASCII value derived from the token with HMAC-SHA256. Existing cookies continue to work until the configured token changes.
 - **Bearer & Session Cookie Auth:** Set `NOSTROMO_HQ_AUTH_TOKEN` (see `.env.example` and `deploy/systemd/nostromo-hq.service` using `NOSTROMO_HQ_AUTH_TOKEN=__REPLACE_ME__`) to protect all HQ routes in the HTTP middleware. Requests authenticate with either `Authorization: Bearer <token>` (case-insensitive scheme) or the `nostromo_hq_session` `HttpOnly; SameSite=Strict` cookie (also `Secure` over HTTPS). Token comparison uses constant-time `hmac.compare_digest` over UTF-8 bytes, and tokens are never logged or echoed.
 - **Session Endpoints & Public Routes:** `POST /api/auth/session` (JSON `{"token": "..."}` returning `204`/`401`, or form submission from the minimal `GET /login` page) sets the session cookie; `DELETE /api/auth/session` clears it. `/api/health`, `/favicon.ico`, `/static/*`, `GET /login`, and `POST`/`DELETE /api/auth/session` remain reachable without credentials; invalid `Host` headers (`421`) and cross-origin mutations (`403`) are still rejected first.
-- **Non-Loopback Bind Guard:** Starting `nostromo-hq` on a non-loopback address (anything other than `127.0.0.1`, `::1`, or `localhost`) without `NOSTROMO_HQ_AUTH_TOKEN` exits non-zero unless `NOSTROMO_HQ_ALLOW_INSECURE_BIND=1` is explicitly set (which logs a security warning).
+- **Non-Loopback Bind Guard & Placeholder Rejection:** Starting `nostromo-hq` on a non-loopback address (anything other than `127.0.0.1`, `::1`, or `localhost`) without `NOSTROMO_HQ_AUTH_TOKEN` exits non-zero unless `NOSTROMO_HQ_ALLOW_INSECURE_BIND=1` is explicitly set (which logs a security warning). Known placeholder tokens (`__REPLACE_ME__`, `changeme`, `replace_me`, `your-token-here`) are always rejected at startup (`SystemExit(2)`) regardless of bind host or `NOSTROMO_HQ_ALLOW_INSECURE_BIND`.
 - **Uber Agent Permissions Opt-In:** `agy` is invoked without `--dangerously-skip-permissions` by default. Set `NOSTROMO_HQ_UBER_AGENT_SKIP_PERMISSIONS=1` only in trusted environments where unattended tool execution is desired.
 - **Local Companion Workflows:** Outbound HQ collectors (`host-pulse`, `nostromo-tickets`, crew runner subprocesses) are unaffected when `NOSTROMO_HQ_AUTH_TOKEN` is enabled. Any local script or skill calling HQ endpoints over loopback (for example `/sync-uber` hitting `/api/uber-agent/handoff-to-ide`) must send `Authorization: Bearer $NOSTROMO_HQ_AUTH_TOKEN` once a token is configured.
 

@@ -22,6 +22,9 @@ _SESSION_EXEMPT_METHODS: frozenset[str] = frozenset({"POST", "DELETE"})
 _LOCAL_HOSTNAME: str = socket.gethostname().strip().lower().rstrip(".")
 _TAILSCALE_CGNAT_NETWORK: ipaddress.IPv4Network = ipaddress.IPv4Network("100.64.0.0/10")
 _FORBIDDEN_HOST_CHARS_RE = re.compile(r"[\x00-\x20\x7f@/?#\\]")
+_FORBIDDEN_PLACEHOLDER_TOKENS: frozenset[str] = frozenset(
+    {"__replace_me__", "changeme", "replace_me", "your-token-here"}
+)
 
 
 def _build_default_allowed_hostnames(local_hostname: str) -> frozenset[str]:
@@ -168,6 +171,14 @@ def normalize_auth_token(token: str | None) -> str | None:
         return None
     cleaned = token.strip()
     return cleaned or None
+
+
+def is_placeholder_token(token: str | None) -> bool:
+    """Return True if token matches a known sample/placeholder credential."""
+    normalized = normalize_auth_token(token)
+    if normalized is None:
+        return False
+    return normalized.lower() in _FORBIDDEN_PLACEHOLDER_TOKENS
 
 
 def tokens_match(candidate: str | None, expected_token: str | None) -> bool:
