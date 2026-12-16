@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.19.6] — 2026-12-16
+
+### Fixed
+- **Atomic Login Throttling & Authenticated Session Preservation (`TKT-0361`):** Switched `AuthRateLimiter` to `threading.RLock()` and added atomic `check_attempt()` so concurrent `POST /api/auth/session` requests cannot exceed `max_failures` before `429` throttling engages, and moved `is_authorized_request()` ahead of rate limiting on protected routes so valid session cookies and Bearer tokens are not locked out by unauthenticated failures from the same IP/proxy bucket.
+
 ## [v0.19.5] — 2026-12-16
 
 ### Added

@@ -260,14 +260,21 @@ def test_middleware_rate_limit_shared_across_endpoints_and_isolated_per_ip(
             == 401
         )
 
-    # Both protected middleware routes AND POST /api/auth/session now return 429 for attacker IP.
+    # Unauthorized protected requests and POST /api/auth/session return 429 for attacker IP.
     res_mw = attacker.get(
         "/api/uber-agent/state",
-        headers={"Authorization": f"Bearer {_STRONG_TOKEN}"},
+        headers={"Authorization": f"Bearer {wrong_bearer}"},
     )
     assert res_mw.status_code == 429
     assert int(res_mw.headers["Retry-After"]) >= 1
     assert res_mw.headers.get("Cache-Control") == "no-store"
+
+    # Already-authorized Bearer requests from the same IP are not locked out on protected routes.
+    res_mw_valid = attacker.get(
+        "/api/uber-agent/state",
+        headers={"Authorization": f"Bearer {_STRONG_TOKEN}"},
+    )
+    assert res_mw_valid.status_code == 200
 
     res_session = attacker.post("/api/auth/session", json={"token": _STRONG_TOKEN})
     assert res_session.status_code == 429

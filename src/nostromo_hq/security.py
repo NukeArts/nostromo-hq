@@ -403,7 +403,7 @@ class AuthRateLimiter:
         self._window_seconds = float(window_seconds)
         self._max_tracked_ips = max_tracked_ips
         self._clock = clock
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._failures: OrderedDict[str, deque[float]] = OrderedDict()
 
     def _prune_bucket(self, bucket: deque[float], now: float) -> None:
@@ -453,6 +453,21 @@ class AuthRateLimiter:
                 bucket = deque()
                 self._failures[key] = bucket
             bucket.append(now)
+
+    def check_attempt(
+        self,
+        client_ip: str,
+        verify: Callable[[], bool],
+    ) -> tuple[bool, int | None]:
+        """Atomically check rate limit, verify credentials, and record failure if invalid."""
+        with self._lock:
+            retry_after = self.retry_after_seconds(client_ip)
+            if retry_after is not None:
+                return (False, retry_after)
+            if verify():
+                return (True, None)
+            self.record_failure(client_ip)
+            return (False, None)
 
     def clear(self) -> None:
         """Remove all tracked failure windows."""

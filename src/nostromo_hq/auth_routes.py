@@ -184,9 +184,25 @@ def register_auth_routes(app: FastAPI, *, settings: DashboardSettings) -> None:
             raw_body,
             request.headers.get("content-type", ""),
         )
-        if not tokens_match(candidate, expected):
-            if limiter is not None:
-                limiter.record_failure(client_ip)
+        if limiter is not None:
+            authorized, retry_after = limiter.check_attempt(
+                client_ip,
+                lambda: tokens_match(candidate, expected),
+            )
+            if retry_after is not None:
+                logger.warning(
+                    "Rate-limited authentication request from %s to %s "
+                    "(status=%d, retry_after=%ds)",
+                    client_ip,
+                    request.url.path,
+                    status.HTTP_429_TOO_MANY_REQUESTS,
+                    retry_after,
+                )
+                return rate_limited_response(retry_after)
+        else:
+            authorized = tokens_match(candidate, expected)
+
+        if not authorized:
             logger.warning(
                 "Authentication failed from %s to %s (status=%d)",
                 client_ip,
