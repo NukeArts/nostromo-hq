@@ -537,7 +537,10 @@ def test_godel_probe5_markdown_clamp_dom_state_fifo_safety_and_composer_invarian
 
     # 3. Composer mode resets to "write" on ticket switch, empty submit, successful submit, and
     #    "Ask author about reasoning" button, while keeping zero network calls on Write/Preview.
-    select_fn = _extract_js_function(js, "selectBossTicket")
+    select_fn = "\n".join(
+        _extract_js_function(js, name)
+        for name in ("selectBossTicket", "resetBossTicketDetailDomOnSwitch")
+    )
     submit_fn = _extract_js_function(js, "handleBossDialogueSubmit")
     bind_fn = "\n".join(
         _extract_js_function(js, name) for name in ("bindEvents", "bindBossDialogueEvents")

@@ -112,6 +112,111 @@
     return svg;
   }
 
+  function buildUberSavedSessionRow(item) {
+    const row = el("div", item.is_active ? "uber-session-row is-active" : "uber-session-row");
+    row.dataset.sessionId = item.session_id;
+
+    const selectBtn = el("button", "uber-session-select");
+    selectBtn.type = "button";
+    selectBtn.setAttribute("aria-label", `Switch to chat ${item.title || "New chat"}`);
+
+    const top = el("div", "uber-session-row-top");
+    top.appendChild(el("span", "uber-session-row-title", item.title || "New chat"));
+
+    const badges = el("span", "uber-session-row-badges");
+    if (item.is_active && item.status === "running") {
+      badges.appendChild(el("span", "uber-session-badge uber-session-badge-live", "Running"));
+    } else if (item.is_active) {
+      badges.appendChild(el("span", "uber-session-badge uber-session-badge-active", "Active"));
+    }
+    if (badges.childNodes.length > 0) {
+      top.appendChild(badges);
+    }
+    selectBtn.appendChild(top);
+
+    const count = Number.isFinite(item.message_count) ? item.message_count : 0;
+    const rel = formatUberRelativeTime(item.updated_at);
+    const metaParts = [];
+    if (rel) metaParts.push(rel);
+    metaParts.push(count === 1 ? "1 msg" : `${count} msgs`);
+    selectBtn.appendChild(el("div", "uber-session-row-meta", metaParts.join(" · ")));
+
+    if (item.preview) {
+      selectBtn.appendChild(el("div", "uber-session-row-preview", item.preview));
+    }
+
+    selectBtn.addEventListener("click", () => {
+      void handleUberSessionSelect(item);
+    });
+    row.appendChild(selectBtn);
+
+    const deleteBtn = el("button", "uber-session-delete");
+    deleteBtn.type = "button";
+    deleteBtn.setAttribute("aria-label", `Delete chat ${item.title || "New chat"}`);
+    deleteBtn.appendChild(createTrashIconSvg());
+    const isRunningSession = Boolean(item.is_active && item.status === "running");
+    if (isRunningSession) {
+      deleteBtn.disabled = true;
+      setCustomTooltip(deleteBtn, "Cannot delete while running", "Cannot delete while running");
+    } else {
+      setCustomTooltip(deleteBtn, "Delete chat", "Delete chat");
+      deleteBtn.addEventListener("click", () => {
+        void handleUberSessionDelete(item.session_id);
+      });
+    }
+    row.appendChild(deleteBtn);
+    return row;
+  }
+
+  function buildUberIdeSessionButton(ide, pinnedId) {
+    const isPinned = Boolean(pinnedId && pinnedId === ide.conversation_id);
+    const isLinked = Boolean(ide.is_linked || isPinned);
+    const isRunning = ide.live_status === "running";
+
+    const ideBtn = el(
+      "button",
+      isLinked ? "uber-ide-session-btn is-linked" : "uber-ide-session-btn"
+    );
+    ideBtn.type = "button";
+    ideBtn.dataset.ideConversationId = ide.conversation_id;
+
+    const top = el("div", "uber-session-row-top");
+    const titleWrap = el("span", "uber-ide-session-title-wrap");
+    const dotClass = isRunning
+      ? "uber-ide-dot is-running"
+      : isLinked
+        ? "uber-ide-dot is-linked"
+        : "uber-ide-dot";
+    titleWrap.appendChild(el("span", dotClass));
+    titleWrap.appendChild(el("span", "uber-session-row-title", ide.title || ide.conversation_id));
+    top.appendChild(titleWrap);
+
+    const badges = el("span", "uber-session-row-badges");
+    if (isRunning) {
+      badges.appendChild(el("span", "uber-session-badge uber-session-badge-live", "Live"));
+    }
+    if (isLinked) {
+      badges.appendChild(
+        el("span", "uber-session-badge uber-session-badge-active", isPinned ? "Pinned" : "Linked")
+      );
+    }
+    if (badges.childNodes.length > 0) {
+      top.appendChild(badges);
+    }
+    ideBtn.appendChild(top);
+
+    const metaParts = [];
+    const rel = formatUberRelativeTime(ide.updated_at);
+    if (rel) metaParts.push(rel);
+    metaParts.push(isRunning ? "Running" : "Idle");
+    ideBtn.appendChild(el("div", "uber-session-row-meta", metaParts.join(" · ")));
+
+    ideBtn.addEventListener("click", () => {
+      void handleUberIdeSessionSelect(ide.conversation_id);
+    });
+    return ideBtn;
+  }
+
   function renderUberSessionsList() {
     const uberList = els.uberSessionsUberList;
     const ideList = els.uberSessionsIdeList;
@@ -135,59 +240,7 @@
       uberList.appendChild(el("p", "uber-sessions-empty", "No saved chats yet."));
     } else {
       for (const item of sessions) {
-        const row = el("div", item.is_active ? "uber-session-row is-active" : "uber-session-row");
-        row.dataset.sessionId = item.session_id;
-
-        const selectBtn = el("button", "uber-session-select");
-        selectBtn.type = "button";
-        selectBtn.setAttribute("aria-label", `Switch to chat ${item.title || "New chat"}`);
-
-        const top = el("div", "uber-session-row-top");
-        top.appendChild(el("span", "uber-session-row-title", item.title || "New chat"));
-
-        const badges = el("span", "uber-session-row-badges");
-        if (item.is_active && item.status === "running") {
-          badges.appendChild(el("span", "uber-session-badge uber-session-badge-live", "Running"));
-        } else if (item.is_active) {
-          badges.appendChild(el("span", "uber-session-badge uber-session-badge-active", "Active"));
-        }
-        if (badges.childNodes.length > 0) {
-          top.appendChild(badges);
-        }
-        selectBtn.appendChild(top);
-
-        const count = Number.isFinite(item.message_count) ? item.message_count : 0;
-        const rel = formatUberRelativeTime(item.updated_at);
-        const metaParts = [];
-        if (rel) metaParts.push(rel);
-        metaParts.push(count === 1 ? "1 msg" : `${count} msgs`);
-        selectBtn.appendChild(el("div", "uber-session-row-meta", metaParts.join(" · ")));
-
-        if (item.preview) {
-          selectBtn.appendChild(el("div", "uber-session-row-preview", item.preview));
-        }
-
-        selectBtn.addEventListener("click", () => {
-          void handleUberSessionSelect(item);
-        });
-        row.appendChild(selectBtn);
-
-        const deleteBtn = el("button", "uber-session-delete");
-        deleteBtn.type = "button";
-        deleteBtn.setAttribute("aria-label", `Delete chat ${item.title || "New chat"}`);
-        deleteBtn.appendChild(createTrashIconSvg());
-        const isRunningSession = Boolean(item.is_active && item.status === "running");
-        if (isRunningSession) {
-          deleteBtn.disabled = true;
-          setCustomTooltip(deleteBtn, "Cannot delete while running", "Cannot delete while running");
-        } else {
-          setCustomTooltip(deleteBtn, "Delete chat", "Delete chat");
-          deleteBtn.addEventListener("click", () => {
-            void handleUberSessionDelete(item.session_id);
-          });
-        }
-        row.appendChild(deleteBtn);
-        uberList.appendChild(row);
+        uberList.appendChild(buildUberSavedSessionRow(item));
       }
     }
 
@@ -224,52 +277,7 @@
     }
 
     for (const ide of ideSessions) {
-      const isPinned = Boolean(pinnedId && pinnedId === ide.conversation_id);
-      const isLinked = Boolean(ide.is_linked || isPinned);
-      const isRunning = ide.live_status === "running";
-
-      const ideBtn = el(
-        "button",
-        isLinked ? "uber-ide-session-btn is-linked" : "uber-ide-session-btn"
-      );
-      ideBtn.type = "button";
-      ideBtn.dataset.ideConversationId = ide.conversation_id;
-
-      const top = el("div", "uber-session-row-top");
-      const titleWrap = el("span", "uber-ide-session-title-wrap");
-      const dotClass = isRunning
-        ? "uber-ide-dot is-running"
-        : isLinked
-          ? "uber-ide-dot is-linked"
-          : "uber-ide-dot";
-      titleWrap.appendChild(el("span", dotClass));
-      titleWrap.appendChild(el("span", "uber-session-row-title", ide.title || ide.conversation_id));
-      top.appendChild(titleWrap);
-
-      const badges = el("span", "uber-session-row-badges");
-      if (isRunning) {
-        badges.appendChild(el("span", "uber-session-badge uber-session-badge-live", "Live"));
-      }
-      if (isLinked) {
-        badges.appendChild(
-          el("span", "uber-session-badge uber-session-badge-active", isPinned ? "Pinned" : "Linked")
-        );
-      }
-      if (badges.childNodes.length > 0) {
-        top.appendChild(badges);
-      }
-      ideBtn.appendChild(top);
-
-      const metaParts = [];
-      const rel = formatUberRelativeTime(ide.updated_at);
-      if (rel) metaParts.push(rel);
-      metaParts.push(isRunning ? "Running" : "Idle");
-      ideBtn.appendChild(el("div", "uber-session-row-meta", metaParts.join(" · ")));
-
-      ideBtn.addEventListener("click", () => {
-        void handleUberIdeSessionSelect(ide.conversation_id);
-      });
-      ideList.appendChild(ideBtn);
+      ideList.appendChild(buildUberIdeSessionButton(ide, pinnedId));
     }
   }
 

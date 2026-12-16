@@ -107,6 +107,168 @@
     }
   }
 
+  function buildWorkspaceDirtyActionBar(safeProject, diffPreviewEl, statusNoteEl) {
+    const actions = el("div", "workspace-dirty-actions");
+
+    const showNote = (text, isError = false) => {
+      if (!statusNoteEl) return;
+      statusNoteEl.textContent = text;
+      statusNoteEl.classList.toggle("hidden", !text);
+      statusNoteEl.classList.toggle("is-error", Boolean(isError));
+    };
+
+    const diffBtn = el("button", "btn-ghost workspace-dirty-action-btn", "Diff");
+    diffBtn.type = "button";
+    diffBtn.setAttribute("data-tooltip", "Preview git diff for these dirty files");
+    diffBtn.addEventListener("click", async (event) => {
+      if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+      if (!diffPreviewEl) return;
+      if (!diffPreviewEl.classList.contains("hidden")) {
+        diffPreviewEl.classList.add("hidden");
+        diffBtn.classList.remove("is-active");
+        return;
+      }
+      diffBtn.disabled = true;
+      showNote("Loading diff…");
+      try {
+        const resp = await fetch(
+          `/api/projects/${encodeURIComponent(safeProject)}/git/diff`,
+          { headers: { Accept: "application/json" }, cache: "no-store" }
+        );
+        const payload = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          throw new Error(payload.detail || `Failed to load diff (HTTP ${resp.status})`);
+        }
+        renderUnifiedDiffLines(
+          diffPreviewEl,
+          payload.diff_text || "Working tree is clean."
+        );
+        diffPreviewEl.classList.remove("hidden");
+        diffBtn.classList.add("is-active");
+        showNote("");
+      } catch (err) {
+        showNote(err && err.message ? err.message : "Could not load diff.", true);
+      } finally {
+        diffBtn.disabled = false;
+      }
+    });
+
+    const stashBtn = el("button", "btn-secondary workspace-dirty-action-btn", "Stash");
+    stashBtn.type = "button";
+    stashBtn.setAttribute(
+      "data-tooltip",
+      "Safely stash dirty changes (reversible via git stash pop) so repo becomes clean"
+    );
+
+    const discardBtn = el(
+      "button",
+      "btn-ghost workspace-dirty-action-btn is-danger",
+      "Discard"
+    );
+    discardBtn.type = "button";
+    discardBtn.setAttribute(
+      "data-tooltip",
+      "Discard uncommitted edits & untracked files (asks confirmation)"
+    );
+
+    const confirmWrap = el("span", "workspace-dirty-confirm hidden");
+    const confirmDiscardBtn = el(
+      "button",
+      "btn-secondary workspace-dirty-action-btn is-danger",
+      "Confirm Discard"
+    );
+    confirmDiscardBtn.type = "button";
+    const cancelDiscardBtn = el("button", "btn-ghost workspace-dirty-action-btn", "Cancel");
+    cancelDiscardBtn.type = "button";
+    confirmWrap.appendChild(confirmDiscardBtn);
+    confirmWrap.appendChild(cancelDiscardBtn);
+
+    const runGitAction = async (actionName) => {
+      stashBtn.disabled = true;
+      discardBtn.disabled = true;
+      confirmDiscardBtn.disabled = true;
+      showNote(actionName === "stash" ? "Stashing changes…" : "Discarding changes…");
+      try {
+        const resp = await fetch(
+          `/api/projects/${encodeURIComponent(safeProject)}/git/${actionName}`,
+          { method: "POST", headers: { Accept: "application/json" } }
+        );
+        const payload = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          throw new Error(payload.detail || `Git ${actionName} failed (HTTP ${resp.status})`);
+        }
+        if (state && state.workspaceDirtyExpanded) {
+          delete state.workspaceDirtyExpanded[safeProject];
+        }
+        showNote(payload.message || `Repo cleaned via ${actionName}.`);
+        if (typeof refreshDashboard === "function") {
+          void refreshDashboard();
+        }
+      } catch (err) {
+        showNote(err && err.message ? err.message : `Git ${actionName} failed.`, true);
+      } finally {
+        stashBtn.disabled = false;
+        discardBtn.disabled = false;
+        confirmDiscardBtn.disabled = false;
+        confirmWrap.classList.add("hidden");
+        discardBtn.classList.remove("hidden");
+      }
+    };
+
+    stashBtn.addEventListener("click", (event) => {
+      if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+      void runGitAction("stash");
+    });
+    discardBtn.addEventListener("click", (event) => {
+      if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+      discardBtn.classList.add("hidden");
+      confirmWrap.classList.remove("hidden");
+    });
+    cancelDiscardBtn.addEventListener("click", (event) => {
+      if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+      confirmWrap.classList.add("hidden");
+      discardBtn.classList.remove("hidden");
+    });
+    confirmDiscardBtn.addEventListener("click", (event) => {
+      if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+      void runGitAction("discard");
+    });
+
+    actions.appendChild(diffBtn);
+    actions.appendChild(stashBtn);
+    actions.appendChild(discardBtn);
+    actions.appendChild(confirmWrap);
+    return actions;
+  }
+
+  function buildWorkspaceDirtyFileList(dirtyCount, dirtyFiles) {
+    if (dirtyFiles.length === 0) {
+      return [el("div", "workspace-dirty-empty", "File-level details unavailable.")];
+    }
+
+    const visibleEntries = dirtyFiles.slice(0, UI_MAX_DIRTY_FILES);
+    const ul = el("ul", "workspace-dirty-list");
+    for (const entry of visibleEntries) {
+      const li = el("li", "workspace-dirty-item");
+      const statusEl = el(
+        "span",
+        `workspace-dirty-status ${dirtyStatusToneClass(entry.status)}`,
+        entry.status
+      );
+      const pathEl = el("span", "workspace-dirty-path", entry.path);
+      li.appendChild(statusEl);
+      li.appendChild(pathEl);
+      ul.appendChild(li);
+    }
+
+    const nodes = [ul];
+    const remaining = Math.max(0, dirtyCount - visibleEntries.length);
+    if (remaining > 0) {
+      nodes.push(el("div", "workspace-dirty-more", `… +${remaining} more`));
+    }
+    return nodes;
+  }
+
   function buildWorkspaceDirtyPanel(
     panelId,
     dirtyCount,
@@ -132,172 +294,20 @@
       const topRow = el("div", "workspace-dirty-top-row");
       topRow.appendChild(headerEl);
 
-      const actions = el("div", "workspace-dirty-actions");
       statusNoteEl = el("div", "workspace-dirty-action-note hidden");
       diffPreviewEl = el("pre", "workspace-dirty-diff mono hidden");
 
-      const showNote = (text, isError = false) => {
-        if (!statusNoteEl) return;
-        statusNoteEl.textContent = text;
-        statusNoteEl.classList.toggle("hidden", !text);
-        statusNoteEl.classList.toggle("is-error", Boolean(isError));
-      };
-
-      const diffBtn = el("button", "btn-ghost workspace-dirty-action-btn", "Diff");
-      diffBtn.type = "button";
-      diffBtn.setAttribute("data-tooltip", "Preview git diff for these dirty files");
-      diffBtn.addEventListener("click", async (event) => {
-        if (event && typeof event.stopPropagation === "function") event.stopPropagation();
-        if (!diffPreviewEl) return;
-        if (!diffPreviewEl.classList.contains("hidden")) {
-          diffPreviewEl.classList.add("hidden");
-          diffBtn.classList.remove("is-active");
-          return;
-        }
-        diffBtn.disabled = true;
-        showNote("Loading diff…");
-        try {
-          const resp = await fetch(
-            `/api/projects/${encodeURIComponent(safeProject)}/git/diff`,
-            { headers: { Accept: "application/json" }, cache: "no-store" }
-          );
-          const payload = await resp.json().catch(() => ({}));
-          if (!resp.ok) {
-            throw new Error(payload.detail || `Failed to load diff (HTTP ${resp.status})`);
-          }
-          renderUnifiedDiffLines(
-            diffPreviewEl,
-            payload.diff_text || "Working tree is clean."
-          );
-          diffPreviewEl.classList.remove("hidden");
-          diffBtn.classList.add("is-active");
-          showNote("");
-        } catch (err) {
-          showNote(err && err.message ? err.message : "Could not load diff.", true);
-        } finally {
-          diffBtn.disabled = false;
-        }
-      });
-
-      const stashBtn = el("button", "btn-secondary workspace-dirty-action-btn", "Stash");
-      stashBtn.type = "button";
-      stashBtn.setAttribute(
-        "data-tooltip",
-        "Safely stash dirty changes (reversible via git stash pop) so repo becomes clean"
+      topRow.appendChild(
+        buildWorkspaceDirtyActionBar(safeProject, diffPreviewEl, statusNoteEl)
       );
-
-      const discardBtn = el(
-        "button",
-        "btn-ghost workspace-dirty-action-btn is-danger",
-        "Discard"
-      );
-      discardBtn.type = "button";
-      discardBtn.setAttribute(
-        "data-tooltip",
-        "Discard uncommitted edits & untracked files (asks confirmation)"
-      );
-
-      const confirmWrap = el("span", "workspace-dirty-confirm hidden");
-      const confirmDiscardBtn = el(
-        "button",
-        "btn-secondary workspace-dirty-action-btn is-danger",
-        "Confirm Discard"
-      );
-      confirmDiscardBtn.type = "button";
-      const cancelDiscardBtn = el("button", "btn-ghost workspace-dirty-action-btn", "Cancel");
-      cancelDiscardBtn.type = "button";
-      confirmWrap.appendChild(confirmDiscardBtn);
-      confirmWrap.appendChild(cancelDiscardBtn);
-
-      const runGitAction = async (actionName) => {
-        stashBtn.disabled = true;
-        discardBtn.disabled = true;
-        confirmDiscardBtn.disabled = true;
-        showNote(actionName === "stash" ? "Stashing changes…" : "Discarding changes…");
-        try {
-          const resp = await fetch(
-            `/api/projects/${encodeURIComponent(safeProject)}/git/${actionName}`,
-            { method: "POST", headers: { Accept: "application/json" } }
-          );
-          const payload = await resp.json().catch(() => ({}));
-          if (!resp.ok) {
-            throw new Error(payload.detail || `Git ${actionName} failed (HTTP ${resp.status})`);
-          }
-          if (state && state.expandedDirtyProjects) {
-            state.expandedDirtyProjects.delete(safeProject);
-          }
-          showNote(payload.message || `Repo cleaned via ${actionName}.`);
-          if (typeof refreshDashboard === "function") {
-            void refreshDashboard();
-          }
-        } catch (err) {
-          showNote(err && err.message ? err.message : `Git ${actionName} failed.`, true);
-        } finally {
-          stashBtn.disabled = false;
-          discardBtn.disabled = false;
-          confirmDiscardBtn.disabled = false;
-          confirmWrap.classList.add("hidden");
-          discardBtn.classList.remove("hidden");
-        }
-      };
-
-      stashBtn.addEventListener("click", (event) => {
-        if (event && typeof event.stopPropagation === "function") event.stopPropagation();
-        void runGitAction("stash");
-      });
-      discardBtn.addEventListener("click", (event) => {
-        if (event && typeof event.stopPropagation === "function") event.stopPropagation();
-        discardBtn.classList.add("hidden");
-        confirmWrap.classList.remove("hidden");
-      });
-      cancelDiscardBtn.addEventListener("click", (event) => {
-        if (event && typeof event.stopPropagation === "function") event.stopPropagation();
-        confirmWrap.classList.add("hidden");
-        discardBtn.classList.remove("hidden");
-      });
-      confirmDiscardBtn.addEventListener("click", (event) => {
-        if (event && typeof event.stopPropagation === "function") event.stopPropagation();
-        void runGitAction("discard");
-      });
-
-      actions.appendChild(diffBtn);
-      actions.appendChild(stashBtn);
-      actions.appendChild(discardBtn);
-      actions.appendChild(confirmWrap);
-      topRow.appendChild(actions);
       panel.appendChild(topRow);
       panel.appendChild(statusNoteEl);
     } else {
       panel.appendChild(headerEl);
     }
 
-    if (dirtyFiles.length === 0) {
-      panel.appendChild(
-        el("div", "workspace-dirty-empty", "File-level details unavailable.")
-      );
-      if (diffPreviewEl) panel.appendChild(diffPreviewEl);
-      return panel;
-    }
-
-    const visibleEntries = dirtyFiles.slice(0, UI_MAX_DIRTY_FILES);
-    const ul = el("ul", "workspace-dirty-list");
-    for (const entry of visibleEntries) {
-      const li = el("li", "workspace-dirty-item");
-      const statusEl = el(
-        "span",
-        `workspace-dirty-status ${dirtyStatusToneClass(entry.status)}`,
-        entry.status
-      );
-      const pathEl = el("span", "workspace-dirty-path", entry.path);
-      li.appendChild(statusEl);
-      li.appendChild(pathEl);
-      ul.appendChild(li);
-    }
-    panel.appendChild(ul);
-
-    const remaining = Math.max(0, dirtyCount - visibleEntries.length);
-    if (remaining > 0) {
-      panel.appendChild(el("div", "workspace-dirty-more", `… +${remaining} more`));
+    for (const node of buildWorkspaceDirtyFileList(dirtyCount, dirtyFiles)) {
+      panel.appendChild(node);
     }
     if (diffPreviewEl) {
       panel.appendChild(diffPreviewEl);

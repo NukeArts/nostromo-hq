@@ -4,6 +4,12 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- **Frontend Function Decomposition (`TKT-0334`):** Decomposed six oversized frontend orchestration/render functions (`buildWorkspaceDirtyPanel`, `setActiveTab`, `renderAuditLoopsMeta`, `renderCveStatusBar`, `selectBossTicket`, and `renderUberSessionsList`) into focused domain helpers and split `audit-loops-meta-render.js` for modularity headroom.
+
+### Fixed
+- **Dirty Workspace Panel Collapse After Stash/Discard (`TKT-0334`):** Fixed `workspace-dirty-panel.js` to clear `state.workspaceDirtyExpanded[safeProject]` (instead of stale `state.expandedDirtyProjects`) after Stash or Discard succeeds.
+
 ## [v0.15.0] — 2026-12-15
 
 ### Added

@@ -194,6 +194,7 @@ JS_BUNDLE_ORDER: tuple[str, ...] = (
     "refactor-audit.js",
     "refactor-audit-loop.js",
     "audit-loops-meta.js",
+    "audit-loops-meta-render.js",
     "dependencies.js",
     "audit-loops-meta-svg.js",
     "dependencies-render.js",
