@@ -4,6 +4,9 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- **Deduplicate Inline Backtick-Span Lexer (`TKT-0364`):** Extracted shared `forEachInlineBacktickSpan(text, { onPlain, onCode })` in `src/nostromo_hq/static/js/note-text-parsing.js` and `buildJumpOrFallbackNode(codeText, rawSpan, opts, fallbackFn)` in `src/nostromo_hq/static/js/verdict-format.js`, rewriting `buildInteractiveJumpFragment`, `renderRunNoteTokens`, `renderStructuredInlineTokens`, and `renderBossFrictionTokens` as flat compositions with zero behavior or DOM changes.
+
 ## [v0.21.0] — 2026-12-16
 
 ### Added

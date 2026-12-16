@@ -82,45 +82,14 @@
     if (!text) {
       return fragment;
     }
-    const runsByLen = text.includes("`") ? indexBacktickRuns(text) : new Map();
-    let plainStart = 0;
-    let i = 0;
-
-    while (i < text.length) {
-      if (text[i] === "`") {
-        let runEnd = i + 1;
-        while (runEnd < text.length && text[runEnd] === "`") {
-          runEnd += 1;
-        }
-        const tickLen = runEnd - i;
-        const closePos = findNextBacktickRun(runsByLen, tickLen, runEnd);
-        if (closePos !== -1) {
-          if (i > plainStart) {
-            appendFrictionTokenChips(fragment, text.slice(plainStart, i));
-          }
-          let codeText = text.slice(runEnd, closePos);
-          if (
-            codeText.length >= 2 &&
-            codeText.startsWith(" ") &&
-            codeText.endsWith(" ") &&
-            codeText.trim().length > 0
-          ) {
-            codeText = codeText.slice(1, -1);
-          }
-          fragment.appendChild(el("code", "md-inline-code", codeText));
-          i = closePos + tickLen;
-          plainStart = i;
-          continue;
-        }
-        i = runEnd;
-        continue;
-      }
-      i += 1;
-    }
-
-    if (plainStart < text.length) {
-      appendFrictionTokenChips(fragment, text.slice(plainStart));
-    }
+    forEachInlineBacktickSpan(text, {
+      onPlain(plainText) {
+        appendFrictionTokenChips(fragment, plainText);
+      },
+      onCode(codeText) {
+        fragment.appendChild(el("code", "md-inline-code", codeText));
+      },
+    });
     return fragment;
   }
 

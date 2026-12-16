@@ -525,12 +525,14 @@ function makeEl(tagName, id = "") {
 
 const btStart = js.indexOf("function indexBacktickRuns(");
 const btEnd = js.indexOf("function findClosingBold(", btStart);
+const spanStart = js.indexOf("function forEachInlineBacktickSpan(");
+const spanEnd = js.indexOf("function unwrapVerdictParenthetical(", spanStart);
 const hashStart = js.indexOf("function shortHash(");
 const hashEnd = js.indexOf("function buildRunSignature(", hashStart);
 const frStart = js.indexOf("const BOSS_FRICTION_CLAMP_CHARS =");
 const frEnd = js.indexOf("function syncBossCrewNotice(", frStart);
-assert.ok(btStart !== -1 && btEnd !== -1 && hashStart !== -1 && hashEnd !== -1);
-assert.ok(frStart !== -1 && frEnd !== -1);
+assert.ok(btStart !== -1 && btEnd !== -1 && spanStart !== -1 && spanEnd !== -1);
+assert.ok(hashStart !== -1 && hashEnd !== -1 && frStart !== -1 && frEnd !== -1);
 
 const els = {
   bossCrewFriction: makeEl("div", "boss-crew-friction"),
@@ -571,6 +573,7 @@ vm.runInNewContext(
     "const RUN_NOTE_SHA_RE = " +
     "/^(?=[0-9a-f]{7}$)(?=[0-9a-f]{0,6}[0-9])(?=[0-9a-f]{0,6}[a-f])[0-9a-f]{7}$/;\n" +
     js.slice(btStart, btEnd) + "\n" +
+    js.slice(spanStart, spanEnd) + "\n" +
     js.slice(hashStart, hashEnd) + "\n" +
     js.slice(frStart, frEnd) + "\n" +
     "module.exports = { renderBossCrewFriction, " +
