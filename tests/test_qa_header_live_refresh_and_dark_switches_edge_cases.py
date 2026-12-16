@@ -527,8 +527,8 @@ def test_godel_probe2_exhaustive_checkbox_and_markdown_container_coverage(
         r"""(?:document\.createElement|el)\(\s*["']input["']""",
         js,
     )
-    # 1 markdown checkbox + 1 Inspect All modal search box (TKT-0265)
-    assert len(input_creations) == 2, f"Unexpected dynamic <input> creations: {input_creations}"
+    # 1 markdown checkbox + 1 Inspect All search (TKT-0265) + 1 Fleet Re-Run checkbox (TKT-0338)
+    assert len(input_creations) == 3, f"Unexpected dynamic <input> creations: {input_creations}"
     md_list_fn = _extract_js_function(js, "buildMarkdownList")
     assert 'document.createElement("input")' in md_list_fn
     assert 'checkbox.type = "checkbox"' in md_list_fn

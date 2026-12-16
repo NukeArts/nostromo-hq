@@ -550,6 +550,15 @@
       trapUberSessionsFocus(event);
       return;
     }
+    if (
+      event?.key === "Tab" &&
+      state &&
+      state.designFleetRerunOpen &&
+      typeof trapDesignFleetRerunFocus === "function"
+    ) {
+      trapDesignFleetRerunFocus(event);
+      return;
+    }
 
     const overlays =
       typeof getRegisteredModalOverlays === "function" ? getRegisteredModalOverlays() : [];

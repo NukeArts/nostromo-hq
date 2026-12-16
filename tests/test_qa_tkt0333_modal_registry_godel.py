@@ -137,6 +137,10 @@ const sandbox = {
     secAuditUi.modalOpen = false;
     closed.push(["securityAudit", o]);
   },
+  closeDesignFleetRerunModal(o) {
+    state.designFleetRerunOpen = false;
+    closed.push(["designFleetRerun", o]);
+  },
   closeDesignStudioModal(o) {
     state.designStudio.open = false;
     closed.push(["designStudio", o]);
@@ -215,6 +219,7 @@ const scenarios = [
   ["overviewInspect", () => { state.overviewInspectModalOpen = true; }, true],
   ["refactorAudit", () => { refAuditUi.modalOpen = true; }, true],
   ["securityAudit", () => { secAuditUi.modalOpen = true; }, true],
+  ["designFleetRerun", () => { state.designFleetRerunOpen = true; }, true],
   ["designStudio", () => { state.designStudio.open = true; }, true],
   ["infoGuide", () => { state.infoGuideModalOpen = true; }, true],
   ["infoGuide", () => { infoGuideUi.open = true; }, true],

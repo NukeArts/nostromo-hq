@@ -237,6 +237,7 @@
     _bindDesignStudioModalChromeEvents();
     if (typeof bindDesignStudioBreakoutEvents === "function") bindDesignStudioBreakoutEvents();
     if (typeof bindDesignStudioConceptEvents === "function") bindDesignStudioConceptEvents();
+    if (typeof bindDesignFleetRerunEvents === "function") bindDesignFleetRerunEvents();
     _bindDesignStudioInspirationEvents();
     _bindDesignStudioChatAndBrandEvents();
   }

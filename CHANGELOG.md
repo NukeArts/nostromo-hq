@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.21.0] — 2026-12-16
+
+### Added
+- **Design Studio Phase 3 — Fleet Design Re-Run UI (`TKT-0338`):** Added modular `design-fleet-rerun.js` / `design-fleet-rerun.css` assets and a scroll-locked **Fleet Design Re-Run** modal accessible from both the Design Studio footer (`Fleet Re-Run`, carrying active archetype, boldness, theme, breakout axes, and custom `BRAND.md`) and the Workspace Projects panel header (`Design Re-Run`), with smart UI-repo pre-selection, disabled CLI/backend & protected control-plane rows, `Run Now via Autopilot` / `Queue in Overnight Pool` dispatch switching, and inline per-project results with clickable `TKT-XXXX` links.
+
 ## [v0.20.0] — 2026-12-16
 
 ### Added

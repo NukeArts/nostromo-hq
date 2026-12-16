@@ -1,5 +1,5 @@
   const MODAL_BACKDROP_SELECTOR =
-    ".project-modal-backdrop, .boss-dialogue-modal-backdrop, .ds-backdrop, .board-lightbox, .uber-lightbox, .uber-sessions-backdrop, .report-modal-backdrop";
+    ".project-modal-backdrop, .boss-dialogue-modal-backdrop, .ds-backdrop, .dfr-backdrop, .board-lightbox, .uber-lightbox, .uber-sessions-backdrop, .report-modal-backdrop";
 
   const MODAL_FOCUSABLE_SELECTOR =
     "button, input, select, textarea, [href], [tabindex]:not([tabindex='-1'])";
@@ -100,6 +100,14 @@
         isOpen: () => readFlag(() => secAuditUi && secAuditUi.modalOpen),
         close: (options) => callClose(() => closeSecurityAuditModal, options),
         historyKey: null,
+        blocksScrollLock: true,
+        blocksRefreshShortcut: true,
+      },
+      {
+        id: "designFleetRerun",
+        isOpen: () => readFlag(() => state && state.designFleetRerunOpen),
+        close: (options) => callClose(() => closeDesignFleetRerunModal, options),
+        historyKey: "__hqDesignFleetRerunModal",
         blocksScrollLock: true,
         blocksRefreshShortcut: true,
       },
