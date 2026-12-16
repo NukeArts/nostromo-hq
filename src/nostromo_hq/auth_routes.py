@@ -141,7 +141,15 @@ def register_auth_routes(app: FastAPI, *, settings: DashboardSettings) -> None:
 
     @app.get("/login", include_in_schema=False)
     def get_login_form() -> HTMLResponse:
-        return HTMLResponse(content=_LOGIN_PAGE_HTML, headers={"Cache-Control": "no-store"})
+        # Use same-origin (not no-referrer) so Chromium sends the real Origin header
+        # instead of Origin: null when submitting the HTML <form method="post">.
+        return HTMLResponse(
+            content=_LOGIN_PAGE_HTML,
+            headers={
+                "Cache-Control": "no-store",
+                "Referrer-Policy": "same-origin",
+            },
+        )
 
     # Enforce the 8 KiB body ceiling via _read_bounded_body() rather than
     # FastAPI's max_body_size route middleware, which replaces 413/400 responses

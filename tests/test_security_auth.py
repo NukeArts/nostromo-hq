@@ -966,3 +966,7 @@ def test_unauthenticated_html_browser_redirects_to_login_while_api_returns_401(
 
     cli_res = client.get("/")
     assert cli_res.status_code == 401
+
+    login_res = client.get("/login")
+    assert login_res.status_code == 200
+    assert login_res.headers.get("referrer-policy") == "same-origin"
