@@ -150,3 +150,61 @@
     return clauses;
   }
 
+  function forEachInlineBacktickSpan(text, { onPlain, onCode } = {}) {
+    const str = String(text ?? "");
+    if (!str) {
+      return;
+    }
+    if (
+      !str.includes("`") ||
+      typeof indexBacktickRuns !== "function" ||
+      typeof findNextBacktickRun !== "function"
+    ) {
+      if (typeof onPlain === "function") {
+        onPlain(str);
+      }
+      return;
+    }
+    const runsByLen = indexBacktickRuns(str);
+    let plainStart = 0;
+    let i = 0;
+
+    while (i < str.length) {
+      if (str[i] === "`") {
+        let runEnd = i + 1;
+        while (runEnd < str.length && str[runEnd] === "`") {
+          runEnd += 1;
+        }
+        const tickLen = runEnd - i;
+        const closePos = findNextBacktickRun(runsByLen, tickLen, runEnd);
+        if (closePos !== -1) {
+          if (i > plainStart && typeof onPlain === "function") {
+            onPlain(str.slice(plainStart, i));
+          }
+          let codeText = str.slice(runEnd, closePos);
+          if (
+            codeText.length >= 2 &&
+            codeText.startsWith(" ") &&
+            codeText.endsWith(" ") &&
+            codeText.trim().length > 0
+          ) {
+            codeText = codeText.slice(1, -1);
+          }
+          if (typeof onCode === "function") {
+            onCode(codeText, str.slice(i, closePos + tickLen));
+          }
+          i = closePos + tickLen;
+          plainStart = i;
+          continue;
+        }
+        i = runEnd;
+        continue;
+      }
+      i += 1;
+    }
+
+    if (plainStart < str.length && typeof onPlain === "function") {
+      onPlain(str.slice(plainStart));
+    }
+  }
+

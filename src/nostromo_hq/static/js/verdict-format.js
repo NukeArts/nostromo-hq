@@ -293,6 +293,17 @@
     return matchedAny;
   }
 
+  function buildJumpOrFallbackNode(codeText, rawSpan, opts, fallbackFn) {
+    const trimmedCode = codeText.trim();
+    if (RUN_NOTE_TICKET_RE.test(trimmedCode)) {
+      return createTicketJumpToken(trimmedCode);
+    }
+    if (resolveBoardArtifactTarget(trimmedCode)) {
+      return createArtifactJumpToken(trimmedCode, opts);
+    }
+    return fallbackFn(codeText, rawSpan);
+  }
+
   function buildInteractiveJumpFragment(text, options) {
     const str = String(text || "");
     if (
@@ -307,57 +318,26 @@
     const fragment = document.createDocumentFragment();
     let matchedAny = false;
 
-    if (str.includes("`") && typeof indexBacktickRuns === "function") {
-      const runsByLen = indexBacktickRuns(str);
-      let plainStart = 0;
-      let i = 0;
-      while (i < str.length) {
-        if (str[i] === "`") {
-          let runEnd = i + 1;
-          while (runEnd < str.length && str[runEnd] === "`") {
-            runEnd += 1;
+    if (typeof forEachInlineBacktickSpan === "function") {
+      forEachInlineBacktickSpan(str, {
+        onPlain(plainText) {
+          if (appendBareJumpTokens(fragment, plainText, opts)) {
+            matchedAny = true;
           }
-          const tickLen = runEnd - i;
-          const closePos = findNextBacktickRun(runsByLen, tickLen, runEnd);
-          if (closePos !== -1) {
-            if (i > plainStart) {
-              if (appendBareJumpTokens(fragment, str.slice(plainStart, i), opts)) {
-                matchedAny = true;
-              }
-            }
-            let codeText = str.slice(runEnd, closePos);
-            if (
-              codeText.length >= 2 &&
-              codeText.startsWith(" ") &&
-              codeText.endsWith(" ") &&
-              codeText.trim().length > 0
-            ) {
-              codeText = codeText.slice(1, -1);
-            }
-            const trimmedCode = codeText.trim();
-            if (RUN_NOTE_TICKET_RE.test(trimmedCode)) {
-              fragment.appendChild(createTicketJumpToken(trimmedCode));
-              matchedAny = true;
-            } else if (resolveBoardArtifactTarget(trimmedCode)) {
-              fragment.appendChild(createArtifactJumpToken(trimmedCode, opts));
-              matchedAny = true;
-            } else {
-              fragment.appendChild(document.createTextNode(str.slice(i, closePos + tickLen)));
-            }
-            i = closePos + tickLen;
-            plainStart = i;
-            continue;
+        },
+        onCode(codeText, rawSpan) {
+          let fellBack = false;
+          fragment.appendChild(
+            buildJumpOrFallbackNode(codeText, rawSpan, opts, (_code, raw) => {
+              fellBack = true;
+              return document.createTextNode(raw);
+            })
+          );
+          if (!fellBack) {
+            matchedAny = true;
           }
-          i = runEnd;
-          continue;
-        }
-        i += 1;
-      }
-      if (plainStart < str.length) {
-        if (appendBareJumpTokens(fragment, str.slice(plainStart), opts)) {
-          matchedAny = true;
-        }
-      }
+        },
+      });
       return matchedAny ? fragment : null;
     }
 
@@ -442,51 +422,19 @@
     }
     const str = String(text);
     const opts = options || {};
-    if (str.includes("`") && typeof indexBacktickRuns === "function") {
-      const runsByLen = indexBacktickRuns(str);
-      let plainStart = 0;
-      let i = 0;
-      while (i < str.length) {
-        if (str[i] === "`") {
-          let runEnd = i + 1;
-          while (runEnd < str.length && str[runEnd] === "`") {
-            runEnd += 1;
-          }
-          const tickLen = runEnd - i;
-          const closePos = findNextBacktickRun(runsByLen, tickLen, runEnd);
-          if (closePos !== -1) {
-            if (i > plainStart) {
-              appendRunNoteTokens(fragment, str.slice(plainStart, i), opts);
-            }
-            let codeText = str.slice(runEnd, closePos);
-            if (
-              codeText.length >= 2 &&
-              codeText.startsWith(" ") &&
-              codeText.endsWith(" ") &&
-              codeText.trim().length > 0
-            ) {
-              codeText = codeText.slice(1, -1);
-            }
-            const trimmedCode = codeText.trim();
-            if (RUN_NOTE_TICKET_RE.test(trimmedCode)) {
-              fragment.appendChild(createTicketJumpToken(trimmedCode));
-            } else if (resolveBoardArtifactTarget(trimmedCode)) {
-              fragment.appendChild(createArtifactJumpToken(trimmedCode, opts));
-            } else {
-              fragment.appendChild(document.createTextNode(str.slice(i, closePos + tickLen)));
-            }
-            i = closePos + tickLen;
-            plainStart = i;
-            continue;
-          }
-          i = runEnd;
-          continue;
-        }
-        i += 1;
-      }
-      if (plainStart < str.length) {
-        appendRunNoteTokens(fragment, str.slice(plainStart), opts);
-      }
+    if (typeof forEachInlineBacktickSpan === "function") {
+      forEachInlineBacktickSpan(str, {
+        onPlain(plainText) {
+          appendRunNoteTokens(fragment, plainText, opts);
+        },
+        onCode(codeText, rawSpan) {
+          fragment.appendChild(
+            buildJumpOrFallbackNode(codeText, rawSpan, opts, (_code, raw) =>
+              document.createTextNode(raw)
+            )
+          );
+        },
+      });
       return fragment;
     }
     appendRunNoteTokens(fragment, str, opts);
@@ -556,52 +504,18 @@
       return fragment;
     }
     const opts = options || {};
-    const runsByLen = text.includes("`") ? indexBacktickRuns(text) : new Map();
-    let plainStart = 0;
-    let i = 0;
-
-    while (i < text.length) {
-      if (text[i] === "`") {
-        let runEnd = i + 1;
-        while (runEnd < text.length && text[runEnd] === "`") {
-          runEnd += 1;
-        }
-        const tickLen = runEnd - i;
-        const closePos = findNextBacktickRun(runsByLen, tickLen, runEnd);
-        if (closePos !== -1) {
-          if (i > plainStart) {
-            appendTechnicalTokenChips(fragment, text.slice(plainStart, i), opts);
-          }
-          let codeText = text.slice(runEnd, closePos);
-          if (
-            codeText.length >= 2 &&
-            codeText.startsWith(" ") &&
-            codeText.endsWith(" ") &&
-            codeText.trim().length > 0
-          ) {
-            codeText = codeText.slice(1, -1);
-          }
-          const trimmedCode = codeText.trim();
-          if (RUN_NOTE_TICKET_RE.test(trimmedCode)) {
-            fragment.appendChild(createTicketJumpToken(trimmedCode));
-          } else if (resolveBoardArtifactTarget(trimmedCode)) {
-            fragment.appendChild(createArtifactJumpToken(trimmedCode, opts));
-          } else {
-            fragment.appendChild(el("code", "md-inline-code", codeText));
-          }
-          i = closePos + tickLen;
-          plainStart = i;
-          continue;
-        }
-        i = runEnd;
-        continue;
-      }
-      i += 1;
-    }
-
-    if (plainStart < text.length) {
-      appendTechnicalTokenChips(fragment, text.slice(plainStart), opts);
-    }
+    forEachInlineBacktickSpan(text, {
+      onPlain(plainText) {
+        appendTechnicalTokenChips(fragment, plainText, opts);
+      },
+      onCode(codeText, rawSpan) {
+        fragment.appendChild(
+          buildJumpOrFallbackNode(codeText, rawSpan, opts, (code) =>
+            el("code", "md-inline-code", code)
+          )
+        );
+      },
+    });
     return fragment;
   }
 

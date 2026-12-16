@@ -134,9 +134,12 @@ const js = fs.readFileSync(0, "utf8");
 
 const btStart = js.indexOf("function indexBacktickRuns(");
 const btEnd = js.indexOf("function findClosingBold(", btStart);
+const spanStart = js.indexOf("function forEachInlineBacktickSpan(");
+const spanEnd = js.indexOf("function unwrapVerdictParenthetical(", spanStart);
 const frStart = js.indexOf("const BOSS_FRICTION_CLAMP_CHARS =");
 const frEnd = js.indexOf("function clearFallbackFrictionToggles(", frStart);
-assert.ok(btStart !== -1 && btEnd !== -1 && frStart !== -1 && frEnd !== -1);
+assert.ok(btStart !== -1 && btEnd !== -1 && spanStart !== -1 && spanEnd !== -1);
+assert.ok(frStart !== -1 && frEnd !== -1);
 
 function el(tag, className, text) {
   return { tagName: tag.toUpperCase(), className, textContent: String(text ?? "") };
@@ -151,6 +154,7 @@ const document = {
 const mod = { exports: {} };
 vm.runInNewContext(
   js.slice(btStart, btEnd) + "\n" +
+    js.slice(spanStart, spanEnd) + "\n" +
     "const RUN_NOTE_TICKET_RE = /^TKT-\\d+$/;\n" +
     "const RUN_NOTE_SHA_RE = " +
     "/^(?=[0-9a-f]{7}$)(?=[0-9a-f]{0,6}[0-9])(?=[0-9a-f]{0,6}[a-f])[0-9a-f]{7}$/;\n" +
