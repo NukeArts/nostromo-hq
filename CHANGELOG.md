@@ -4,6 +4,11 @@ All notable changes to `nostromo-hq` are documented in this file.
 
 ## [Unreleased]
 
+## [v0.21.9] — 2026-12-17
+
+### Fixed
+- **Enforce Workspace Git Trust & Hardening in Quality Chain and Project Archive (`TKT-0382`):** Moved the shared hardened Git runner (`run_hardened_git`) into `src/nostromo_hq/collectors/_git_trust.py` (re-exported as `_run_git` in `workspaces.py`), and updated `read_git_head()` (`_quality_chain_state.py` / `quality_chain.py`) and `_read_git_meta()` (`project_archive.py`) to gate every Git call on `has_git_entry`, `is_trusted_git_workspace`, `validate_git_dir`, and `GIT_HARDENING_FLAGS`/`GIT_CEILING_DIRECTORIES`/`GIT_DIR`/`GIT_WORK_TREE` confinement, returning `None` / `(None, None, None)` without invoking `git` on untrusted, symlinked, or escaping repositories.
+
 ## [v0.21.8] — 2026-12-16
 
 ### Fixed

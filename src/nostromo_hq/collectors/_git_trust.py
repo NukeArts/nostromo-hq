@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import stat
+import subprocess
 from pathlib import Path
 
 from nostromo_hq.collectors.workspaces_meta import ProjectOverviewError
@@ -364,3 +365,27 @@ def validate_git_dir(project_dir: Path) -> Path:
         _validate_optional_git_file(common_dir, "config.worktree", project_dir.name)
 
     return git_dir
+
+
+def run_hardened_git(
+    repo_dir: Path,
+    args: list[str],
+    timeout: float,
+) -> subprocess.CompletedProcess[str]:
+    """Run a git subcommand inside repo_dir with external helper overrides disabled."""
+    git_dir = validate_git_dir(repo_dir)
+    repo_root = repo_dir.resolve()
+    env = os.environ.copy()
+    for var in ("GIT_COMMON_DIR", "GIT_EXTERNAL_DIFF", "GIT_INDEX_FILE"):
+        env.pop(var, None)
+    env["GIT_CEILING_DIRECTORIES"] = str(repo_root.parent)
+    env["GIT_DIR"] = str(git_dir)
+    env["GIT_WORK_TREE"] = str(repo_root)
+    return subprocess.run(
+        ["git", "-C", str(repo_dir), *GIT_HARDENING_FLAGS, *args],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+        env=env,
+    )

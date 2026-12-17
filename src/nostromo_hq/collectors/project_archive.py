@@ -15,6 +15,13 @@ from datetime import datetime
 from pathlib import Path
 
 from nostromo_hq.collectors._errors import CollectorError
+from nostromo_hq.collectors._git_trust import (
+    has_git_entry,
+    is_trusted_git_workspace,
+    run_hardened_git,
+    validate_git_dir,
+)
+from nostromo_hq.collectors.workspaces_meta import ProjectOverviewError
 from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models import (
     ArchivedProjectItem,
@@ -96,36 +103,30 @@ def _compute_dir_size(path: Path) -> int:
     return total
 
 
-def _read_git_meta(repo_path: Path) -> tuple[str | None, str | None, str | None]:
-    """Read (branch, short_sha, subject) best-effort without raising."""
-    if not (repo_path / ".git").exists():
+def _read_git_meta(
+    settings: DashboardSettings,
+    repo_path: Path,
+) -> tuple[str | None, str | None, str | None]:
+    """Read (branch, short_sha, subject) best-effort for a trusted repo without raising."""
+    if not has_git_entry(repo_path):
+        return None, None, None
+    if not is_trusted_git_workspace(settings, repo_path.name, project_dir=repo_path):
         return None, None, None
     branch: str | None = None
     sha: str | None = None
     subject: str | None = None
     try:
-        b = subprocess.run(
-            ["git", "-C", str(repo_path), "rev-parse", "--abbrev-ref", "HEAD"],
-            capture_output=True,
-            text=True,
-            timeout=2.0,
-            check=False,
-        )
+        validate_git_dir(repo_path)
+        b = run_hardened_git(repo_path, ["rev-parse", "--abbrev-ref", "HEAD"], 2.0)
         if b.returncode == 0 and b.stdout.strip():
             branch = b.stdout.strip()
-        log = subprocess.run(
-            ["git", "-C", str(repo_path), "log", "-1", "--format=%h%x1f%s"],
-            capture_output=True,
-            text=True,
-            timeout=2.0,
-            check=False,
-        )
+        log = run_hardened_git(repo_path, ["log", "-1", "--format=%h%x1f%s"], 2.0)
         if log.returncode == 0 and "\x1f" in log.stdout:
             sha_part, subj_part = log.stdout.strip().split("\x1f", 1)
             sha = sha_part.strip() or None
             subject = subj_part.strip() or None
-    except (subprocess.TimeoutExpired, OSError):
-        pass
+    except (ProjectOverviewError, subprocess.SubprocessError, OSError):
+        return None, None, None
     return branch, sha, subject
 
 
@@ -264,7 +265,7 @@ def archive_project(
             f"An archived copy of '{name}' already exists. Restore or delete it first.",
         )
 
-    branch, sha, subject = _read_git_meta(repo_src)
+    branch, sha, subject = _read_git_meta(settings, repo_src)
     archive_dest.mkdir(parents=True, exist_ok=False)
 
     # 1. Stop, disable, and back up user systemd unit if present

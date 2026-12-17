@@ -13,10 +13,10 @@ from typing import Literal
 
 from nostromo_hq.collectors._git_trust import (
     GIT_DIFF_HARDENING_FLAGS,
-    GIT_HARDENING_FLAGS,
     ensure_trusted_git_workspace,
     has_git_entry,
     is_trusted_git_workspace,
+    run_hardened_git,
     validate_git_dir,
 )
 from nostromo_hq.collectors.workspaces_meta import (
@@ -82,30 +82,7 @@ class ResolvedProjectDownload:
 
 
 _validate_git_dir = validate_git_dir
-
-
-def _run_git(
-    repo_dir: Path,
-    args: list[str],
-    timeout: float,
-) -> subprocess.CompletedProcess[str]:
-    """Run a git subcommand inside repo_dir with external helper overrides disabled."""
-    git_dir = validate_git_dir(repo_dir)
-    repo_root = repo_dir.resolve()
-    env = os.environ.copy()
-    for var in ("GIT_COMMON_DIR", "GIT_EXTERNAL_DIFF", "GIT_INDEX_FILE"):
-        env.pop(var, None)
-    env["GIT_CEILING_DIRECTORIES"] = str(repo_root.parent)
-    env["GIT_DIR"] = str(git_dir)
-    env["GIT_WORK_TREE"] = str(repo_root)
-    return subprocess.run(
-        ["git", "-C", str(repo_dir), *GIT_HARDENING_FLAGS, *args],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
-        env=env,
-    )
+_run_git = run_hardened_git
 
 
 def _list_agent_board_files(project_dir: Path) -> list[str]:

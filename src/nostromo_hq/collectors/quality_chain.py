@@ -108,7 +108,7 @@ class QualityChainManager:
     def _resolve_head(self, project_dir: Path) -> str | None:
         if self._head_resolver is not None:
             return clean_commit(self._head_resolver(project_dir))
-        return read_git_head(project_dir, timeout=self._settings.subprocess_timeout)
+        return read_git_head(self._settings, project_dir, timeout=self._settings.subprocess_timeout)
 
     def _persist_locked(self, project: str, state: dict[str, Any]) -> None:
         persist_chain_state(self._settings.quality_chains_dir, project, state)

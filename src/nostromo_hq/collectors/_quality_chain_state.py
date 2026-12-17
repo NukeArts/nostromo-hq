@@ -14,6 +14,12 @@ from pathlib import Path
 from typing import Any
 
 from nostromo_hq.collectors._errors import CollectorError
+from nostromo_hq.collectors._git_trust import (
+    has_git_entry,
+    is_trusted_git_workspace,
+    run_hardened_git,
+    validate_git_dir,
+)
 from nostromo_hq.collectors._loop_resume import (
     DEFAULT_MAX_ROUNDS,
     DEFAULT_TARGET_SEVERITY,
@@ -23,6 +29,8 @@ from nostromo_hq.collectors._loop_resume import (
     _safe_int,
     _utc_iso,
 )
+from nostromo_hq.collectors.workspaces_meta import ProjectOverviewError
+from nostromo_hq.config import DashboardSettings
 from nostromo_hq.models.quality_chain import (
     QualityChainItem,
     QualityChainStageInfo,
@@ -100,17 +108,21 @@ def resolve_project_dir(workspace_dir: Path, project_name: str) -> Path:
     return resolved
 
 
-def read_git_head(project_dir: Path, timeout: float = 4.5) -> str | None:
-    """Return full git HEAD commit SHA for project_dir, or None if unavailable."""
+def read_git_head(
+    settings: DashboardSettings,
+    project_dir: Path,
+    timeout: float = 4.5,
+) -> str | None:
+    """Return full git HEAD commit SHA for a trusted project_dir, or None if unavailable."""
+    if not has_git_entry(project_dir):
+        return None
+    if not is_trusted_git_workspace(settings, project_dir.name, project_dir=project_dir):
+        return None
+    effective_timeout = min(max(0.5, float(timeout)), 4.5)
     try:
-        proc = subprocess.run(
-            ["git", "-C", str(project_dir), "rev-parse", "HEAD"],
-            capture_output=True,
-            text=True,
-            timeout=min(max(0.5, float(timeout)), 4.5),
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
+        validate_git_dir(project_dir)
+        proc = run_hardened_git(project_dir, ["rev-parse", "HEAD"], effective_timeout)
+    except (ProjectOverviewError, OSError, subprocess.SubprocessError):
         return None
     if proc.returncode != 0:
         return None
